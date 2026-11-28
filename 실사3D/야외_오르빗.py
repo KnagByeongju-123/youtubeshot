@@ -484,6 +484,7 @@ def guide_w(t):
 def guide_apply(i):
     if not GUIDE_POSE: return 0.0
     w = guide_w(i / 24.0); PBg = arm.pose.bones
+    if w <= 0 and WALK: return 0.0                     # 걷는 중엔 안내 팔을 덮어쓰지 않음(팔 흔들기 그대로, 2026-11-28 걷기+안내)
     for n, (la, ra, sa), (lb, rb, sb) in GUIDE_POSE:
         PBg[n].matrix_basis = mathutils.Matrix.LocRotScale(la.lerp(lb, w), ra.slerp(rb, w), sa.lerp(sb, w))
     bpy.context.view_layer.update(); return w

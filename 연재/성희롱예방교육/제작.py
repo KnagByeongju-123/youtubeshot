@@ -1,0 +1,183 @@
+"""사내 성희롱 예방교육 영상 (여자아나운서1, 시험용 640×360, 약 5분) — 여러 세션이 나눠 찍도록 조각으로 나눔 (사용자 2026-11-28)
+   화면: 왼쪽 슬라이드(장 제목 + 문장마다 하나씩 늘어나는 카드) + 오른쪽 투명 배경 3D 아나운서(256×360) + 아래 한 줄 자막
+   아나운서: 장마다 처음에 네 걸음 걸어 나옴(--걷기), 그 뒤는 차렷 + 문장 시작 때 손으로 슬라이드 안내(--안내), 말에 맞춘 입·눈 깜빡임
+   사용:
+     python 연재/성희롱예방교육/제작.py 준비                 # 슬라이드·장면표·조각표(조각_목록.json) 만들기 (나레이션·시각표·입.json 이 있어야 함)
+     python 연재/성희롱예방교육/제작.py 찍기 <조각번호>       # 그 조각을 찍고(2개 동시) 합성해 _조각/조각_NN.mp4 (소리 없음)
+     python 연재/성희롱예방교육/제작.py 합치기               # _조각/*.mp4 이어 붙이고 나레이션 → 성희롱예방교육_시험.mp4
+   찍기 준비(새 세션): bash 실사3D/준비.sh 대신 `python3.11 -m venv .bpy_venv && .bpy_venv/bin/pip install bpy "numpy<2" pillow` 이면 됨"""
+import json, math, os, subprocess, sys, shutil
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE))
+W, H, FPS = 640, 360, 24
+AW, AH = 256, 360
+CAM_STD = "0,-2.9,1.20,0,0,1.12,50"
+NSTEP, STEP = 4, 0.28
+CAM_WALK = f"0,{-2.9 - NSTEP * STEP:.2f},1.20,0,{-NSTEP * STEP:.2f},1.12,50"
+PLACE = ["--장소", "kloofendal_48d_partly_cloudy_puresky", "--세상빛", "0.5", "--조명", "0.45", "--샘플", "6", "--크기", f"{AW}x{AH}", "--투명"]
+CHAPTERS = ["들어가며", "직장 내 성희롱이란", "이런 것도 성희롱입니다", "사례로 살펴보기", "피해를 당했거나 목격했다면",
+            "회사의 의무와 2차 피해 금지", "함께 풀어 보는 퀴즈", "마치며"]
+# 문장마다 카드에 적을 짧은 말 (시각표 순서와 같음)
+CARDS = ["직장 내 성희롱 예방", "남녀고용평등법 · 해마다 1회 이상 의무교육", "핵심 = 서로를 존중하는 일터", "뜻 · 판단 기준 · 사례 · 대처 · 회사의 할 일",
+         "지위 이용·업무 관련 + 성적 언동 → 굴욕감·혐오감", "성적 요구 거부 → 고용상 불이익도 포함", "기준 = 행위자 의도가 아닌 피해자 입장", "평균적인 사람이 느낄 만하다면 성희롱",
+         "세 가지 모습", "① 말: 외모 평가 · 음담패설 · 성적 질문", "② 눈: 음란한 사진·영상 · 메신저 전송", "③ 몸: 원하지 않는 신체 접촉", "회식 · 출장 · 단체 대화방도 해당",
+         "사례: 회식 자리 술 따르기 강요", "싫다는 표정에도 '분위기 맞추기도 일'", "의도와 상관없이 지위 이용 성희롱",
+         "혼자 참지 말고 고충 상담 창구로", "날짜 · 장소 · 말 · 메시지 기록", "목격했다면 곁에서 힘이 되어 주기", "고용노동부 · 국가인권위원회",
+         "신고 → 지체 없이 조사 · 피해자 보호", "확인되면 행위자 징계 · 비밀 유지", "신고자·피해자 불리한 처우 절대 금지", "어기면 3년 이하 징역 · 3천만 원 이하 벌금", "소문 · 피해자 탓 = 2차 피해",
+         "퀴즈로 정리하기", "Q1. 웃으며 넘겼다면 성희롱이 아니다?", "A1. X — 불편함을 피하려 웃기도 함", "Q2. 퇴근 뒤 개인 메신저도 해당?", "A2. O — 업무 관계라면 시간·장소 무관",
+         "Q3. 고객의 성희롱, 회사는 할 일 없다?", "A3. X — 근무 장소 변경·휴식 등 조치",
+         "불편해한다면 = 멈춰야 할 신호", "농담보다 존중하는 한마디", "감사합니다"]
+FB = "/usr/share/fonts/truetype/nanum/NanumBarunGothicBold.ttf"; FR = "/usr/share/fonts/truetype/nanum/NanumBarunGothic.ttf"
+if not os.path.exists(FB): FB = FR = "/usr/share/fonts/truetype/nanum/NanumGothic.ttf"
+
+
+def load():
+    tl = json.load(open(os.path.join(HERE, "시각표.json"), encoding="utf-8"))
+    total = math.ceil((tl[-1][1] + 1.5) * FPS)
+    return tl, total
+
+
+def scenes(tl, total):
+    """장면 = (시작장, 끝장, 장, 걷기?) — 장 0 은 처음부터, 다른 장은 첫 문장 0.8초 앞에서 시작해 걸어 나옴(장면 앞 3.5초)"""
+    starts = {}
+    for s0, s1, txt, c in tl: starts.setdefault(c, s0)
+    out = []; cs = sorted(starts)
+    for k, c in enumerate(cs):
+        f0 = 0 if k == 0 else int(round((starts[c] - 0.8) * FPS))
+        f1 = total if k == len(cs) - 1 else int(round((starts[cs[k + 1]] - 0.8) * FPS))
+        walk = k > 0
+        # 손 안내: 걷기가 끝난 뒤(4초)부터, 문장 시작마다 하나 걸러, 4초 이상 떨어지게 (장면 안 시각)
+        gs = []; last = -9
+        for j, (s0, s1, txt, cc) in enumerate(tl):
+            if cc != c: continue
+            t = s0 - f0 / FPS + 0.2
+            if t < (4.2 if walk else 1.0) or t - last < 6.0: continue
+            gs.append(round(t, 2)); last = t
+        out.append({"장": c, "시작": f0, "끝": f1, "걷기": walk, "안내": gs})
+    return out
+
+
+def slides(tl):
+    from PIL import Image, ImageDraw, ImageFont
+    os.makedirs(os.path.join(HERE, "_슬라이드"), exist_ok=True)
+    F = lambda p, s: ImageFont.truetype(p, s)
+    BG1, BG2, ACC, INK, SUB = (238, 243, 250), (214, 226, 242), (40, 90, 170), (28, 36, 52), (90, 104, 128)
+    L, R = 26, W - AW - 10
+    for k, (s0, s1, txt, c) in enumerate(tl):
+        im = Image.new("RGB", (W, H)); d = ImageDraw.Draw(im)
+        for y in range(H):
+            t = y / H; d.line([(0, y), (W, y)], fill=tuple(int(BG1[i] * (1 - t) + BG2[i] * t) for i in range(3)))
+        d.text((L, 14), "직장 내 성희롱 예방교육", font=F(FB, 12), fill=SUB)
+        d.text((L, 32), f"{c + 1}. {CHAPTERS[c]}", font=F(FB, 22), fill=INK)
+        d.rectangle([L, 64, L + 36, 67], fill=ACC)
+        idx = [j for j, x in enumerate(tl) if x[3] == c and j <= k]
+        idx = idx[-5:]                                      # 카드는 최근 5개까지
+        y = 80
+        for j in idx:
+            on = j == k; f = F(FB if on else FR, 14)
+            txt_ = CARDS[j] if j < len(CARDS) else tl[j][2][:24]
+            while d.textlength(txt_, font=f) > R - L - 30 and len(txt_) > 4: txt_ = txt_[:-2] + "…"
+            d.rounded_rectangle([L, y, R, y + 40], radius=8, fill=(255, 255, 255) if on else (246, 249, 253), outline=ACC if on else (205, 214, 228), width=2 if on else 1)
+            d.rounded_rectangle([L, y, L + 6, y + 40], radius=3, fill=ACC if on else (170, 186, 210))
+            d.text((L + 16, y + 12), txt_, font=f, fill=INK if on else SUB)
+            y += 48
+        # 진행 막대
+        n = len(CHAPTERS)
+        for i in range(n):
+            x0 = L + i * (R - L) / n; d.rounded_rectangle([x0 + 2, H - 52, x0 + (R - L) / n - 2, H - 48], radius=2, fill=ACC if i <= c else (196, 206, 222))
+        im.save(os.path.join(HERE, "_슬라이드", f"s_{k:03d}.png"))
+    print("슬라이드", len(tl), "장")
+
+
+def prepare():
+    tl, total = load()
+    slides(tl)
+    sc = scenes(tl, total)
+    lip = json.load(open(os.path.join(HERE, "입.json"), encoding="utf-8"))
+    # 조각: 장면 안에서 최대 PART 장씩 (한 조각 = 한 세션)
+    PART = int(sys.argv[2]) if len(sys.argv) > 2 else 950
+    parts = []
+    for s in sc:
+        f = s["시작"]
+        while f < s["끝"]:
+            g = min(s["끝"], f + PART)
+            if s["끝"] - g < 120: g = s["끝"]                  # 짧은 꼬리는 앞 조각에 붙임
+            parts.append({"장면": sc.index(s), "시작": f, "끝": g}); f = g
+    json.dump({"전체장수": total, "장면": sc, "조각": parts}, open(os.path.join(HERE, "조각_목록.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    os.makedirs(os.path.join(HERE, "_입"), exist_ok=True)
+    for k, s in enumerate(sc):
+        fr = lip["frames"][s["시작"]:s["끝"]]
+        json.dump(dict(lip, frames=fr), open(os.path.join(HERE, "_입", f"장면_{k}.json"), "w"))
+    print("장면", len(sc), "조각", len(parts), "전체", total, "장")
+    for i, p in enumerate(parts): print(f"  조각 {i}: 장면 {p['장면']} {p['시작']}~{p['끝']} ({p['끝'] - p['시작']}장)")
+
+
+def shoot(pi):
+    J = json.load(open(os.path.join(HERE, "조각_목록.json"), encoding="utf-8")); p = J["조각"][pi]; s = J["장면"][p["장면"]]
+    tl, _ = load()
+    fr = os.path.join(HERE, "_찍기", f"조각_{pi:02d}"); os.makedirs(fr, exist_ok=True)
+    n = s["끝"] - s["시작"]; a0, a1 = p["시작"] - s["시작"], p["끝"] - s["시작"]
+    base = ["xvfb-run", "-a", os.path.join(ROOT, ".bpy_venv/bin/python"), "-I", os.path.join(ROOT, "실사3D/야외_오르빗.py"),
+            os.path.join(ROOT, "models/glb/여자아나운서1.glb"), fr] + PLACE + ["--자세", "차렷", "--입", os.path.join(HERE, "_입", f"장면_{p['장면']}.json"), "--장수", str(n)]
+    if s["걷기"]: base += ["--걷기", "--걸음수", str(NSTEP), "--보폭", str(STEP), "--고정카메라", " " + CAM_WALK]
+    else: base += ["--고정카메라", " " + CAM_STD]
+    if s["안내"]: base += ["--안내", ",".join(str(x) for x in s["안내"])]
+    NP = int(os.environ.get("나누기", "2")); step = math.ceil((a1 - a0) / NP); procs = []
+    for k in range(NP):
+        b0, b1 = a0 + k * step, min(a1, a0 + (k + 1) * step)
+        todo = [f for f in range(b0, b1) if not os.path.exists(os.path.join(fr, f"f{f:04d}.png"))]
+        if not todo: continue
+        procs.append(subprocess.Popen(base + ["--시작장", str(todo[0]), "--끝장", str(b1)], cwd=ROOT, stdout=open(os.path.join(fr, f"_log{k}.txt"), "w"), stderr=subprocess.STDOUT))
+    for q in procs: q.wait()
+    compose(pi, J, tl, fr)
+
+
+def compose(pi, J, tl, fr):
+    from PIL import Image, ImageDraw, ImageFont
+    p = J["조각"][pi]; s = J["장면"][p["장면"]]
+    subs = []
+    for s0, s1, txt, c in tl:
+        parts = [q.strip() for q in txt.replace(". ", ".|").replace(", ", ",|").split("|") if q.strip()]
+        tot = sum(len(q) for q in parts); t = s0
+        for q in parts: d = (s1 - s0) * len(q) / tot; subs.append((t, t + d, q.rstrip(","))); t += d
+    font = ImageFont.truetype(FB, 15)
+    out = os.path.join(HERE, "_합성", f"조각_{pi:02d}"); os.makedirs(out, exist_ok=True)
+    SL = {}
+    for g in range(p["시작"], p["끝"]):
+        t = g / FPS
+        k = max([j for j, x in enumerate(tl) if x[0] - 0.15 <= t] or [0])
+        if k not in SL: SL[k] = Image.open(os.path.join(HERE, "_슬라이드", f"s_{k:03d}.png")).convert("RGBA")
+        im = SL[k].copy()
+        f = os.path.join(fr, f"f{g - s['시작']:04d}.png")
+        if os.path.exists(f):
+            a = Image.open(f).convert("RGBA"); al = a.getchannel("A").point(lambda v: 0 if v < 20 else v); a.putalpha(al)
+            im.alpha_composite(a, (W - AW - 4, 0))
+        sub = next((x for x in subs if x[0] <= t < x[1]), None)
+        if sub:
+            d = ImageDraw.Draw(im); tw = d.textlength(sub[2], font=font); y = H - 34
+            box = Image.new("RGBA", im.size, (0, 0, 0, 0)); bd = ImageDraw.Draw(box)
+            bd.rounded_rectangle([(W - tw) / 2 - 12, y - 6, (W + tw) / 2 + 12, y + 22], radius=6, fill=(16, 22, 34, 175))
+            im.alpha_composite(box); ImageDraw.Draw(im).text(((W - tw) / 2, y), sub[2], font=font, fill=(255, 255, 255))
+        im.convert("RGB").save(os.path.join(out, f"g{g:05d}.png"))
+    os.makedirs(os.path.join(HERE, "_조각"), exist_ok=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", str(FPS), "-start_number", str(p["시작"]), "-i", os.path.join(out, "g%05d.png"),
+                    "-frames:v", str(p["끝"] - p["시작"]), "-c:v", "libx264", "-crf", "20", "-pix_fmt", "yuv420p", os.path.join(HERE, "_조각", f"조각_{pi:02d}.mp4")], check=True)
+    print("조각", pi, "→", os.path.join(HERE, "_조각", f"조각_{pi:02d}.mp4"))
+
+
+def join():
+    J = json.load(open(os.path.join(HERE, "조각_목록.json"), encoding="utf-8"))
+    lst = os.path.join(HERE, "_조각", "_목록.txt")
+    with open(lst, "w") as f:
+        for i in range(len(J["조각"])): f.write(f"file '조각_{i:02d}.mp4'\n")
+    outp = os.path.join(HERE, "성희롱예방교육_시험.mp4")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-i", os.path.join(HERE, "나레이션.mp3"),
+                    "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-shortest", "-movflags", "+faststart", outp], check=True)
+    print("→", outp)
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1]
+    if cmd == "준비": prepare()
+    elif cmd == "찍기": shoot(int(sys.argv[2]))
+    elif cmd == "합성": tl, _ = load(); J = json.load(open(os.path.join(HERE, "조각_목록.json"), encoding="utf-8")); pi = int(sys.argv[2]); compose(pi, J, tl, os.path.join(HERE, "_찍기", f"조각_{pi:02d}"))
+    elif cmd == "합치기": join()
