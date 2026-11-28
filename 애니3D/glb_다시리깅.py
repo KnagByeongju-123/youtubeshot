@@ -123,7 +123,7 @@ for s_, sg_ in (("L", 1), ("R", -1)):
     arm_low = P[(P[:, 0] * sg_ > W[f"Hand.{s_}"][0] * sg_ - 0.03)][:, 1].min()     # 손가락 끝 높이 (팔이 있는 가장 낮은 곳)
     for yy in np.arange(arm_low + 0.005, W[f"UpperArm.{s_}"][1], 0.01):
         xs = np.sort(P[(np.abs(P[:, 1] - yy) < 0.004) & (P[:, 0] * sg_ > 0.08)][:, 0] * sg_)
-        xs = xs[(xs > 0.1) & (xs < W[f"UpperArm.{s_}"][0] * sg_ + 0.25)]
+        xs = xs[(xs > 0.1) & (xs < max(W[f"UpperArm.{s_}"][0] * sg_ + 0.25, W[f"Hand.{s_}"][0] * sg_ + 0.1))]   # 팔을 넓게 벌린 A 자세도 (2026-11-28 여자아나운서4)
         if len(xs) < 2: continue
         g = np.diff(xs); big = np.where(g >= 0.012)[0]
         if not len(big):
@@ -211,7 +211,23 @@ def find_fingers(s, sg):
        방법: 손 점들을 앞뒤(z) 1.5mm 칸으로 나눠 칸마다 '가장 낮은 높이'를 잼 → 손가락 끝 = 움푹 내려간 곳,
              손가락 사이 = 솟은 곳(손가락이 갈라지는 높이). 뒤에서부터 새끼·약지·중지·검지, 그 앞 = 엄지"""
     hy = W[f"Hand.{s}"][1]
-    H = P[(P[:, 0] * sg > TORSO + 0.06) & (P[:, 1] < hy + 0.06)]
+    # 손이 옆으로 비스듬한 자세(팔을 넓게 벌린 A 자세, 2026-11-28 여자아나운서4): 손목을 축으로 손을 아래로 곧게 세워(앞뒤 z 축 둘레로 돌려)
+    #   찾은 뒤 결과를 되돌림. 손 방향 = 손목 둘레 팔 점 중 손목보다 아래팔에서 먼 쪽 점들의 평균 방향. 25° 넘게 기울 때만 돌림
+    piv = np.asarray(W[f"Hand.{s}"], float); fa_ = np.asarray(W[f"ForeArm.{s}"], float); dfo = (piv - fa_) / np.linalg.norm(piv - fa_)
+    Ar = P[(P[:, 0] * sg > TORSO + 0.06) & (np.linalg.norm(P - piv, axis=1) < 0.25)]; Ar = Ar[(Ar - piv) @ dfo > 0.03]
+    dh = Ar.mean(0) - piv if len(Ar) > 50 else dfo
+    ang = float(np.arctan2(dh[0], -dh[1])); ROT = abs(ang) > np.radians(25)
+    if not ROT: ang = 0.0
+    ca, sa = np.cos(-ang), np.sin(-ang)
+    def to_r(Q):      # 원래 → 세운 손
+        Q = np.array(Q, float); d_ = Q[..., :2] - piv[:2]
+        Q[..., 0] = piv[0] + ca * d_[..., 0] - sa * d_[..., 1]; Q[..., 1] = piv[1] + sa * d_[..., 0] + ca * d_[..., 1]; return Q
+    def from_r(Q):    # 세운 손 → 원래
+        Q = np.array(Q, float); d_ = Q[..., :2] - piv[:2]
+        Q[..., 0] = piv[0] + ca * d_[..., 0] + sa * d_[..., 1]; Q[..., 1] = piv[1] - sa * d_[..., 0] + ca * d_[..., 1]; return Q
+    if ROT: print(f"    손 {s}: {np.degrees(ang):+.0f}° 기울어 세워서 찾음")
+    PR = to_r(P[P[:, 0] * sg > TORSO + 0.03])
+    H = PR[(PR[:, 0] * sg > TORSO + 0.06 if not ROT else np.ones(len(PR), bool)) & (PR[:, 1] < hy + 0.06)]
     zb = np.arange(H[:, 2].min(), H[:, 2].max() + 0.0015, 0.0015)
     idx = np.clip(np.digitize(H[:, 2], zb) - 1, 0, len(zb) - 1)
     ymin = np.full(len(zb), np.nan)
@@ -219,6 +235,8 @@ def find_fingers(s, sg):
         m_ = idx == i_
         if m_.any(): ymin[i_] = H[m_, 1].min()
     ok_ = ~np.isnan(ymin); ymin = np.interp(np.arange(len(zb)), np.where(ok_)[0], ymin[ok_])
+    # 양 끝 바깥 4칸은 높게 — 손가락이 손 점 범위 끝에 있으면(새끼손가락이 맨 뒤) 끝을 '움푹한 곳'으로 못 세었음 (2026-11-28 여자아나운서4)
+    zb = np.r_[zb[0] - 0.0015 * np.arange(4, 0, -1), zb, zb[-1] + 0.0015 * np.arange(1, 5)]; ymin = np.r_[[ymin.max()] * 4, ymin, [ymin.max()] * 4]
     ys = np.convolve(np.pad(ymin, 1, mode="edge"), [1 / 3] * 3, "valid")
     # 움푹한 곳(끝) 찾기: 양옆으로 솟은 곳보다 1cm 넘게 낮은 곳만
     mins = [i_ for i_ in range(1, len(ys) - 1) if ys[i_] <= ys[i_ - 1] and ys[i_] < ys[i_ + 1]]
@@ -242,7 +260,7 @@ def find_fingers(s, sg):
     zb_c = zb + 0.00075
     # 손목 = 손끝 위 ~ 아래팔 사이에서 앞뒤(z) 폭이 가장 좁은 높이 (소매 끝·손바닥보다 가늚)
     tip_mean = float(np.mean(ys[fing]))
-    A = P[(P[:, 0] * sg > TORSO + 0.03)]
+    A = PR
     best = None
     est = tip_mean + 0.072 * HEIGHT                 # 손 길이 ≈ 키의 7.2% (손끝 평균 → 손목)
     for yy in np.arange(est - 0.025, est + 0.025, 0.003):
@@ -284,6 +302,9 @@ def find_fingers(s, sg):
     L = np.linalg.norm(tipc - base); u = (tipc - base) / L
     out["Thumb"] = [base, base + u * L * 0.4, base + u * L * 0.72, tipc]
     print(f"    손 {s}: 손가락 사이 z {np.round(edges[1:5], 3)} · 손가락 끝 {len(tips)}개 · 손목 {wrist_y:.3f} · 손가락 뿌리 {knuckle:.3f}")
+    if ROT:           # 되돌림: 손가락 마디 점, 손목·손가락 뿌리 높이(손 가운데 줄의 그 자리 → 원래 높이)
+        out = {k_: [from_r(p_) for p_ in v_] for k_, v_ in out.items()}
+        wrist_y = float(from_r(np.array([piv[0], wrist_y, piv[2]]))[1]); knuckle = float(from_r(np.array([piv[0], knuckle, piv[2]]))[1])
     return out, knuckle, wrist_y
 
 
@@ -359,13 +380,15 @@ def allowed(Q):
         ok["palm" + s] = ok["arm" + s]
         cut = np.where(y < FEET_Y, FEET_X, 0.0)
         ok["leg" + s] = ((x > cut) if s == "L" else (x <= cut)) & (y < SKIRT)
-        f = finger[s]; kn_y = np.mean([f[n][0][1] for n in FINGERS[1:]])
-        idx_z = max(f[n][3][2] for n in FINGERS[1:])
+        f = finger[s]
+        # '아래' = 손목→손가락 뿌리 방향(손이 아래로 늘어지면 -y 와 같음, 비스듬한 손도 됨 — 2026-11-28)
+        hw = np.asarray(W[f"Hand.{s}"], float); kn_c = np.mean([f[n][0] for n in FINGERS[1:]], axis=0)
+        ud = (kn_c - hw) / np.linalg.norm(kn_c - hw); dep = (Q - hw) @ ud; kn_d = float((kn_c - hw) @ ud)
         for fn in FINGERS:
             if fn == "Thumb":     # 엄지: 손바닥보다 앞(검지 앞쪽)이면서 엄지 뿌리 아래
-                ok[f"f{fn}{s}"] = ok["arm" + s] & (Q[:, 2] > f["Index"][1][2] + 0.008) & (y < f[fn][0][1] + 0.004)
+                ok[f"f{fn}{s}"] = ok["arm" + s] & (Q[:, 2] > f["Index"][1][2] + 0.008) & (dep > float((f[fn][0] - hw) @ ud) - 0.004)
             else:                 # 네 손가락: 손가락 뿌리(갈라지는 곳) 조금 위부터 아래
-                ok[f"f{fn}{s}"] = ok["arm" + s] & (y < kn_y + 0.01)
+                ok[f"f{fn}{s}"] = ok["arm" + s] & (dep > kn_d - 0.01)
     return ok
 
 
