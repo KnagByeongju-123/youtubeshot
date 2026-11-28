@@ -36,6 +36,17 @@ def load():
     return tl, total
 
 
+ROT = ["안내", "두손", "안내", "펼침", "두손", "안내"]
+def gesture_kind(txt, j):
+    """문장 내용으로 손짓 고르기: 순서·중요 → 손가락, 모두·함께 → 펼침, 존중·마음·감사 → 가슴, 정답·사례 → 두손, 나머지는 돌아가며"""
+    for keys, k in ((("첫째", "둘째", "셋째", "첫 번째", "두 번째", "세 번째", "가장 중요한", "핵심", "특히"), "손가락"),
+                    (("존중", "마음", "감사", "힘이 되", "상처"), "가슴"),
+                    (("모두", "함께", "모든", "세 가지"), "펼침"),
+                    (("정답", "사례", "만약", "또한"), "두손")):
+        if any(x in txt for x in keys): return k
+    return ROT[j % len(ROT)]
+
+
 def scenes(tl, total):
     """장면 = (시작장, 끝장, 장, 걷기?) — 장 0 은 처음부터, 다른 장은 첫 문장 0.8초 앞에서 시작해 걸어 나옴(장면 앞 3.5초)"""
     starts = {}
@@ -45,14 +56,17 @@ def scenes(tl, total):
         f0 = 0 if k == 0 else int(round((starts[c] - 0.8) * FPS))
         f1 = total if k == len(cs) - 1 else int(round((starts[cs[k + 1]] - 0.8) * FPS))
         walk = k > 0
-        # 손 안내: 걷기가 끝난 뒤(4초)부터, 문장 시작마다 하나 걸러, 4초 이상 떨어지게 (장면 안 시각)
+        # 손짓(사용자 2026-11-28 '손 동작 더 다양하게'): 문장마다 내용에 맞는 손짓 + 긴 문장은 중간에 하나 더. 손짓끼리 4초 이상 떨어지게
         gs = []; last = -9
         for j, (s0, s1, txt, cc) in enumerate(tl):
             if cc != c: continue
-            t = s0 - f0 / FPS + 0.2
-            if t < (4.2 if walk else 1.0) or t - last < 6.0: continue
-            gs.append(round(t, 2)); last = t
-        out.append({"장": c, "시작": f0, "끝": f1, "걷기": walk, "안내": gs})
+            cand = [(s0 + 0.2, gesture_kind(txt, j))]
+            if s1 - s0 > 8.0: cand.append((s0 + (s1 - s0) * 0.55, "안내" if j % 2 else "두손"))
+            for tt, kind in cand:
+                t = tt - f0 / FPS
+                if t < (4.2 if walk else 0.8) or t - last < 4.0 or t + 3.0 > (f1 - f0) / FPS: continue
+                gs.append(f"{t:.2f}:{kind}"); last = t
+        out.append({"장": c, "시작": f0, "끝": f1, "걷기": walk, "손짓": gs})
     return out
 
 
@@ -120,7 +134,7 @@ def shoot(pi):
             os.path.join(ROOT, "models/glb/여자아나운서1.glb"), fr] + PLACE + ["--자세", "차렷", "--입", os.path.join(HERE, "_입", f"장면_{p['장면']}.json"), "--장수", str(n)]
     if s["걷기"]: base += ["--걷기", "--걸음수", str(NSTEP), "--보폭", str(STEP), "--고정카메라", " " + CAM_WALK]
     else: base += ["--고정카메라", " " + CAM_STD]
-    if s["안내"]: base += ["--안내", ",".join(str(x) for x in s["안내"])]
+    if s.get("손짓"): base += ["--손짓", ",".join(s["손짓"])]
     NP = int(os.environ.get("나누기", "2")); step = math.ceil((a1 - a0) / NP); procs = []
     for k in range(NP):
         b0, b1 = a0 + k * step, min(a1, a0 + (k + 1) * step)
