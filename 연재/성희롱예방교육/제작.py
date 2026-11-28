@@ -1,4 +1,4 @@
-"""사내 성희롱 예방교육 영상 (여자아나운서2 — 사용자 2026-11-28 모델 바꿈, 시험용 640×360, 약 5분) — 여러 세션이 나눠 찍도록 조각으로 나눔 (사용자 2026-11-28)
+"""사내 성희롱 예방교육 영상 (여자아나운서4 — 사용자 2026-11-28 모델 바꿈(1→2→4), 시험용 640×360, 약 5분) — 여러 세션이 나눠 찍도록 조각으로 나눔 (사용자 2026-11-28)
    화면: 왼쪽 슬라이드(장 제목 + 문장마다 하나씩 늘어나는 카드) + 오른쪽 투명 배경 3D 아나운서(256×360) + 아래 한 줄 자막
    아나운서: 장마다 처음에 네 걸음 걸어 나옴(--걷기), 그 뒤는 차렷 + 문장 시작 때 손으로 슬라이드 안내(--안내), 말에 맞춘 입·눈 깜빡임
    사용:
@@ -131,10 +131,10 @@ def shoot(pi):
     fr = os.path.join(HERE, "_찍기", f"조각_{pi:02d}"); os.makedirs(fr, exist_ok=True)
     n = s["끝"] - s["시작"]; a0, a1 = p["시작"] - s["시작"], p["끝"] - s["시작"]
     base = ["xvfb-run", "-a", os.path.join(ROOT, ".bpy_venv/bin/python"), "-I", os.path.join(ROOT, "실사3D/야외_오르빗.py"),
-            os.path.join(ROOT, "models/glb/" + os.environ.get("모델", "여자아나운서2") + ".glb"), fr] + PLACE + ["--자세", "차렷", "--입", os.path.join(HERE, "_입", f"장면_{p['장면']}.json"), "--장수", str(n)]
-    if os.environ.get("모델", "여자아나운서2") in ("여자아나운서2", "여자아나운서4"):   # Rocketbox: 입 15가지·입 안이 비어 있음·'아' 입이 큼 (실사3D.md)
+            os.path.join(ROOT, "models/glb/" + os.environ.get("모델", "여자아나운서4") + ".glb"), fr] + PLACE + ["--자세", "차렷", "--입", os.path.join(HERE, "_입", f"장면_{p['장면']}.json"), "--장수", str(n)]
+    if os.environ.get("모델", "여자아나운서4") in ("여자아나운서2", "여자아나운서4"):   # Rocketbox: 입 15가지·입 안이 비어 있음·'아' 입이 큼 (실사3D.md)
         base += ["--입방식", "15", "--입속", "100,16,28", "--입세기", "0.5"]
-    if s["걷기"]: base += ["--걷기", "--걸음수", str(NSTEP), "--보폭", str(STEP), "--고정카메라", " " + CAM_WALK]
+    if s["걷기"]: base += ["--걷기", "--걸음수", str(NSTEP), "--보폭", str(STEP), "--모아걷기", "0.6", "--고정카메라", " " + CAM_WALK]
     else: base += ["--고정카메라", " " + CAM_STD]
     if s.get("손짓"): base += ["--손짓", ",".join(s["손짓"])]
     NP = int(os.environ.get("나누기", "2")); step = math.ceil((a1 - a0) / NP); procs = []

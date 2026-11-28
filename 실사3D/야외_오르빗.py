@@ -803,6 +803,19 @@ if (WALK or DANCE or SIP) and arm is not None:
             if t >= s0 + d: y = y1
             elif t > s0: y = y0 + (y1 - y0) * sm((t - s0) / d)
         return y
+    # 모아 걷기(--모아걷기 k, 사용자 2026-11-28 '걸을 때는 다리를 모아서 걸어야 상체가 흔들리지 않음'): 걸음마다 발을 가운데 선 쪽으로 k 만큼 모아 디디고
+    #   (마지막 모으기 걸음에서 원래 자리로), 골반 옮김·돌림·기울임, 가슴 돌림, 팔 흔들기를 줄임. 디딘 발은 미끄러지지 않음(움직이는 발만 옆으로)
+    NARROW = float(a[a.index('--모아걷기') + 1]) if '--모아걷기' in a else 0.0
+    CALM = 0.3 if NARROW > 0 else 1.0
+    CX = (leg["L"]["F0"].x + leg["R"]["F0"].x) / 2
+    def foot_x(sd, t):
+        x0 = leg[sd]["F0"].x; xn = x0 + (CX - x0) * NARROW; x = x0
+        for k_, (s0, d, f_, _, _) in enumerate(SCHED):
+            if f_ != sd: continue
+            x1 = x0 if k_ == len(SCHED) - 1 else xn
+            if t >= s0 + d: x = x1
+            elif t > s0: x = x + (x1 - x) * sm((t - s0) / d)
+        return x
     def foot_lift(sd, t):
         return sum((LIFT if k_ < len(SCHED) - 1 else LIFT * 0.6) * math.sin(math.pi * min(1, max(0, (t - s0) / d))) for k_, (s0, d, f_, _, _) in enumerate(SCHED) if f_ == sd)
     def set_world_aim(name, child_head_world, target_world):
@@ -822,21 +835,21 @@ if (WALK or DANCE or SIP) and arm is not None:
         def smoother(u): u = min(1.0, max(0.0, u)); return u * u * u * (u * (6 * u - 15) + 10)
         py_ = 0.5 * (-NSTEP * STEP * smoother((t - T0 + 0.1) / (TEND - T0 + 0.05))) + 0.5 * (fy['L'] + fy['R']) / 2   # 골반: 고르게 앞으로 + 두 발 가운데를 반씩 (멈칫도, 무릎 굽힘도 없게)
         lead = (fy["R"] - fy["L"]) / max(STEP, 1e-3)                            # -1: 오른발이 앞, +1: 왼발이 앞
-        sway = 0.012 * math.sin(math.pi * (fy["R"] - fy["L"]) / max(STEP, 1e-3))   # 몸무게를 디딘 발 쪽으로 살짝
+        sway = 0.012 * CALM * math.sin(math.pi * (fy["R"] - fy["L"]) / max(STEP, 1e-3))   # 몸무게를 디딘 발 쪽으로 살짝
         # 골반 높이: 골반이 고르게 앞으로 가니 두 발 가운데가 아님 → 더 먼 발에 닿을 만큼만 낮춤 (가운데로 계산하면 너무 낮아 무릎이 굽은 채 걸었음)
         far = max(abs(py_ - fy["L"]), abs(py_ - fy["R"]))
         drop = LL - math.sqrt(max(LL * LL - far * far, 1e-6)) + 0.003 * min(1, gap / STEP)
         off = mathutils.Vector((sway, py_, -drop))
         hp = PB["Hips"]; hp.matrix = mathutils.Matrix.Translation(M3i @ off) @ hp.matrix; bpy.context.view_layer.update()
         walking = 1.0 if T0 - 0.1 < t < TEND + 0.1 else 0.0
-        rot_world("Hips", (0, 0, 1), -0.07 * lead * walking)                   # 골반: 앞으로 나간 다리 쪽이 앞으로 돌아감
-        rot_world("Hips", (0, 1, 0), 0.03 * math.sin(math.pi * lead) * walking)  # 골반 좌우 기울임 (디딘 쪽이 올라감)
-        if "Chest" in PB: rot_world("Chest", (0, 0, 1), 0.10 * lead * walking)  # 가슴은 반대로 (골반 돌림을 되돌리고 조금 더)
+        rot_world("Hips", (0, 0, 1), -0.07 * CALM * lead * walking)                   # 골반: 앞으로 나간 다리 쪽이 앞으로 돌아감
+        rot_world("Hips", (0, 1, 0), 0.03 * CALM * math.sin(math.pi * lead) * walking)  # 골반 좌우 기울임 (디딘 쪽이 올라감)
+        if "Chest" in PB: rot_world("Chest", (0, 0, 1), 0.10 * CALM * lead * walking)  # 가슴은 반대로 (골반 돌림을 되돌리고 조금 더)
         if "Spine" in PB: rot_world("Spine", (1, 0, 0), -0.05 * smoother((t - T0) / 0.3) * (1 - smoother((t - TEND) / 0.4)))   # 걸을 때 살짝 앞으로
         for sd in ("L", "R"):
             g = leg[sd]; H = MW @ PB[f"UpperLeg.{sd}"].head
             pit = foot_pitch(foot_u(sd, t))
-            F = g["F0"] + mathutils.Vector((0, fy[sd], foot_lift(sd, t) + 0.14 * math.sin(max(pit, 0.0))))   # 뒤꿈치를 들면 발목도 그만큼 올라감
+            F = g["F0"] + mathutils.Vector((foot_x(sd, t) - g["F0"].x, fy[sd], foot_lift(sd, t) + 0.14 * math.sin(max(pit, 0.0))))   # 뒤꿈치를 들면 발목도 그만큼 올라감
             d = F - H; dl = min(d.length, g["L1"] + g["L2"] - 1e-4)
             if os.environ.get('WALKDBG'): print('DBG', i, sd, round(d.length, 3), round(g['L1'] + g['L2'], 3), 'H', tuple(round(v, 3) for v in H), 'F', tuple(round(v, 3) for v in F), 'drop', round(drop, 3), 'py', round(py_, 3))
             ca = (g["L1"] ** 2 + dl ** 2 - g["L2"] ** 2) / (2 * g["L1"] * dl); ang = math.acos(max(-1, min(1, ca)))
@@ -849,7 +862,7 @@ if (WALK or DANCE or SIP) and arm is not None:
             fb.matrix = mathutils.Matrix.Translation(fb.matrix.translation) @ rot; bpy.context.view_layer.update()
             if abs(pit) > 1e-4: rot_world(f"Foot.{sd}", (1, 0, 0), pit)
         # 팔 흔들기: 오른다리가 앞이면 왼팔이 앞
-        sw = 0.34 * lead * walking
+        sw = 0.34 * (0.5 if NARROW > 0 else 1.0) * lead * walking
         for sd in ("L", "R"):
             ub = f"UpperArm.{sd}"
             if ub not in PB: continue
