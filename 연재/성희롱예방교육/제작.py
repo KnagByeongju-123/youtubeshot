@@ -134,7 +134,7 @@ def shoot(pi):
             os.path.join(ROOT, "models/glb/" + os.environ.get("모델", "여자아나운서4") + ".glb"), fr] + PLACE + ["--자세", "차렷", "--입", os.path.join(HERE, "_입", f"장면_{p['장면']}.json"), "--장수", str(n)]
     if os.environ.get("모델", "여자아나운서4") in ("여자아나운서2", "여자아나운서4"):   # Rocketbox: 입 15가지·입 안이 비어 있음·'아' 입이 큼 (실사3D.md)
         base += ["--입방식", "15", "--입속", "100,16,28", "--입세기", "0.5"]
-    if s["걷기"]: base += ["--걷기", "--걸음수", str(NSTEP), "--보폭", str(STEP), "--모아걷기", "0.6", "--고정카메라", " " + CAM_WALK]
+    if s["걷기"]: base += ["--걷기", "--걸음수", str(NSTEP), "--보폭", str(STEP), "--모아걷기", "0.85", "--고정카메라", " " + CAM_WALK]
     else: base += ["--고정카메라", " " + CAM_STD]
     if s.get("손짓"): base += ["--손짓", ",".join(s["손짓"])]
     NP = int(os.environ.get("나누기", "2")); step = math.ceil((a1 - a0) / NP); procs = []

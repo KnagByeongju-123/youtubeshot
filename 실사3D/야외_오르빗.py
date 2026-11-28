@@ -806,7 +806,7 @@ if (WALK or DANCE or SIP) and arm is not None:
     # 모아 걷기(--모아걷기 k, 사용자 2026-11-28 '걸을 때는 다리를 모아서 걸어야 상체가 흔들리지 않음'): 걸음마다 발을 가운데 선 쪽으로 k 만큼 모아 디디고
     #   (마지막 모으기 걸음에서 원래 자리로), 골반 옮김·돌림·기울임, 가슴 돌림, 팔 흔들기를 줄임. 디딘 발은 미끄러지지 않음(움직이는 발만 옆으로)
     NARROW = float(a[a.index('--모아걷기') + 1]) if '--모아걷기' in a else 0.0
-    CALM = 0.3 if NARROW > 0 else 1.0
+    CALM = 0.1 if NARROW > 0 else 1.0                       # 상체 흔들림 0.1배 (사용자 2026-11-28 '걸을 때 상체가 흔들리지 않게')
     CX = (leg["L"]["F0"].x + leg["R"]["F0"].x) / 2
     def foot_x(sd, t):
         x0 = leg[sd]["F0"].x; xn = x0 + (CX - x0) * NARROW; x = x0
@@ -862,7 +862,7 @@ if (WALK or DANCE or SIP) and arm is not None:
             fb.matrix = mathutils.Matrix.Translation(fb.matrix.translation) @ rot; bpy.context.view_layer.update()
             if abs(pit) > 1e-4: rot_world(f"Foot.{sd}", (1, 0, 0), pit)
         # 팔 흔들기: 오른다리가 앞이면 왼팔이 앞
-        sw = 0.34 * (0.5 if NARROW > 0 else 1.0) * lead * walking
+        sw = 0.34 * (0.3 if NARROW > 0 else 1.0) * lead * walking
         for sd in ("L", "R"):
             ub = f"UpperArm.{sd}"
             if ub not in PB: continue
