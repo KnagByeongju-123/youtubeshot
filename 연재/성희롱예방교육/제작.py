@@ -84,7 +84,7 @@ def slides(tl):
         d.text((L, 32), f"{c + 1}. {CHAPTERS[c]}", font=F(FB, 22), fill=INK)
         d.rectangle([L, 64, L + 36, 67], fill=ACC)
         idx = [j for j, x in enumerate(tl) if x[3] == c and j <= k]
-        idx = idx[-5:]                                      # 카드는 최근 5개까지
+        idx = idx[-4:]                                      # 카드는 최근 4개까지 (5개면 아래 진행 막대를 가림, 2026-11-28)
         y = 80
         for j in idx:
             on = j == k; f = F(FB if on else FR, 14)
