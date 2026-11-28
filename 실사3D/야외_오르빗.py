@@ -488,6 +488,81 @@ def guide_apply(i):
     for n, (la, ra, sa), (lb, rb, sb) in GUIDE_POSE:
         PBg[n].matrix_basis = mathutils.Matrix.LocRotScale(la.lerp(lb, w), ra.slerp(rb, w), sa.lerp(sb, w))
     bpy.context.view_layer.update(); return w
+# ── 여러 손짓(--손짓 t:종류,t:종류,...): 안내·두손·펼침·손가락·가슴 (사용자 2026-11-28 '손 동작 더 다양하게', 교육 영상)
+#   종류마다 차렷(A)에서 그 손짓(B)까지 뼈 값을 기억해 두고, 때마다 올림·멈춤·내림으로 섞음. 걷는 중(손짓 없을 때)은 팔 흔들기를 덮어쓰지 않음
+GEST = [(float(x.split(":")[0]), x.split(":")[1]) for x in a[a.index("--손짓") + 1].split(",")] if "--손짓" in a else []
+GPOSES = {}; GBONES = set()
+GDUR = {"안내": (0.6, 2.2, 0.7), "두손": (0.5, 1.9, 0.6), "펼침": (0.55, 1.6, 0.6), "손가락": (0.45, 1.6, 0.5), "가슴": (0.6, 1.8, 0.6)}
+if GEST and arm is not None:
+    PBg = arm.pose.bones; bpy.context.view_layer.update()
+    gA = {b.name: b.matrix_basis.copy() for b in PBg}
+    gS = next(sd for sd in ("L", "R") if f"UpperArm.{sd}" in PBg and (MW @ PBg[f"UpperArm.{sd}"].head).x < 0)   # 화면 왼쪽(슬라이드 쪽) 손
+    gO = "L" if gS == "R" else "R"
+    def g_reset():
+        for b in PBg: b.matrix_basis = gA[b.name]
+        bpy.context.view_layer.update()
+    def g_palm(sd, tg):
+        if sd not in palm: return
+        bpy.context.view_layer.update()
+        hpb_ = B(f"Hand.{sd}"); ax_ = (W(B(f"Middle1.{sd}")) - W(hpb_)).normalized()
+        n_ = palm_now(sd); tg_ = mathutils.Vector(tg).normalized(); tg_ = (tg_ - ax_ * ax_.dot(tg_)).normalized(); n_ = (n_ - ax_ * ax_.dot(n_)).normalized()
+        ang_ = math.atan2(ax_.dot(n_.cross(tg_)), n_.dot(tg_))
+        R_ = (MWi.to_3x3() @ mathutils.Matrix.Rotation(ang_, 3, ax_) @ MW.to_3x3()).to_4x4()
+        hpb_.matrix = mathutils.Matrix.Translation(hpb_.head) @ R_ @ mathutils.Matrix.Translation(-hpb_.head) @ hpb_.matrix; bpy.context.view_layer.update()
+    def g_arm(sd, up, fo, hd, tg, fing=0.10):
+        sg = 1 if (MW @ PBg[f"UpperArm.{sd}"].head).x > 0 else -1
+        for b in PBg:
+            if b.name.endswith("." + sd) and not b.name.startswith(("UpperLeg", "LowerLeg", "Foot")): b.matrix_basis = mathutils.Matrix.Identity(4)
+        bpy.context.view_layer.update()
+        aim_bone([f"UpperArm.{sd}"], (sg * up[0], up[1], up[2]), [f"ForeArm.{sd}"])
+        aim_bone([f"ForeArm.{sd}"], (sg * fo[0], fo[1], fo[2]), [f"Hand.{sd}"])
+        aim_bone([f"Hand.{sd}"], (sg * hd[0], hd[1], hd[2]), [f"Middle1.{sd}"])
+        g_palm(sd, (sg * tg[0], tg[1], tg[2]))
+        if fing == "하나":
+            curl(sd, 0.95, thumb=0.6, only=("Middle", "Ring", "Little", "Thumb")); curl(sd, 0.04, only=("Index",))
+        else: curl(sd, fing, thumb=0.02)
+    for kind in sorted(set(k for _, k in GEST)):
+        g_reset()
+        if kind == "안내":
+            GV_ = [float(v) for v in a[a.index("--안내팔") + 1].split(",")] if "--안내팔" in a else [0.35, -0.45, -0.82, 0.62, -0.72, 0.22, 0.70, -0.60, 0.30]
+            g_arm(gS, GV_[0:3], GV_[3:6], GV_[6:9], (0, -0.55, 0.85))
+        elif kind == "두손":                 # 두 손을 배 앞으로 내밀어 손바닥을 위로 (설명할 때)
+            for sd in (gS, gO): g_arm(sd, (0.20, -0.30, -0.93), (0.10, -0.93, 0.30), (0.25, -0.90, 0.18), (0.0, -0.25, 1.0), 0.15)
+        elif kind == "펼침":                 # 두 팔을 양옆으로 살짝 펼침 (모두·함께)
+            for sd in (gS, gO): g_arm(sd, (0.42, -0.18, -0.89), (0.68, -0.62, 0.15), (0.75, -0.50, 0.10), (0.0, -0.45, 0.9), 0.12)
+        elif kind == "손가락":               # 슬라이드 쪽 손 검지를 어깨 높이로 세움 (첫째·중요·퀴즈)
+            g_arm(gS, (0.28, -0.40, -0.87), (0.10, -0.35, 0.93), (0.02, -0.18, 0.98), (0.0, -1.0, 0.0), "하나")
+        elif kind == "가슴":                 # 슬라이드 반대쪽 손을 가슴에 얹음 (마음·존중)
+            g_arm(gO, (0.30, -0.30, -0.90), (-0.72, -0.42, 0.55), (-0.85, -0.25, 0.40), (0.0, 1.0, 0.0), 0.12)
+        else: print("손짓: 모르는 종류", kind); continue
+        gB = {b.name: b.matrix_basis.copy() for b in PBg}
+        GPOSES[kind] = [(n, gA[n].decompose(), gB[n].decompose()) for n in gA if gA[n] != gB[n]]
+        GBONES |= {n for n, _, _ in GPOSES[kind]}
+    g_reset()
+    print("손짓:", {k: len(v) for k, v in GPOSES.items()}, "때", GEST)
+def gest_apply(i):
+    """그 장의 손짓을 섞어 적용. 돌려주는 값 = 안내 손짓의 세기(고개를 슬라이드 쪽으로)"""
+    if not GPOSES: return 0.0
+    t = i / 24.0; best = (0.0, None)
+    for t0, k in GEST:
+        if k not in GPOSES: continue
+        u0, hold, d0 = GDUR.get(k, (0.5, 1.8, 0.6)); u = t - t0
+        if 0 <= u < u0: v = u / u0
+        elif u0 <= u < u0 + hold: v = 1.0
+        elif u0 + hold <= u < u0 + hold + d0: v = 1 - (u - u0 - hold) / d0
+        else: continue
+        v = v * v * (3 - 2 * v)
+        if v > best[0]: best = (v, k)
+    w, k = best
+    if w <= 0 and WALK: return 0.0
+    PBg = arm.pose.bones
+    for n in GBONES: PBg[n].matrix_basis = gA[n]
+    if k:
+        for n, (la, ra, sa), (lb, rb, sb) in GPOSES[k]:
+            PBg[n].matrix_basis = mathutils.Matrix.LocRotScale(la.lerp(lb, w), ra.slerp(rb, w), sa.lerp(sb, w))
+    bpy.context.view_layer.update()
+    if k == "안내": GXN[0] = -1; return w
+    return 0.0
 # ── 이(치아, --이): 모델엔 입 안이 어두운 면뿐 → 윗니·아랫니를 곡선(치열궁)을 따라 가지런히 만들어 머리에 붙임 (2026-11-25)
 #   윗니는 머리에 고정, 아랫니는 '입 벌림' 모양 키로 아랫입술을 따라 내려감. 크기는 입 너비에 맞춰 늘고 줄음
 if "--이" in a and any(o.type == "MESH" and o.name.startswith("Teeth") for o in objs):
@@ -1010,6 +1085,7 @@ def face(i):
     set_shape("Blink", blink_v(t))
     for nm_, v_ in EXPR: set_shape(nm_, v_)               # --표정 mouthSmileLeft=0.6,… : 늘 띄울 얼굴 표정(모양 키 이름=값)
     GWN[0] = guide_apply(i)
+    if GEST: GWN[0] = max(GWN[0], gest_apply(i))
     if HEAD_MOVE: head_move(i)
 
 os.makedirs(folder, exist_ok=True)
