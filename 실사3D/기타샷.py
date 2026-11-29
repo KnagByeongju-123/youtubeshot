@@ -494,7 +494,9 @@ if VIDEO:                                                          # 장마다 �
     for i in range(i0, min(i1, N)):
         hands(i / FPS); face(i / FPS); bpy.context.view_layer.update()
         if ORBIT:                                                    # 카메라가 인물 둘레를 한 바퀴 (앞에서 시작해 인물 왼쪽으로 돌아감)
-            an = 2 * math.pi * i / N; cam.location = (3.4 * math.sin(an), -3.4 * math.cos(an), 1.35)
+            ARC = float(opt("--오르빗각", "120"))                        # 360 = 한 바퀴. 그보다 작으면 앞쪽에서 ±각/2 만큼 천천히 오감(노래하는 얼굴이 늘 보이게, 사용자 2026-11-29)
+            an = 2 * math.pi * i / N if ARC >= 360 else math.radians(ARC / 2) * math.sin(2 * math.pi * i / N)
+            cam.location = (3.4 * math.sin(an), -3.4 * math.cos(an), 1.35)
             cam.rotation_euler = (V((0, 0, 0.98)) - cam.location).to_track_quat("-Z", "Y").to_euler()
         sc.render.filepath = os.path.join(os.path.abspath(folder), f"f{i:04d}.png"); bpy.ops.render.render(write_still=True)
         if i % 12 == 0: print("찍음", i, "/", N, flush=True)
