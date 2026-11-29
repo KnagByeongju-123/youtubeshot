@@ -17,7 +17,7 @@ PLACE = ["--장소", "kloofendal_48d_partly_cloudy_puresky", "--세상빛", "0.5
 CHAPTERS = ["들어가며", "직장 내 성희롱이란", "이런 것도 성희롱입니다", "사례로 살펴보기", "피해를 당했거나 목격했다면",
             "회사의 의무와 2차 피해 금지", "함께 풀어 보는 퀴즈", "마치며"]
 # 문장마다 카드에 적을 짧은 말 (시각표 순서와 같음)
-CARDS = ["직장 내 성희롱 예방", "남녀고용평등법 · 해마다 1회 이상 의무교육", "핵심 = 서로를 존중하는 일터", "뜻 · 판단 기준 · 사례 · 대처 · 회사의 할 일",
+CARDS = ["성희롱은 상처와 불신을 남깁니다", "남녀고용평등법 · 해마다 1회 이상 의무교육", "핵심 = 서로를 존중하는 일터", "뜻 · 판단 기준 · 사례 · 대처 · 회사의 할 일",
          "지위 이용·업무 관련 + 성적 언동 → 굴욕감·혐오감", "성적 요구 거부 → 고용상 불이익도 포함", "기준 = 행위자 의도가 아닌 피해자 입장", "평균적인 사람이 느낄 만하다면 성희롱",
          "세 가지 모습", "① 말: 외모 평가 · 음담패설 · 성적 질문", "② 눈: 음란한 사진·영상 · 메신저 전송", "③ 몸: 원하지 않는 신체 접촉", "회식 · 출장 · 단체 대화방도 해당",
          "사례: 회식 자리 술 따르기 강요", "싫다는 표정에도 '분위기 맞추기도 일'", "의도와 상관없이 지위 이용 성희롱",
@@ -77,6 +77,12 @@ def scenes(tl, total):
         gs = []; last = -9; shown = []
         for j, (s0, s1, txt, cc) in enumerate(tl):
             if cc != c: continue
+            if j == 0:                                     # 시작: 인사(허리 숙임, --인사) 뒤 이유를 말하며 두 손·가슴·펼침 (사용자 2026-11-29)
+                for frac, kd in ((None, "두손"), (0.42, "가슴"), (0.78, "펼침")):
+                    tt = s0 + 3.4 if frac is None else s0 + (s1 - s0) * frac
+                    t = tt - f0 / FPS
+                    if t - last >= 4.6: gs.append(f"{t:.2f}:{kd}"); last = t
+                continue
             if j in PICS: kind = "돌아보기"
             else:
                 shown.append(j); pos = len(shown[-4:]) - 1     # 켜진 상자가 몇 번째 줄인지 (슬라이드와 같게 최근 4개)
@@ -99,6 +105,22 @@ def slides(tl):
     BG1, BG2, ACC, INK, SUB = (238, 243, 250), (214, 226, 242), (40, 90, 170), (28, 36, 52), (90, 104, 128)
     L, R = 26, W - AW - 10
     for k, (s0, s1, txt, c) in enumerate(tl):
+        if k == 0 and os.path.exists(os.path.join(HERE, "_회사", "visual01.jpg")):   # 시작 인사 화면: 회사 홈페이지(tjdt.co.kr) 배경·로고 (사용자 2026-11-29)
+            bg = Image.open(os.path.join(HERE, "_회사", "visual01.jpg")).convert("RGB")
+            bw, bh = bg.size; sc = max(W / bw, H / bh); bg = bg.resize((int(bw * sc) + 1, int(bh * sc) + 1), Image.LANCZOS)
+            bg = bg.crop((0, 0, W, H)); im = Image.blend(bg, Image.new("RGB", (W, H), (10, 18, 34)), 0.45)
+            ov = Image.new("RGBA", (W, H), (0, 0, 0, 0)); od = ImageDraw.Draw(ov)
+            for x in range(W):                                  # 왼쪽을 더 어둡게 (글자가 잘 보이게)
+                od.line([(x, 0), (x, H)], fill=(8, 14, 28, int(150 * max(0, 1 - x / (W * 0.75)))))
+            im = im.convert("RGBA"); im.alpha_composite(ov)
+            lg = Image.open(os.path.join(HERE, "_회사", "logo_w.png")).convert("RGBA"); im.alpha_composite(lg, (L, 22))
+            d = ImageDraw.Draw(im)
+            d.text((L, 120), "직장 내 성희롱", font=F(FB, 34), fill=(255, 255, 255))
+            d.text((L, 162), "예방교육", font=F(FB, 34), fill=(255, 255, 255))
+            d.rectangle([L, 212, L + 48, 216], fill=(70, 130, 230))
+            d.text((L, 228), "법정 의무교육 · 연 1회 이상", font=F(FR, 14), fill=(210, 220, 236))
+            d.text((L, 250), "태진다이텍 임직원 교육", font=F(FR, 14), fill=(210, 220, 236))
+            im.convert("RGB").save(os.path.join(HERE, "_슬라이드", f"s_{k:03d}.png")); continue
         im = Image.new("RGB", (W, H)); d = ImageDraw.Draw(im)
         for y in range(H):
             t = y / H; d.line([(0, y), (W, y)], fill=tuple(int(BG1[i] * (1 - t) + BG2[i] * t) for i in range(3)))
@@ -172,6 +194,7 @@ def shoot(pi):
         base += ["--입방식", "15", "--입속", "100,16,28", "--입세기", "0.5"]
     elif MD_ in ("여자아나운서3", "여자아나운서4"):           # 입 15가지 + 입 안 주머니가 있음 (애니3D.md, 4번 = 뼈 없는 GLB 를 리깅한 긴 생머리 남색 정장)
         base += ["--입방식", "15"]
+    if p["장면"] == 0: base += ["--인사", "0.6", "--인사각", "28"]   # 시작 인사: 허리 숙여 (사용자 2026-11-29)
     if s["걷기"]: base += ["--걷기", "--걸음수", str(NSTEP), "--보폭", str(STEP), "--모아걷기", "0.85", "--고정카메라", " " + CAM_WALK]
     else: base += ["--고정카메라", " " + CAM_STD]
     if s.get("손짓"): base += ["--손짓", ",".join(s["손짓"])]
