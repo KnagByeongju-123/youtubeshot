@@ -48,7 +48,7 @@ if opt("--의상", "0") in OUTFITS:
                 rgb[:] = rgb * (1 - m[:, None]) + np.clip(newc, 0, 1) * m[:, None]
                 img.pixels.foreach_set(px.reshape(-1)); img.update(); print(f"  의상 {opt('--의상', '0')}: {img.name} 의 {m.mean() * 100:.0f}% 를 바꿈")
 # 피부를 조금 어둡고 따뜻하게 (사용자 2026-11-29 '얼굴 조명이 너무 밝아 인형처럼 보임' — 조명을 낮춰도 피부 그림이 하얘서 그대로였음)
-SKIN = float(opt("--피부", "0.82"))
+SKIN = float(opt("--피부", "1.0"))      # 기본은 원래 피부색 (사용자 2026-11-29 '피부색은 복귀') — 0.82 등으로 낮출 수 있음
 if SKIN != 1.0:
     import numpy as np
     for img in list(bpy.data.images):
