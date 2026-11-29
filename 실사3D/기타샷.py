@@ -757,6 +757,51 @@ def film_cam(t):
 def apply_cam(loc, tgt, lens, fst):
     cam.location = loc; cam.data.lens = lens; cam.rotation_euler = (tgt - loc).to_track_quat("-Z", "Y").to_euler()
     cam.data.dof.use_dof = True; cam.data.dof.focus_distance = (tgt - loc).length; cam.data.dof.aperture_fstop = fst
+# ── 걷기·들썩임 (사용자 2026-11-29 샹송 편 '조금씩 부드럽게 걸어가는 장면도 괜찮고 기타를 상하로 조금씩 움직이는 것도 좋을 듯')
+#   --걷기 "5-14,30-40": 그 초 구간에 앞(카메라 정면 쪽)으로 천천히 걸음(1초 동안 천천히 출발·멈춤, --걸음빠르기 m/s, --보폭 m)
+#   발은 디딘 자리에 붙어 있고(미끄러지지 않게) 다른 발이 들려 앞으로 — 다리는 두 마디 IK. 몸·기타·끈·카메라가 같이 옮겨 감
+#   --들썩임 m: 박마다 몸과 기타가 살짝 내려앉았다 올라옴(무릎이 살짝 굽음), --기타끄덕 °: 두 박마다 기타 목이 살짝 오르내림
+WALK = [tuple(float(x) for x in w_.split("-")) for w_ in opt("--걷기", "").split(",") if w_]
+WV, WL = float(opt("--걸음빠르기", "0.25")), float(opt("--보폭", "0.30")); BOB = float(opt("--들썩임", "0.010")); GT = math.radians(float(opt("--기타끄덕", "1.5")))
+WDIR = V((0, -1, 0)); _TS = np.arange(0, 600, 1 / 240.0)
+def _wenv(t): return max([_ease((t - a_) / 1.0) * _ease((b_ - t) / 1.0) for a_, b_ in WALK] or [0.0])
+_SC = np.cumsum([WV * _wenv(x) / 240 for x in _TS]) if WALK else None
+MV = {}
+def leg_to(sd, ank, pole):
+    S = W(f"UpperLeg.{sd}"); l1 = (W(f"LowerLeg.{sd}") - S).length; l2 = (W(f"Foot.{sd}") - W(f"LowerLeg.{sd}")).length
+    d = min((ank - S).length, (l1 + l2) * 0.999); u = (ank - S).normalized(); a_ = (l1 * l1 - l2 * l2 + d * d) / (2 * d); h_ = math.sqrt(max(l1 * l1 - a_ * a_, 0))
+    p = pole - S; p = (p - u * p.dot(u)).normalized(); E = S + u * a_ + p * h_
+    aim(f"UpperLeg.{sd}", f"LowerLeg.{sd}", E - S); aim(f"LowerLeg.{sd}", f"Foot.{sd}", ank - W(f"LowerLeg.{sd}"))
+def body_move(t):
+    """그 초의 몸 옮김(걷기 거리 + 들썩임)을 몸·기타·끈·그림자판에 넣고 옮긴 양을 돌려줌"""
+    if t is None or SIT or not (WALK or BOB > 0 or GT > 0): return V((0, 0, 0))
+    if not MV:
+        MV["G"] = G.matrix_world.copy(); so_ = bpy.data.objects.get("가죽끈"); MV["끈"] = (so_, so_.matrix_world.copy() if so_ else None)
+        sh_ = bpy.data.objects.get("Plane"); MV["판"] = (sh_, sh_.location.copy() if sh_ else None)
+        for n_ in ("Hips", "UpperLeg.L", "UpperLeg.R", "LowerLeg.L", "LowerLeg.R", "Foot.L", "Foot.R"): MV[n_] = PB[n_].matrix_basis.copy()
+        bpy.context.view_layer.update()
+        for sd in "LR": MV["발" + sd] = W(f"Foot.{sd}"); MV["발방향" + sd] = (MW.to_3x3() @ PB[f"Foot.{sd}"].matrix.to_3x3()).to_quaternion()
+        MV["중심"] = G.matrix_world.translation.copy()
+    for n_ in ("Hips", "UpperLeg.L", "UpperLeg.R", "LowerLeg.L", "LowerLeg.R", "Foot.L", "Foot.R"): PB[n_].matrix_basis = MV[n_]
+    bpy.context.view_layer.update()
+    bt = CODE["박초"] if CODE else 0.6
+    s_ = float(np.interp(t, _TS, _SC)) if WALK else 0.0; e_ = _wenv(t) if WALK else 0.0; ph = s_ / (2 * WL)
+    dz = -BOB * (0.5 + 0.5 * math.cos(2 * math.pi * t / bt)) - 0.012 * e_ * (0.5 - 0.5 * math.cos(4 * math.pi * ph))
+    off = WDIR * s_ + V((0, 0, dz))
+    pb = PB["Hips"]; pb.matrix = mathutils.Matrix.Translation(MWi.to_3x3() @ off) @ pb.matrix; bpy.context.view_layer.update()
+    for sd, o_ in (("L", 0.0), ("R", 0.5)):
+        c_ = ph + o_; n_ = math.floor(c_); f_ = c_ - n_
+        if f_ < 0.6: P = (n_ - o_ + 0.3) * 2 * WL; lift = 0.0; tip = 0.0
+        else: uu = (f_ - 0.6) / 0.4; P = (n_ - o_ + 0.3 + _ease(uu)) * 2 * WL; lift = 0.05 * math.sin(math.pi * uu); tip = math.sin(math.pi * uu)
+        ank = MV["발" + sd] + WDIR * (s_ + e_ * (P - s_)) + V((0, 0, lift * e_))
+        leg_to(sd, ank, W(f"LowerLeg.{sd}") + WDIR * 0.6 + V((0, 0, 0.1))); bpy.context.view_layer.update()
+        q0 = MV["발방향" + sd] if tip * e_ < 1e-3 else mathutils.Quaternion(V((1, 0, 0)), math.radians(-12) * tip * e_) @ MV["발방향" + sd]
+        cur = (MW.to_3x3() @ PB[f"Foot.{sd}"].matrix.to_3x3()).to_quaternion(); rot_world(f"Foot.{sd}", q0 @ cur.inverted())
+    c0 = MV["중심"]; nrm = (MV["G"].to_3x3() @ V((0, 0, 1))).normalized(); tl = GT * math.sin(math.pi * t / bt)
+    G.matrix_world = mathutils.Matrix.Translation(off) @ mathutils.Matrix.Translation(c0) @ mathutils.Matrix.Rotation(tl, 4, nrm) @ mathutils.Matrix.Translation(-c0) @ MV["G"]
+    if MV["끈"][0]: MV["끈"][0].matrix_world = mathutils.Matrix.Translation(off) @ MV["끈"][1]
+    if MV["판"][0]: MV["판"][0].location = MV["판"][1] + V((off.x, off.y, 0))
+    bpy.context.view_layer.update(); return off
 if VIDEO:                                                          # 장마다 손을 다시 맞추고 상반신 구도로 찍음 → f0000.png …
     FPS = 24; N = int(float(opt("--초", str(CODE["길이초"]) if CODE else "4")) * FPS); i0, i1 = int(opt("--시작장", "0")), int(opt("--끝장", str(N)))
     ORBIT = opt("--구도", "상반신") == "오르빗"
@@ -766,21 +811,26 @@ if VIDEO:                                                          # 장마다 �
         cam.location = mid + V((-0.08, -1.05, 0.22)); cam.rotation_euler = (mid - cam.location).to_track_quat("-Z", "Y").to_euler()
     else:
         cam.data.lens = 58; cam.location = (0.16, -2.45, 1.2); cam.rotation_euler = (V((0.16, 0, 1.08)) - cam.location).to_track_quat("-Z", "Y").to_euler()
-    bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE")
+    bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE"); CAMB = cam.location.copy()
     for i in ([int(x) for x in opt("--장목록", "").split(",")] if "--장목록" in a else range(i0, min(i1, N))):   # --장목록 12,40,…: 그 장들만 (확인용)
-        hands(i / FPS); face(i / FPS); bg(i / FPS); bpy.context.view_layer.update()
-        if opt("--구도", "") == "영화": apply_cam(*film_cam(i / FPS))
+        off_ = body_move(i / FPS); offc_ = off_ * float(opt("--카메라따라", "0.6")); hands(i / FPS); face(i / FPS); bg(i / FPS); bpy.context.view_layer.update()
+        if opt("--구도", "") == "영화": l_, t_, ln_, fs_ = film_cam(i / FPS); apply_cam(l_ + offc_, t_ + offc_, ln_, fs_)
         if ORBIT:                                                    # 카메라가 인물 둘레를 한 바퀴 (앞에서 시작해 인물 왼쪽으로 돌아감)
             ARC = float(opt("--오르빗각", "120"))                        # 360 = 한 바퀴. 그보다 작으면 앞쪽에서 ±각/2 만큼 천천히 오감(노래하는 얼굴이 늘 보이게, 사용자 2026-11-29)
             an = 2 * math.pi * i / N if ARC >= 360 else math.radians(ARC / 2) * math.sin(2 * math.pi * i / N)
+            an += math.radians(float(opt("--오르빗중심", "0")))                 # 가운데 각도 (45 = 인물 왼쪽 앞)
             cam.location = (3.4 * math.sin(an), -3.4 * math.cos(an), 1.35)
-            cam.rotation_euler = (V((0, 0, 0.98)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+            cam.rotation_euler = (V((0, 0, 0.98)) - cam.location).to_track_quat("-Z", "Y").to_euler(); cam.location += offc_
+        if not ORBIT and opt("--구도", "") != "영화": cam.location = CAMB + offc_
         sc.render.filepath = os.path.join(os.path.abspath(folder), f"f{i:04d}.png"); bpy.ops.render.render(write_still=True)
         if i % 12 == 0: print("찍음", i, "/", N, flush=True)
     SHOTS = []
 if "--입장면초" in a:                                               # 정지 샷에서 그 초의 손·입 모양으로 (확인용)
     bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE"); hands(float(opt("--입장면초", "0"))); face(float(opt("--입장면초", "0"))); bpy.ops.object.mode_set(mode="OBJECT"); bpy.context.view_layer.update()
 bg(float(opt("--입장면초", "0")))
+OFF_ = V((0, 0, 0))
+if "--입장면초" in a and SHOTS:
+    bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE"); OFF_ = body_move(float(opt("--입장면초", "0"))); hands(float(opt("--입장면초", "0"))); bpy.ops.object.mode_set(mode="OBJECT"); bpy.context.view_layer.update()
 for shot in SHOTS:
     if shot == "전신": cam.data.lens = 85; cam.location = (0.0, -4.6, 0.95); tgt = V((0.0, 0, 0.84))
     elif shot == "상반신": cam.data.lens = 58; cam.location = (0.16, -2.45, 1.2); tgt = V((0.16, 0, 1.08))
@@ -789,7 +839,7 @@ for shot in SHOTS:
     elif shot == "옆":                                            # 인물 왼쪽 앞 45° 에서 (기타·팔이 몸을 뚫는지 확인)
         cam.data.lens = 50; cam.location = (1.7, -1.7, 1.25); tgt = V((0.0, 0, 1.05))
     elif shot.startswith("영화"):                                    # 영화식 카메라의 그 초 장면 (확인용)
-        apply_cam(*film_cam(float(shot[2:]))); sc.render.filepath = os.path.join(os.path.abspath(folder), f"기타_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", shot); continue
+        l_, t_, ln_, fs_ = film_cam(float(shot[2:])); apply_cam(l_ + OFF_, t_ + OFF_, ln_, fs_); sc.render.filepath = os.path.join(os.path.abspath(folder), f"기타_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", shot); continue
     elif shot.startswith("오르빗"):                                   # 오르빗 한 장 (오르빗30 = 30° 돈 자리)
         an = math.radians(float(shot[3:] or 0)); cam.data.lens = 40; cam.location = (3.4 * math.sin(an), -3.4 * math.cos(an), 1.35); tgt = V((0, 0, 0.98))
     elif shot in ("앉음", "앉음옆"):                                  # 앉은 전신 (벤치까지) — 앞 / 왼쪽 앞 40°
@@ -807,5 +857,6 @@ for shot in SHOTS:
     elif shot == "왼손뒤":                                       # 확인용: 왼손을 뒤(몸 쪽) 위에서 가까이
         hl = MW @ PB["Hand.L"].head; cam.data.lens = 50; cam.location = hl + V((0.25, 0.45, 0.25)); tgt = hl + V((0.0, 0.0, 0.03))
     else: continue
+    cam.location = V(cam.location) + OFF_; tgt = tgt + OFF_
     cam.rotation_euler = (tgt - cam.location).to_track_quat("-Z", "Y").to_euler()
     sc.render.filepath = os.path.join(os.path.abspath(folder), f"기타_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", sc.render.filepath)
