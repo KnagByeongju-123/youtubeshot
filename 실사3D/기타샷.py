@@ -443,6 +443,44 @@ if os.environ.get("DBG_HIDE"):
 # ── 찍기 ──
 cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); sc.collection.objects.link(cam); sc.camera = cam
 os.makedirs(folder, exist_ok=True)
+# ── 입·눈 (노래 립싱크, 사용자 2026-11-29): 애니3D/입모양_프레임.py 결과(--입)로 15가지 입 모양 + 눈 깜빡임 — 야외_오르빗.py 의 face() 와 같은 방식
+LIP = _json.load(open(opt("--입", ""), encoding="utf-8")) if "--입" in a else None
+LIP_T0 = float(opt("--입시작", "0"))                              # 입 모양 첫 장 = 영상 몇 초
+keyed = [o for o in objs if o.type == "MESH" and o.data.shape_keys]
+for o in keyed: o.data.shape_keys.animation_data_clear()
+def set_shape(name, v):
+    for o in keyed:
+        kb = o.data.shape_keys.key_blocks.get(name)
+        if kb is not None:
+            if v < kb.slider_min: kb.slider_min = -1.0
+            kb.value = v
+import random as _rnd
+_rg = _rnd.Random(7); BLINKS = []; _tb = 1.3
+while _tb < 600: BLINKS.append(_tb); _tb += _rg.uniform(2.5, 5.5)
+def blink_v(t):
+    v = 0.0
+    for c in BLINKS:
+        d = t - c
+        if -0.06 < d <= 0: v = max(v, 1 + d / 0.06)
+        elif 0 < d < 0.11: v = max(v, 1 - d / 0.11)
+    return v
+PUCK = (0.75, 0.5, 0.9); MS = float(opt("--입세기", "0.8"))
+def face(t):
+    if LIP:
+        i = int(round((t - LIP_T0) * LIP["fps"])); lf = LIP["frames"][i] if 0 <= i < len(LIP["frames"]) else [0.0] * 15
+        if len(lf) >= 15:
+            aa, ih, ou, ee, oh, pp, dd, nn, rr, ss, ch, kk = lf[3:15]
+            set_shape("MouthWide", ih * MS); set_shape("AA_VI_11_E", ee * MS)
+            ro, ru = min(1.0, oh * 1.3), min(1.0, ou * 1.3); rr_ = max(ro, ru)
+            set_shape("HB_07_MouthSmile", -0.45 * rr_); set_shape("AA_VI_13_O", 0.4 * ro); set_shape("AK_32_MouthFunnel", 0.5 * ro)
+            set_shape("AU_18_LipPuckerer", PUCK[0] * ru); set_shape("AU_22_LipFunneler", 0.3 * ro + PUCK[1] * ru)
+            set_shape("MouthOpen", aa * MS * (1 - 0.5 * rr_)); set_shape("MouthRound", 0.0)
+            set_shape("AA_VI_01_PP", pp * 0.6); set_shape("AU_24_LipPressor", pp * 0.5)
+            set_shape("AA_VI_04_DD", dd * 0.6 * MS); set_shape("AA_VI_08_nn", nn * 0.6 * MS); set_shape("AA_VI_09_RR", rr * 0.6 * MS)
+            set_shape("AA_VI_07_SS", ss * 0.7 * MS); set_shape("AA_VI_06_CH", ch * 0.7 * MS); set_shape("AA_VI_05_KK", kk * 0.5 * MS)
+        else:
+            set_shape("MouthOpen", lf[0] * MS); set_shape("MouthWide", lf[1] * MS); set_shape("MouthRound", lf[2] * MS)
+    set_shape("Blink", blink_v(t))
 if VIDEO:                                                          # 장마다 손을 다시 맞추고 상반신 구도로 찍음 → f0000.png …
     FPS = 24; N = int(float(opt("--초", str(CODE["길이초"]) if CODE else "4")) * FPS); i0, i1 = int(opt("--시작장", "0")), int(opt("--끝장", str(N)))
     ORBIT = opt("--구도", "상반신") == "오르빗"
@@ -454,13 +492,15 @@ if VIDEO:                                                          # 장마다 �
         cam.data.lens = 58; cam.location = (0.16, -2.45, 1.2); cam.rotation_euler = (V((0.16, 0, 1.08)) - cam.location).to_track_quat("-Z", "Y").to_euler()
     bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE")
     for i in range(i0, min(i1, N)):
-        hands(i / FPS); bpy.context.view_layer.update()
+        hands(i / FPS); face(i / FPS); bpy.context.view_layer.update()
         if ORBIT:                                                    # 카메라가 인물 둘레를 한 바퀴 (앞에서 시작해 인물 왼쪽으로 돌아감)
             an = 2 * math.pi * i / N; cam.location = (3.4 * math.sin(an), -3.4 * math.cos(an), 1.35)
             cam.rotation_euler = (V((0, 0, 0.98)) - cam.location).to_track_quat("-Z", "Y").to_euler()
         sc.render.filepath = os.path.join(os.path.abspath(folder), f"f{i:04d}.png"); bpy.ops.render.render(write_still=True)
         if i % 12 == 0: print("찍음", i, "/", N, flush=True)
     SHOTS = []
+if "--입장면초" in a:                                               # 정지 샷에서 그 초의 손·입 모양으로 (확인용)
+    bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE"); hands(float(opt("--입장면초", "0"))); face(float(opt("--입장면초", "0"))); bpy.ops.object.mode_set(mode="OBJECT"); bpy.context.view_layer.update()
 for shot in SHOTS:
     if shot == "전신": cam.data.lens = 85; cam.location = (0.0, -4.6, 0.95); tgt = V((0.0, 0, 0.84))
     elif shot == "상반신": cam.data.lens = 58; cam.location = (0.16, -2.45, 1.2); tgt = V((0.16, 0, 1.08))
