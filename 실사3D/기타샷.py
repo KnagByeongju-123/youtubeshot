@@ -47,6 +47,19 @@ if opt("--의상", "0") in OUTFITS:
                 newc = newc * (1 - 0.6 * fl.reshape(-1, 1)) + (np.array((176, 150, 112), np.float32) / 255)[None, :] * fac[:, None] * 0.6 * fl.reshape(-1, 1)
                 rgb[:] = rgb * (1 - m[:, None]) + np.clip(newc, 0, 1) * m[:, None]
                 img.pixels.foreach_set(px.reshape(-1)); img.update(); print(f"  의상 {opt('--의상', '0')}: {img.name} 의 {m.mean() * 100:.0f}% 를 바꿈")
+# 피부를 조금 어둡고 따뜻하게 (사용자 2026-11-29 '얼굴 조명이 너무 밝아 인형처럼 보임' — 조명을 낮춰도 피부 그림이 하얘서 그대로였음)
+SKIN = float(opt("--피부", "0.82"))
+if SKIN != 1.0:
+    import numpy as np
+    for img in list(bpy.data.images):
+        if img.colorspace_settings.name != "sRGB" or img.size[0] * img.size[1] < 512 * 512: continue
+        w_, h_ = img.size; px = np.empty(w_ * h_ * 4, np.float32); img.pixels.foreach_get(px); px = px.reshape(-1, 4); rgb = px[:, :3]
+        r_, g_, b_ = rgb[:, 0], rgb[:, 1], rgb[:, 2]
+        skin = (r_ > 0.45) & (r_ > g_) & (g_ > b_) & (r_ - b_ > 0.06) & (r_ - b_ < 0.45)            # 밝은 살구색 = 피부
+        if skin.mean() < 0.01: continue
+        rgb[skin] = rgb[skin] * np.array([SKIN, SKIN * 0.97, SKIN * 0.93], np.float32)
+        img.pixels.foreach_set(px.reshape(-1)); img.update(); print(f"  피부 {img.name}: {skin.mean() * 100:.0f}% 를 {SKIN} 배로")
+sc.view_settings.exposure = float(opt("--노출", "-0.3"))
 roots = [o for o in objs if o.parent is None]; bpy.context.view_layer.update()
 zs = [(o.matrix_world @ V(c)).z for o in objs if o.type == "MESH" for c in o.bound_box]
 s_ = HEIGHT / (max(zs) - min(zs))
@@ -67,8 +80,8 @@ if opt("--조명", "렘브란트") == "무대":
     wd.node_tree.nodes["Background"].inputs[0].default_value = (0.0015, 0.0018, 0.003, 1)
     # 주 조명 = 렘브란트 각도(얼굴 기준 카메라 왼쪽 45°·위 45°) 스포트, 역광 = 뒤 오른쪽 위에서 푸르스름하게(머리·어깨 윤곽), 보조는 아주 약하게
     #   (사용자 2026-11-29: 얼굴이 너무 밝음 → '조명은 렘브란트, 역광도 좀 있는 게 낫지 않아?')
-    SPW = float(opt("--빛", "1200")); fz = 1.50; dk = 2.6; hk = dk * math.cos(math.radians(45))      # 얼굴 조명 조금 낮춤 (사용자 2026-11-29, 1500 → 1200)
-    spot("무대주", (-hk * math.sin(math.radians(45)), -hk * math.cos(math.radians(45)), fz + dk * math.sin(math.radians(45))), SPW, 30, (0, 0, 1.25), color=(1.0, 0.88, 0.72))
+    SPW = float(opt("--빛", "750")); fz = 1.50; dk = 2.6; hk = dk * math.cos(math.radians(45))      # 얼굴 조명 낮춤 (사용자 2026-11-29: 1500 → 1200 → 750 '얼굴이 너무 밝아 인형처럼 보임')
+    spot("무대주", (-hk * math.sin(math.radians(45)), -hk * math.cos(math.radians(45)), fz + dk * math.sin(math.radians(45))), SPW, 30, (0, 0, float(opt("--빛중심", "1.05"))), color=(1.0, 0.88, 0.72))   # 중심을 가슴 쪽으로 — 얼굴은 빛 가장자리에서 부드럽게
     spot("역광", (0.9, 2.0, 3.3), SPW * float(opt("--역광", "0.8")), 24, (0, 0, 1.35), color=(0.65, 0.78, 1.0))
     area("무대보조", (1.9, -2.2, 1.3), SPW * 0.012, 2.0, aim=(0, 0, 1.3), color=(0.9, 0.94, 1.0))
     bpy.ops.mesh.primitive_plane_add(size=16, location=(0, 0, 0)); fl_ = bpy.context.object; fm_ = bpy.data.materials.new("무대바닥"); fm_.use_nodes = True
