@@ -1,4 +1,4 @@
-"""사내 성희롱 예방교육 영상 (여자아나운서1 — 사용자 2026-11-29 다시 1번, 사례·퀴즈는 애니 그림, 시험용 640×360, 약 5분) — 여러 세션이 나눠 찍도록 조각으로 나눔 (사용자 2026-11-28)
+"""사내 성희롱 예방교육 영상 (여자아나운서4 — 사용자 2026-11-29 4번·상자 가리키기·돌아보기, 사례·퀴즈는 애니 그림, 시험용 640×360, 약 5분) — 여러 세션이 나눠 찍도록 조각으로 나눔 (사용자 2026-11-28)
    화면: 왼쪽 슬라이드(장 제목 + 문장마다 하나씩 늘어나는 카드) + 오른쪽 투명 배경 3D 아나운서(256×360) + 아래 한 줄 자막
    아나운서: 장마다 처음에 네 걸음 걸어 나옴(--걷기), 그 뒤는 차렷 + 문장 시작 때 손으로 슬라이드 안내(--안내), 말에 맞춘 입·눈 깜빡임
    사용:
@@ -71,17 +71,23 @@ def scenes(tl, total):
     for k, c in enumerate(cs):
         f0 = 0 if k == 0 else int(round((starts[c] - 0.8) * FPS))
         f1 = total if k == len(cs) - 1 else int(round((starts[cs[k + 1]] - 0.8) * FPS))
-        walk = k > 0
-        # 손짓(사용자 2026-11-28 '손 동작 더 다양하게'): 문장마다 내용에 맞는 손짓 + 긴 문장은 중간에 하나 더. 손짓끼리 4초 이상 떨어지게
-        gs = []; last = -9
+        walk = False                                       # 걷기 없음 (사용자 2026-11-29 '걸어가는 것보다 뒤돌아서 설명 내용·상황을 보는 모습')
+        # 손짓(사용자 2026-11-29 '각 장에서 설명 내용 상자를 가리키면서'): 문장마다 지금 켜진 상자를 가리킴(상자 높이에 맞춰 위·가운데·아래),
+        #   그림 장은 몸을 돌려 그림을 봄, 장 첫 문장도 돌아보기. 긴 문장은 중간에 한 번 더. 손짓끼리 4.6초 이상 떨어지게
+        gs = []; last = -9; shown = []
         for j, (s0, s1, txt, cc) in enumerate(tl):
             if cc != c: continue
-            cand = [(s0 + 0.2, gesture_kind(txt, j))]
-            if s1 - s0 > 8.0: cand.append((s0 + (s1 - s0) * 0.55, "안내" if j % 2 else "두손"))
-            for tt, kind in cand:
+            if j in PICS: kind = "돌아보기"
+            else:
+                shown.append(j); pos = len(shown[-4:]) - 1     # 켜진 상자가 몇 번째 줄인지 (슬라이드와 같게 최근 4개)
+                kind = "안내1" if pos <= 1 else ("안내2" if pos == 2 else "안내3")
+                if len(shown) == 1: kind = "돌아보기"
+            cand = [(s0 + 0.2, kind)]
+            if s1 - s0 > 8.5: cand.append((s0 + (s1 - s0) * 0.55, "안내2" if kind == "돌아보기" else kind))   # 문장 중간엔 돌지 않고 가리키기만
+            for tt, kd in cand:
                 t = tt - f0 / FPS
-                if t < (4.2 if walk else 0.8) or t - last < 4.0 or t + 3.0 > (f1 - f0) / FPS: continue
-                gs.append(f"{t:.2f}:{kind}"); last = t
+                if t < 0.8 or t - last < 4.6 or t + 3.8 > (f1 - f0) / FPS: continue
+                gs.append(f"{t:.2f}:{kd}"); last = t
         out.append({"장": c, "시작": f0, "끝": f1, "걷기": walk, "손짓": gs})
     return out
 
@@ -160,8 +166,8 @@ def shoot(pi):
     fr = os.path.join(HERE, "_찍기", f"조각_{pi:02d}"); os.makedirs(fr, exist_ok=True)
     n = s["끝"] - s["시작"]; a0, a1 = p["시작"] - s["시작"], p["끝"] - s["시작"]
     base = ["xvfb-run", "-a", os.path.join(ROOT, ".bpy_venv/bin/python"), "-I", os.path.join(ROOT, "실사3D/야외_오르빗.py"),
-            os.path.join(ROOT, "models/glb/" + os.environ.get("모델", "여자아나운서1") + ".glb"), fr] + PLACE + ["--자세", "차렷", "--입", os.path.join(HERE, "_입", f"장면_{p['장면']}.json"), "--장수", str(n)]
-    if os.environ.get("모델", "여자아나운서1") in ("여자아나운서2", "여자아나운서4"):   # Rocketbox: 입 15가지·입 안이 비어 있음·'아' 입이 큼 (실사3D.md)
+            os.path.join(ROOT, "models/glb/" + os.environ.get("모델", "여자아나운서4") + ".glb"), fr] + PLACE + ["--자세", "차렷", "--입", os.path.join(HERE, "_입", f"장면_{p['장면']}.json"), "--장수", str(n)]
+    if os.environ.get("모델", "여자아나운서4") in ("여자아나운서2", "여자아나운서4"):   # Rocketbox: 입 15가지·입 안이 비어 있음·'아' 입이 큼 (실사3D.md)
         base += ["--입방식", "15", "--입속", "100,16,28", "--입세기", "0.5"]
     if s["걷기"]: base += ["--걷기", "--걸음수", str(NSTEP), "--보폭", str(STEP), "--모아걷기", "0.85", "--고정카메라", " " + CAM_WALK]
     else: base += ["--고정카메라", " " + CAM_STD]

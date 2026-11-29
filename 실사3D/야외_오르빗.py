@@ -492,7 +492,7 @@ def guide_apply(i):
 #   종류마다 차렷(A)에서 그 손짓(B)까지 뼈 값을 기억해 두고, 때마다 올림·멈춤·내림으로 섞음. 걷는 중(손짓 없을 때)은 팔 흔들기를 덮어쓰지 않음
 GEST = [(float(x.split(":")[0]), x.split(":")[1]) for x in a[a.index("--손짓") + 1].split(",")] if "--손짓" in a else []
 GPOSES = {}; GBONES = set()
-GDUR = {"안내": (0.6, 2.2, 0.7), "두손": (0.5, 1.9, 0.6), "펼침": (0.55, 1.6, 0.6), "손가락": (0.45, 1.6, 0.5), "가슴": (0.6, 1.8, 0.6)}
+GDUR = {"안내": (0.6, 2.2, 0.7), "안내1": (0.6, 2.4, 0.7), "안내2": (0.6, 2.4, 0.7), "안내3": (0.6, 2.4, 0.7), "돌아보기": (0.8, 2.8, 0.8), "두손": (0.5, 1.9, 0.6), "펼침": (0.55, 1.6, 0.6), "손가락": (0.45, 1.6, 0.5), "가슴": (0.6, 1.8, 0.6)}
 if GEST and arm is not None:
     PBg = arm.pose.bones; bpy.context.view_layer.update()
     gA = {b.name: b.matrix_basis.copy() for b in PBg}
@@ -526,6 +526,14 @@ if GEST and arm is not None:
         if kind == "안내":
             GV_ = [float(v) for v in a[a.index("--안내팔") + 1].split(",")] if "--안내팔" in a else [0.35, -0.45, -0.82, 0.62, -0.72, 0.22, 0.70, -0.60, 0.30]
             g_arm(gS, GV_[0:3], GV_[3:6], GV_[6:9], (0, -0.55, 0.85))
+        elif kind in ("안내1", "안내2", "안내3"):   # 화면 왼쪽 글 상자를 가리킴: 1 위·2 가운데·3 아래 (사용자 2026-11-29 '설명 내용 상자를 가리키면서')
+            hz = {"안내1": (-0.62, 0.78, 0.80), "안내2": (-0.80, 0.30, 0.36), "안내3": (-0.92, -0.10, -0.06)}[kind]
+            g_arm(gS, (0.38, -0.40, hz[0]), (0.66, -0.66, hz[1]), (0.72, -0.58, hz[2]), (0, -0.55, 0.85))
+        elif kind == "돌아보기":                # 몸을 화면 왼쪽(설명·그림 쪽)으로 60° 돌려 보며 가리킴 (사용자 2026-11-29 '뒤돌아서 설명 내용·상황을 보는 모습')
+            hp_ = PBg["Hips"]; bpy.context.view_layer.update()
+            R_ = (MWi.to_3x3() @ mathutils.Matrix.Rotation(math.radians(-60), 3, "Z") @ MW.to_3x3()).to_4x4()
+            hp_.matrix = mathutils.Matrix.Translation(hp_.head) @ R_ @ mathutils.Matrix.Translation(-hp_.head) @ hp_.matrix; bpy.context.view_layer.update()
+            g_arm(gS, (0.40, -0.10, -0.80), (0.85, -0.25, 0.30), (0.90, -0.20, 0.30), (0, -0.4, 0.9))
         elif kind == "두손":                 # 두 손을 배 앞으로 내밀어 손바닥을 위로 (설명할 때)
             for sd in (gS, gO): g_arm(sd, (0.20, -0.30, -0.93), (0.10, -0.93, 0.30), (0.25, -0.90, 0.18), (0.0, -0.25, 1.0), 0.15)
         elif kind == "펼침":                 # 두 팔을 양옆으로 살짝 펼침 (모두·함께)
@@ -561,7 +569,8 @@ def gest_apply(i):
         for n, (la, ra, sa), (lb, rb, sb) in GPOSES[k]:
             PBg[n].matrix_basis = mathutils.Matrix.LocRotScale(la.lerp(lb, w), ra.slerp(rb, w), sa.lerp(sb, w))
     bpy.context.view_layer.update()
-    if k == "안내": GXN[0] = -1; return w
+    if k == "돌아보기": GXN[0] = -1; return w * 1.6          # 고개를 더 돌려 내용을 봄
+    if k and k.startswith("안내"): GXN[0] = -1; return w
     return 0.0
 # ── 이(치아, --이): 모델엔 입 안이 어두운 면뿐 → 윗니·아랫니를 곡선(치열궁)을 따라 가지런히 만들어 머리에 붙임 (2026-11-25)
 #   윗니는 머리에 고정, 아랫니는 '입 벌림' 모양 키로 아랫입술을 따라 내려감. 크기는 입 너비에 맞춰 늘고 줄음
