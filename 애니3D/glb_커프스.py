@@ -9,8 +9,18 @@ def opt(k, d):
 IN, OUT, GAP, MEAS = float(opt("--안", "0.03")), float(opt("--밖", "0.01")), float(opt("--틈", "0.003")), float(opt("--재는곳", "0.012"))
 COL = [float(x) for x in opt("--색", "0.92,0.92,0.93").split(",")]
 src, dst = a
-j, v = load(src); pr = j["meshes"][0]["primitives"][0]; P = get(j, v, pr["attributes"]["POSITION"]).astype(float)
-Jd = get(j, v, pr["attributes"]["JOINTS_0"]).astype(int); Wd = get(j, v, pr["attributes"]["WEIGHTS_0"]).astype(float); DOM = Jd[np.arange(len(Jd)), Wd.argmax(1)]
+j, v = load(src)
+Ps, Ds = [], []          # 뼈가 있는 모든 부품의 점 (손을 이식한 모델은 손이 'Hand_Graft' 부품에 있음)
+GRAFT = any(m_.get("name") == "Hand_Graft" for m_ in j["meshes"])
+for m_ in j["meshes"]:
+    if m_.get("name") == "Cuff": continue
+    if GRAFT and m_.get("name") != "Hand_Graft": continue        # 손을 이식했으면 이식한 손목만 잼 (몸 쪽 손 뼈 살은 커프스·소매라 너무 크게 잼)
+    for pr_ in m_["primitives"]:
+        at_ = pr_["attributes"]
+        if "JOINTS_0" not in at_: continue
+        Jd = get(j, v, at_["JOINTS_0"]).astype(int); Wd = get(j, v, at_["WEIGHTS_0"]).astype(float)
+        Ps.append(get(j, v, at_["POSITION"]).astype(float)); Ds.append(Jd[np.arange(len(Jd)), Wd.argmax(1)])
+P = np.concatenate(Ps); DOM = np.concatenate(Ds)
 sk = j["skins"][0]; names = [j["nodes"][q]["name"] for q in sk["joints"]]
 ibm = get(j, v, sk["inverseBindMatrices"]).reshape(-1, 4, 4); JP = {n: np.linalg.inv(m.T)[:3, 3] for n, m in zip(names, ibm)}
 NA, NL = 48, 6
@@ -18,7 +28,7 @@ pos, nrm, jnt, wgt, idx = [], [], [], [], []
 for s in "LR":
     h, f = JP[f"Hand.{s}"], JP[f"ForeArm.{s}"]; ax = (h - f) / np.linalg.norm(h - f)
     e1 = np.cross(ax, [0, 1, 0]); e1 /= np.linalg.norm(e1); e2 = np.cross(ax, e1)
-    X = P - h; t = X @ ax; sl = (np.abs(t - MEAS) < 0.004) & (DOM == names.index(f"Hand.{s}"))   # 손목 살 단면 (손 쪽으로 조금, 손 뼈 살만 — 소매는 빼고)
+    X = P - h; t = X @ ax; sl = (np.abs(t - MEAS) < 0.004) & ((DOM == names.index(f"Hand.{s}")) | (GRAFT & (DOM == names.index(f"ForeArm.{s}"))))   # 손목 살 단면 (손 쪽으로 조금, 손 뼈 살만 — 소매는 빼고)
     Q = X[sl]; Q = Q[np.linalg.norm(Q - np.outer(Q @ ax, ax), axis=1) < 0.06]
     ang = np.arctan2(Q @ e2, Q @ e1); rr = np.linalg.norm(Q - np.outer(Q @ ax, ax), axis=1)
     bins = np.linspace(-np.pi, np.pi, NA + 1); R = np.zeros(NA)
