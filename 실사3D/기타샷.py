@@ -495,6 +495,36 @@ def face(t):
         else:
             set_shape("MouthOpen", lf[0] * MS); set_shape("MouthWide", lf[1] * MS); set_shape("MouthRound", lf[2] * MS)
     set_shape("Blink", blink_v(t))
+# ── 영화식 카메라 (사용자 2026-11-29 '카메라 무빙도 영화 느낌이 나게, 오르빗만 하니 밋밋해') ──
+#   음악 마디(2박 = 약 2.14초)에 맞춰 장면을 바꿈(바로 자르기), 장면 안에서는 천천히 다가가기·돌기·올라가기(부드러운 가속), 가까운 장면은 얕은 초점(배경 흐림)
+def _ease(u): u = min(1.0, max(0.0, u)); return u * u * (3 - 2 * u)
+def _orb(deg, r, h): a_ = math.radians(deg); return V((r * math.sin(a_), -r * math.cos(a_), h))
+def film_cam(t):
+    """t 초 → (카메라 자리, 보는 곳, 렌즈 mm, 조리개 f)"""
+    hd, hr, hl = W("Head") + V((0, -0.03, 0.06)), W("Hand.R"), W("Hand.L"); ch = V((0, 0, 1.15)); body = V((0, 0, 1.0))
+    B = (CODE["박초"] if CODE else 1.07) * 2                            # 한 마디
+    shots = [  # (끝 마디, 함수 u→(자리, 보는 곳, 렌즈, f))
+        (4,  lambda u: (_orb(-8, 5.6 - 1.5 * u, 1.7 - 0.35 * u), body, 30, 5.6)),                                 # 넓은 풍경, 다가감
+        (8,  lambda u: (_orb(-35 + 45 * u, 2.6, 1.3), ch, 45, 3.5)),                                               # 상반신, 왼쪽→오른쪽 돎
+        (10, lambda u: (hd + (_orb(12, 1.45 - 0.25 * u, 0) - V((0, 0, 0))) + V((0, 0, 0.02)), hd, 85, 2.0)),       # 얼굴 가까이 (노래 시작)
+        (12, lambda u: (hr + V((-0.30 + 0.12 * u, -0.72, 0.28)), hr + V((0.05, 0, 0)), 55, 2.2)),                   # 오른손
+        (14, lambda u: (_orb(-70 + 18 * u, 2.1, 1.35), ch, 50, 2.8)),                                               # 옆모습
+        (16, lambda u: (_orb(20, 2.2, 0.55 + 0.35 * u), V((0, 0, 1.3)), 35, 4.0)),                                  # 아래에서 올려다봄
+        (18, lambda u: (hd + _orb(-25, 1.3 - 0.15 * u, 0.0) + V((0, 0, 0.03)), hd, 85, 2.0)),                     # 얼굴 (왼쪽에서)
+        (20, lambda u: (hl + V((0.22 - 0.1 * u, -0.62, 0.22)), hl + V((-0.05, 0, 0.02)), 55, 2.2)),                 # 왼손·지판
+        (22, lambda u: (V((-0.75 + 0.3 * u, 1.55, 1.62)), V((0.35, -2.5, 1.15)), 32, 5.6)),                         # 어깨 너머로 위스키다르
+        (24, lambda u: (_orb(5, 2.3 - 0.45 * u, 1.3), ch, 50, 2.8)),                                                # 정면 상반신, 다가감
+        (99, lambda u: (_orb(-5 + 10 * u, 2.4 + 3.0 * u, 1.3 + 1.0 * u), body, 40 - 12 * u, 5.6)),                  # 마무리: 물러나며 올라감
+    ]
+    bar = t / B; prev = 0
+    for k, (end, fn) in enumerate(shots):
+        if bar < end or k == len(shots) - 1:
+            dur = (min(end, (CODE["길이초"] if CODE else 57) / B) - prev); u = _ease((bar - prev) / max(dur, 1e-3))
+            return fn(u)
+        prev = end
+def apply_cam(loc, tgt, lens, fst):
+    cam.location = loc; cam.data.lens = lens; cam.rotation_euler = (tgt - loc).to_track_quat("-Z", "Y").to_euler()
+    cam.data.dof.use_dof = True; cam.data.dof.focus_distance = (tgt - loc).length; cam.data.dof.aperture_fstop = fst
 if VIDEO:                                                          # 장마다 손을 다시 맞추고 상반신 구도로 찍음 → f0000.png …
     FPS = 24; N = int(float(opt("--초", str(CODE["길이초"]) if CODE else "4")) * FPS); i0, i1 = int(opt("--시작장", "0")), int(opt("--끝장", str(N)))
     ORBIT = opt("--구도", "상반신") == "오르빗"
@@ -505,8 +535,9 @@ if VIDEO:                                                          # 장마다 �
     else:
         cam.data.lens = 58; cam.location = (0.16, -2.45, 1.2); cam.rotation_euler = (V((0.16, 0, 1.08)) - cam.location).to_track_quat("-Z", "Y").to_euler()
     bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE")
-    for i in range(i0, min(i1, N)):
+    for i in ([int(x) for x in opt("--장목록", "").split(",")] if "--장목록" in a else range(i0, min(i1, N))):   # --장목록 12,40,…: 그 장들만 (확인용)
         hands(i / FPS); face(i / FPS); bpy.context.view_layer.update()
+        if opt("--구도", "") == "영화": apply_cam(*film_cam(i / FPS))
         if ORBIT:                                                    # 카메라가 인물 둘레를 한 바퀴 (앞에서 시작해 인물 왼쪽으로 돌아감)
             ARC = float(opt("--오르빗각", "120"))                        # 360 = 한 바퀴. 그보다 작으면 앞쪽에서 ±각/2 만큼 천천히 오감(노래하는 얼굴이 늘 보이게, 사용자 2026-11-29)
             an = 2 * math.pi * i / N if ARC >= 360 else math.radians(ARC / 2) * math.sin(2 * math.pi * i / N)
@@ -524,6 +555,8 @@ for shot in SHOTS:
         mid = (W("Hand.R") + W("Hand.L")) / 2 + V((0.0, 0, -0.02)); cam.data.lens = 45; cam.location = mid + V((-0.08, -1.05, 0.22)); tgt = mid
     elif shot == "옆":                                            # 인물 왼쪽 앞 45° 에서 (기타·팔이 몸을 뚫는지 확인)
         cam.data.lens = 50; cam.location = (1.7, -1.7, 1.25); tgt = V((0.0, 0, 1.05))
+    elif shot.startswith("영화"):                                    # 영화식 카메라의 그 초 장면 (확인용)
+        apply_cam(*film_cam(float(shot[2:]))); sc.render.filepath = os.path.join(os.path.abspath(folder), f"기타_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", shot); continue
     elif shot.startswith("오르빗"):                                   # 오르빗 한 장 (오르빗30 = 30° 돈 자리)
         an = math.radians(float(shot[3:] or 0)); cam.data.lens = 40; cam.location = (3.4 * math.sin(an), -3.4 * math.cos(an), 1.35); tgt = V((0, 0, 0.98))
     elif shot == "얼굴":
