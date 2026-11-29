@@ -67,7 +67,7 @@ if opt("--조명", "렘브란트") == "무대":
     wd.node_tree.nodes["Background"].inputs[0].default_value = (0.0015, 0.0018, 0.003, 1)
     # 주 조명 = 렘브란트 각도(얼굴 기준 카메라 왼쪽 45°·위 45°) 스포트, 역광 = 뒤 오른쪽 위에서 푸르스름하게(머리·어깨 윤곽), 보조는 아주 약하게
     #   (사용자 2026-11-29: 얼굴이 너무 밝음 → '조명은 렘브란트, 역광도 좀 있는 게 낫지 않아?')
-    SPW = float(opt("--빛", "1500")); fz = 1.50; dk = 2.6; hk = dk * math.cos(math.radians(45))
+    SPW = float(opt("--빛", "1200")); fz = 1.50; dk = 2.6; hk = dk * math.cos(math.radians(45))      # 얼굴 조명 조금 낮춤 (사용자 2026-11-29, 1500 → 1200)
     spot("무대주", (-hk * math.sin(math.radians(45)), -hk * math.cos(math.radians(45)), fz + dk * math.sin(math.radians(45))), SPW, 30, (0, 0, 1.25), color=(1.0, 0.88, 0.72))
     spot("역광", (0.9, 2.0, 3.3), SPW * float(opt("--역광", "0.8")), 24, (0, 0, 1.35), color=(0.65, 0.78, 1.0))
     area("무대보조", (1.9, -2.2, 1.3), SPW * 0.012, 2.0, aim=(0, 0, 1.3), color=(0.9, 0.94, 1.0))
@@ -331,6 +331,19 @@ CHORDS = [(3.5, {"Index": 0.80, "Middle": 0.85, "Ring": 0.75, "Little": 0.55}, 0
           (2.0, {"Index": 0.70, "Middle": 0.90, "Ring": 0.95, "Little": 0.70}, 0.000),
           (5.5, {"Index": 0.85, "Middle": 0.75, "Ring": 0.85, "Little": 0.80}, 0.012),
           (3.0, {"Index": 0.90, "Middle": 0.80, "Ring": 0.70, "Little": 0.50}, 0.004)]
+SWAY_B = {}
+def sway(t):
+    """부드러운 몸짓 (사용자 2026-11-29 '부드러운 동작으로'): 네 박마다 몸이 아주 작게 좌우로, 고개는 천천히 기울고 박자마다 살짝 끄덕임, 숨쉬기"""
+    if t is None or "--몸짓없음" in a: return
+    for n in ("Spine", "Chest", "Neck", "Head"):
+        SWAY_B.setdefault(n, PB[n].matrix_basis.copy()); PB[n].matrix_basis = SWAY_B[n]
+    bpy.context.view_layer.update()
+    bt = (CODE["박초"] if CODE else 1.0); ph = 2 * math.pi * t / (4 * bt)
+    rot_world("Spine", mathutils.Quaternion(V((0, 1, 0)), math.radians(1.2) * math.sin(ph)))                 # 좌우로
+    rot_world("Chest", mathutils.Quaternion(V((1, 0, 0)), math.radians(0.8) * math.sin(2 * math.pi * t / 3.6)))   # 숨
+    rot_world("Head", mathutils.Quaternion(V((0, 1, 0)), math.radians(3.0) * math.sin(ph * 0.5 + 0.7)))        # 고개 기울임
+    nod = max(0.0, math.cos(2 * math.pi * t / bt)) ** 3
+    rot_world("Head", mathutils.Quaternion(V((1, 0, 0)), math.radians(1.6) * nod))                             # 박자마다 살짝 끄덕
 def hands(t=None):
     """t=None: 정지 샷. t(초): 오른손은 위아래로 줄을 긁고(초당 STRUM 번 왕복), 왼손은 1초마다 코드를 바꿈"""
     if t is None: sy, sz, ch0, ch1, u = 0.0, 0.0, CHORDS[0], CHORDS[0], 1.0
@@ -346,6 +359,7 @@ def hands(t=None):
             u = 0.0 if f_ < 0.8 else (f_ - 0.8) / 0.2
         u = u * u * (3 - 2 * u)
         if u >= 1.0: ch0 = ch1; u = 0.0
+    sway(t)
     if t is not None and RMODE == "아르페지오":
         # 아르페지오: 손목은 울림구멍 위에 거의 그대로, 손가락을 줄에 걸치고 엄지-검지-중지-약지-중지-검지 차례로 한 줄씩 튕김 (초당 NOTE 번)
         rest = {"Index": 0.38, "Middle": 0.38, "Ring": 0.36, "Little": 0.30}
