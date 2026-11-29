@@ -282,7 +282,7 @@ def hands(t=None):
     if t is not None and RMODE == "아르페지오":
         # 아르페지오: 손목은 울림구멍 위에 거의 그대로, 손가락을 줄에 걸치고 엄지-검지-중지-약지-중지-검지 차례로 한 줄씩 튕김 (초당 NOTE 번)
         rest = {"Index": 0.38, "Middle": 0.38, "Ring": 0.36, "Little": 0.30}
-        fit_hand("R", GW(0.09, -0.012, ZFB + 0.013), GW(0.08, 0.08, ZT + 0.07), GW(-0.08, 0.55, -0.06),
+        fit_hand("R", GW(0.09, -0.012, ZFB + 0.013), GW(0.08, 0.08, ZT + 0.07), GW(*ELBOW_R),
                  GD(0.12, -0.62, -0.78), GD(0.0, 0.78, -0.62), 0.38, 0.15, per=rest)
         q = t * NOTE; seq = ("Thumb", "Index", "Middle", "Ring", "Middle", "Index"); fn = seq[int(q) % len(seq)]; ph_ = q - int(q)
         pl = math.sin(math.pi * min(ph_ / 0.35, 1.0)) if ph_ < 0.35 else 0.0          # 튕김: 짧게 손바닥 쪽으로 굽혔다가 돌아옴
@@ -291,7 +291,7 @@ def hands(t=None):
             else: curl("R", 0.0, only=(fn,), per={fn: PLUCK * pl})
     else:
         # 스트로크: 손가락을 거의 펴서 줄 위에 살짝 얹고 위아래로 긁음 — 사용자 '오므리지 말고 줄에 살짝 얹은 느낌, 자연스럽게 펴'
-        fit_hand("R", GW(0.09, -0.025 + sy, ZFB + 0.016 + sz), GW(0.08, 0.09, ZT + 0.08), GW(-0.08, 0.55, -0.06),
+        fit_hand("R", GW(0.09, -0.025 + sy, ZFB + 0.016 + sz), GW(0.08, 0.09, ZT + 0.08), GW(*ELBOW_R),
                  GD(0.15, -0.90, -0.40), GD(0.0, 0.40, -0.90), float(opt("--오른손굽힘", "0.08")), 0.10)
     # 왼손: 손목은 목 아래, 손가락은 목을 감아 손끝이 지판의 줄 바로 위에 (줄을 파고들지 않게)
     fr = ch0[0] + (ch1[0] - ch0[0]) * u; lift = 0.012 * math.sin(math.pi * u)
@@ -303,8 +303,10 @@ def hands(t=None):
     TH = GW(xf - 0.012, -0.006, ZT - 0.031)
     for k_ in (1, 2):
         for _ in range(3): aim(f"Thumb{k_}.L", f"Thumb{k_ + 1}.L", TH - W(f"Thumb{k_}.L"))
+ELBOW_R = tuple(float(v) for v in opt("--오른팔꿈치", "-0.13,0.20,0.06").split(","))   # 오른 팔꿈치 쪽 기준점(기타 기준: 길이·위아래·앞뒤) — 기타 위쪽 가장자리 위, 팔뚝이 기타에 얹히게 (사용자 2026-11-29)
 STRUM = float(opt("--긁기", "2.0")); RMODE = opt("--오른손", "스트로크"); NOTE = float(opt("--음", "5")); PLUCK = float(opt("--튕김", "0.7"))   # --오른손 스트로크|아르페지오 (사용자 2026-11-29 '아르페지오, 스트로크도')
 hands(None)
+_e = G.matrix_world.inverted() @ W("ForeArm.R"); print(f"  오른 팔꿈치 (기타 기준) 길이 {_e.x:.3f} 위아래 {_e.y:+.3f} 앞뒤 {_e.z - ZT:+.3f} — 위쪽 가장자리는 위아래 +0.15~0.20, 앞판 0")
 if opt("--끈", "없음") == "있음":                                  # 가죽 끈 (사용자 2026-11-29 '기타 끈을 없애고' → 기본 없음)
     # 가죽 끈: 뒤꿈치 → 왼쪽 가슴 앞 → 왼쪽 어깨 위 → 등
     ua = W("UpperArm.L"); nk_ = W("Neck")
