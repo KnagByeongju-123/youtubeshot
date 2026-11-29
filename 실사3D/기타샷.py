@@ -60,14 +60,17 @@ def area(name, loc, power, size, aim=(0, 0, 1.1), color=(1, 1, 1)):
     L.location = loc; L.rotation_euler = (V(aim) - V(loc)).to_track_quat("-Z", "Y").to_euler()
 area("key", (-1.6, -2.6, 2.6), 380, 1.6); area("fill", (1.9, -2.2, 1.4), 120, 2.0, color=(0.92, 0.95, 1.0)); area("rim", (0.8, 2.2, 2.4), 260, 1.2, aim=(0, 0, 1.2), color=(0.85, 0.9, 1.0))
 # 몸 앞면 (허리 높이 재킷 앞) — 기타 뒤판을 그 앞에
-dg = bpy.context.evaluated_depsgraph_get(); front = 0.0
+import numpy as np
+dg = bpy.context.evaluated_depsgraph_get(); BODY = []
 for o in objs:
     if o.type != "MESH": continue
-    me = o.evaluated_get(dg).to_mesh(); mw = o.matrix_world
-    for v in me.vertices:
-        p = mw @ v.co
-        if 0.88 < p.z < 1.08 and abs(p.x) < 0.16: front = min(front, p.y)
+    me = o.evaluated_get(dg).to_mesh(); mw = np.array(o.matrix_world); co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", co)
+    co = co.reshape(-1, 3) @ mw[:3, :3].T + mw[:3, 3]; BODY.append(co[(co[:, 2] > 0.6) & (co[:, 2] < 1.4) & (np.abs(co[:, 0]) < 0.35)])
     o.evaluated_get(dg).to_mesh_clear()
+BODY = np.concatenate(BODY); wm = (BODY[:, 2] > 0.88) & (BODY[:, 2] < 1.08) & (np.abs(BODY[:, 0]) < 0.16); front = float(BODY[wm, 1].min())
+def body_front(x, z):                                               # 그 자리(x, 높이) 몸 앞면 y (몸이 없으면 None)
+    m = (np.abs(BODY[:, 0] - x) < 0.025) & (np.abs(BODY[:, 2] - z) < 0.025)
+    return float(BODY[m, 1].min()) if m.any() else None
 print("허리 앞면 y", round(front, 3))
 # ── 재질 ──
 def mat(name, col, rough=0.4, metal=0.0, coat=0.0, wood=None):
@@ -80,12 +83,14 @@ def mat(name, col, rough=0.4, metal=0.0, coat=0.0, wood=None):
         cr = nt.nodes.new("ShaderNodeValToRGB"); cr.color_ramp.elements[0].color = (*col, 1); cr.color_ramp.elements[1].color = (*c2, 1)
         nt.links.new(tc.outputs["Object"], mp.inputs["Vector"]); nt.links.new(mp.outputs["Vector"], wv.inputs["Vector"]); nt.links.new(wv.outputs["Fac"], cr.inputs["Fac"]); nt.links.new(cr.outputs["Color"], b.inputs["Base Color"])
     return m
-M_TOP = mat("가문비앞판", (0.40, 0.19, 0.055), 0.3, coat=0.6, wood=((0.30, 0.13, 0.035), 40.0))
+M_TOP = mat("가문비앞판", (0.40, 0.19, 0.055), 0.6, coat=0.08, wood=((0.30, 0.13, 0.035), 40.0))
+M_TOP.node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = 0.15     # 앞판을 위로 눕히면 조명이 하얗게 비쳐 나뭇결이 바랬음
 M_SIDE = mat("로즈우드옆판", (0.07, 0.022, 0.008), 0.3, coat=0.6, wood=((0.035, 0.011, 0.004), 25.0))
 M_NECK = mat("마호가니목", (0.15, 0.05, 0.016), 0.35, coat=0.4, wood=((0.10, 0.032, 0.01), 30.0))
 M_FB = mat("흑단지판", (0.012, 0.007, 0.005), 0.6)
 M_BLACK = mat("울림구멍", (0.004, 0.003, 0.003), 0.9); M_CREAM = mat("상아", (0.80, 0.74, 0.60), 0.35); M_ROS = mat("로제트", (0.04, 0.018, 0.008), 0.4)
-M_PG = mat("픽가드", (0.045, 0.008, 0.003), 0.25, coat=0.5, wood=((0.012, 0.003, 0.0015), 6.0))
+M_PG = mat("픽가드", (0.045, 0.008, 0.003), 0.55, coat=0.08, wood=((0.012, 0.003, 0.0015), 6.0))
+M_PG.node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = 0.15
 M_FRET = mat("프렛", (0.85, 0.83, 0.80), 0.2, 1.0); M_STR = mat("쇠줄", (0.80, 0.80, 0.82), 0.25, 1.0); M_BRONZE = mat("청동줄", (0.78, 0.56, 0.30), 0.3, 1.0)
 M_GOLD = mat("금색줄감개", (0.85, 0.62, 0.28), 0.25, 1.0); M_STRAP = mat("가죽끈", (0.022, 0.011, 0.006), 0.5)
 # ── 기타 (로컬: x = 꼬리→머리, y = 위쪽 가장자리 방향, z = 앞판 쪽, 몸통 가운데 원점, 깊이 10cm) ──
@@ -161,12 +166,23 @@ for k in range(6):
     o.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
 cyl("끈단추", 0.006, 0.012, (-0.256, 0, 0.0), M_GOLD, rot=(0, math.pi / 2, 0), verts=16)
 # 기타 놓기: 목은 인물 왼쪽(+x) 위로 TILT°, 앞판은 카메라 쪽(-y), 뒤판은 재킷 앞 1cm
-TILT = math.radians(float(opt("--기타각", "22"))); CX, CZ = float(opt("--기타x", "-0.09")), float(opt("--기타높이", "0.96"))
+TILT = math.radians(float(opt("--기타각", "22"))); CX, CZ = float(opt("--기타x", "-0.11")), float(opt("--기타높이", "0.96"))
 XG = V((math.cos(TILT), 0, math.sin(TILT))); ZG = V((0, -1, 0)); YG = ZG.cross(XG)
 Mg = mathutils.Matrix((XG, YG, ZG)).transposed()
+# 팔을 꺾는 대신 기타 각도로 (사용자 2026-11-29): 앞판을 위로 눕힘(--앞판눕힘°, 몸통 길이축 둘레) + 목이 카메라 쪽으로 나오게 돌림(--목앞으로°, 세로축 둘레)
+LAY, YAW = math.radians(float(opt("--앞판눕힘", "14"))), math.radians(float(opt("--목앞으로", "10")))
+Mg = mathutils.Matrix.Rotation(-YAW, 3, "Z") @ mathutils.Matrix.Rotation(-LAY, 3, XG) @ Mg
 GS = float(opt("--기타크기", "0.88"))          # 기타 크기 배율 (작을수록 오른팔이 줄에 닿기 쉬움, 사용자 2026-11-29 '기타를 좀 더 작게')
 CY = front - 0.012 - 0.05 * GS
 G.matrix_world = mathutils.Matrix.Translation((CX, CY, CZ)) @ Mg.to_4x4() @ mathutils.Matrix.Scale(GS, 4); bpy.context.view_layer.update()
+# 뒤판이 몸(재킷) 앞 8mm 에 닿게 앞뒤 자리 맞춤 — 돌리면 몸통 한쪽이 재킷 속으로 들어감
+gap = []
+for x_, y_ in outline[::2]:
+    p_ = G.matrix_world @ V((x_ * 0.92, y_ * 0.92, -0.05)); bf = body_front(p_.x, p_.z)
+    if bf is not None: gap.append(bf - 0.008 - p_.y)
+if gap:
+    CY += min(gap); G.matrix_world = mathutils.Matrix.Translation((CX, CY, CZ)) @ Mg.to_4x4() @ mathutils.Matrix.Scale(GS, 4); bpy.context.view_layer.update()
+    print(f"  기타 앞뒤 맞춤 {min(gap) * 100:+.1f}cm")
 def GW(x, y, z): return G.matrix_world @ V((x, y, z))
 def GD(x, y, z): return (Mg @ V((x, y, z))).normalized()     # 방향 (크기 배율과 무관)
 # ── 자세 ──
