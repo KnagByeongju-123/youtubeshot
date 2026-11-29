@@ -79,6 +79,37 @@ if opt("--조명", "렘브란트") == "무대":
         pv = nt_.nodes.new("ShaderNodeVolumePrincipled"); pv.inputs["Density"].default_value = float(opt("--안개", "0.012")); pv.inputs["Anisotropy"].default_value = 0.45
         nt_.links.new(pv.outputs[0], nt_.nodes["Material Output"].inputs["Volume"]); fog.data.materials.append(vm)
         sc.cycles.volume_step_rate = 4.0; sc.cycles.volume_max_steps = 64
+if "--배경벽" in a:
+    # 주인공을 빙 둘러싼 반투명 그림 벽 (사용자 2026-11-29 '위스키다르 가는 길처럼 주인공 주변에 벽으로 반투명 그림이 둘러 있는')
+    #   둥근 벽(반지름 --벽반지름 2.4m, 높이 3m)에 그림을 --벽반복 3 번 이어 붙임, 어둠 속에서 은은하게 빛나고(--벽빛) 반쯤 비침(--벽불투명 0.45)
+    import bmesh as _bm
+    WR, WH, WN = float(opt("--벽반지름", "2.8")), float(opt("--벽높이", "2.6")), int(opt("--벽반복", "4")); seg = 144     # 반복은 짝수: 좌우로 번갈아 뒤집어 이어서 이음매 없음
+    me_ = bpy.data.meshes.new("그림벽"); bm_ = _bm.new(); uvl = bm_.loops.layers.uv.new()
+    ring = [(bm_.verts.new((WR * math.sin(2 * math.pi * k / seg), -WR * math.cos(2 * math.pi * k / seg), 0)), bm_.verts.new((WR * math.sin(2 * math.pi * k / seg), -WR * math.cos(2 * math.pi * k / seg), WH))) for k in range(seg + 1)]
+    for k in range(seg):
+        f_ = bm_.faces.new((ring[k][0], ring[k + 1][0], ring[k + 1][1], ring[k][1]))
+        pp = lambda t: 1 - abs((t % 2.0) - 1)                               # 0→1→0 (거울로 번갈아)
+        u0, u1 = pp(k / seg * WN), pp((k + 1) / seg * WN)
+        for lp, uv in zip(f_.loops, ((u0, 0), (u1, 0), (u1, 1), (u0, 1))): lp[uvl].uv = uv
+    for f_ in bm_.faces:                                                      # 면 방향 = 안쪽(주인공 쪽)
+        if f_.normal.dot(-f_.calc_center_median().copy().to_2d().to_3d()) < 0: f_.normal_flip()
+    bm_.to_mesh(me_); bm_.free(); wall = bpy.data.objects.new("그림벽", me_); sc.collection.objects.link(wall)
+    wm_ = bpy.data.materials.new("그림벽"); wm_.use_nodes = True; nt_ = wm_.node_tree; nt_.nodes.remove(nt_.nodes["Principled BSDF"])
+    ti = nt_.nodes.new("ShaderNodeTexImage"); ti.image = bpy.data.images.load(os.path.abspath(opt("--배경벽", ""))); ti.extension = "REPEAT"
+    em = nt_.nodes.new("ShaderNodeEmission"); em.inputs["Strength"].default_value = float(opt("--벽빛", "0.25"))
+    df = nt_.nodes.new("ShaderNodeBsdfDiffuse"); ad = nt_.nodes.new("ShaderNodeAddShader"); tr = nt_.nodes.new("ShaderNodeBsdfTransparent"); mx = nt_.nodes.new("ShaderNodeMixShader")
+    # 카메라 쪽 앞벽(바깥면이 보임 = 뒷면)은 옅게, 주인공 뒤 벽(안쪽면)은 진하게 — 앞벽이 주인공을 가렸음
+    #   앞벽 판정 = 벽 점 위치(가로)와 카메라 쪽 방향(Incoming)이 같은 쪽이면 앞벽 — 면 방향으로 가렸더니 뒤에서 찍을 때 반대로 나왔음
+    geo = nt_.nodes.new("ShaderNodeNewGeometry"); xy = nt_.nodes.new("ShaderNodeVectorMath"); xy.operation = "MULTIPLY"; xy.inputs[1].default_value = (1, 1, 0)
+    dt = nt_.nodes.new("ShaderNodeVectorMath"); dt.operation = "DOT_PRODUCT"; mr = nt_.nodes.new("ShaderNodeMapRange")
+    mr.inputs["From Min"].default_value = -0.3; mr.inputs["From Max"].default_value = 0.3
+    mr.inputs["To Min"].default_value = float(opt("--벽불투명", "0.7")); mr.inputs["To Max"].default_value = float(opt("--앞벽불투명", "0"))
+    nt_.links.new(geo.outputs["Position"], xy.inputs[0]); nt_.links.new(xy.outputs["Vector"], dt.inputs[0]); nt_.links.new(geo.outputs["Incoming"], dt.inputs[1])
+    nt_.links.new(dt.outputs["Value"], mr.inputs["Value"]); nt_.links.new(mr.outputs["Result"], mx.inputs["Fac"])
+    for o_, i_ in ((ti.outputs["Color"], em.inputs["Color"]), (ti.outputs["Color"], df.inputs["Color"]), (em.outputs[0], ad.inputs[0]), (df.outputs[0], ad.inputs[1]),
+                   (tr.outputs[0], mx.inputs[1]), (ad.outputs[0], mx.inputs[2]), (mx.outputs[0], nt_.nodes["Material Output"].inputs["Surface"])): nt_.links.new(o_, i_)
+    wall.data.materials.append(wm_); wall.visible_shadow = False
+if opt("--조명", "렘브란트") == "무대": pass
 elif opt("--조명", "렘브란트") == "렘브란트":
     # 렘브란트 조명 (사용자 2026-11-29): 주 조명은 얼굴 기준 카메라 왼쪽 45°·위 45°, 작게(또렷한 그림자 → 그늘진 뺨에 빛 삼각형), 보조는 약하게(약 4:1), 뒤 윤곽 조명
     LK = float(opt("--빛", "230")); fz = 1.50; dk = 2.4; hk = dk * math.cos(math.radians(45))        # 빛 세기 (사용자 2026-11-29 '빛이 너무 밝다': 주 420 → 230)
