@@ -114,7 +114,7 @@ if "--구멍그대로" not in a:
     me_ = body_.data; bm = bmesh.new(); bm.from_mesh(me_)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
     mw_ = body_.matrix_world; ztop = 0.52 * float(opt["--키"])          # 허리 아래(다리)만
-    bnd = [e for e in bm.edges if e.is_boundary and all((mw_ @ v.co).z < ztop for v in e.verts)]
+    bnd = [e for e in bm.edges if e.is_boundary and all((mw_ @ v.co).z < ztop and abs((mw_ @ v.co).x) < 0.25 for v in e.verts)]   # 다리만 (A 자세 손목은 허리 높이 아래·바깥 — 손 이식한 4번의 손목 테를 큰 면으로 막아 조각처럼 보였음, 2026-11-29)
     res = bmesh.ops.holes_fill(bm, edges=bnd, sides=0)
     uvl = bm.loops.layers.uv.active; nf = 0
     for f in res["faces"]:

@@ -71,7 +71,7 @@ for s in "LR":
     nearB = np.linalg.norm(B["P"] - hB, axis=1) < 0.25
     whiteB = B["white"] & (tB < cuff + 0.02)
     # 커프스 안쪽 손목 살도 --겹침 보다 조금 덜 깊이까지 지움 (손목을 꺾으면 남은 4번 살이 커프스 밖으로 비져나와 1번 살과 겹쳐 보였음)
-    handB = nearB & (tB > cuff - OV + 0.004) & ~whiteB & (np.isin(B["dom"], bidx) | skinlike)
+    handB = nearB & (tB > cuff - OV + 0.004) & ~whiteB & ((np.isin(B["dom"], bidx) & (tB > cuff - 0.002)) | skinlike)   # 커프스 안쪽은 살색만 (소매·커프스 천은 남김)
     killB |= handB[B["I"]].any(1) & (tB[B["I"]].mean(1) > cuff - OV + 0.004)
     cenB = B["P"][B["I"]].mean(1); sgx = np.sign(hB[0])
     fidx = [B["names"].index(f"{f}{k}.{s}") for f in FING for k in (1, 2, 3)]
@@ -80,6 +80,9 @@ for s in "LR":
     # 줄 모델 손 살 → 받을 모델 자리로
     PA = (A["P"] @ R.T) * sc + t; NA = A["N"] @ R.T
     tA = (PA - hB) @ axB
+    # 커프스 안쪽 손목 살은 손목 축 쪽으로 조금 가늘게 (손목을 꺾으면 소매 옆으로 비져나왔음)
+    rad_ = (PA - hB) - np.outer(tA, axB); sh_ = 1 - 0.18 * np.clip((cuff + 0.004 - tA) / 0.02, 0, 1)
+    PA = hB + np.outer(tA, axB) + rad_ * sh_[:, None]
     aidx = [A["names"].index(n) for n in hb]
     keepA = np.isin(A["dom"], aidx + [A["names"].index(f"ForeArm.{s}")]) & (tA > cuff - OV) & (np.linalg.norm(PA - hB, axis=1) < 0.3)   # 손목 살은 아래팔 뼈 살이기도 함 — 빼면 커프스 안이 비어 검게 보였음
     fA = A["I"][keepA[A["I"]].all(1)]
@@ -138,4 +141,32 @@ body = next(i for i, n in enumerate(N) if n.get("mesh") == 0)
 N.append({"name": "Hand_Graft", "mesh": len(Bj["meshes"]) - 1, "skin": N[body].get("skin", 0)}); ni = len(N) - 1
 if body in par: N[par[body]]["children"].append(ni)
 else: Bj["scenes"][0]["nodes"].append(ni)
+# 4번 손을 지운 손목 테(열린 모서리 고리)를 어두운 안감색 면으로 막음 — 소매 안이 비어 검은 틈·하늘이 보였음 (촬영 도구의 구멍 채우기는 살색 그림을 끌어와 조각처럼 보였음)
+E = np.concatenate([Iall[:, [0, 1]], Iall[:, [1, 2]], Iall[:, [2, 0]]]); E = E[E[:, 0] != E[:, 1]]
+_, gv = np.unique(np.round(B["P"] * 2e4).astype(np.int64), axis=0, return_inverse=True); gv = gv.reshape(-1)
+Eg = np.sort(gv[E], 1); u_, inv_, cnt_ = np.unique(Eg, axis=0, return_inverse=True, return_counts=True)
+bd = Eg[cnt_[inv_.reshape(-1)] == 1]
+rep = {}; [rep.setdefault(int(gv[k]), k) for k in range(len(gv))]
+capP, capJ, capW, capI = [], [], [], []
+for hB_, axB_, cuff_ in SIDES:
+    pos_ = B["P"][[rep[int(a_)] for a_ in bd[:, 0]]]
+    near_ = (np.linalg.norm(pos_ - hB_, axis=1) < 0.12) & (((pos_ - hB_) @ axB_) > cuff_ - OV - 0.01)
+    E2 = bd[near_]
+    if not len(E2): continue
+    vs = np.unique(E2); vi = [rep[int(x)] for x in vs]; ctr = B["P"][vi].mean(0)
+    base = len(capP) and sum(len(x) for x in capP) or 0
+    loc = {int(x): k for k, x in enumerate(vs)}
+    capP.append(np.vstack([B["P"][vi], ctr])); capJ.append(np.vstack([B["J"][vi], B["J"][vi[0]]])); capW.append(np.vstack([B["W"][vi], B["W"][vi[0]]]))
+    c_ = base + len(vs)
+    for a_, b_ in E2: capI += [base + loc[int(a_)], base + loc[int(b_)], c_]
+    print(f"  손목 테 막음: 모서리 {len(E2)}개")
+if capP and "--덮개" in sys.argv:
+    Bj["materials"].append({"name": "Wrist_Cap", "doubleSided": True, "pbrMetallicRoughness": {"baseColorFactor": [0.02, 0.022, 0.03, 1.0], "metallicFactor": 0.0, "roughnessFactor": 0.9}})
+    cP = np.concatenate(capP).astype(np.float32); cW = np.concatenate(capW).astype(np.float32); cW /= cW.sum(1, keepdims=True)
+    pr2 = {"attributes": {"POSITION": add(Bj, Bv, cP, 5126, "VEC3", 34962, True), "JOINTS_0": add(Bj, Bv, np.concatenate(capJ).astype(np.uint16), 5123, "VEC4", 34962),
+                          "WEIGHTS_0": add(Bj, Bv, cW, 5126, "VEC4", 34962)}, "indices": add(Bj, Bv, np.array(capI, np.uint32), 5125, "SCALAR", 34963), "material": len(Bj["materials"]) - 1}
+    Bj["meshes"].append({"name": "Wrist_Cap", "primitives": [pr2]})
+    N.append({"name": "Wrist_Cap", "mesh": len(Bj["meshes"]) - 1, "skin": N[body].get("skin", 0)}); ni2 = len(N) - 1
+    if body in par: N[par[body]]["children"].append(ni2)
+    else: Bj["scenes"][0]["nodes"].append(ni2)
 save(Bj, Bv, outf); print("→", outf)
