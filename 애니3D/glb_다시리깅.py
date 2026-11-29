@@ -9,7 +9,7 @@
         · 손가락이 갈라지는 곳(손가락 뿌리) 아래는 그 손가락에만
      ④ 서로 떨어져야 할 곳(왼발↔오른발, 손↔치마·몸통, 손가락↔다른 손가락)을 잇는 삼각형을 없앰
    사용: python 애니3D/glb_다시리깅.py <원본.glb> <결과.glb> [--치마끝 -0.33] [--머리 0.6] [--몸통폭 0.215] [--허리 0.15]
-                                                          [--발높이 -0.78] [--발가름 0.006] [--확인 <그림.png>]
+                                                          [--발높이 -0.78] [--발가름 0.006] [--확인 <그림.png>] [--어깨바깥 0.014]
    · 몸통폭: 허리 아래에서 몸통과 소매 사이 빈틈(가운데에서 떨어진 x). 단면을 찍어 보고 정함 — 이 모델은 몸통 끝 0.19, 소매 시작 0.24
    · 발가름: 두 신발이 맞닿은 곳에서 점이 가장 적은 x. 이 모델은 +0.006
    · --확인: 손가락 뼈를 손 그림 위에 그려 저장(손가락을 제대로 찾았는지 눈으로 확인)
@@ -21,7 +21,8 @@ import numpy as np
 
 a = sys.argv[1:]
 opt = {"--치마끝": None, "--머리": 0.6, "--몸통폭": 0.215, "--허리": 0.15, "--발높이": None, "--발가름": None}   # None = 모양을 보고 자동
-check = None
+check = None; SH_OUT = 0.0
+if "--어깨바깥" in a: i = a.index("--어깨바깥"); SH_OUT = float(a[i + 1]); del a[i:i + 2]   # 어깨 관절을 바깥으로 더 (m) — 4번은 1번보다 1.4cm 안쪽이라 팔을 들면 재킷 어깨 끝이 솟았음 (2026-11-29)
 if "--확인" in a: i = a.index("--확인"); check = a[i + 1]; del a[i:i + 2]
 for k in list(opt):
     if k in a: i = a.index(k); opt[k] = float(a[i + 1]); del a[i:i + 2]
@@ -188,7 +189,7 @@ for s, sg in (("L", 1), ("R", -1)):
     zc = (q[:, 2].min() + q[:, 2].max()) / 2
     y_s = ys_[-1] + 0.068 * HEIGHT
     edge = (P[(np.abs(P[:, 1] - y_s) < 0.005) & (np.abs(P[:, 2] - zc) < 0.06)][:, 0] * sg).max()
-    nm = f"UpperArm.{s}"; new = np.array([sg * (edge - rad), y_s, zc])
+    nm = f"UpperArm.{s}"; new = np.array([sg * (edge - rad + SH_OUT), y_s, zc])
     moved.append((nm, W[nm].copy(), new)); W[nm] = new
 for s, sg in (("L", 1), ("R", -1)):      # 빗장뼈가 있는 모델: 가슴 가운데 위 → 어깨 관절
     if f"Shoulder.{s}" in W:
