@@ -397,6 +397,30 @@ if opt("--끈", "있음") == "있음":                                  # 가죽
         prev = ring
     me = bpy.data.meshes.new("끈"); bm.to_mesh(me); bm.free(); so = bpy.data.objects.new("가죽끈", me); sc.collection.objects.link(so); so.data.materials.append(M_STRAP)
 bpy.ops.object.mode_set(mode="OBJECT")
+if "--저장" in a:
+    # 기타를 멘 인물을 GLB 로 저장 (사용자 2026-11-29 '여자아나운서4기타 로 저장해둬'): 옷(--의상)·지금 자세·기타·끈, 뼈대 그대로
+    #   기타·끈은 허리(Spine) 뼈에 붙여 몸을 따라 움직이게. 무대·조명·그림 벽은 넣지 않음
+    bpy.context.view_layer.update(); sp_ = arm.pose.bones["Spine"]
+    def to_bone(o):
+        mw_ = o.matrix_world.copy(); o.parent = arm; o.parent_type = "BONE"; o.parent_bone = "Spine"; bpy.context.view_layer.update()
+        o.matrix_world = mw_
+    keep = [G] + parts + [o for o in sc.objects if o.name in ("가죽끈", "헤드축")]
+    for o in [G] + [o for o in sc.objects if o.name == "가죽끈"]: to_bone(o)
+    for o in sc.objects: o.select_set(False)
+    for o in objs + keep: o.select_set(True)
+    for img in bpy.data.images:
+        if img.is_dirty: img.pack()                                       # 바꾼 옷 그림이 파일에 들어가게
+    for o in parts:                                                       # 계산으로 만든 나뭇결은 GLB 에 안 담김(앞판이 하얗게 나왔음) → 나무 색 한 가지로
+        for ms in o.material_slots:
+            m_ = ms.material
+            if not m_ or not m_.use_nodes: continue
+            b_ = m_.node_tree.nodes.get("Principled BSDF"); cr_ = next((n for n in m_.node_tree.nodes if n.type == "VALTORGB"), None)
+            if b_ is not None and cr_ is not None and b_.inputs["Base Color"].is_linked:
+                c0, c1 = cr_.color_ramp.elements[0].color, cr_.color_ramp.elements[1].color
+                for l_ in list(b_.inputs["Base Color"].links): m_.node_tree.links.remove(l_)
+                b_.inputs["Base Color"].default_value = tuple((c0[i] + c1[i]) / 2 for i in range(3)) + (1,)
+    bpy.ops.export_scene.gltf(filepath=os.path.abspath(opt("--저장", "")), use_selection=True, export_format="GLB", export_rest_position_armature=False, export_apply=False, export_image_format=opt("--그림형식", "JPEG"), export_jpeg_quality=90, export_morph_normal=False, export_morph_tangent=False)   # PNG 면 191MB (깃허브 100MB 제한)
+    print("저장", opt("--저장", ""))
 if os.environ.get("DBG_HIDE"):
     for o in sc.objects:
         if o.type == "MESH" and (o.parent is not None and o.parent.type == "ARMATURE" or any(o.name.startswith(k) for k in os.environ["DBG_HIDE"].split(","))): o.hide_render = True
