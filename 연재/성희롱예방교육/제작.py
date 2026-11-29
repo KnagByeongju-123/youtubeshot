@@ -1,4 +1,4 @@
-"""사내 성희롱 예방교육 영상 (여자아나운서4 — 사용자 2026-11-28 모델 바꿈(1→2→4), 시험용 640×360, 약 5분) — 여러 세션이 나눠 찍도록 조각으로 나눔 (사용자 2026-11-28)
+"""사내 성희롱 예방교육 영상 (여자아나운서1 — 사용자 2026-11-29 다시 1번, 사례·퀴즈는 애니 그림, 시험용 640×360, 약 5분) — 여러 세션이 나눠 찍도록 조각으로 나눔 (사용자 2026-11-28)
    화면: 왼쪽 슬라이드(장 제목 + 문장마다 하나씩 늘어나는 카드) + 오른쪽 투명 배경 3D 아나운서(256×360) + 아래 한 줄 자막
    아나운서: 장마다 처음에 네 걸음 걸어 나옴(--걷기), 그 뒤는 차렷 + 문장 시작 때 손으로 슬라이드 안내(--안내), 말에 맞춘 입·눈 깜빡임
    사용:
@@ -26,6 +26,22 @@ CARDS = ["직장 내 성희롱 예방", "남녀고용평등법 · 해마다 1회
          "퀴즈로 정리하기", "Q1. 웃으며 넘겼다면 성희롱이 아니다?", "A1. X — 불편함을 피하려 웃기도 함", "Q2. 퇴근 뒤 개인 메신저도 해당?", "A2. O — 업무 관계라면 시간·장소 무관",
          "Q3. 고객의 성희롱, 회사는 할 일 없다?", "A3. X — 근무 장소 변경·휴식 등 조치",
          "불편해한다면 = 멈춰야 할 신호", "농담보다 존중하는 한마디", "감사합니다"]
+# 애니 그림 (사용자 2026-11-29 '사례는 애니 이미지 위주로'): 그 문장 동안 왼쪽에 그림 + 아래 카드 한 줄. 그림 세션이 klein 으로 그려 올리고, 검수 뒤 _그림/검수완료.txt
+STYLE = ("Japanese anime style illustration, clean line art, soft cel shading, gentle colors, Korean office workers, "
+         "full-bleed image, no border, no frame, no text, no letters, no speech bubbles. ")
+PICS = {
+    9: "Modern Korean office. A middle-aged male manager in a gray suit stands by the desk of a young female employee with a smirk, making a rude remark about her looks. She looks down, embarrassed and uncomfortable. Two coworkers in the background glance awkwardly.",
+    10: "Modern Korean office. A young female office worker in a beige blouse sits at her desk and stares at her smartphone with a shocked, uncomfortable expression after receiving an unwanted message. The phone screen faces away from the viewer.",
+    11: "Modern Korean office. A middle-aged male manager in a gray suit stands behind a seated young female employee in a white blouse and puts his hand on her shoulder. She stiffens and leans away with an uncomfortable expression.",
+    12: "Korean company dinner at a Korean barbecue restaurant, five coworkers around a grill table with glasses. A young woman looks uncomfortable while a man next to her leans too close to her.",
+    13: "Korean company dinner at a barbecue restaurant. A grinning middle-aged team leader with short gray hair and glasses, in a gray suit, beckons a young new female employee with a ponytail in a navy cardigan, pointing at the empty seat beside him. Other coworkers watch awkwardly.",
+    14: "Korean barbecue restaurant. The young new female employee with a ponytail in a navy cardigan holds a green bottle with a reluctant, uncomfortable face, while the middle-aged team leader with short gray hair and glasses in a gray suit laughs and waves his hand dismissively.",
+    26: "Office break room. A young female office worker forces an awkward smile while a male coworker in a blue shirt tells a crude joke and laughs loudly. Her eyes show discomfort.",
+    28: "At night in a dim apartment living room, a young woman in casual home clothes sits on a sofa and looks at her smartphone with a troubled expression after a late message from a work colleague. The phone screen faces away from the viewer.",
+    30: "Inside a bright store. A middle-aged male customer leans over the counter making inappropriate remarks to a young female clerk in a green uniform apron, who steps back uncomfortably.",
+    31: "A small back office of a store. A kind female manager in a cardigan gently puts a hand on the arm of the young female clerk in a green uniform apron and reassures her. The clerk looks relieved.",
+}
+PICDIR = os.path.join(HERE, "_그림")
 FB = "/usr/share/fonts/truetype/nanum/NanumBarunGothicBold.ttf"; FR = "/usr/share/fonts/truetype/nanum/NanumBarunGothic.ttf"
 if not os.path.exists(FB): FB = FR = "/usr/share/fonts/truetype/nanum/NanumGothic.ttf"
 
@@ -83,8 +99,21 @@ def slides(tl):
         d.text((L, 14), "직장 내 성희롱 예방교육", font=F(FB, 12), fill=SUB)
         d.text((L, 32), f"{c + 1}. {CHAPTERS[c]}", font=F(FB, 22), fill=INK)
         d.rectangle([L, 64, L + 36, 67], fill=ACC)
-        idx = [j for j, x in enumerate(tl) if x[3] == c and j <= k]
-        idx = idx[-4:]                                      # 카드는 최근 4개까지 (5개면 아래 진행 막대를 가림, 2026-11-28)
+        pic = os.path.join(PICDIR, f"s_{k:03d}.png")
+        if k in PICS and os.path.exists(pic):              # 그림 장: 그림(16:9) + 아래 카드 한 줄
+            pw = R - L; ph = int(pw * 9 / 16)
+            g_ = Image.open(pic).convert("RGB").resize((pw, ph), Image.LANCZOS)
+            sh = Image.new("RGB", (pw + 4, ph + 4), (170, 186, 210)); im.paste(sh, (L - 2, 76)); im.paste(g_, (L, 78))
+            f = F(FB, 13); txt_ = CARDS[k]
+            while d.textlength(txt_, font=f) > pw - 30 and len(txt_) > 4: txt_ = txt_[:-2] + "…"
+            y = 78 + ph + 6
+            d.rounded_rectangle([L, y, R, y + 24], radius=6, fill=(255, 255, 255), outline=ACC, width=2)
+            d.rounded_rectangle([L, y, L + 5, y + 24], radius=2, fill=ACC)
+            d.text((L + 14, y + 4), txt_, font=f, fill=INK)
+            idx = []
+        else:
+            idx = [j for j, x in enumerate(tl) if x[3] == c and j <= k]
+        idx = [j for j in idx if not (j in PICS and os.path.exists(os.path.join(PICDIR, f"s_{j:03d}.png")))][-4:] if idx else []   # 그림 장은 카드에서 뺌. 카드는 최근 4개까지 (5개면 아래 진행 막대를 가림, 2026-11-28)
         y = 80
         for j in idx:
             on = j == k; f = F(FB if on else FR, 14)
@@ -131,8 +160,8 @@ def shoot(pi):
     fr = os.path.join(HERE, "_찍기", f"조각_{pi:02d}"); os.makedirs(fr, exist_ok=True)
     n = s["끝"] - s["시작"]; a0, a1 = p["시작"] - s["시작"], p["끝"] - s["시작"]
     base = ["xvfb-run", "-a", os.path.join(ROOT, ".bpy_venv/bin/python"), "-I", os.path.join(ROOT, "실사3D/야외_오르빗.py"),
-            os.path.join(ROOT, "models/glb/" + os.environ.get("모델", "여자아나운서4") + ".glb"), fr] + PLACE + ["--자세", "차렷", "--입", os.path.join(HERE, "_입", f"장면_{p['장면']}.json"), "--장수", str(n)]
-    if os.environ.get("모델", "여자아나운서4") in ("여자아나운서2", "여자아나운서4"):   # Rocketbox: 입 15가지·입 안이 비어 있음·'아' 입이 큼 (실사3D.md)
+            os.path.join(ROOT, "models/glb/" + os.environ.get("모델", "여자아나운서1") + ".glb"), fr] + PLACE + ["--자세", "차렷", "--입", os.path.join(HERE, "_입", f"장면_{p['장면']}.json"), "--장수", str(n)]
+    if os.environ.get("모델", "여자아나운서1") in ("여자아나운서2", "여자아나운서4"):   # Rocketbox: 입 15가지·입 안이 비어 있음·'아' 입이 큼 (실사3D.md)
         base += ["--입방식", "15", "--입속", "100,16,28", "--입세기", "0.5"]
     if s["걷기"]: base += ["--걷기", "--걸음수", str(NSTEP), "--보폭", str(STEP), "--모아걷기", "0.85", "--고정카메라", " " + CAM_WALK]
     else: base += ["--고정카메라", " " + CAM_STD]
@@ -144,7 +173,31 @@ def shoot(pi):
         if not todo: continue
         procs.append(subprocess.Popen(base + ["--시작장", str(todo[0]), "--끝장", str(b1)], cwd=ROOT, stdout=open(os.path.join(fr, f"_log{k}.txt"), "w"), stderr=subprocess.STDOUT))
     for q in procs: q.wait()
+    need = [k for k, x in enumerate(tl) if k in PICS and p["시작"] / FPS - 1 <= x[0] <= p["끝"] / FPS]
+    if need: wait_pics(need); slides(tl)
     compose(pi, J, tl, fr)
+
+
+def wait_pics(need):
+    """검수 끝난 그림이 작업 브랜치(ccr-f104462d-sbsffa)에 올라올 때까지 기다렸다가 _그림 을 가져옴 (최대 4시간)"""
+    import time
+    for _ in range(240):
+        subprocess.run(["git", "fetch", "-q", "origin", "ccr-f104462d-sbsffa"], cwd=ROOT)
+        subprocess.run(["git", "checkout", "FETCH_HEAD", "--", "연재/성희롱예방교육/_그림"], cwd=ROOT, stderr=subprocess.DEVNULL)
+        if os.path.exists(os.path.join(PICDIR, "검수완료.txt")) and all(os.path.exists(os.path.join(PICDIR, f"s_{k:03d}.png")) for k in need):
+            print("그림 받음", need); return
+        print("그림 기다림…", need, flush=True); time.sleep(60)
+    print("그림이 안 와서 카드로 만듦")
+
+
+def draw_pics(only=None):
+    """klein 으로 그림 그리기 (.sd_venv + models/FLUX2_klein_4B) → _그림/s_NNN.png"""
+    os.makedirs(PICDIR, exist_ok=True)
+    items = [{"id": f"s_{k:03d}", "prompt": STYLE + v, "width": 768, "height": 432, "seed": 7 + k, "steps": 4}
+             for k, v in PICS.items() if (only is None or k in only)]
+    job = os.path.join(PICDIR, "_작업.json"); json.dump({"items": items}, open(job, "w", encoding="utf-8"), ensure_ascii=False)
+    subprocess.run([os.path.join(ROOT, ".sd_venv/bin/python"), "-X", "utf8", os.path.join(ROOT, "klein_worker.py"),
+                    os.path.join(ROOT, "models/FLUX2_klein_4B"), job, PICDIR], cwd=ROOT, check=True)
 
 
 def compose(pi, J, tl, fr):
@@ -197,3 +250,4 @@ if __name__ == "__main__":
     elif cmd == "찍기": shoot(int(sys.argv[2]))
     elif cmd == "합성": tl, _ = load(); J = json.load(open(os.path.join(HERE, "조각_목록.json"), encoding="utf-8")); pi = int(sys.argv[2]); compose(pi, J, tl, os.path.join(HERE, "_찍기", f"조각_{pi:02d}"))
     elif cmd == "합치기": join()
+    elif cmd == "그림": draw_pics([int(x) for x in sys.argv[2].split(",")] if len(sys.argv) > 2 else None)
