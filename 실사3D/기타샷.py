@@ -192,25 +192,26 @@ rot_world("Spine", mathutils.Quaternion(V((0, 0, 1)), TW * 0.4)); rot_world("Che
 rot_world("Shoulder.R", mathutils.Quaternion(V((0, 0, 1)), math.radians(8)))
 rot_world("Neck", mathutils.Quaternion(V((0, 0, 1)), -TW * 0.6)); rot_world("Head", mathutils.Quaternion(V((0, 0, 1)), -TW * 0.4))
 # 오른손: 손목은 위쪽 가장자리 너머 앞판 위, 손가락은 울림구멍과 브리지 사이 줄 쪽으로
-#   손가락 끝(검지·가운데 끝 마디 가운데)이 줄 바로 위 TIP 에 오도록 손목 자리를 몇 번 고쳐 맞춤 (사용자 2026-11-29 '오른손은 기타 줄 위에 있어야')
-RB = [n for n in PB.keys() if n.endswith(".R") and n.split(".")[0] in ("Shoulder", "UpperArm", "ForeArm", "Hand") or (n.endswith(".R") and n[:-2].rstrip("123") in ("Thumb", "Index", "Middle", "Ring", "Little"))]
-base_R = {n: PB[n].matrix_basis.copy() for n in RB}
-TIP = GW(0.09, -0.005, ZFB + 0.012); wr = GW(0.08, 0.09, ZT + 0.10)
-def tip_R():
-    t = []
-    for fn in ("Index", "Middle"):
-        p3, p2 = W(f"{fn}3.R"), W(f"{fn}2.R"); t.append(p3 + (p3 - p2) * 0.8)
-    return (t[0] + t[1]) / 2
-for it in range(4):
-    for n in RB: PB[n].matrix_basis = base_R[n]
-    bpy.context.view_layer.update()
-    arm_to("R", wr, GW(-0.25, 0.45, -0.25))
-    hand_to("R", GD(0.10, -0.55, -0.83), GD(0.0, 0.83, -0.55)); curl("R", 0.30, thumb=0.35)
-    err = TIP - tip_R(); wr = wr + err; print(f"  오른손 끝 오차 {err.length * 100:.1f}cm")
-# 왼손: 넷째 프렛 근처, 손목은 목 아래, 손가락은 목을 감아 지판 위로
+#   손가락 끝(검지·가운데 끝 마디 끝)이 목표점에 오도록 손목 자리를 몇 번 고쳐 맞춤 (사용자 2026-11-29 '오른손은 기타 줄 위에', '왼손이 줄을 파고듦')
+def fit_hand(sd, tip, wr, pole, fdir, pdir, amt, thumb, n=5):
+    names = [k for k in PB.keys() if k.endswith("." + sd) and k[:-2].rstrip("123") in ("Shoulder", "UpperArm", "ForeArm", "Hand", "Thumb", "Index", "Middle", "Ring", "Little")]
+    base_ = {k: PB[k].matrix_basis.copy() for k in names}
+    def tip_now():
+        t = [W(f"{fn}3.{sd}") + (W(f"{fn}3.{sd}") - W(f"{fn}2.{sd}")) * 0.8 for fn in ("Index", "Middle")]
+        return (t[0] + t[1]) / 2
+    for it in range(n):
+        for k in names: PB[k].matrix_basis = base_[k]
+        bpy.context.view_layer.update()
+        arm_to(sd, wr, pole); hand_to(sd, fdir, pdir); curl(sd, amt, thumb=thumb)
+        err = tip - tip_now(); wr = wr + err
+    print(f"  {sd} 손 끝 오차 {err.length * 100:.1f}cm")
+# 오른손: 손가락을 거의 펴서 줄 위에 살짝 얹음 (울림구멍 가장자리, 손가락 끝은 줄 바로 위) — 사용자 '오므리지 말고 줄에 살짝 얹은 느낌, 자연스럽게 펴'
+fit_hand("R", GW(0.09, -0.025, ZFB + 0.016), GW(0.08, 0.09, ZT + 0.08), GW(-0.25, 0.45, -0.25),
+         GD(0.15, -0.90, -0.40), GD(0.0, 0.40, -0.90), float(opt("--오른손굽힘", "0.08")), 0.10)
+# 왼손: 넷째 프렛 근처, 손목은 목 아래, 손가락은 목을 감아 손끝이 지판의 줄 바로 위에 (줄을 파고들지 않게)
 x4 = NUT - SCALE * (1 - 2 ** (-3.5 / 12))
-arm_to("L", GW(x4 - 0.01, -0.062, ZT - 0.018), GW(x4 - 0.25, -0.35, -0.30))
-hand_to("L", GD(0.12, 0.55, 0.83), GD(0.0, 0.83, -0.55)); curl("L", 0.62, thumb=0.25)
+fit_hand("L", GW(x4, 0.008, ZFB + 0.011), GW(x4 - 0.01, -0.07, ZT - 0.005), GW(x4 - 0.25, -0.35, -0.30),
+         GD(0.10, 0.35, 0.93), GD(0.0, 0.93, -0.35), float(opt("--왼손굽힘", "0.70")), 0.25)
 # 가죽 끈: 뒤꿈치 → 왼쪽 가슴 앞 → 왼쪽 어깨 위 → 등
 ua = W("UpperArm.L"); nk_ = W("Neck")
 pts = [GW(0.262, 0.0, -0.03), V((0.17, front - 0.035, 1.16)), V((0.155, front - 0.03, 1.30)), V((ua.x - 0.05, ua.y - 0.06, ua.z + 0.085)), V((ua.x - 0.07, ua.y + 0.05, ua.z + 0.075)), V((0.06, ua.y + 0.16, 1.10)), V((-0.10, ua.y + 0.17, 0.95))]
