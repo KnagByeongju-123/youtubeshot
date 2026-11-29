@@ -167,8 +167,11 @@ def shoot(pi):
     n = s["끝"] - s["시작"]; a0, a1 = p["시작"] - s["시작"], p["끝"] - s["시작"]
     base = ["xvfb-run", "-a", os.path.join(ROOT, ".bpy_venv/bin/python"), "-I", os.path.join(ROOT, "실사3D/야외_오르빗.py"),
             os.path.join(ROOT, "models/glb/" + os.environ.get("모델", "여자아나운서4") + ".glb"), fr] + PLACE + ["--자세", "차렷", "--입", os.path.join(HERE, "_입", f"장면_{p['장면']}.json"), "--장수", str(n)]
-    if os.environ.get("모델", "여자아나운서4") in ("여자아나운서2", "여자아나운서4"):   # Rocketbox: 입 15가지·입 안이 비어 있음·'아' 입이 큼 (실사3D.md)
+    MD_ = os.environ.get("모델", "여자아나운서4")
+    if MD_ == "여자아나운서2":                                  # Rocketbox: 입 15가지·입 안이 비어 있음·'아' 입이 큼 (실사3D.md)
         base += ["--입방식", "15", "--입속", "100,16,28", "--입세기", "0.5"]
+    elif MD_ in ("여자아나운서3", "여자아나운서4"):           # 입 15가지 + 입 안 주머니가 있음 (애니3D.md, 4번 = 뼈 없는 GLB 를 리깅한 긴 생머리 남색 정장)
+        base += ["--입방식", "15"]
     if s["걷기"]: base += ["--걷기", "--걸음수", str(NSTEP), "--보폭", str(STEP), "--모아걷기", "0.85", "--고정카메라", " " + CAM_WALK]
     else: base += ["--고정카메라", " " + CAM_STD]
     if s.get("손짓"): base += ["--손짓", ",".join(s["손짓"])]
