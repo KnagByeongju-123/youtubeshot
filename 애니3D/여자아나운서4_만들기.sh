@@ -24,5 +24,7 @@ $BPY -I 애니3D/glb_이넣기.py $W/b7.glb $W/b8.glb
 $BPY -I 애니3D/glb_손크기.py $W/b8.glb $W/b9.glb --크기 0.88
 $PY 애니3D/glb_어깨다듬기.py $W/b9.glb $W/c1.glb --반경 0.26 --번 150
 $PY 애니3D/glb_부분다듬기.py $W/c1.glb $W/c2.glb --사이 Shoulder,UpperArm --반경 0.11 --번 80   # 가운데가 몸속 깊이라 반경 0.06 이면 살에 안 닿음(0개)
-$PY 애니3D/glb_부분다듬기.py $W/c2.glb $OUT --사이 UpperArm,UpperArm --반경 0.09 --번 60
+$PY 애니3D/glb_부분다듬기.py $W/c2.glb $W/c3.glb --사이 UpperArm,UpperArm --반경 0.09 --번 60
+# 손: 1번 손을 통째로 옮겨 붙임 (4번 엄지 살이 겹쳐 접혀 다듬기로는 안 펴졌음, 사용자 2026-11-29)
+$PY 애니3D/glb_손이식.py models/glb/여자아나운서1.glb $W/c3.glb $OUT
 echo "완성 → $OUT"
