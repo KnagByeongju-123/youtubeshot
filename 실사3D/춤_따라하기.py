@@ -166,7 +166,8 @@ def pose(i):
         for sd, (h, k, an) in (("L", (23, 25, 27)), ("R", (24, 26, 28))):
             print("DBG", sd, "목표", tuple(round(v, 2) for v in limb_dir(i, h, k).normalized()), tuple(round(v, 2) for v in limb_dir(i, k, an).normalized()),
                   "실제", tuple(round(v, 2) for v in (Wh(f"LowerLeg.{sd}") - Wh(f"UpperLeg.{sd}")).normalized()), tuple(round(v, 2) for v in (Wh(f"Foot.{sd}") - Wh(f"LowerLeg.{sd}")).normalized()))
-    cam.location = (dx * 0.5, -DIST, 0.95); cam.rotation_euler = (mathutils.Vector((dx * 0.5, 0, 0.88)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+    ca = math.radians(float(opt("--방향", "0")))       # 카메라를 인물 둘레로 돌림 (90 = 인물의 왼쪽 옆에서)
+    cam.location = (dx * 0.5 + DIST * math.sin(ca), -DIST * math.cos(ca), 0.95); cam.rotation_euler = (mathutils.Vector((dx * 0.5, 0, 0.88)) - cam.location).to_track_quat("-Z", "Y").to_euler()
 os.makedirs(folder, exist_ok=True)
 frames = [int(x) for x in opt("--장들", "").split(",")] if "--장들" in a else [int(opt("--미리보기", 0))] if "--미리보기" in a else range(int(opt("--시작장", "0")), N if int(opt("--끝장", "-1")) < 0 else int(opt("--끝장", "-1")))
 for i in frames:
