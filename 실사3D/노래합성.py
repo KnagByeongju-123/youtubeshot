@@ -3,7 +3,7 @@
    ② 부를 음절 = 한글 음절 묶음(예: '데르' = 데+르)과 악보의 시작 박
    ③ 음절마다: 앞 자음(원래 길이의 35%, 0.03~0.10초)은 그대로, 뒤 모음을 다음 음절 시작까지 늘림. 음 높이 = 그 사이 악보 음들(음 사이 40ms 미끄러짐, 0.4초 넘는 음은 떨림 5.5Hz ±0.3반음)
    ④ 결과: 노래 wav + 입 모양용 음절 시각 json (한글 음절, 시작초, 끝초)
-   사용: .sd_venv/bin/python -X utf8 실사3D/노래합성.py <설정.json> <노래.wav> <입시각.json> [--허스키 0.55]"""
+   사용: .sd_venv/bin/python -X utf8 실사3D/노래합성.py <설정.json> <노래.wav> <입시각.json> [--허스키 0.55] [--음색 0.93]"""
 import json, sys
 import numpy as np, soundfile as sf, librosa, pyworld as pw
 
@@ -55,6 +55,10 @@ if HUSK > 0:                                                                   #
     jit = np.convolve(np.random.default_rng(3).normal(0, 1, len(f0_out)), np.ones(3) / 3, "same")
     f0_out = np.where(f0_out > 0, f0_out * (1 + 0.012 * HUSK * jit), 0)
     sp_out = sp_out * (1 + 0.6 * HUSK * band[None, :] * 0)                    # 음색 밝기는 그대로
+FORM = float(sys.argv[sys.argv.index("--음색") + 1]) if "--음색" in sys.argv else float(cfg.get("음색", 1.0))
+if FORM != 1.0:                                                                # 목소리 울림(포먼트) 옮기기: 1 보다 작으면 굵고 어둡게(알토 느낌, 사용자 2026-11-29)
+    nb = sp_out.shape[1]; src_bins = np.arange(nb) / FORM
+    sp_out = np.stack([np.interp(src_bins, np.arange(nb), row, right=row[-1]) for row in sp_out])
 y = pw.synthesize(f0_out, np.ascontiguousarray(sp_out), np.ascontiguousarray(ap_out), SR, FP)
 y = y / (np.abs(y).max() + 1e-9) * 0.9
 sf.write(out_wav, y.astype(np.float32), SR)
