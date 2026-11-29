@@ -1,0 +1,227 @@
+"""GLB 인물이 서서 어쿠스틱 기타를 메고 치는 정지 샷 (블렌더 Cycles, 그래픽카드 없이) — 사용자 2026-11-29 '기타 치는 샷을 만들어줘' (참고 그림: 정장, 기타 몸통은 허리 앞, 오른손은 울림구멍, 왼손은 지판)
+   기타는 블렌더로 직접 만듦(오리지널): 드레드넛 몸통(가문비 앞판·로즈우드 옆판), 울림구멍·로제트, 픽가드, 브리지·새들·핀, 지판·프렛·자개 점, 너트, 헤드·줄감개, 줄 6개, 가죽 끈
+   팔은 손목 목표점 + 팔꿈치 방향으로 두 마디 IK(직접 계산), 손은 손가락 방향·손바닥 방향을 맞추고 손가락 굽힘
+   사용: .bpy_venv/bin/python -I 실사3D/기타샷.py <인물.glb> <결과폴더> [--크기 1080x1440] [--샘플 48] [--키 1.62] [--샷 전신,상반신]"""
+import bpy, sys, os, math, mathutils
+V = mathutils.Vector
+a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
+glb, folder = a[0], a[1]
+def opt(k, d): return a[a.index(k) + 1] if k in a else d
+W_, H_ = (int(x) for x in opt("--크기", "1080x1440").split("x")); SPP = int(opt("--샘플", "48")); HEIGHT = float(opt("--키", "1.62"))
+SHOTS = opt("--샷", "전신,상반신").split(",")
+# ── 장면 ──
+bpy.ops.wm.read_factory_settings(use_empty=True)
+sc = bpy.context.scene; sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = SPP; sc.cycles.use_denoising = True
+sc.render.resolution_x, sc.render.resolution_y = W_, H_; sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"
+wd = bpy.data.worlds.new("w"); sc.world = wd; wd.use_nodes = True; wd.node_tree.nodes["Background"].inputs[0].default_value = (0.012, 0.016, 0.035, 1); wd.node_tree.nodes["Background"].inputs[1].default_value = 1.0
+bpy.ops.import_scene.gltf(filepath=glb)
+objs = list(sc.objects); arm = next(o for o in objs if o.type == "ARMATURE")
+for o in objs:
+    if o.name.startswith("Icosphere"): o.hide_render = True
+roots = [o for o in objs if o.parent is None]; bpy.context.view_layer.update()
+zs = [(o.matrix_world @ V(c)).z for o in objs if o.type == "MESH" for c in o.bound_box]
+s_ = HEIGHT / (max(zs) - min(zs))
+for r in roots: r.scale = r.scale * s_; r.location = r.location * s_
+bpy.context.view_layer.update()
+zs = [(o.matrix_world @ V(c)).z for o in objs if o.type == "MESH" for c in o.bound_box]
+for r in roots: r.location.z -= min(zs)
+bpy.context.view_layer.update()
+def area(name, loc, power, size, aim=(0, 0, 1.1), color=(1, 1, 1)):
+    L = bpy.data.objects.new(name, bpy.data.lights.new(name, "AREA")); L.data.energy = power; L.data.size = size; L.data.color = color; sc.collection.objects.link(L)
+    L.location = loc; L.rotation_euler = (V(aim) - V(loc)).to_track_quat("-Z", "Y").to_euler()
+area("key", (-1.6, -2.6, 2.6), 380, 1.6); area("fill", (1.9, -2.2, 1.4), 120, 2.0, color=(0.92, 0.95, 1.0)); area("rim", (0.8, 2.2, 2.4), 260, 1.2, aim=(0, 0, 1.2), color=(0.85, 0.9, 1.0))
+# 몸 앞면 (허리 높이 재킷 앞) — 기타 뒤판을 그 앞에
+dg = bpy.context.evaluated_depsgraph_get(); front = 0.0
+for o in objs:
+    if o.type != "MESH": continue
+    me = o.evaluated_get(dg).to_mesh(); mw = o.matrix_world
+    for v in me.vertices:
+        p = mw @ v.co
+        if 0.88 < p.z < 1.08 and abs(p.x) < 0.16: front = min(front, p.y)
+    o.evaluated_get(dg).to_mesh_clear()
+print("허리 앞면 y", round(front, 3))
+# ── 재질 ──
+def mat(name, col, rough=0.4, metal=0.0, coat=0.0, wood=None):
+    m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; b = nt.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (*col, 1); b.inputs["Roughness"].default_value = rough; b.inputs["Metallic"].default_value = metal
+    if coat: b.inputs["Coat Weight"].default_value = coat; b.inputs["Coat Roughness"].default_value = 0.08
+    if wood:                                                      # 나뭇결: 결 방향(로컬 x)으로 늘린 물결 + 잡음
+        c2, scale_ = wood; tc = nt.nodes.new("ShaderNodeTexCoord"); mp = nt.nodes.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1.0, scale_, scale_)
+        wv = nt.nodes.new("ShaderNodeTexWave"); wv.wave_type = "BANDS"; wv.bands_direction = "Y"; wv.inputs["Scale"].default_value = 3.0; wv.inputs["Distortion"].default_value = 6.0; wv.inputs["Detail"].default_value = 4.0
+        cr = nt.nodes.new("ShaderNodeValToRGB"); cr.color_ramp.elements[0].color = (*col, 1); cr.color_ramp.elements[1].color = (*c2, 1)
+        nt.links.new(tc.outputs["Object"], mp.inputs["Vector"]); nt.links.new(mp.outputs["Vector"], wv.inputs["Vector"]); nt.links.new(wv.outputs["Fac"], cr.inputs["Fac"]); nt.links.new(cr.outputs["Color"], b.inputs["Base Color"])
+    return m
+M_TOP = mat("가문비앞판", (0.40, 0.19, 0.055), 0.3, coat=0.6, wood=((0.30, 0.13, 0.035), 40.0))
+M_SIDE = mat("로즈우드옆판", (0.07, 0.022, 0.008), 0.3, coat=0.6, wood=((0.035, 0.011, 0.004), 25.0))
+M_NECK = mat("마호가니목", (0.15, 0.05, 0.016), 0.35, coat=0.4, wood=((0.10, 0.032, 0.01), 30.0))
+M_FB = mat("흑단지판", (0.012, 0.007, 0.005), 0.6)
+M_BLACK = mat("울림구멍", (0.004, 0.003, 0.003), 0.9); M_CREAM = mat("상아", (0.80, 0.74, 0.60), 0.35); M_ROS = mat("로제트", (0.04, 0.018, 0.008), 0.4)
+M_PG = mat("픽가드", (0.045, 0.008, 0.003), 0.25, coat=0.5, wood=((0.012, 0.003, 0.0015), 6.0))
+M_FRET = mat("프렛", (0.85, 0.83, 0.80), 0.2, 1.0); M_STR = mat("쇠줄", (0.80, 0.80, 0.82), 0.25, 1.0); M_BRONZE = mat("청동줄", (0.78, 0.56, 0.30), 0.3, 1.0)
+M_GOLD = mat("금색줄감개", (0.85, 0.62, 0.28), 0.25, 1.0); M_STRAP = mat("가죽끈", (0.022, 0.011, 0.006), 0.5)
+# ── 기타 (로컬: x = 꼬리→머리, y = 위쪽 가장자리 방향, z = 앞판 쪽, 몸통 가운데 원점, 깊이 10cm) ──
+G = bpy.data.objects.new("기타", None); sc.collection.objects.link(G)
+parts = []
+def link(o, m=None):
+    if m is not None: o.data.materials.clear(); o.data.materials.append(m)
+    o.parent = G; parts.append(o); return o
+ZT = 0.05; ZFB = ZT + 0.006; NUT = 0.604; SCALE = 0.645
+half = [(-0.25, 0.0), (-0.238, 0.095), (-0.195, 0.165), (-0.12, 0.197), (-0.04, 0.178), (0.03, 0.142), (0.075, 0.137), (0.13, 0.147), (0.185, 0.14), (0.228, 0.112), (0.25, 0.06)]
+outline = half + [(x, -y) for x, y in reversed(half[1:-1])] + [(0.25, -0.06)]
+outline = half[:-1] + [(0.25, 0.06), (0.25, -0.06)] + [(x, -y) for x, y in reversed(half[1:-1])]
+def flat_shape(name, pts, depth, z, m):
+    cu = bpy.data.curves.new(name, "CURVE"); cu.dimensions = "2D"; cu.fill_mode = "BOTH"; cu.extrude = depth / 2; cu.resolution_u = 24
+    sp = cu.splines.new("BEZIER"); sp.bezier_points.add(len(pts) - 1)
+    for bp_, (x, y) in zip(sp.bezier_points, pts): bp_.co = (x, y, 0); bp_.handle_left_type = bp_.handle_right_type = "AUTO"
+    sp.use_cyclic_u = True; o = bpy.data.objects.new(name, cu); sc.collection.objects.link(o); o.location = (0, 0, z)
+    for o2 in sc.objects: o2.select_set(False)          # 선택된 인물까지 메쉬로 굳히지 않게 (뼈와 떨어져 자세가 안 먹었음)
+    bpy.context.view_layer.objects.active = o; o.select_set(True); bpy.ops.object.convert(target="MESH"); o.select_set(False)
+    o.data.materials.append(m); return link(o)
+body = flat_shape("몸통", outline, 0.10, 0.0, M_TOP); body.data.materials.append(M_SIDE)
+for f in body.data.polygons: f.material_index = 0 if (abs(f.normal.z) > 0.9 and f.center.z > 0) else 1
+if os.environ.get("DBG"):
+    import collections; print("DBG 몸통 재질", [m_.name for m_ in body.data.materials], collections.Counter((f.material_index, round(f.normal.z, 1), round(f.center.z, 3)) for f in body.data.polygons if abs(f.normal.z) > 0.5).most_common(6))
+bpy.context.view_layer.objects.active = body; bpy.ops.object.shade_smooth()
+for f in body.data.polygons:
+    if abs(f.normal.z) > 0.9: f.use_smooth = False
+bev = body.modifiers.new("b", "BEVEL"); bev.width = 0.004; bev.segments = 3
+def cyl(name, r, h, loc, m, rot=(0, 0, 0), verts=48):
+    bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=h, location=loc, rotation=rot, vertices=verts); o = bpy.context.object; o.name = name
+    bpy.ops.object.shade_smooth(); return link(o, m)
+def box(name, x0, x1, w0, w1, z0, z1, m, y=0.0):
+    import bmesh
+    me = bpy.data.meshes.new(name); bm = bmesh.new()
+    vs = [bm.verts.new((x, y + s * w / 2, z)) for x, w in ((x0, w0), (x1, w1)) for z in (z0, z1) for s in (-1, 1)]
+    for f_ in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)): bm.faces.new([vs[k] for k in f_])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
+    o = bpy.data.objects.new(name, me); sc.collection.objects.link(o); return link(o, m)
+SH = 0.112                                                         # 울림구멍 가운데
+cyl("로제트겉", 0.064, 0.0008, (SH, 0, ZT + 0.0003), M_ROS); cyl("로제트상아", 0.059, 0.0009, (SH, 0, ZT + 0.0004), M_CREAM)
+cyl("로제트안", 0.0555, 0.001, (SH, 0, ZT + 0.0005), M_ROS); cyl("울림구멍", 0.051, 0.0012, (SH, 0, ZT + 0.0006), M_BLACK)
+pg = flat_shape("픽가드", [(0.13, -0.052), (0.085, -0.066), (0.03, -0.074), (-0.01, -0.095), (0.0, -0.13), (0.05, -0.135), (0.11, -0.115), (0.15, -0.085)], 0.0008, ZT + 0.0005, M_PG)
+box("브리지", -0.066, -0.036, 0.155, 0.155, ZT, ZT + 0.009, M_FB); box("새들", -0.044, -0.041, 0.074, 0.074, ZT + 0.009, ZT + 0.0125, M_CREAM)
+for k in range(6): cyl(f"핀{k}", 0.0028, 0.006, (-0.058, -0.0265 + k * 0.0106, ZT + 0.0105), M_CREAM, verts=16)
+def wid(x): return 0.0435 + (0.056 - 0.0435) * (NUT - x) / (NUT - 0.163)      # 지판 폭
+FB_END = NUT - SCALE * (1 - 2 ** (-20 / 12))
+box("지판", FB_END, NUT, wid(FB_END), wid(NUT), ZT, ZFB, M_FB)
+nk = box("목", 0.236, NUT, wid(0.25), wid(NUT), ZT - 0.024, ZT, M_NECK); bv = nk.modifiers.new("b", "BEVEL"); bv.width = 0.009; bv.segments = 4
+box("뒤꿈치", 0.236, 0.27, wid(0.25), wid(0.27), -0.05, ZT - 0.01, M_NECK)
+box("너트", NUT, NUT + 0.005, wid(NUT), wid(NUT), ZFB, ZFB + 0.004, M_CREAM)
+for n in range(1, 21):
+    x = NUT - SCALE * (1 - 2 ** (-n / 12)); cyl(f"프렛{n}", 0.0011, wid(x), (x, 0, ZFB), M_FRET, rot=(math.pi / 2, 0, 0), verts=12)
+for n in (3, 5, 7, 9, 15, 17):
+    x = NUT - SCALE * (1 - 2 ** (-(n - 0.5) / 12)); cyl(f"점{n}", 0.003, 0.0006, (x, 0, ZFB + 0.0002), M_CREAM, verts=20)
+x12 = NUT - SCALE * (1 - 2 ** (-11.5 / 12))
+for yy in (-0.011, 0.011): cyl("점12", 0.003, 0.0006, (x12, yy, ZFB + 0.0002), M_CREAM, verts=20)
+# 머리(헤드): 너트에서 뒤로 13° 꺾임
+HD = bpy.data.objects.new("헤드축", None); sc.collection.objects.link(HD); HD.parent = G; HD.location = (NUT + 0.005, 0, ZFB); HD.rotation_euler = (0, math.radians(13), 0)
+hd = box("헤드", 0.0, 0.19, 0.074, 0.088, -0.015, 0.0, M_NECK); hd.parent = HD
+hd2 = box("헤드판", 0.0, 0.19, 0.074, 0.088, 0.0, 0.0012, mat("헤드판", (0.03, 0.01, 0.004), 0.55)); hd2.parent = HD
+for k in range(3):
+    xx = 0.045 + k * 0.05
+    for sgn in (-1, 1):
+        p_ = cyl("줄감개기둥", 0.0035, 0.013, (xx, sgn * 0.026, 0.006), M_GOLD, verts=16); p_.parent = HD
+        b_ = cyl("줄감개손잡이", 0.008, 0.006, (xx, sgn * 0.063, -0.008), M_GOLD, rot=(math.pi / 2, 0, 0), verts=24); b_.parent = HD
+        s2 = cyl("줄감개축", 0.0025, 0.03, (xx, sgn * 0.048, -0.008), M_GOLD, rot=(math.pi / 2, 0, 0), verts=12); s2.parent = HD
+# 줄 6개: 새들 → 너트
+for k in range(6):
+    ys, yn = -0.0265 + k * 0.0106, -0.0182 + k * 0.0073
+    p0, p1 = V((-0.0425, ys, ZT + 0.0125)), V((NUT, yn, ZFB + 0.0042)); d = p1 - p0
+    r = (0.00028, 0.00036, 0.00048, 0.00062, 0.00078, 0.00095)[k]
+    o = cyl(f"줄{k}", r, d.length, (p0 + p1) / 2, M_STR if k < 2 else M_BRONZE, verts=8)
+    o.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
+cyl("끈단추", 0.006, 0.012, (-0.256, 0, 0.0), M_GOLD, rot=(0, math.pi / 2, 0), verts=16)
+# 기타 놓기: 목은 인물 왼쪽(+x) 위로 TILT°, 앞판은 카메라 쪽(-y), 뒤판은 재킷 앞 1cm
+TILT = math.radians(float(opt("--기타각", "22"))); CX, CZ = float(opt("--기타x", "-0.09")), float(opt("--기타높이", "0.93"))
+XG = V((math.cos(TILT), 0, math.sin(TILT))); ZG = V((0, -1, 0)); YG = ZG.cross(XG)
+Mg = mathutils.Matrix((XG, YG, ZG)).transposed()
+CY = front - 0.012 - 0.05
+G.matrix_world = mathutils.Matrix.Translation((CX, CY, CZ)) @ Mg.to_4x4(); bpy.context.view_layer.update()
+def GW(x, y, z): return G.matrix_world @ V((x, y, z))
+def GD(x, y, z): return (Mg @ V((x, y, z))).normalized()
+# ── 자세 ──
+bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE")
+MW = arm.matrix_world; MWi = MW.inverted(); PB = arm.pose.bones
+for b in PB: b.rotation_mode = "QUATERNION"
+def W(n): return MW @ PB[n].head
+def rot_world(name, q):
+    pb = PB[name]; R = (MWi.to_3x3() @ q.to_matrix() @ MW.to_3x3()).to_4x4()
+    pb.matrix = mathutils.Matrix.Translation(pb.head) @ R @ mathutils.Matrix.Translation(-pb.head) @ pb.matrix; bpy.context.view_layer.update()
+def aim(name, child, target_dir):
+    bpy.context.view_layer.update(); cur = (W(child) - W(name)).normalized(); rot_world(name, cur.rotation_difference(target_dir.normalized()))
+def shrug(sd, d, k=0.5):
+    if f"Shoulder.{sd}" not in PB: return
+    down = V((0, 0, -1)); d = d.normalized(); amt = max(0.0, down.angle(d) - math.radians(40)) * k; ax = down.cross(d)
+    if amt > 1e-4 and ax.length > 1e-6: rot_world(f"Shoulder.{sd}", mathutils.Quaternion(ax.normalized(), amt))
+palm = {}
+for sd in "LR":
+    h_, i1, l1 = W(f"Hand.{sd}"), W(f"Index1.{sd}"), W(f"Little1.{sd}"); n = (i1 - h_).cross(l1 - h_).normalized()
+    if n.dot(W(f"Thumb3.{sd}") - h_) < 0: n = -n
+    palm[sd] = PB[f"Hand.{sd}"].matrix.to_3x3().inverted() @ MWi.to_3x3() @ n
+def palm_now(sd): bpy.context.view_layer.update(); return (MW.to_3x3() @ PB[f"Hand.{sd}"].matrix.to_3x3() @ palm[sd]).normalized()
+def arm_to(sd, wrist, pole):
+    """두 마디 IK: 어깨→손목 거리로 팔꿈치 자리를 계산(팔꿈치는 pole 쪽), 위팔·아래팔을 그쪽으로"""
+    S = W(f"UpperArm.{sd}"); l1 = (W(f"ForeArm.{sd}") - S).length; l2 = (W(f"Hand.{sd}") - W(f"ForeArm.{sd}")).length
+    d = min((wrist - S).length, (l1 + l2) * 0.995); u = (wrist - S).normalized(); a_ = (l1 * l1 - l2 * l2 + d * d) / (2 * d); h_ = math.sqrt(max(l1 * l1 - a_ * a_, 0))
+    p = pole - S; p = (p - u * p.dot(u)).normalized(); E = S + u * a_ + p * h_
+    shrug(sd, E - S); S = W(f"UpperArm.{sd}")
+    aim(f"UpperArm.{sd}", f"ForeArm.{sd}", E - S); aim(f"ForeArm.{sd}", f"Hand.{sd}", wrist - W(f"ForeArm.{sd}"))
+    print(f"  팔 {sd}: 손목까지 {(wrist - S).length:.3f} / 팔 길이 {l1 + l2:.3f}")
+def hand_to(sd, fdir, pdir):
+    """손: 손목→가운데 손가락 뿌리 = fdir, 손바닥 = pdir"""
+    aim(f"Hand.{sd}", f"Middle1.{sd}", fdir); f = (W(f"Middle1.{sd}") - W(f"Hand.{sd}")).normalized()
+    c = palm_now(sd); c = (c - f * c.dot(f)).normalized(); t = (pdir - f * pdir.dot(f)).normalized()
+    rot_world(f"Hand.{sd}", mathutils.Quaternion(f, math.atan2(f.dot(c.cross(t)), c.dot(t))))
+def curl(sd, amt, thumb=None, only=None, per=None):
+    for fn in (only or ("Index", "Middle", "Ring", "Little", "Thumb")):
+        th0 = (thumb if thumb is not None else amt * 0.5) if fn == "Thumb" else (per or {}).get(fn, amt)
+        fm = {"Index": 0.92, "Middle": 1.0, "Ring": 1.05, "Little": 1.1, "Thumb": 1.0}[fn]
+        for k in (1, 2, 3):
+            th = th0 * fm * ((0.85, 1.2, 0.8) if fn != "Thumb" else (0.5, 1.0, 1.0))[k - 1]; nm = f"{fn}{k}.{sd}"
+            if nm not in PB: continue
+            cur = (W(f"{fn}{k + 1}.{sd}") - W(nm)).normalized() if k < 3 else (W(nm) - W(f"{fn}{k - 1}.{sd}")).normalized()
+            ax = cur.cross(palm_now(sd))
+            if ax.length > 1e-6: rot_world(nm, mathutils.Quaternion(ax.normalized(), th))
+bpy.context.view_layer.update()
+# 머리·몸: 고개를 아주 살짝 기울이고 미소 (몸은 곧게)
+rot_world("Head", mathutils.Quaternion(V((0, 1, 0)), math.radians(-3)))
+# 오른손: 손목은 위쪽 가장자리 너머 앞판 위, 손가락은 울림구멍과 브리지 사이 줄 쪽으로
+arm_to("R", GW(0.02, 0.035, ZT + 0.065), GW(-0.25, 0.45, -0.25))
+hand_to("R", GD(0.15, -0.75, -0.65), GD(0.0, 0.65, -0.75)); curl("R", 0.32, thumb=0.35)
+# 왼손: 넷째 프렛 근처, 손목은 목 아래, 손가락은 목을 감아 지판 위로
+x4 = NUT - SCALE * (1 - 2 ** (-3.5 / 12))
+arm_to("L", GW(x4 - 0.01, -0.062, ZT - 0.018), GW(x4 - 0.25, -0.35, -0.30))
+hand_to("L", GD(0.12, 0.55, 0.83), GD(0.0, 0.83, -0.55)); curl("L", 0.62, thumb=0.25)
+# 가죽 끈: 뒤꿈치 → 왼쪽 가슴 앞 → 왼쪽 어깨 위 → 등
+ua = W("UpperArm.L"); nk_ = W("Neck")
+pts = [GW(0.262, 0.0, -0.03), V((0.17, front - 0.035, 1.16)), V((0.155, front - 0.03, 1.30)), V((ua.x - 0.05, ua.y - 0.06, ua.z + 0.085)), V((ua.x - 0.07, ua.y + 0.05, ua.z + 0.075)), V((0.06, ua.y + 0.16, 1.10)), V((-0.10, ua.y + 0.17, 0.95))]
+import bmesh
+def catmull(ps, n=14):
+    out = []
+    for i in range(len(ps) - 1):
+        p0, p1, p2, p3 = ps[max(i - 1, 0)], ps[i], ps[i + 1], ps[min(i + 2, len(ps) - 1)]
+        for k in range(n):
+            t = k / n; out.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
+    out.append(ps[-1]); return out
+cp = catmull(pts); bm = bmesh.new(); prev = None; ax_c = V((0.06, ua.y + 0.02, 0))
+for i, p in enumerate(cp):
+    tg = (cp[min(i + 1, len(cp) - 1)] - cp[max(i - 1, 0)]).normalized()
+    nrm = p - V((ax_c.x, ax_c.y, min(p.z, ua.z - 0.02))); nrm = (nrm - tg * nrm.dot(tg)).normalized(); side = tg.cross(nrm).normalized()
+    ring = [bm.verts.new(p + side * sw * 0.026 + nrm * nw * 0.002) for sw, nw in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    if prev:
+        for k in range(4): bm.faces.new((prev[k], prev[(k + 1) % 4], ring[(k + 1) % 4], ring[k]))
+    prev = ring
+me = bpy.data.meshes.new("끈"); bm.to_mesh(me); bm.free(); so = bpy.data.objects.new("가죽끈", me); sc.collection.objects.link(so); so.data.materials.append(M_STRAP)
+bpy.ops.object.mode_set(mode="OBJECT")
+if os.environ.get("DBG_HIDE"):
+    for o in sc.objects:
+        if o.type == "MESH" and (o.parent is not None and o.parent.type == "ARMATURE" or any(o.name.startswith(k) for k in os.environ["DBG_HIDE"].split(","))): o.hide_render = True
+# ── 찍기 ──
+cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); sc.collection.objects.link(cam); sc.camera = cam
+os.makedirs(folder, exist_ok=True)
+for shot in SHOTS:
+    if shot == "전신": cam.data.lens = 85; cam.location = (0.0, -4.6, 0.95); tgt = V((0.0, 0, 0.84))
+    elif shot == "상반신": cam.data.lens = 58; cam.location = (0.16, -2.45, 1.2); tgt = V((0.16, 0, 1.08))
+    else: continue
+    cam.rotation_euler = (tgt - cam.location).to_track_quat("-Z", "Y").to_euler()
+    sc.render.filepath = os.path.join(os.path.abspath(folder), f"기타_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", sc.render.filepath)
