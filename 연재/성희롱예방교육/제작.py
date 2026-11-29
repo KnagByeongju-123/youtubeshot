@@ -30,14 +30,14 @@ CARDS = ["직장 내 성희롱 예방", "남녀고용평등법 · 해마다 1회
 STYLE = ("Japanese anime style illustration, clean line art, soft cel shading, gentle colors, Korean office workers, "
          "full-bleed image, no border, no frame, no text, no letters, no speech bubbles. ")
 PICS = {
-    9: "Modern Korean office. A middle-aged male manager in a gray suit stands by the desk of a young female employee with a smirk, making a rude remark about her looks. She looks down, embarrassed and uncomfortable. Two coworkers in the background glance awkwardly.",
+    9: "Modern Korean office. A middle-aged male manager in a gray suit stands one step away from the desk of a young female employee, hands in his pockets, smirking and talking to her. He does not touch her. She looks down at her desk, embarrassed and uncomfortable. Two coworkers in the background glance awkwardly.",
     10: "Modern Korean office. A young female office worker in a beige blouse sits at her desk and stares at her smartphone with a shocked, uncomfortable expression after receiving an unwanted message. The phone screen faces away from the viewer.",
     11: "Modern Korean office. A middle-aged male manager in a gray suit stands behind a seated young female employee in a white blouse and puts his hand on her shoulder. She stiffens and leans away with an uncomfortable expression.",
     12: "Korean company dinner at a Korean barbecue restaurant, five coworkers around a grill table with glasses. A young woman looks uncomfortable while a man next to her leans too close to her.",
-    13: "Korean company dinner at a barbecue restaurant. A grinning middle-aged team leader with short gray hair and glasses, in a gray suit, beckons a young new female employee with a ponytail in a navy cardigan, pointing at the empty seat beside him. Other coworkers watch awkwardly.",
+    13: "Korean company dinner at a barbecue restaurant. A grinning middle-aged team leader with short gray hair and glasses, in a gray suit, sits at the table and pats the empty chair beside him with his own hand. A young new female employee with a ponytail in a navy cardigan stands a little away from him, hesitant. Nobody touches each other. Other coworkers watch awkwardly.",
     14: "Korean barbecue restaurant. The young new female employee with a ponytail in a navy cardigan holds a green bottle with a reluctant, uncomfortable face, while the middle-aged team leader with short gray hair and glasses in a gray suit laughs and waves his hand dismissively.",
-    26: "Office break room. A young female office worker forces an awkward smile while a male coworker in a blue shirt tells a crude joke and laughs loudly. Her eyes show discomfort.",
-    28: "At night in a dim apartment living room, a young woman in casual home clothes sits on a sofa and looks at her smartphone with a troubled expression after a late message from a work colleague. The phone screen faces away from the viewer.",
+    26: "Office break room. A young female office worker forces an awkward smile while a male coworker in a blue shirt laughs loudly with his mouth open. Her eyes show discomfort. No speech bubbles, no sound effects, no writing anywhere.",
+    28: "At night, alone in her own small apartment living room with a warm lamp, a young woman in casual home clothes sits alone on a sofa and looks at her smartphone with a troubled expression. The phone screen faces away from the viewer. Only one person in the whole image.",
     30: "Inside a bright store. A middle-aged male customer leans over the counter making inappropriate remarks to a young female clerk in a green uniform apron, who steps back uncomfortably.",
     31: "A small back office of a store. A kind female manager in a cardigan gently puts a hand on the arm of the young female clerk in a green uniform apron and reassures her. The clerk looks relieved.",
 }
@@ -166,13 +166,27 @@ def shoot(pi):
     if s["걷기"]: base += ["--걷기", "--걸음수", str(NSTEP), "--보폭", str(STEP), "--모아걷기", "0.85", "--고정카메라", " " + CAM_WALK]
     else: base += ["--고정카메라", " " + CAM_STD]
     if s.get("손짓"): base += ["--손짓", ",".join(s["손짓"])]
-    NP = int(os.environ.get("나누기", "2")); step = math.ceil((a1 - a0) / NP); procs = []
-    for k in range(NP):
-        b0, b1 = a0 + k * step, min(a1, a0 + (k + 1) * step)
-        todo = [f for f in range(b0, b1) if not os.path.exists(os.path.join(fr, f"f{f:04d}.png"))]
-        if not todo: continue
-        procs.append(subprocess.Popen(base + ["--시작장", str(todo[0]), "--끝장", str(b1)], cwd=ROOT, stdout=open(os.path.join(fr, f"_log{k}.txt"), "w"), stderr=subprocess.STDOUT))
-    for q in procs: q.wait()
+    NP = int(os.environ.get("나누기", "2"))
+    # 다 찍힐 때까지 되풀이 (2026-11-29: 다른 세션에서 메모리가 모자라 블렌더가 꺼졌는데 그대로 합성해 아나운서가 빠진 조각이 나왔음)
+    for attempt in range(6):
+        miss = [f for f in range(a0, a1) if not os.path.exists(os.path.join(fr, f"f{f:04d}.png"))]
+        if not miss: break
+        np_ = NP if attempt < 2 else 1                       # 두 번 실패하면 하나씩 (메모리)
+        runs = []; st = miss[0]; pv = miss[0]
+        for f in miss[1:] + [None]:
+            if f is None or f != pv + 1: runs.append((st, pv + 1)); st = f
+            pv = f if f is not None else pv
+        step = math.ceil(len(miss) / np_); groups = [[] for _ in range(np_)]; cnt = 0
+        for r0, r1 in runs:
+            for f in range(r0, r1): groups[min(np_ - 1, cnt // step)].append(f); cnt += 1
+        procs = []
+        for k, g in enumerate(groups):
+            if not g: continue
+            procs.append(subprocess.Popen(base + ["--시작장", str(g[0]), "--끝장", str(g[-1] + 1)], cwd=ROOT, stdout=open(os.path.join(fr, f"_log{k}_{attempt}.txt"), "w"), stderr=subprocess.STDOUT))
+        for q in procs: q.wait()
+        print("찍기", attempt, "남은 장", len([f for f in range(a0, a1) if not os.path.exists(os.path.join(fr, f"f{f:04d}.png"))]), flush=True)
+    miss = [f for f in range(a0, a1) if not os.path.exists(os.path.join(fr, f"f{f:04d}.png"))]
+    if miss: sys.exit(f"아직 못 찍은 장 {len(miss)}개 (예: {miss[:5]}) — 합성하지 않음")
     need = [k for k, x in enumerate(tl) if k in PICS and p["시작"] / FPS - 1 <= x[0] <= p["끝"] / FPS]
     if need: wait_pics(need); slides(tl)
     compose(pi, J, tl, fr)
@@ -193,7 +207,7 @@ def wait_pics(need):
 def draw_pics(only=None):
     """klein 으로 그림 그리기 (.sd_venv + models/FLUX2_klein_4B) → _그림/s_NNN.png"""
     os.makedirs(PICDIR, exist_ok=True)
-    items = [{"id": f"s_{k:03d}", "prompt": STYLE + v, "width": 768, "height": 432, "seed": 7 + k, "steps": 4}
+    items = [{"id": f"s_{k:03d}", "prompt": STYLE + v, "width": 768, "height": 432, "seed": 7 + k + int(os.environ.get("시드", "0")), "steps": 4}
              for k, v in PICS.items() if (only is None or k in only)]
     job = os.path.join(PICDIR, "_작업.json"); json.dump({"items": items}, open(job, "w", encoding="utf-8"), ensure_ascii=False)
     subprocess.run([os.path.join(ROOT, ".sd_venv/bin/python"), "-X", "utf8", os.path.join(ROOT, "klein_worker.py"),
@@ -240,7 +254,7 @@ def join():
         for i in range(len(J["조각"])): f.write(f"file '조각_{i:02d}.mp4'\n")
     outp = os.path.join(HERE, "성희롱예방교육_시험.mp4")
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-i", os.path.join(HERE, "나레이션.mp3"),
-                    "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-shortest", "-movflags", "+faststart", outp], check=True)
+                    "-map", "0:v", "-map", "1:a"] + (["-vf", "scale=480:270", "-c:v", "libx264", "-crf", "27", "-preset", "slow", "-pix_fmt", "yuv420p"] if os.environ.get("작게") else ["-c:v", "copy"]) + ["-c:a", "aac", "-b:a", "96k", "-shortest", "-movflags", "+faststart", outp], check=True)
     print("→", outp)
 
 
