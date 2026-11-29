@@ -428,6 +428,12 @@ if SIT and opt("--무릎다듬기", "0.6") != "0":
             w_ = np.clip(1 - (d_ - 0.03) / 0.05, 0, 1) ** 2 * ((wu[:, k_] + wl[:, k_]) > 0.5)
             for i_ in np.where(w_ > 0.01)[0]: kg.add([int(i_)], float(w_[i_]), "REPLACE")
             tot += int((w_ > 0.01).sum())
+        if opt("--앉기모양", "꼬기") == "꼬기":
+            # 꼬아 올린 오른 허벅지 (사용자 2026-11-29 '오른쪽 다리를 좀 더 다듬어줘' — 허벅지 밑·치마 끝 쪽에 접힌 주름·틈): 오른 허벅지 살 전체 + 엉덩이 쪽 이어지는 곳까지
+            kR_ = (wu[:, 1] > 0.05) & skin[:nv] if len(skin) >= nv else (wu[:, 1] > 0.05)
+            wr_ = np.where(wu[:, 1] < 0.97, 1.0, float(opt("--허벅지다듬기", "0.7"))) * kR_
+            for i_ in np.where(wr_ > 0.01)[0]: kg.add([int(i_)], float(wr_[i_]), "ADD")
+            tot += int((wr_ > 0.01).sum())
         cs = o.modifiers.new("무릎다듬기", "CORRECTIVE_SMOOTH"); cs.vertex_group = "무릎다듬기"; cs.factor = float(opt("--무릎다듬기", "0.6"))
         cs.iterations = int(opt("--무릎반복", "12")); cs.smooth_type = "LENGTH_WEIGHTED"; cs.rest_source = "ORCO"; cs.use_pin_boundary = False
         print(f"  무릎 다듬기: 살 {tot}점")
