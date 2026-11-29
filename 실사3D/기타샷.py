@@ -58,7 +58,14 @@ bpy.context.view_layer.update()
 def area(name, loc, power, size, aim=(0, 0, 1.1), color=(1, 1, 1)):
     L = bpy.data.objects.new(name, bpy.data.lights.new(name, "AREA")); L.data.energy = power; L.data.size = size; L.data.color = color; sc.collection.objects.link(L)
     L.location = loc; L.rotation_euler = (V(aim) - V(loc)).to_track_quat("-Z", "Y").to_euler()
-area("key", (-1.6, -2.6, 2.6), 380, 1.6); area("fill", (1.9, -2.2, 1.4), 120, 2.0, color=(0.92, 0.95, 1.0)); area("rim", (0.8, 2.2, 2.4), 260, 1.2, aim=(0, 0, 1.2), color=(0.85, 0.9, 1.0))
+if opt("--조명", "렘브란트") == "렘브란트":
+    # 렘브란트 조명 (사용자 2026-11-29): 주 조명은 얼굴 기준 카메라 왼쪽 45°·위 45°, 작게(또렷한 그림자 → 그늘진 뺨에 빛 삼각형), 보조는 약하게(약 4:1), 뒤 윤곽 조명
+    fz = 1.50; dk = 2.4; hk = dk * math.cos(math.radians(45))
+    area("key", (-hk * math.sin(math.radians(45)), -hk * math.cos(math.radians(45)), fz + dk * math.sin(math.radians(45))), 420, 0.9, aim=(0, 0, fz - 0.05), color=(1.0, 0.96, 0.9))
+    area("fill", (1.9, -2.2, 1.3), 45, 2.0, aim=(0, 0, 1.3), color=(0.9, 0.94, 1.0))
+    area("rim", (1.0, 2.2, 2.4), 220, 1.2, aim=(0, 0, 1.3), color=(0.85, 0.9, 1.0))
+else:
+    area("key", (-1.6, -2.6, 2.6), 380, 1.6); area("fill", (1.9, -2.2, 1.4), 120, 2.0, color=(0.92, 0.95, 1.0)); area("rim", (0.8, 2.2, 2.4), 260, 1.2, aim=(0, 0, 1.2), color=(0.85, 0.9, 1.0))
 # 몸 앞면 (허리 높이 재킷 앞) — 기타 뒤판을 그 앞에
 import numpy as np
 dg = bpy.context.evaluated_depsgraph_get(); BODY = []
@@ -363,6 +370,8 @@ for shot in SHOTS:
         mid = (W("Hand.R") + W("Hand.L")) / 2 + V((0.0, 0, -0.02)); cam.data.lens = 45; cam.location = mid + V((-0.08, -1.05, 0.22)); tgt = mid
     elif shot == "옆":                                            # 인물 왼쪽 앞 45° 에서 (기타·팔이 몸을 뚫는지 확인)
         cam.data.lens = 50; cam.location = (1.7, -1.7, 1.25); tgt = V((0.0, 0, 1.05))
+    elif shot == "얼굴":
+        cam.data.lens = 85; cam.location = (0.0, -1.6, 1.52); tgt = V((0.0, 0, 1.47))
     elif shot == "뒤":
         cam.data.lens = 50; cam.location = (-0.9, 2.6, 1.35); tgt = V((0.0, 0, 1.05))
     elif shot == "오른옆":
