@@ -780,7 +780,7 @@ if (WALK or DANCE or SIP) and arm is not None:
     SCHED = []
     for k_ in range(NSTEP):
         SCHED.append((T0 + k_ * D1, D1, "R" if k_ % 2 == 0 else "L", -max(0, k_ - 1) * STEP if k_ > 0 else 0.0, -(k_ + 1) * STEP))
-    SCHED.append((T0 + NSTEP * D1, D3, "L" if NSTEP % 2 == 0 else "R", -(NSTEP - 1) * STEP, -NSTEP * STEP))
+    SCHED.append((T0 + NSTEP * D1, D3, "R" if NSTEP % 2 == 0 else "L", -(NSTEP - 1) * STEP, -NSTEP * STEP))   # 모으기 = 뒤에 남은 발 (예전엔 짝수 걸음에서 앞발을 또 옮겨 반걸음 엇갈린 채 섰음, 2026-11-29)
     def foot_u(sd, t):                                       # 이 발이 지금 몇 번째 걸음의 어디쯤(0~1)인지, 걸음 길이
         segs = [(s0, d) for s0, d, f_, _, _ in SCHED if f_ == sd]
         for s0, d in segs:
@@ -815,7 +815,8 @@ if (WALK or DANCE or SIP) and arm is not None:
             x1 = x0 if k_ == len(SCHED) - 1 else xn
             if t >= s0 + d: x = x1
             elif t > s0: x = x + (x1 - x) * sm((t - s0) / d)
-        return x
+        # 마지막 모으기 동안 두 발 모두 원래 자리로 (한 발만 돌아가면 다리가 엇갈린 채 서서 치마를 뚫었음, 2026-11-29)
+        return x + (x0 - x) * sm((t - (TEND - D3)) / D3)
     def foot_lift(sd, t):
         return sum((LIFT if k_ < len(SCHED) - 1 else LIFT * 0.6) * math.sin(math.pi * min(1, max(0, (t - s0) / d))) for k_, (s0, d, f_, _, _) in enumerate(SCHED) if f_ == sd)
     def set_world_aim(name, child_head_world, target_world):
