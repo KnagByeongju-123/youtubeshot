@@ -1,10 +1,10 @@
 """GLB 사람 모델(손 이식 + 커프스 띠): 손목 마무리 (사용자 2026-11-29 여자아나운서4 '손목에 색칠한 것도 다듬어줘')
    1) 이식한 손(Hand_Graft)의 살이 흰 커프스 띠(Cuff) 밖으로 비져나오면(엄지 뿌리 쪽 살색 조각) 띠 안쪽 2mm 로 들임 — 띠가 덮는 길이 안에서만
-   2) 몸(첫 부품) 커프스 천 그림의 회색 줄·얼룩을 고른 흰색으로 (손목 둘레의 색이 빠진 밝은 칸만, 소매 남색·살색은 그대로)
-   사용: python 애니3D/glb_손목다듬기.py <입력.glb> <결과.glb>"""
+   2) 몸(첫 부품) 커프스 천 그림을 소매 옷감색(남색)으로 (--흰색 이면 고른 흰색) (손목 둘레의 색이 빠진 밝은 칸만, 소매 남색·살색은 그대로)
+   사용: python 애니3D/glb_손목다듬기.py <입력.glb> <결과.glb> [--칠안함(외투 소매 끝 그림은 그대로 — 사용자 2026-11-29)] [--흰색]"""
 import sys, os, io; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from glbio import *
 from PIL import Image, ImageDraw, ImageFilter
-src, dst = sys.argv[1:3]
+src, dst = [x for x in sys.argv[1:] if not x.startswith("--")][:2]
 j, v = load(src)
 sk = j["skins"][0]; names = [j["nodes"][q]["name"] for q in sk["joints"]]
 ibm = get(j, v, sk["inverseBindMatrices"]).reshape(-1, 4, 4); JP = {n: np.linalg.inv(m.T)[:3, 3] for n, m in zip(names, ibm)}
@@ -31,6 +31,17 @@ for s in "LR":
     GP[m] = h + np.outer(gt[m], ax) + grv[m] / gr[m, None] * newr[:, None]; moved += int(m.sum())
 ac = j["accessors"][gpr["attributes"]["POSITION"]]; arr = GP.astype(np.float32); v[ac["bufferView"]] = arr.tobytes(); ac["min"] = arr.min(0).tolist(); ac["max"] = arr.max(0).tolist()
 print(f"  띠 밖으로 나온 이식 손 살 {moved}점을 띠 안으로")
+# 1-2) 손목 둘레의 '틈막음' 면(구멍막기로 만든, 한 가지 색 재질)을 지움 — 손목 테두리에 밝은 실금처럼 보였음
+killed = 0
+for p_ in j["meshes"][0]["primitives"][1:]:
+    if "indices" not in p_: continue
+    a_ = j["accessors"][p_["indices"]]; I2 = get(j, v, p_["indices"]).reshape(-1, 3).astype(np.int64); P2 = get(j, v, p_["attributes"]["POSITION"]).astype(float)
+    c2 = P2[I2].mean(1); k2 = np.zeros(len(I2), bool)
+    for s in "LR": k2 |= np.linalg.norm(c2 - JP[f"Hand.{s}"], axis=1) < 0.12
+    k2 &= ~((I2[:, 0] == I2[:, 1]) & (I2[:, 1] == I2[:, 2])); I2[k2] = I2[k2][:, :1]; killed += int(k2.sum())
+    v[a_["bufferView"]] = I2.reshape(-1).astype(COMP[a_["componentType"]]).tobytes()
+print(f"  손목 둘레 틈막음 면 {killed}개 지움")
+if "--칠안함" in sys.argv: save(j, v, dst); print("→", dst, "(외투 그림은 그대로)"); sys.exit(0)
 # 2) 몸 커프스 천 그림 정리
 pr = j["meshes"][0]["primitives"][0]; at = pr["attributes"]
 P = get(j, v, at["POSITION"]).astype(float); UV = get(j, v, at["TEXCOORD_0"]).astype(float); I = get(j, v, pr["indices"]).reshape(-1, 3)
@@ -53,9 +64,36 @@ if len(xs):
     M = (np.asarray(mk) > 0) & ~(np.asarray(mo) > 0)
     lum = T.mean(2); sat = T.max(2) - T.min(2)
     cloth = M & (sat < 28) & (lum > 95)                       # 흰·회색 천 (소매 남색은 lum 낮음, 살색은 sat 큼)
-    tgt = np.array([236.0, 236.0, 239.0])
+    if "--흰색" not in sys.argv:                               # 옷감색으로 칠할 땐 남색보다 밝은 칸은 모두 (가장자리에 흰 실금이 남았음) + 2칸 넓혀
+        skin_ = (T[..., 0] > T[..., 2] + 25) & (T[..., 0] > 120)
+        cloth = M & ~skin_ & (lum > 70)
+        cloth = (np.asarray(Image.fromarray((cloth * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(5))) > 0) & M & ~skin_
+    if "--흰색" in sys.argv: tgt = np.array([236.0, 236.0, 239.0])
+    else:     # 기본: 소매 옷감색(남색) — 흰 커프스는 따로 붙인 띠(Cuff)만, 소매 끝 테두리는 옷감처럼 (사용자 2026-11-29 '테두리 부분은 옷감색이 낫지 않아?')
+        navy = M & (lum < 80) & (lum > 20); tgt = np.median(T[navy], 0) if navy.sum() > 50 else np.array([40.0, 44.0, 58.0])
+        print(f"  소매 옷감색 {tgt.astype(int)}")
     al = np.asarray(Image.fromarray((cloth * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2))).astype(float)[..., None] / 255 * M[..., None]
     T = T * (1 - al) + tgt * al
     buf = io.BytesIO(); Image.fromarray(np.clip(T, 0, 255).astype(np.uint8)).save(buf, "PNG"); v[img["bufferView"]] = buf.getvalue(); img["mimeType"] = "image/png"
-    print(f"  커프스 천 그림 칸 {int(cloth.sum())}개를 고른 흰색으로")
+    # 거칠기: 손목 둘레 천을 무광으로 (구겨진 테두리가 하늘을 반사해 흰 실금처럼 보였음)
+    mrt = mat["pbrMetallicRoughness"].get("metallicRoughnessTexture")
+    if mrt is not None:
+        im2 = j["images"][j["textures"][mrt["index"]]["source"]]
+        R2 = np.asarray(Image.open(io.BytesIO(v[im2["bufferView"]])).convert("RGB")).copy()
+        CM = np.asarray(Image.fromarray((cloth * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(3))) > 0     # 칠한 테두리 칸만 (소매 전체를 바꾸면 경계가 보였음)
+        Mr = np.asarray(Image.fromarray((CM * 255).astype(np.uint8)).resize((R2.shape[1], R2.shape[0]))) > 0 if R2.shape[:2] != CM.shape else CM
+        R2[Mr, 1] = np.maximum(R2[Mr, 1], 235); R2[Mr, 2] = 0
+        b2 = io.BytesIO(); Image.fromarray(R2).save(b2, "PNG"); v[im2["bufferView"]] = b2.getvalue(); im2["mimeType"] = "image/png"
+        print(f"  손목 둘레 천 {int(Mr.sum())}칸을 무광으로")
+    nt = mat.get("normalTexture")       # 울퉁불퉁 그림(노멀맵)도 평평하게 — 구겨진 커프스 결이 흰 실금처럼 빛났음
+    if nt is not None:
+        im3 = j["images"][j["textures"][nt["index"]]["source"]]
+        N3 = np.asarray(Image.open(io.BytesIO(v[im3["bufferView"]])).convert("RGB")).astype(float)
+        CM = M & ~((T[..., 0] > T[..., 2] + 25) & (T[..., 0] > 120))      # 손목 둘레 천 전체(살색 빼고) — 남색 칸의 결도 흰 실금처럼 빛났음
+        Mn = np.asarray(Image.fromarray((CM * 255).astype(np.uint8)).resize((N3.shape[1], N3.shape[0]))) > 0 if N3.shape[:2] != CM.shape else CM
+        aln = np.asarray(Image.fromarray((Mn * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.5))).astype(float)[..., None] / 255
+        N3 = N3 * (1 - aln) + np.array([128.0, 128.0, 255.0]) * aln
+        b3 = io.BytesIO(); Image.fromarray(np.clip(N3, 0, 255).astype(np.uint8)).save(b3, "PNG"); v[im3["bufferView"]] = b3.getvalue(); im3["mimeType"] = "image/png"
+        print(f"  테두리 노멀맵 {int(Mn.sum())}칸을 평평하게")
+    print(f"  커프스 천 그림 칸 {int(cloth.sum())}개를 {'고른 흰색' if '--흰색' in sys.argv else '옷감색'}으로")
 save(j, v, dst); print("→", dst)
