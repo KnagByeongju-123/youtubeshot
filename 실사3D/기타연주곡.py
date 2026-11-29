@@ -1,5 +1,5 @@
 """MIDI 가락을 기타 연주곡(멜로디 + 아르페지오 반주)으로 합성 — 카플러스-스트롱 줄 튕김 + 몸통 울림 + 약한 잔향 (사용자 2026-11-29 '연주곡을 줘', 「위스키다르 가는 길」)
-   사용: python 실사3D/기타연주곡.py <가락.mid> <결과.wav> [--빠르기 84] [--트랙 1] [--북 국악|다르부카|없음] [--북크기 0.8] [--분위기 보통|슬픔]
+   사용: python 실사3D/기타연주곡.py <가락.mid> <결과.wav> [--빠르기 84] [--트랙 1] [--북 국악|다르부카|없음] [--북크기 0.8] [--분위기 보통|슬픔] [--이조 -5] [--멜로디 0.45]
    마디(2박)마다 가락 음과 가장 잘 맞는 화음을 골라(G단조 근처) 베이스-화음 8분음표 아르페지오로 깜"""
 import sys
 import numpy as np
@@ -13,6 +13,8 @@ for msg in m.tracks[TR]:
     tt += msg.time
     if msg.type == "note_on" and msg.velocity > 0: on[msg.note] = tt
     elif msg.type in ("note_off", "note_on") and msg.note in on: notes.append((on.pop(msg.note) / m.ticks_per_beat, tt / m.ticks_per_beat, msg.note))
+TP = int(opt("--이조", "0"))                       # 반음 단위로 옮김 (노래가 너무 높았음 → -5, 사용자 2026-11-29)
+notes = [(s_, e_, n_ + TP) for s_, e_, n_ in notes]
 END = max(e for _, e, _ in notes); TOTAL = (END + 2) * BEAT + 3
 rng = np.random.default_rng(5)
 def pluck(f, dur, amp=0.5, bright=0.5):
@@ -39,9 +41,11 @@ CH = {"Gm": [55, 58, 62], "Cm": [48, 51, 55], "D7": [50, 54, 57, 60], "Eb": [51,
 CHORD_LOG = []
 for bar in range(int(np.ceil(END / 2))):
     b0 = bar * 2; pcs = [n % 12 for s, e, n in notes if b0 <= s < b0 + 2 for _ in range(max(1, int((e - s) * 4)))]
-    best = max(CH, key=lambda c: sum(p in [x % 12 for x in CH[c]] for p in pcs) + (0.5 if c == "Gm" else 0))
+    best = max(CH, key=lambda c: sum(p in [(x + TP) % 12 for x in CH[c]] for p in pcs) + (0.5 if c == "Gm" else 0))
     CHORD_LOG.append({"시작초": round(b0 * BEAT, 3), "코드": best})
-    tones = CH[best]; bass = tones[0] - 12 if tones[0] > 47 else tones[0]
+    tones = [x + TP for x in CH[best]]
+    if TP < -2: tones = [x + 12 if x < 45 else x for x in tones]        # 너무 낮아지면 한 옥타브 올림
+    bass = tones[0] - 12 if tones[0] > 47 else tones[0]
     pat = [bass, tones[1], tones[2], tones[1]] * 2                          # 8분음표 4개 × 2박
     for k, n in enumerate(pat):
         if SAD:                                                             # 여리게, 낮은 음은 길게
