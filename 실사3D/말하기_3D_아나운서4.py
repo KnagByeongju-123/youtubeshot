@@ -1,7 +1,7 @@
 # 여자아나운서4(models/glb/여자아나운서4.glb) 말하기 — 3번 도구를 4번에 맞춤(입 키 이름·여러 부품 입 키·허리 굽혀 인사, 사용자 2026-11-29)
 # (아래는 3번 설명) 여자아나운서3 말하기 — 다른 영상 위에 얹는 전신(투명 배경·바닥 그림자) (사용자 2026-11-27 'A안')
 # 사용: .bpy_venv/bin/python -I 실사3D/말하기_3D_아나운서3.py <여자아나운서3.glb> <나레이션.wav(16k)> <발음시각.json> <프레임폴더> ['{설정}']
-#   설정: from·to(프레임), still, size "640x800", turn 12(금형 쪽으로 돎), gestures [[시작초,끝초]] (왼팔 소개), light 0.55, samples 16
+#   설정: from·to(프레임), still, size "640x800", turn 0(정면 응시), gestures [[시작초,끝초]] (왼팔 소개), light 0.55, samples 16
 #   → 프레임(24fps, 투명 PNG) → ffmpeg overlay: scale=-1:666, overlay=-16:243 (인트로 A안 자리)
 # 이 모델은 입 모양 키(AA_VI_*, MouthOpen/Round, AK_*)가 잘 움직여서 그대로 섞어 씀 (1·2번 Meshy 모델처럼 새로 만들 필요 없음)
 # 뼈 방향이 팔과 달라서(뼈 끝이 다음 마디를 안 가리킴) 각도 대신 손목 자리 → 팔꿈치 계산(두 마디 IK)으로 자세를 잡음
@@ -110,10 +110,10 @@ HIP=P('Hips'); CH=P('Chest') if 'Chest' in ar.pose.bones else P('Spine1')
 BONES=[b.name for b in ar.pose.bones if b.name in('Hips','Spine','Spine1','Chest','Neck','Head') or b.name.split('.')[0] in('Shoulder','UpperArm','ForeArm','Hand')]
 # 동작 순서 (사용자 2026-11-27 '동일한 자세는 가급적 자제'): [시작초, 끝초, 자세] — 자세 사이는 RP초 동안 부드럽게 넘어감
 #   rest=손 모음, rest2=조금 낮고 넓게 모음, present=금형 쪽(화면 오른쪽) 팔로 소개, beat=반대 손을 가슴 앞으로 올려 손바닥 보이며 강조, open=두 손을 바깥으로 펼침
-TL=opt.get('timeline',[[0,0.9,'rest2'],[1.6,3.7,'attn'],[4.4,9.3,'rest'],[9.9,17.0,'present'],[18.9,21.6,'beat'],[22.2,25.8,'rest2'],[27.1,29.6,'open'],[30.0,40,'rest']])
+TL=opt.get('timeline',[[0,0.4,'rest2'],[1.6,3.7,'attn'],[4.4,9.3,'rest'],[9.9,17.0,'present'],[18.9,21.6,'beat'],[22.2,25.8,'rest2'],[27.1,29.6,'open'],[30.0,40,'rest']])
 BOW=opt.get('bows',[[1.9,3.6,30],[31.6,33.0,9]])   # 첫인사 = 허리 굽혀 30°   # [시작, 끝, 숙이는 각도] 인사
-RP=opt.get('ramp',0.7)
-def sm(x): x=min(1.0,max(0.0,x)); return x*x*(3-2*x)
+RP=opt.get('ramp',1.3)   # 자세 바꾸는 시간 — 0.7초는 팔이 갑자기 움직여 어색(사용자 2026-11-29)
+def sm(x): x=min(1.0,max(0.0,x)); return x*x*x*(x*(6*x-15)+10)   # 시작·끝이 더 부드러운 곡선
 def weights(t):
     w={}
     for a_,b_,nm in TL:
@@ -146,14 +146,14 @@ for f in FR:
     t=(f-1)/FPS; reset()
     br=0.5-0.5*math.cos(2*math.pi*t/4.2)
     W=weights(t); g=W.get('present',0.0); op=W.get('open',0.0)
-    bow=sum(d_*sm(min((t-a_)/0.45,(b_-t)/0.45)) for a_,b_,d_ in BOW if a_<=t<=b_)
+    bow=sum(d_*sm(min((t-a_)/0.7,(b_-t)/0.7)) for a_,b_,d_ in BOW if a_<=t<=b_)
     # 몸: 천천히 몸무게 옮기듯 + 소개할 때 금형 쪽으로 몸을 조금 돌림 + 인사
-    rotw('Spine',(0,0,1),1.0*math.sin(t*0.5)+7*g-2*W.get('beat',0)); rotw('Spine',(0,1,0),0.8*math.sin(t*0.37+1))
+    SZ=1.0*math.sin(t*0.5)+3*g-1.5*W.get('beat',0); rotw('Spine',(0,0,1),SZ); rotw('Spine',(0,1,0),0.8*math.sin(t*0.37+1))
     BS=opt.get('bow_sign',1); SP=P('Spine')
     rotw('Spine',(1,0,0),BS*0.65*bow)
     rotw('Chest' if 'Chest' in ar.pose.bones else 'Spine1',(1,0,0),0.6*br+BS*0.3*bow-1.5*op)
     RB=mathutils.Matrix.Rotation(math.radians(BS*0.95*bow),3,V((1,0,0)))   # 굽힐 때 손도 몸을 따라감
-    rotw('Head',(1,0,0),1.2*math.sin(t*1.9)+0.6*math.sin(t*3.1)+0.4*bow); rotw('Head',(0,0,1),1.0*math.sin(t*0.9)-4*g); rotw('Head',(0,1,0),1.0*math.sin(t*0.7)+2.5*W.get('beat',0))
+    rotw('Head',(1,0,0),1.2*math.sin(t*1.9)+0.6*math.sin(t*3.1)+0.4*bow); rotw('Head',(0,0,1),0.6*math.sin(t*0.9)-SZ)   # 얼굴은 늘 정면(카메라)을 봄 (사용자 2026-11-29); rotw('Head',(0,1,0),1.0*math.sin(t*0.7)+2.5*W.get('beat',0))
     hip=P('Hips')
     for s in('L','R'):
         sd=SIDE[s]; T=V((0,0,0)); pole=V((0,0,0)); hd=V((0,0,0))
@@ -167,9 +167,9 @@ for f,d in KEEP.items():
     for bn,(q,l) in d.items():
         pb=ar.pose.bones[bn]; pb.rotation_quaternion=q; pb.location=l
         pb.keyframe_insert('rotation_quaternion',frame=f); pb.keyframe_insert('location',frame=f)
-# 금형 쪽으로 몸을 돌림 (얼굴 방향 +는 화면 오른쪽)
+# 몸 방향 (기본 0 = 정면 응시, 사용자 2026-11-29. +는 화면 오른쪽)
 for x in sc.objects:
-    if x.parent is None: x.rotation_euler.z+=math.radians(opt.get('turn',12))
+    if x.parent is None: x.rotation_euler.z+=math.radians(opt.get('turn',0))
 # ---------- 조명·카메라 (예전 인트로 아나운서와 같음) ----------
 wd=bpy.data.worlds.new("w"); sc.world=wd; wd.use_nodes=True; bg=wd.node_tree.nodes["Background"]; bg.inputs[0].default_value=(0.05,0.08,0.15,1); bg.inputs[1].default_value=0.35
 def light(nm,loc,en,size,base):
