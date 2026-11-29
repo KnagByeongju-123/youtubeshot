@@ -4,7 +4,7 @@ set -e
 SRC=$1; W=$2; OUT=$3; mkdir -p $W
 PY=${PY:-python}; BPY=${BPY:-.bpy_venv/bin/python}
 $PY 애니3D/glb_시작뼈대.py $SRC $W/a0.glb
-$PY 애니3D/glb_다시리깅.py $W/a0.glb $W/a1.glb --어깨바깥 0.014 --확인 $W/a1_손.png
+$PY 애니3D/glb_다시리깅.py $W/a0.glb $W/a1.glb --어깨바깥 0.014 --엉덩관절 0.50 --엉덩관절폭 0.045 --확인 $W/a1_손.png
 $PY 애니3D/glb_어깨다듬기.py $W/a1.glb $W/a2.glb --반경 0.16 --번 60
 $PY 애니3D/glb_어깨뼈.py $W/a2.glb $W/a3.glb
 $PY 애니3D/glb_빈키추가.py $W/a3.glb $W/a4.glb
