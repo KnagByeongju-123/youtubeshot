@@ -132,13 +132,14 @@ for k in range(6):
     o.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
 cyl("끈단추", 0.006, 0.012, (-0.256, 0, 0.0), M_GOLD, rot=(0, math.pi / 2, 0), verts=16)
 # 기타 놓기: 목은 인물 왼쪽(+x) 위로 TILT°, 앞판은 카메라 쪽(-y), 뒤판은 재킷 앞 1cm
-TILT = math.radians(float(opt("--기타각", "22"))); CX, CZ = float(opt("--기타x", "-0.09")), float(opt("--기타높이", "0.93"))
+TILT = math.radians(float(opt("--기타각", "22"))); CX, CZ = float(opt("--기타x", "-0.09")), float(opt("--기타높이", "0.96"))
 XG = V((math.cos(TILT), 0, math.sin(TILT))); ZG = V((0, -1, 0)); YG = ZG.cross(XG)
 Mg = mathutils.Matrix((XG, YG, ZG)).transposed()
-CY = front - 0.012 - 0.05
-G.matrix_world = mathutils.Matrix.Translation((CX, CY, CZ)) @ Mg.to_4x4(); bpy.context.view_layer.update()
+GS = float(opt("--기타크기", "0.88"))          # 기타 크기 배율 (작을수록 오른팔이 줄에 닿기 쉬움, 사용자 2026-11-29 '기타를 좀 더 작게')
+CY = front - 0.012 - 0.05 * GS
+G.matrix_world = mathutils.Matrix.Translation((CX, CY, CZ)) @ Mg.to_4x4() @ mathutils.Matrix.Scale(GS, 4); bpy.context.view_layer.update()
 def GW(x, y, z): return G.matrix_world @ V((x, y, z))
-def GD(x, y, z): return (Mg @ V((x, y, z))).normalized()
+def GD(x, y, z): return (Mg @ V((x, y, z))).normalized()     # 방향 (크기 배율과 무관)
 # ── 자세 ──
 bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE")
 MW = arm.matrix_world; MWi = MW.inverted(); PB = arm.pose.bones
@@ -185,9 +186,27 @@ def curl(sd, amt, thumb=None, only=None, per=None):
 bpy.context.view_layer.update()
 # 머리·몸: 고개를 아주 살짝 기울이고 미소 (몸은 곧게)
 rot_world("Head", mathutils.Quaternion(V((0, 1, 0)), math.radians(-3)))
+# 가슴을 비틀어 오른쪽 어깨를 앞으로 (오른팔이 기타를 뚫지 않고 줄 위로 오게, 사용자 2026-11-29), 얼굴은 다시 카메라 쪽으로
+TW = math.radians(float(opt("--어깨비틀기", "14")))
+rot_world("Spine", mathutils.Quaternion(V((0, 0, 1)), TW * 0.4)); rot_world("Chest", mathutils.Quaternion(V((0, 0, 1)), TW * 0.6))
+rot_world("Shoulder.R", mathutils.Quaternion(V((0, 0, 1)), math.radians(8)))
+rot_world("Neck", mathutils.Quaternion(V((0, 0, 1)), -TW * 0.6)); rot_world("Head", mathutils.Quaternion(V((0, 0, 1)), -TW * 0.4))
 # 오른손: 손목은 위쪽 가장자리 너머 앞판 위, 손가락은 울림구멍과 브리지 사이 줄 쪽으로
-arm_to("R", GW(0.02, 0.035, ZT + 0.065), GW(-0.25, 0.45, -0.25))
-hand_to("R", GD(0.15, -0.75, -0.65), GD(0.0, 0.65, -0.75)); curl("R", 0.32, thumb=0.35)
+#   손가락 끝(검지·가운데 끝 마디 가운데)이 줄 바로 위 TIP 에 오도록 손목 자리를 몇 번 고쳐 맞춤 (사용자 2026-11-29 '오른손은 기타 줄 위에 있어야')
+RB = [n for n in PB.keys() if n.endswith(".R") and n.split(".")[0] in ("Shoulder", "UpperArm", "ForeArm", "Hand") or (n.endswith(".R") and n[:-2].rstrip("123") in ("Thumb", "Index", "Middle", "Ring", "Little"))]
+base_R = {n: PB[n].matrix_basis.copy() for n in RB}
+TIP = GW(0.09, -0.005, ZFB + 0.012); wr = GW(0.08, 0.09, ZT + 0.10)
+def tip_R():
+    t = []
+    for fn in ("Index", "Middle"):
+        p3, p2 = W(f"{fn}3.R"), W(f"{fn}2.R"); t.append(p3 + (p3 - p2) * 0.8)
+    return (t[0] + t[1]) / 2
+for it in range(4):
+    for n in RB: PB[n].matrix_basis = base_R[n]
+    bpy.context.view_layer.update()
+    arm_to("R", wr, GW(-0.25, 0.45, -0.25))
+    hand_to("R", GD(0.10, -0.55, -0.83), GD(0.0, 0.83, -0.55)); curl("R", 0.30, thumb=0.35)
+    err = TIP - tip_R(); wr = wr + err; print(f"  오른손 끝 오차 {err.length * 100:.1f}cm")
 # 왼손: 넷째 프렛 근처, 손목은 목 아래, 손가락은 목을 감아 지판 위로
 x4 = NUT - SCALE * (1 - 2 ** (-3.5 / 12))
 arm_to("L", GW(x4 - 0.01, -0.062, ZT - 0.018), GW(x4 - 0.25, -0.35, -0.30))
