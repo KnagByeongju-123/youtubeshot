@@ -17,7 +17,7 @@ sc.render.resolution_x, sc.render.resolution_y = W_, H_; sc.view_settings.view_t
 wd = bpy.data.worlds.new("w"); sc.world = wd; wd.use_nodes = True; wd.node_tree.nodes["Background"].inputs[0].default_value = (0.012, 0.016, 0.035, 1); wd.node_tree.nodes["Background"].inputs[1].default_value = 1.0
 # 가을 숲 배경 (사용자 2026-11-29 '가을 풍경 벤치 샹송', '서서히 움직이는 배경'): Poly Haven 360° 사진(CC0)을 세상 전체로 — 카메라엔 고화질 사진, 빛은 HDR
 #   --가을 <장소>(기본 autumn_crossing, models/polyhaven/_hdri/ 에 받아 둠) --배경방향 0.5 --세상빛 0.8 --배경돌기 0.6(초당 도, 서서히 돎) --낙엽 80(떨어지는 잎 수)
-BGMAP = None
+BGMAP = None; GPROJ = None
 if "--가을" in a:
     _hd = opt("--배경폴더", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "models", "polyhaven", "_hdri")); PL = opt("--가을", "autumn_crossing")   # 나눠 찍는 세션용: 깃에 올린 배경 폴더 (실사3D/샹송/배경)
     nt_w = wd.node_tree; nt_w.nodes.clear(); tc_ = nt_w.nodes.new("ShaderNodeTexCoord"); BGMAP = nt_w.nodes.new("ShaderNodeMapping"); nt_w.links.new(tc_.outputs["Generated"], BGMAP.inputs["Vector"])
@@ -35,7 +35,35 @@ if "--가을" in a:
     lp_ = nt_w.nodes.new("ShaderNodeLightPath"); mx_ = nt_w.nodes.new("ShaderNodeMixShader"); out_ = nt_w.nodes.new("ShaderNodeOutputWorld")
     nt_w.links.new(lp_.outputs["Is Camera Ray"], mx_.inputs["Fac"]); nt_w.links.new(bl.outputs[0], mx_.inputs[1]); nt_w.links.new(bc.outputs[0], mx_.inputs[2]); nt_w.links.new(mx_.outputs[0], out_.inputs["Surface"])
     sc.view_settings.look = "AgX - Base Contrast"
-    bpy.ops.mesh.primitive_circle_add(vertices=48, radius=1.3, fill_type="NGON", location=(0, 0, 0)); bpy.context.object.name = "Plane"; bpy.context.object.is_shadow_catcher = True   # 발밑 그림자만 받는 둥근 판 (큰 판은 화면 아래 절반을 어둡게 했음)
+    GPROJ = None
+    if opt("--바닥투영", "1.7") != "0":
+        # 바닥에 사진 투영 (2026-11-29 나눠 찍던 세션: '인물이 자물쇠 난간 위에 떠 보임' — 360° 사진은 무한히 먼 벽이라 발밑 바닥이 맞지 않았음)
+        #   넓은 둥근 바닥(반지름 30m)에 '사진을 찍은 높이(--바닥투영 m)에서 그 점을 본 방향'의 사진 색을 입힘 → 발이 사진 속 바닥(타일)에 닿음, 그림자도 받음
+        HC = float(opt("--바닥투영", "1.7"))
+        bpy.ops.mesh.primitive_circle_add(vertices=96, radius=30, fill_type="NGON", location=(0, 0, 0)); gd = bpy.context.object; gd.name = "Plane"
+        gm = bpy.data.materials.new("사진바닥"); gm.use_nodes = True; gn = gm.node_tree; gn.nodes.clear()
+        geo_ = gn.nodes.new("ShaderNodeNewGeometry"); sub_ = gn.nodes.new("ShaderNodeVectorMath"); sub_.operation = "SUBTRACT"; sub_.inputs[1].default_value = (0, 0, HC)
+        GPROJ = gn.nodes.new("ShaderNodeMapping"); GPROJ.vector_type = "VECTOR"; GPROJ.inputs["Rotation"].default_value = (0, 0, BG0)
+        et = gn.nodes.new("ShaderNodeTexEnvironment"); et.image = ec.image
+        tint = gn.nodes.new("ShaderNodeMix"); tint.data_type = "RGBA"; tint.blend_type = "MULTIPLY"; tint.inputs["Factor"].default_value = 1.0
+        tint.inputs[7].default_value = (1 - 0.35 * EV, 1 - 0.55 * EV, 1 - 0.72 * EV, 1)
+        dg_ = gn.nodes.new("ShaderNodeMix"); dg_.data_type = "RGBA"; dg_.blend_type = "MULTIPLY"; dg_.inputs["Factor"].default_value = 1.0
+        dg_.inputs[7].default_value = (float(opt("--바닥받는빛", "0.45")),) * 3 + (1,)          # 조명을 받는 정도 (크면 둥근 바닥만 밝게 떠 보였음)
+        emi = gn.nodes.new("ShaderNodeEmission"); dif = gn.nodes.new("ShaderNodeBsdfDiffuse"); add_ = gn.nodes.new("ShaderNodeAddShader"); outm = gn.nodes.new("ShaderNodeOutputMaterial")
+        emi.inputs["Strength"].default_value = float(opt("--바닥빛", "0.3"))
+        for o_, i_ in ((geo_.outputs["Position"], sub_.inputs[0]), (sub_.outputs["Vector"], GPROJ.inputs["Vector"]), (GPROJ.outputs["Vector"], et.inputs["Vector"]),
+                       (et.outputs["Color"], tint.inputs[6]), (tint.outputs[2], emi.inputs["Color"]), (tint.outputs[2], dg_.inputs[6]), (dg_.outputs[2], dif.inputs["Color"]),
+                       (emi.outputs[0], add_.inputs[0]), (dif.outputs[0], add_.inputs[1])): gn.links.new(o_, i_)
+        # 가장자리는 투명하게 녹여 뒤의 360° 사진으로 이어짐 (멀리까지 투영하면 난간·기둥이 바닥에 깨진 그림처럼 늘어졌음)
+        GR = float(opt("--바닥반지름", "2.6")); ln_ = gn.nodes.new("ShaderNodeVectorMath"); ln_.operation = "LENGTH"
+        xy_ = gn.nodes.new("ShaderNodeVectorMath"); xy_.operation = "MULTIPLY"; xy_.inputs[1].default_value = (1, 1, 0)
+        mr_ = gn.nodes.new("ShaderNodeMapRange"); mr_.inputs["From Min"].default_value = GR - 0.9; mr_.inputs["From Max"].default_value = GR; mr_.interpolation_type = "SMOOTHSTEP"
+        trn = gn.nodes.new("ShaderNodeBsdfTransparent"); mxm = gn.nodes.new("ShaderNodeMixShader")
+        for o_, i_ in ((geo_.outputs["Position"], xy_.inputs[0]), (xy_.outputs["Vector"], ln_.inputs[0]), (ln_.outputs["Value"], mr_.inputs["Value"]), (mr_.outputs["Result"], mxm.inputs["Fac"]),
+                       (add_.outputs[0], mxm.inputs[1]), (trn.outputs[0], mxm.inputs[2]), (mxm.outputs[0], outm.inputs["Surface"])): gn.links.new(o_, i_)
+        gd.data.materials.append(gm)
+    else:
+        bpy.ops.mesh.primitive_circle_add(vertices=48, radius=1.3, fill_type="NGON", location=(0, 0, 0)); bpy.context.object.name = "Plane"; bpy.context.object.is_shadow_catcher = True   # 발밑 그림자만 받는 둥근 판 (큰 판은 화면 아래 절반을 어둡게 했음)
 bpy.ops.import_scene.gltf(filepath=glb)
 objs = [o for o in sc.objects if o.name != "Plane"]; arm = next(o for o in objs if o.type == "ARMATURE")
 for o in objs:
@@ -733,6 +761,7 @@ if "--가을" in a and int(opt("--낙엽", "80")) > 0:
         LEAVES.append((o_, _r.uniform(-3.0, 3.0), _r.uniform(-1.6, 3.5), _r.uniform(0, 12), _r.uniform(6, 10), _r.uniform(0.15, 0.35), _r.uniform(0.6, 1.4), _r.uniform(0, 6.28)))
 def bg(t):
     if BGMAP is not None: BGMAP.inputs["Rotation"].default_value = (0, 0, BG0 + math.radians(float(opt("--배경돌기", "0.6")) * t))
+    if BGMAP is not None and GPROJ is not None: GPROJ.inputs["Rotation"].default_value = (0, 0, BG0 + math.radians(float(opt("--배경돌기", "0.6")) * t))
     zt, zb = 3.2, (FLOOR if SIT else 0.0)
     for o_, x0, y0, ph, dur, amp, fr, rp in LEAVES:
         u = ((t + ph) % dur) / dur; z = zt + (zb - zt) * u
@@ -814,7 +843,7 @@ def body_move(t):
     c0 = MV["중심"]; nrm = (MV["G"].to_3x3() @ V((0, 0, 1))).normalized(); tl = GT * math.sin(math.pi * t / bt)
     G.matrix_world = mathutils.Matrix.Translation(off) @ mathutils.Matrix.Translation(c0) @ mathutils.Matrix.Rotation(tl, 4, nrm) @ mathutils.Matrix.Translation(-c0) @ MV["G"]
     if MV["끈"][0]: MV["끈"][0].matrix_world = mathutils.Matrix.Translation(off) @ MV["끈"][1]
-    if MV["판"][0]: MV["판"][0].location = MV["판"][1] + V((off.x, off.y, 0))
+    if MV["판"][0] and GPROJ is None: MV["판"][0].location = MV["판"][1] + V((off.x, off.y, 0))
     bpy.context.view_layer.update(); CUR_OFF[0] = off.copy(); return off
 if VIDEO:                                                          # 장마다 손을 다시 맞추고 상반신 구도로 찍음 → f0000.png …
     FPS = 24; N = int(float(opt("--초", str(CODE["길이초"]) if CODE else "4")) * FPS); i0, i1 = int(opt("--시작장", "0")), int(opt("--끝장", str(N)))
