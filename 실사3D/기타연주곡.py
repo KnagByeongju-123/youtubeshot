@@ -29,9 +29,11 @@ def put(t, sig):
     k = min(len(sig), len(mix) - i); mix[i:i + k] += sig[:k]
 hz = lambda n: 440 * 2 ** ((n - 69) / 12)
 # 멜로디
+MEL = float(opt("--멜로디", "1"))                 # 노래와 함께면 기타 멜로디를 작게 (노래합성.py)
 for s, e, n in notes:
+    if MEL <= 0: break
     lag = rng.normal(0.025, 0.012) if SAD else 0.01 * rng.random()       # 슬픔: 사람이 치듯 살짝 늦게·흔들리게
-    put(s * BEAT + max(0, lag), pluck(hz(n), min((e - s) * BEAT + (1.2 if SAD else 0.6), 3.5 if SAD else 2.5), 0.5 if SAD else 0.55, 0.18 if SAD else 0.35))
+    put(s * BEAT + max(0, lag), pluck(hz(n), min((e - s) * BEAT + (1.2 if SAD else 0.6), 3.5 if SAD else 2.5), (0.5 if SAD else 0.55) * (MEL if s >= 16 else 1.0), 0.18 if SAD else 0.35))   # 전주(16박 전)는 그대로
 # 반주: 2박 마디마다 화음 고르기
 CH = {"Gm": [55, 58, 62], "Cm": [48, 51, 55], "D7": [50, 54, 57, 60], "Eb": [51, 55, 58], "F": [53, 57, 60], "Bb": [46, 50, 53]}
 CHORD_LOG = []
