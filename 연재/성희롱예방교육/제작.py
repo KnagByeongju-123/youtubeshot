@@ -166,13 +166,27 @@ def shoot(pi):
     if s["걷기"]: base += ["--걷기", "--걸음수", str(NSTEP), "--보폭", str(STEP), "--모아걷기", "0.85", "--고정카메라", " " + CAM_WALK]
     else: base += ["--고정카메라", " " + CAM_STD]
     if s.get("손짓"): base += ["--손짓", ",".join(s["손짓"])]
-    NP = int(os.environ.get("나누기", "2")); step = math.ceil((a1 - a0) / NP); procs = []
-    for k in range(NP):
-        b0, b1 = a0 + k * step, min(a1, a0 + (k + 1) * step)
-        todo = [f for f in range(b0, b1) if not os.path.exists(os.path.join(fr, f"f{f:04d}.png"))]
-        if not todo: continue
-        procs.append(subprocess.Popen(base + ["--시작장", str(todo[0]), "--끝장", str(b1)], cwd=ROOT, stdout=open(os.path.join(fr, f"_log{k}.txt"), "w"), stderr=subprocess.STDOUT))
-    for q in procs: q.wait()
+    NP = int(os.environ.get("나누기", "2"))
+    # 다 찍힐 때까지 되풀이 (2026-11-29: 다른 세션에서 메모리가 모자라 블렌더가 꺼졌는데 그대로 합성해 아나운서가 빠진 조각이 나왔음)
+    for attempt in range(6):
+        miss = [f for f in range(a0, a1) if not os.path.exists(os.path.join(fr, f"f{f:04d}.png"))]
+        if not miss: break
+        np_ = NP if attempt < 2 else 1                       # 두 번 실패하면 하나씩 (메모리)
+        runs = []; st = miss[0]; pv = miss[0]
+        for f in miss[1:] + [None]:
+            if f is None or f != pv + 1: runs.append((st, pv + 1)); st = f
+            pv = f if f is not None else pv
+        step = math.ceil(len(miss) / np_); groups = [[] for _ in range(np_)]; cnt = 0
+        for r0, r1 in runs:
+            for f in range(r0, r1): groups[min(np_ - 1, cnt // step)].append(f); cnt += 1
+        procs = []
+        for k, g in enumerate(groups):
+            if not g: continue
+            procs.append(subprocess.Popen(base + ["--시작장", str(g[0]), "--끝장", str(g[-1] + 1)], cwd=ROOT, stdout=open(os.path.join(fr, f"_log{k}_{attempt}.txt"), "w"), stderr=subprocess.STDOUT))
+        for q in procs: q.wait()
+        print("찍기", attempt, "남은 장", len([f for f in range(a0, a1) if not os.path.exists(os.path.join(fr, f"f{f:04d}.png"))]), flush=True)
+    miss = [f for f in range(a0, a1) if not os.path.exists(os.path.join(fr, f"f{f:04d}.png"))]
+    if miss: sys.exit(f"아직 못 찍은 장 {len(miss)}개 (예: {miss[:5]}) — 합성하지 않음")
     need = [k for k, x in enumerate(tl) if k in PICS and p["시작"] / FPS - 1 <= x[0] <= p["끝"] / FPS]
     if need: wait_pics(need); slides(tl)
     compose(pi, J, tl, fr)
