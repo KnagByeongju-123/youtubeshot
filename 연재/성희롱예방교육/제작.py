@@ -8,8 +8,10 @@
    찍기 준비(새 세션): bash 실사3D/준비.sh 대신 `python3.11 -m venv .bpy_venv && .bpy_venv/bin/pip install bpy "numpy<2" pillow` 이면 됨"""
 import json, math, os, subprocess, sys, shutil
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE))
-W, H, FPS = 640, 360, 24
-AW, AH = 256, 360
+S = int(os.environ.get("배율", "2"))                   # 2 = 최종본 1280×720 (사용자 2026-11-29), 1 = 시험용 640×360
+W0, H0, AW0 = 640, 360, 256                             # 화면 짜임은 640×360 기준으로 적고 S 배로 그림
+W, H, FPS = W0 * S, H0 * S, 24
+AW, AH = AW0 * S, H0 * S
 CAM_STD = "0,-2.9,1.20,0,0,1.12,50"
 NSTEP, STEP = 4, 0.28
 CAM_WALK = f"0,{-2.9 - NSTEP * STEP:.2f},1.20,0,{-NSTEP * STEP:.2f},1.12,50"
@@ -98,12 +100,25 @@ def scenes(tl, total):
     return out
 
 
+class _SD:
+    """640×360 기준 좌표·글자 크기를 S 배로 그려 주는 ImageDraw 감싸개 (1280×720 에서도 글자가 또렷하게)"""
+    def __init__(self, im): from PIL import ImageDraw; self.d = ImageDraw.Draw(im)
+    def _b(self, b): return [v * S for v in b]
+    def text(self, xy, t, **k): self.d.text((xy[0] * S, xy[1] * S), t, **k)
+    def rectangle(self, b, **k): self.d.rectangle(self._b(b), **k)
+    def rounded_rectangle(self, b, radius=0, width=1, **k): self.d.rounded_rectangle(self._b(b), radius=radius * S, width=width * S, **k)
+    def textlength(self, t, font): return self.d.textlength(t, font=font) / S
+
+
 def slides(tl):
     from PIL import Image, ImageDraw, ImageFont
     os.makedirs(os.path.join(HERE, "_슬라이드"), exist_ok=True)
-    F = lambda p, s: ImageFont.truetype(p, s)
+    F = lambda p, s_: ImageFont.truetype(p, s_ * S)
     BG1, BG2, ACC, INK, SUB = (238, 243, 250), (214, 226, 242), (40, 90, 170), (28, 36, 52), (90, 104, 128)
-    L, R = 26, W - AW - 10
+    L, R = 26, W0 - AW0 - 10
+    grad = Image.new("RGB", (1, 256))
+    for y in range(256): t = y / 255; grad.putpixel((0, y), tuple(int(BG1[i] * (1 - t) + BG2[i] * t) for i in range(3)))
+    grad = grad.resize((W, H), Image.BILINEAR)
     for k, (s0, s1, txt, c) in enumerate(tl):
         if k == 0 and os.path.exists(os.path.join(HERE, "_회사", "visual01.jpg")):   # 시작 인사 화면: 회사 홈페이지(tjdt.co.kr) 배경·로고 (사용자 2026-11-29)
             bg = Image.open(os.path.join(HERE, "_회사", "visual01.jpg")).convert("RGB")
@@ -113,25 +128,23 @@ def slides(tl):
             for x in range(W):                                  # 왼쪽을 더 어둡게 (글자가 잘 보이게)
                 od.line([(x, 0), (x, H)], fill=(8, 14, 28, int(150 * max(0, 1 - x / (W * 0.75)))))
             im = im.convert("RGBA"); im.alpha_composite(ov)
-            lg = Image.open(os.path.join(HERE, "_회사", "logo_w.png")).convert("RGBA"); im.alpha_composite(lg, (L, 22))
-            d = ImageDraw.Draw(im)
+            lg = Image.open(os.path.join(HERE, "_회사", "logo_w.png")).convert("RGBA"); lg = lg.resize((lg.width * S, lg.height * S), Image.LANCZOS); im.alpha_composite(lg, (L * S, 22 * S))
+            d = _SD(im)
             d.text((L, 120), "직장 내 성희롱", font=F(FB, 34), fill=(255, 255, 255))
             d.text((L, 162), "예방교육", font=F(FB, 34), fill=(255, 255, 255))
             d.rectangle([L, 212, L + 48, 216], fill=(70, 130, 230))
             d.text((L, 228), "법정 의무교육 · 연 1회 이상", font=F(FR, 14), fill=(210, 220, 236))
             d.text((L, 250), "태진다이텍 임직원 교육", font=F(FR, 14), fill=(210, 220, 236))
             im.convert("RGB").save(os.path.join(HERE, "_슬라이드", f"s_{k:03d}.png")); continue
-        im = Image.new("RGB", (W, H)); d = ImageDraw.Draw(im)
-        for y in range(H):
-            t = y / H; d.line([(0, y), (W, y)], fill=tuple(int(BG1[i] * (1 - t) + BG2[i] * t) for i in range(3)))
+        im = grad.copy(); d = _SD(im)
         d.text((L, 14), "직장 내 성희롱 예방교육", font=F(FB, 12), fill=SUB)
         d.text((L, 32), f"{c + 1}. {CHAPTERS[c]}", font=F(FB, 22), fill=INK)
         d.rectangle([L, 64, L + 36, 67], fill=ACC)
         pic = os.path.join(PICDIR, f"s_{k:03d}.png")
         if k in PICS and os.path.exists(pic):              # 그림 장: 그림(16:9) + 아래 카드 한 줄
             pw = R - L; ph = int(pw * 9 / 16)
-            g_ = Image.open(pic).convert("RGB").resize((pw, ph), Image.LANCZOS)
-            sh = Image.new("RGB", (pw + 4, ph + 4), (170, 186, 210)); im.paste(sh, (L - 2, 76)); im.paste(g_, (L, 78))
+            g_ = Image.open(pic).convert("RGB").resize((pw * S, ph * S), Image.LANCZOS)
+            sh = Image.new("RGB", ((pw + 4) * S, (ph + 4) * S), (170, 186, 210)); im.paste(sh, ((L - 2) * S, 76 * S)); im.paste(g_, (L * S, 78 * S))
             f = F(FB, 13); txt_ = CARDS[k]
             while d.textlength(txt_, font=f) > pw - 30 and len(txt_) > 4: txt_ = txt_[:-2] + "…"
             y = 78 + ph + 6
@@ -154,7 +167,7 @@ def slides(tl):
         # 진행 막대
         n = len(CHAPTERS)
         for i in range(n):
-            x0 = L + i * (R - L) / n; d.rounded_rectangle([x0 + 2, H - 52, x0 + (R - L) / n - 2, H - 48], radius=2, fill=ACC if i <= c else (196, 206, 222))
+            x0 = L + i * (R - L) / n; d.rounded_rectangle([x0 + 2, H0 - 52, x0 + (R - L) / n - 2, H0 - 48], radius=2, fill=ACC if i <= c else (196, 206, 222))
         im.save(os.path.join(HERE, "_슬라이드", f"s_{k:03d}.png"))
     print("슬라이드", len(tl), "장")
 
@@ -254,7 +267,7 @@ def compose(pi, J, tl, fr):
         parts = [q.strip() for q in txt.replace(". ", ".|").replace(", ", ",|").split("|") if q.strip()]
         tot = sum(len(q) for q in parts); t = s0
         for q in parts: d = (s1 - s0) * len(q) / tot; subs.append((t, t + d, q.rstrip(","))); t += d
-    font = ImageFont.truetype(FB, 15)
+    font = ImageFont.truetype(FB, 15 * S)
     out = os.path.join(HERE, "_합성", f"조각_{pi:02d}"); os.makedirs(out, exist_ok=True)
     SL = {}
     for g in range(p["시작"], p["끝"]):
@@ -265,12 +278,12 @@ def compose(pi, J, tl, fr):
         f = os.path.join(fr, f"f{g - s['시작']:04d}.png")
         if os.path.exists(f):
             a = Image.open(f).convert("RGBA"); al = a.getchannel("A").point(lambda v: 0 if v < 20 else v); a.putalpha(al)
-            im.alpha_composite(a, (W - AW - 4, 0))
+            im.alpha_composite(a, (W - AW - 4 * S, 0))
         sub = next((x for x in subs if x[0] <= t < x[1]), None)
         if sub:
-            d = ImageDraw.Draw(im); tw = d.textlength(sub[2], font=font); y = H - 34
+            d = ImageDraw.Draw(im); tw = d.textlength(sub[2], font=font); y = H - 34 * S
             box = Image.new("RGBA", im.size, (0, 0, 0, 0)); bd = ImageDraw.Draw(box)
-            bd.rounded_rectangle([(W - tw) / 2 - 12, y - 6, (W + tw) / 2 + 12, y + 22], radius=6, fill=(16, 22, 34, 175))
+            bd.rounded_rectangle([(W - tw) / 2 - 12 * S, y - 6 * S, (W + tw) / 2 + 12 * S, y + 22 * S], radius=6 * S, fill=(16, 22, 34, 175))
             im.alpha_composite(box); ImageDraw.Draw(im).text(((W - tw) / 2, y), sub[2], font=font, fill=(255, 255, 255))
         im.convert("RGB").save(os.path.join(out, f"g{g:05d}.png"))
     os.makedirs(os.path.join(HERE, "_조각"), exist_ok=True)
