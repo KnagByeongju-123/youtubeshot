@@ -31,7 +31,11 @@ for blk in cfg["부르기"]:                                                    
         if vo: s1 = min(s1, vo[-1] * FP / 1000 + 0.03)
         t0 = starts[gi] * BEAT; t1 = (starts[gi + 1] if gi + 1 < len(starts) else endb) * BEAT
         t1 = t1 - min(0.06, 0.15 * (t1 - t0))                                       # 다음 음절 앞에 아주 짧은 틈
-        cons = min(max(0.35 * (s1 - s0), 0.03), 0.10, 0.5 * (t1 - t0))
+        # 자음·모음 경계 = 목소리가 울리기 시작하고 소리가 커지는 곳(발음이 뭉개졌음 → 앞 35% 고정 대신 소리를 보고), 0.03~0.12초
+        fs, fe = int(s0 * 1000 / FP), min(len(f0), int(s1 * 1000 / FP))
+        en = np.log(sp[fs:fe].sum(1) + 1e-12) if fe > fs else np.zeros(1)
+        on = next((q for q in range(fe - fs) if f0[fs + q] > 0 and en[q] > en.max() - 2.0), 0) * FP / 1000
+        cons = min(max(on + 0.02, 0.03), 0.12, 0.5 * (t1 - t0))
         b0 = starts[gi]; b1 = starts[gi + 1] if gi + 1 < len(starts) else endb
         seg = [(max(a_, b0), min(e_, b1), m) for a_, e_, m in notes if e_ > b0 and a_ < b1] or [(b0, b1, 67)]
         for fi in range(int(t0 * 1000 / FP), min(NF, int(t1 * 1000 / FP))):
