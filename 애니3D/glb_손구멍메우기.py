@@ -4,14 +4,15 @@
    (여자 아나운서 오른손, 2026-11-23 손가락 검사: 화면 점을 찍어 보니 '뒷면' = 구멍)
    → 자르기 전 모델에서 그 삼각형을 되살림. 손가락 첫 마디 관절에서 손가락 끝 쪽으로 --여유(기본 0.012) 넘게 나간 곳은
      손가락 사이라 그대로 떼어 둠 (구부릴 때 손가락이 서로 붙어 늘어나지 않게)
-   사용: python 애니3D/glb_손구멍메우기.py <자르기 전.glb> <입력.glb> <결과.glb> [--여유 0.025]  (여자 아나운서는 0.025 가 가장 깔끔)
+   사용: python 애니3D/glb_손구멍메우기.py <자르기 전.glb> <입력.glb> <결과.glb> [--여유 0.025] [--엄지검지]  (여자 아나운서는 0.025 가 가장 깔끔)
      (삼각형 순서가 같은 모델끼리만: 입모양 고치기·얼룩 칠하기는 삼각형 순서를 바꾸지 않음)"""
 import json, struct, sys
 import numpy as np
 
 a = sys.argv[1:]
-MARGIN = 0.025
+MARGIN = 0.025; WEB = False
 if "--여유" in a: i = a.index("--여유"); MARGIN = float(a[i + 1]); del a[i:i + 2]
+if "--엄지검지" in a: a.remove("--엄지검지"); WEB = True   # 엄지·검지 사이 물갈퀴 삼각형도 되살림 (2026-11-28 여자아나운서4: 손바닥을 펴면 엄지·검지 사이가 찢어져 검게 보였음)
 orig, src, dst = a
 
 
@@ -48,6 +49,17 @@ for s in ("L", "R"):
     near = np.linalg.norm(cen - w0, axis=1) < 0.2
     far = (P[I0] - w0) @ dv                                         # 세 꼭짓점 모두 손가락 뿌리 + 여유 안쪽이면 되살림
     back |= gone & near & (far.max(1) < knuckle + MARGIN)
+if WEB:
+    Jd = get(j, views, pr["attributes"]["JOINTS_0"]).astype(np.int64); Wd = get(j, views, pr["attributes"]["WEIGHTS_0"]).astype(float)
+    dom = Jd[np.arange(len(Jd)), Wd.argmax(1)]
+    for s in ("L", "R"):
+        th = [names.index(f"Thumb{k}.{s}") for k in (1, 2, 3) if f"Thumb{k}.{s}" in names]
+        ix = [names.index(f"Index{k}.{s}") for k in (1, 2) if f"Index{k}.{s}" in names]
+        if not th or not ix: continue
+        ok = th + ix + [names.index(f"Hand.{s}")]
+        dt3 = dom[I0]; allin = np.isin(dt3, ok).all(1); both = np.isin(dt3, th).any(1) & np.isin(dt3, ix).any(1)
+        web = gone & allin & both
+        back |= web; print(f"  {s} 엄지·검지 사이 삼각형 {int(web.sum())}개 되살림")
 I[back] = I0[back]
 # 손가락 뿌리(손등 마디) 둘레 무게 부드럽게: 손가락 첫 마디 뼈만 100% 따라가던 손등 점을 손 뼈와 섞음
 #   → 손가락을 굽힐 때 손등 마디가 접혀 찢어진 듯 보이던 것(되살린 삼각형이 꺾임) 줄임
