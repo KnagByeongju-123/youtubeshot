@@ -65,10 +65,10 @@ for s in "LR":
     rB = np.linalg.norm((B["P"] - hB) - np.outer(tB, axB), axis=1)
     wm = B["white"] & (np.abs(tB) < 0.05) & (rB < 0.07)
     cuff = np.percentile(tB[wm], 97) if wm.sum() > 20 else 0.0; SIDES.append((hB, axB, cuff))
-    bidx = [B["names"].index(n) for n in hb]
-    # 지울 4번 손: 커프스 끝보다 손 쪽이면서 (손·손가락 뼈 살이거나 살색) — 흰 칠 판정은 커프스 둘레(끝 +2cm 안)에서만 (밝은 피부가 흰 천으로 잘못 걸려 구멍이 났음)
     cB = B["col"]; skinlike = (cB[:, 0] > cB[:, 2] + 25) & (cB[:, 0] > 120)
     nearB = np.linalg.norm(B["P"] - hB, axis=1) < 0.25
+    bidx = [B["names"].index(n) for n in hb]
+    # 지울 4번 손: 커프스 끝보다 손 쪽이면서 (손·손가락 뼈 살이거나 살색) — 흰 칠 판정은 커프스 둘레(끝 +2cm 안)에서만 (밝은 피부가 흰 천으로 잘못 걸려 구멍이 났음)
     whiteB = B["white"] & (tB < cuff + 0.02)
     # 커프스 안쪽 손목 살도 --겹침 보다 조금 덜 깊이까지 지움 (손목을 꺾으면 남은 4번 살이 커프스 밖으로 비져나와 1번 살과 겹쳐 보였음)
     handB = nearB & (tB > cuff - OV + 0.004) & ~whiteB & ((np.isin(B["dom"], bidx) & (tB > cuff - 0.002)) | skinlike)   # 커프스 안쪽은 살색만 (소매·커프스 천은 남김)
@@ -80,9 +80,31 @@ for s in "LR":
     # 줄 모델 손 살 → 받을 모델 자리로
     PA = (A["P"] @ R.T) * sc + t; NA = A["N"] @ R.T
     tA = (PA - hB) @ axB
-    # 커프스 안쪽 손목 살은 손목 축 쪽으로 조금 가늘게 (손목을 꺾으면 소매 옆으로 비져나왔음)
-    rad_ = (PA - hB) - np.outer(tA, axB); sh_ = 1 - 0.18 * np.clip((cuff + 0.004 - tA) / 0.02, 0, 1)
-    PA = hB + np.outer(tA, axB) + rad_ * sh_[:, None]
+    # 커프스 안쪽 손목 살을 4번 커프스·소매 안쪽 모양에 맞춤: 각도마다 남는 천(흰 커프스·소매)의 가장 안쪽 반지름 - 3mm
+    #   (가늘면 커프스 안이 검게 비어 보이고, 굵으면 손목을 꺾을 때 소매 옆으로 비져나왔음)
+    e1_ = np.cross(axB, [0, 0, 1.0]); e1_ /= np.linalg.norm(e1_); e2_ = np.cross(axB, e1_)
+    def polar(Q, t_):
+        r_ = (Q - hB) - np.outer(t_, axB); return np.arctan2(r_ @ e2_, r_ @ e1_), np.linalg.norm(r_, axis=1), r_
+    cloth = nearB & ~skinlike & (tB > cuff - OV - 0.01) & (tB < cuff + 0.003) & (rB < 0.07)
+    angB, radB, _ = polar(B["P"][cloth], tB[cloth]); tBc = tB[cloth]
+    NA_, NT_ = 36, 8; tbins = np.linspace(cuff - OV - 0.01, cuff + 0.003, NT_ + 1); abins = np.linspace(-np.pi, np.pi, NA_ + 1)
+    inner = np.full((NT_, NA_), np.nan)
+    ia = np.clip(np.digitize(angB, abins) - 1, 0, NA_ - 1); it_ = np.clip(np.digitize(tBc, tbins) - 1, 0, NT_ - 1)
+    for a__, t__, r__ in zip(ia, it_, radB):
+        if np.isnan(inner[t__, a__]) or r__ < inner[t__, a__]: inner[t__, a__] = r__
+    for t__ in range(NT_):        # 빈 칸은 이웃 각도로
+        ok_ = ~np.isnan(inner[t__])
+        if ok_.sum() >= 3: inner[t__] = np.interp(np.arange(NA_), np.where(ok_)[0], inner[t__, ok_], period=NA_)
+    angA, radA, rvA = polar(PA, tA)
+    inside = (tA < cuff + 0.003) & (tA > cuff - OV - 0.01)
+    ja = np.clip(np.digitize(angA, abins) - 1, 0, NA_ - 1); jt = np.clip(np.digitize(tA, tbins) - 1, 0, NT_ - 1)
+    tgt_ = inner[jt, ja] - 0.003
+    fit = inside & ~np.isnan(tgt_) & (radA > 0.005)
+    w_ = np.clip((cuff + 0.003 - tA) / 0.006, 0, 1)                          # 커프스 끝에서 바깥 손으로 부드럽게
+    tgt_ = np.clip(tgt_, radA * 0.82, radA * 1.25)                            # 엉뚱한 점에 끌려가지 않게 (±)
+    newr = radA + (tgt_ - radA) * w_
+    PA[fit] = hB + np.outer(tA[fit], axB) + rvA[fit] / radA[fit, None] * newr[fit, None]
+    print(f"    손목 살 {int(fit.sum())}점을 커프스 안쪽 모양에 맞춤 (반지름 {np.nanmin(inner) * 100:.1f}~{np.nanmax(inner) * 100:.1f}cm)")
     aidx = [A["names"].index(n) for n in hb]
     keepA = np.isin(A["dom"], aidx + [A["names"].index(f"ForeArm.{s}")]) & (tA > cuff - OV) & (np.linalg.norm(PA - hB, axis=1) < 0.3)   # 손목 살은 아래팔 뼈 살이기도 함 — 빼면 커프스 안이 비어 검게 보였음
     fA = A["I"][keepA[A["I"]].all(1)]
