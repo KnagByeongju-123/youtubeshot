@@ -65,12 +65,18 @@ dg = bpy.context.evaluated_depsgraph_get(); BODY = []
 for o in objs:
     if o.type != "MESH": continue
     me = o.evaluated_get(dg).to_mesh(); mw = np.array(o.matrix_world); co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", co)
-    co = co.reshape(-1, 3) @ mw[:3, :3].T + mw[:3, 3]; BODY.append(co[(co[:, 2] > 0.6) & (co[:, 2] < 1.4) & (np.abs(co[:, 0]) < 0.35)])
+    co = co.reshape(-1, 3) @ mw[:3, :3].T + mw[:3, 3]; BODY.append(co[(co[:, 2] > 0.6) & (co[:, 2] < 1.6) & (np.abs(co[:, 0]) < 0.35)])
     o.evaluated_get(dg).to_mesh_clear()
 BODY = np.concatenate(BODY); wm = (BODY[:, 2] > 0.88) & (BODY[:, 2] < 1.08) & (np.abs(BODY[:, 0]) < 0.16); front = float(BODY[wm, 1].min())
-def body_front(x, z):                                               # 그 자리(x, 높이) 몸 앞면 y (몸이 없으면 None)
+def body_front(x, z, back=False):                                   # 그 자리(x, 높이) 몸 앞면 y (back=True 면 등 쪽 뒷면 y, 몸이 없으면 None)
     m = (np.abs(BODY[:, 0] - x) < 0.025) & (np.abs(BODY[:, 2] - z) < 0.025)
-    return float(BODY[m, 1].min()) if m.any() else None
+    return (float(BODY[m, 1].max()) if back else float(BODY[m, 1].min())) if m.any() else None
+def body_top(x, y):                                                 # 그 자리 위쪽 끝 높이 (어깨 위)
+    m = (np.abs(BODY[:, 0] - x) < 0.025) & (np.abs(BODY[:, 1] - y) < 0.03)
+    return float(BODY[m, 2].max()) if m.any() else None
+def body_side(z, sgn):                                              # 그 높이 몸 옆 끝 x (sgn=-1 오른쪽, 허리·엉덩이)
+    m = (np.abs(BODY[:, 2] - z) < 0.02) & (np.abs(BODY[:, 1] - np.median(BODY[:, 1])) < 0.06) & (np.abs(BODY[:, 0]) < 0.25)
+    return float((BODY[m, 0] * sgn).max() * sgn)
 print("허리 앞면 y", round(front, 3))
 # ── 재질 ──
 def mat(name, col, rough=0.4, metal=0.0, coat=0.0, wood=None):
@@ -238,9 +244,9 @@ bpy.context.view_layer.update()
 # 머리·몸: 고개를 아주 살짝 기울이고 미소 (몸은 곧게)
 rot_world("Head", mathutils.Quaternion(V((0, 1, 0)), math.radians(-3)))
 # 가슴을 비틀어 오른쪽 어깨를 앞으로 (오른팔이 기타를 뚫지 않고 줄 위로 오게, 사용자 2026-11-29), 얼굴은 다시 카메라 쪽으로
-TW = math.radians(float(opt("--어깨비틀기", "14")))
+TW = math.radians(float(opt("--어깨비틀기", "6")))
 rot_world("Spine", mathutils.Quaternion(V((0, 0, 1)), TW * 0.4)); rot_world("Chest", mathutils.Quaternion(V((0, 0, 1)), TW * 0.6))
-rot_world("Shoulder.R", mathutils.Quaternion(V((0, 0, 1)), math.radians(8)))
+rot_world("Shoulder.R", mathutils.Quaternion(V((0, 0, 1)), math.radians(float(opt("--오른어깨", "0")))))
 rot_world("Neck", mathutils.Quaternion(V((0, 0, 1)), -TW * 0.6)); rot_world("Head", mathutils.Quaternion(V((0, 0, 1)), -TW * 0.4))
 # 오른손: 손목은 위쪽 가장자리 너머 앞판 위, 손가락은 울림구멍과 브리지 사이 줄 쪽으로
 #   손가락 끝(검지·가운데 끝 마디 끝)이 목표점에 오도록 손목 자리를 몇 번 고쳐 맞춤 (사용자 2026-11-29 '오른손은 기타 줄 위에', '왼손이 줄을 파고듦')
@@ -276,7 +282,7 @@ def hands(t=None):
     if t is not None and RMODE == "아르페지오":
         # 아르페지오: 손목은 울림구멍 위에 거의 그대로, 손가락을 줄에 걸치고 엄지-검지-중지-약지-중지-검지 차례로 한 줄씩 튕김 (초당 NOTE 번)
         rest = {"Index": 0.38, "Middle": 0.38, "Ring": 0.36, "Little": 0.30}
-        fit_hand("R", GW(0.09, -0.012, ZFB + 0.013), GW(0.08, 0.08, ZT + 0.07), GW(-0.10, 0.60, 0.12),
+        fit_hand("R", GW(0.09, -0.012, ZFB + 0.013), GW(0.08, 0.08, ZT + 0.07), GW(-0.08, 0.55, -0.06),
                  GD(0.12, -0.62, -0.78), GD(0.0, 0.78, -0.62), 0.38, 0.15, per=rest)
         q = t * NOTE; seq = ("Thumb", "Index", "Middle", "Ring", "Middle", "Index"); fn = seq[int(q) % len(seq)]; ph_ = q - int(q)
         pl = math.sin(math.pi * min(ph_ / 0.35, 1.0)) if ph_ < 0.35 else 0.0          # 튕김: 짧게 손바닥 쪽으로 굽혔다가 돌아옴
@@ -285,7 +291,7 @@ def hands(t=None):
             else: curl("R", 0.0, only=(fn,), per={fn: PLUCK * pl})
     else:
         # 스트로크: 손가락을 거의 펴서 줄 위에 살짝 얹고 위아래로 긁음 — 사용자 '오므리지 말고 줄에 살짝 얹은 느낌, 자연스럽게 펴'
-        fit_hand("R", GW(0.09, -0.025 + sy, ZFB + 0.016 + sz), GW(0.08, 0.09, ZT + 0.08), GW(-0.10, 0.60, 0.12),
+        fit_hand("R", GW(0.09, -0.025 + sy, ZFB + 0.016 + sz), GW(0.08, 0.09, ZT + 0.08), GW(-0.08, 0.55, -0.06),
                  GD(0.15, -0.90, -0.40), GD(0.0, 0.40, -0.90), float(opt("--오른손굽힘", "0.08")), 0.10)
     # 왼손: 손목은 목 아래, 손가락은 목을 감아 손끝이 지판의 줄 바로 위에 (줄을 파고들지 않게)
     fr = ch0[0] + (ch1[0] - ch0[0]) * u; lift = 0.012 * math.sin(math.pi * u)
@@ -299,26 +305,35 @@ def hands(t=None):
         for _ in range(3): aim(f"Thumb{k_}.L", f"Thumb{k_ + 1}.L", TH - W(f"Thumb{k_}.L"))
 STRUM = float(opt("--긁기", "2.0")); RMODE = opt("--오른손", "스트로크"); NOTE = float(opt("--음", "5")); PLUCK = float(opt("--튕김", "0.7"))   # --오른손 스트로크|아르페지오 (사용자 2026-11-29 '아르페지오, 스트로크도')
 hands(None)
-# 가죽 끈: 뒤꿈치 → 왼쪽 가슴 앞 → 왼쪽 어깨 위 → 등
-ua = W("UpperArm.L"); nk_ = W("Neck")
-pts = [GW(0.262, 0.0, -0.03), V((0.17, front - 0.035, 1.16)), V((0.155, front - 0.03, 1.30)), V((ua.x - 0.05, ua.y - 0.06, ua.z + 0.085)), V((ua.x - 0.07, ua.y + 0.05, ua.z + 0.075)), V((0.06, ua.y + 0.16, 1.10)), V((-0.10, ua.y + 0.17, 0.95))]
-import bmesh
-def catmull(ps, n=14):
-    out = []
-    for i in range(len(ps) - 1):
-        p0, p1, p2, p3 = ps[max(i - 1, 0)], ps[i], ps[i + 1], ps[min(i + 2, len(ps) - 1)]
-        for k in range(n):
-            t = k / n; out.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
-    out.append(ps[-1]); return out
-cp = catmull(pts); bm = bmesh.new(); prev = None; ax_c = V((0.06, ua.y + 0.02, 0))
-for i, p in enumerate(cp):
-    tg = (cp[min(i + 1, len(cp) - 1)] - cp[max(i - 1, 0)]).normalized()
-    nrm = p - V((ax_c.x, ax_c.y, min(p.z, ua.z - 0.02))); nrm = (nrm - tg * nrm.dot(tg)).normalized(); side = tg.cross(nrm).normalized()
-    ring = [bm.verts.new(p + side * sw * 0.026 + nrm * nw * 0.002) for sw, nw in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-    if prev:
-        for k in range(4): bm.faces.new((prev[k], prev[(k + 1) % 4], ring[(k + 1) % 4], ring[k]))
-    prev = ring
-me = bpy.data.meshes.new("끈"); bm.to_mesh(me); bm.free(); so = bpy.data.objects.new("가죽끈", me); sc.collection.objects.link(so); so.data.materials.append(M_STRAP)
+if opt("--끈", "없음") == "있음":                                  # 가죽 끈 (사용자 2026-11-29 '기타 끈을 없애고' → 기본 없음)
+    # 가죽 끈: 뒤꿈치 → 왼쪽 가슴 앞 → 왼쪽 어깨 위 → 등
+    ua = W("UpperArm.L"); nk_ = W("Neck")
+    OFF = 0.012                                                          # 끈은 몸 겉에서 1.2cm (사용자 2026-11-29 확인: 등 뒤 끈이 허공에 떠 있었음)
+    uax = ua.x - 0.05; tz = min(body_top(uax, ua.y) or (ua.z + 0.08), ua.z + 0.085)       # 머리카락 높이를 어깨로 잘못 재지 않게
+    pts = [GW(0.262, 0.0, -0.03),                                                        # 목 쪽 끈 단추
+           V((0.14, body_front(0.14, 1.18) - OFF, 1.18)), V((0.15, body_front(0.15, 1.30) - OFF, 1.30)),   # 왼쪽 가슴 앞
+           V((uax, ua.y - 0.02, tz + OFF)),                                              # 왼쪽 어깨 위
+           V((0.11, body_front(0.11, 1.30, True) + OFF, 1.30)), V((0.0, body_front(0.0, 1.14, True) + OFF, 1.14)),   # 등을 대각선으로
+           V((-0.12, body_front(-0.12, 0.99, True) + OFF, 0.99)),
+           V((body_side(0.95, -1) - OFF, body_front(-0.10, 0.95, True) * 0.3, 0.95)),   # 오른쪽 허리를 돌아
+           GW(-0.262, 0.0, 0.0)]                                                         # 몸통 꼬리 끈 단추
+    import bmesh
+    def catmull(ps, n=14):
+        out = []
+        for i in range(len(ps) - 1):
+            p0, p1, p2, p3 = ps[max(i - 1, 0)], ps[i], ps[i + 1], ps[min(i + 2, len(ps) - 1)]
+            for k in range(n):
+                t = k / n; out.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
+        out.append(ps[-1]); return out
+    cp = catmull(pts); bm = bmesh.new(); prev = None; ax_c = V((0.0, ua.y, 0))
+    for i, p in enumerate(cp):
+        tg = (cp[min(i + 1, len(cp) - 1)] - cp[max(i - 1, 0)]).normalized()
+        nrm = p - V((ax_c.x, ax_c.y, min(p.z, ua.z - 0.02))); nrm = (nrm - tg * nrm.dot(tg)).normalized(); side = tg.cross(nrm).normalized()
+        ring = [bm.verts.new(p + side * sw * 0.026 + nrm * nw * 0.002) for sw, nw in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        if prev:
+            for k in range(4): bm.faces.new((prev[k], prev[(k + 1) % 4], ring[(k + 1) % 4], ring[k]))
+        prev = ring
+    me = bpy.data.meshes.new("끈"); bm.to_mesh(me); bm.free(); so = bpy.data.objects.new("가죽끈", me); sc.collection.objects.link(so); so.data.materials.append(M_STRAP)
 bpy.ops.object.mode_set(mode="OBJECT")
 if os.environ.get("DBG_HIDE"):
     for o in sc.objects:
@@ -342,8 +357,16 @@ if VIDEO:                                                          # 장마다 �
 for shot in SHOTS:
     if shot == "전신": cam.data.lens = 85; cam.location = (0.0, -4.6, 0.95); tgt = V((0.0, 0, 0.84))
     elif shot == "상반신": cam.data.lens = 58; cam.location = (0.16, -2.45, 1.2); tgt = V((0.16, 0, 1.08))
+    elif shot == "손":                                            # 두 손 가까이 (자세 확인용)
+        mid = (W("Hand.R") + W("Hand.L")) / 2 + V((0.0, 0, -0.02)); cam.data.lens = 45; cam.location = mid + V((-0.08, -1.05, 0.22)); tgt = mid
+    elif shot == "옆":                                            # 인물 왼쪽 앞 45° 에서 (기타·팔이 몸을 뚫는지 확인)
+        cam.data.lens = 50; cam.location = (1.7, -1.7, 1.25); tgt = V((0.0, 0, 1.05))
+    elif shot == "뒤":
+        cam.data.lens = 50; cam.location = (-0.9, 2.6, 1.35); tgt = V((0.0, 0, 1.05))
+    elif shot == "오른옆":
+        cam.data.lens = 50; cam.location = (-1.7, -1.7, 1.25); tgt = V((0.0, 0, 1.05))
     elif shot == "왼손뒤":                                       # 확인용: 왼손을 뒤(몸 쪽) 위에서 가까이
-        hl = W("Hand.L") if False else (MW @ PB["Hand.L"].head); cam.data.lens = 50; cam.location = hl + V((0.25, 0.45, 0.25)); tgt = hl + V((0.0, 0.0, 0.03))
+        hl = MW @ PB["Hand.L"].head; cam.data.lens = 50; cam.location = hl + V((0.25, 0.45, 0.25)); tgt = hl + V((0.0, 0.0, 0.03))
     else: continue
     cam.rotation_euler = (tgt - cam.location).to_track_quat("-Z", "Y").to_euler()
     sc.render.filepath = os.path.join(os.path.abspath(folder), f"기타_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", sc.render.filepath)
