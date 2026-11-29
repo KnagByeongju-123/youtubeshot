@@ -28,5 +28,6 @@ $PY 애니3D/glb_부분다듬기.py $W/c2.glb $W/c3.glb --사이 UpperArm,UpperA
 # 손: 1번 손을 통째로 옮겨 붙임 (4번 엄지 살이 겹쳐 접혀 다듬기로는 안 펴졌음, 사용자 2026-11-29)
 $PY 애니3D/glb_손이식.py models/glb/여자아나운서1.glb $W/c3.glb $W/c4.glb --겹침 0.035
 # 손목: 흰 천 커프스 띠 (이식한 손목·커프스 입구를 덮음)
-$PY 애니3D/glb_커프스.py $W/c4.glb $OUT --재는곳 -0.012 --틈 0.008 --밖 0.008
+$PY 애니3D/glb_커프스.py $W/c4.glb $W/c5.glb --재는곳 -0.012 --틈 0.008 --밖 0.008
+$PY 애니3D/glb_손목다듬기.py $W/c5.glb $OUT
 echo "완성 → $OUT"
