@@ -78,6 +78,14 @@ def twist(name, axis_world, cur_vec, tgt_vec, k=1.0):     # 축 둘레로 돌려
     if c.length < 1e-6 or t.length < 1e-6: return
     ang = math.atan2(ax.dot(c.normalized().cross(t.normalized())), c.normalized().dot(t.normalized()))
     rot_world(name, mathutils.Quaternion(ax, ang * k))
+SHRUG = float(opt("--어깨들기", "0.7"))
+def shrug(sd, d):
+    """야외_오르빗.py 와 같은 어깨 들기: 팔이 곧게 아래에서 40° 를 넘어 든 만큼 × SHRUG 로 어깨 뼈를 팔 쪽으로 (몸 기준 아래 방향)"""
+    if f"Shoulder.{sd}" not in PB: return
+    down = (Wh("Hips") - Wh("Neck")).normalized(); d = d.normalized(); elev = down.angle(d)
+    amt = max(0.0, elev - math.radians(40)) * SHRUG; ax = down.cross(d)
+    if amt < 1e-4 or ax.length < 1e-6: return
+    rot_world(f"Shoulder.{sd}", mathutils.Quaternion(ax.normalized(), amt))
 def frame_rot(x_cur, up_cur, x_tgt, up_tgt):
     def basis(xv, uv):
         xv = xv.normalized(); uv = (uv - xv * uv.dot(xv)).normalized(); return mathutils.Matrix((xv, uv, xv.cross(uv))).transposed()
@@ -107,6 +115,7 @@ def pose(i):
     twist("Head", ftgt, (M3 @ PB["Head"].matrix.to_3x3()) @ (PB["Head"].matrix.to_3x3().inverted() @ (M3i @ mathutils.Vector((1, 0, 0)))), L(7) - L(8), 0.6)
     # 팔
     for sd, (s, e, wr, ix, pk) in (("L", (11, 13, 15, 19, 17)), ("R", (12, 14, 16, 20, 18))):
+        shrug(sd, L(e) - L(s))      # 팔을 들면 어깨 뼈도 같이 (재킷 어깨 끝이 팔보다 솟아 보였음, 사용자 2026-11-29 '어깨와 팔 위치 체크')
         aim(f"UpperArm.{sd}", lambda sd=sd: Wh(f"ForeArm.{sd}"), L(e) - L(s))
         aim(f"ForeArm.{sd}", lambda sd=sd: Wh(f"Hand.{sd}"), L(wr) - L(e))
         aim(f"Hand.{sd}", lambda sd=sd: (Wh(f"Index1.{sd}") + Wh(f"Little1.{sd}")) / 2, (L(ix) + L(pk)) / 2 - L(wr), 0.8)
