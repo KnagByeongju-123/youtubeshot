@@ -19,11 +19,12 @@ def tones(c):
     iv = {"": (0, 4, 7), "m": (0, 3, 7), "7": (0, 4, 7, 10), "m7": (0, 3, 7, 10), "maj7": (0, 4, 7, 11), "dim": (0, 3, 6)}[q]
     return [R + i for i in iv]
 def pluck(f, dur, amp, bright=0.3):
-    n = int(SR * dur); N = max(2, int(SR / f)); buf = rng.uniform(-1, 1, N) * amp; buf = np.convolve(buf, [bright, 1 - bright], "same")
+    n = int(SR * dur); N = max(2, int(SR / f)); buf = rng.uniform(-1, 1, N) * amp
+    for _ in range(3): buf = np.convolve(buf, [bright, 1 - bright], "same")       # 처음 잡음을 더 둥글게 (높은 딸깍 소리 줄임)
     o = np.empty(n); dec = 0.996 - 0.0000015 * f
     for i in range(n):
         v = buf[i % N]; o[i] = v; buf[i % N] = dec * 0.5 * (v + buf[(i + 1) % N])
-    return o * np.minimum(1, np.arange(n) / (0.002 * SR))
+    return o * np.minimum(1, np.arange(n) / (0.008 * SR)) ** 1.5             # 튕기는 순간을 부드럽게 (2ms 는 '탁' 하는 딸깍 소리가 났음, 사용자 2026-11-29)
 def accordion(m, dur, vol):
     n = int(dur * SR); t = np.arange(n) / SR; vib = 1 + 0.004 * np.sin(2 * np.pi * 5.5 * t); s = 0
     for det in (0.0, 0.0045, -0.003):
@@ -62,9 +63,12 @@ for r in range(REP):
     t += (b1 - b0) * BAR * U
 # 몸통 울림 + 잔향
 body = np.zeros(int(0.03 * SR)); body[0] = 1; body[int(0.007 * SR)] = 0.25; body[int(0.013 * SR)] = 0.12
-mix = np.convolve(mix, body)[:len(mix)]; rev = np.zeros_like(mix)
-for d, g in ((0.031, 0.25), (0.047, 0.2), (0.071, 0.15), (0.113, 0.1), (0.173, 0.07), (0.23, 0.1), (0.31, 0.08), (0.41, 0.06), (0.53, 0.045)):
-    k = int(d * SR); rev[k:] += mix[:-k] * g
+mix = np.convolve(mix, body)[:len(mix)]
+# 잔향: 띄엄띄엄 메아리를 몇 번 겹치면 '탁탁탁' 하고 끊겨 들렸음(사용자 2026-11-29) → 고르게 퍼지며 잦아드는 울림(1.6초, 높은 소리는 빨리 사라짐)
+ir_n = int(1.6 * SR); ti = np.arange(ir_n) / SR; ir = rng.normal(0, 1, ir_n) * np.exp(-ti / 0.38) * np.minimum(1, ti / 0.02)
+for _ in range(4): ir = np.convolve(ir, np.ones(5) / 5, "same")
+ir = ir / np.sqrt((ir ** 2).sum()) * 0.35
+L = len(mix) + ir_n; nf = 1 << (L - 1).bit_length(); rev = np.fft.irfft(np.fft.rfft(mix, nf) * np.fft.rfft(ir, nf), nf)[:len(mix)]
 mix = mix + rev; mix = mix / np.abs(mix).max() * 0.85; fade = int(2.5 * SR); mix[-fade:] *= np.linspace(1, 0, fade)
 sf.write(out, np.stack([mix, mix], 1), SR); print(song["이름"], "길이", round(len(mix) / SR, 1), "초 →", out)
 if "--코드기록" in a:
