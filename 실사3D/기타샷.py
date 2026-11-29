@@ -356,9 +356,14 @@ def sway(t):
     bt = (CODE["박초"] if CODE else 1.0); ph = 2 * math.pi * t / (4 * bt)
     rot_world("Spine", mathutils.Quaternion(V((0, 1, 0)), math.radians(1.2) * math.sin(ph)))                 # 좌우로
     rot_world("Chest", mathutils.Quaternion(V((1, 0, 0)), math.radians(0.8) * math.sin(2 * math.pi * t / 3.6)))   # 숨
-    rot_world("Head", mathutils.Quaternion(V((0, 1, 0)), math.radians(3.0) * math.sin(ph * 0.5 + 0.7)))        # 고개 기울임
+    # 감정 실은 고개 (사용자 2026-11-29 '얼굴도 감정이 실리면 좋겠어, 고개를 앞뒤·좌우로, 눈도 감고'):
+    #   소절(8박)마다 한쪽으로 천천히 기울었다 돌아옴(±6°), 박자마다 조금 깊게 끄덕(2.6°), 소절 끝 2박은 고개를 살짝 들어 여운(−4°)
+    EMO = float(opt("--감정", "1.0"))
+    rot_world("Head", mathutils.Quaternion(V((0, 1, 0)), math.radians(6.0 * EMO) * math.sin(2 * math.pi * t / (8 * bt) + 0.7)))
+    rot_world("Neck", mathutils.Quaternion(V((0, 0, 1)), math.radians(4.0 * EMO) * math.sin(2 * math.pi * t / (16 * bt))))     # 천천히 좌우로 돌아봄
     nod = max(0.0, math.cos(2 * math.pi * t / bt)) ** 3
-    rot_world("Head", mathutils.Quaternion(V((1, 0, 0)), math.radians(1.6) * nod))                             # 박자마다 살짝 끄덕
+    pb_ = (t / bt) % 8; lift = math.sin(math.pi * min(1, max(0, (pb_ - 6) / 2))) if pb_ > 6 else 0.0
+    rot_world("Head", mathutils.Quaternion(V((1, 0, 0)), math.radians(2.6 * EMO) * nod - math.radians(4.0 * EMO) * lift))
 def hands(t=None):
     """t=None: 정지 샷. t(초): 오른손은 위아래로 줄을 긁고(초당 STRUM 번 왕복), 왼손은 1초마다 코드를 바꿈"""
     if t is None: sy, sz, ch0, ch1, u = 0.0, 0.0, CHORDS[0], CHORDS[0], 1.0
@@ -494,6 +499,17 @@ def blink_v(t):
         elif 0 < d < 0.11: v = max(v, 1 - d / 0.11)
     return v
 PUCK = (0.75, 0.5, 0.9); MS = float(opt("--입세기", "0.8"))
+# 눈 지그시 감기: 노래 중 길게 끄는 음(0.75박 이상)에서 감고 음이 바뀌면 천천히 뜸, 전주에 한 번(--악보 의 음표, 박 단위)
+NOTES_ = _json.load(open(opt("--악보", ""), encoding="utf-8")) if "--악보" in a else []
+EMO_SMILE = float(opt("--미소", "0.35"))
+def feel_eyes(t):
+    if not NOTES_ or not CODE: return 0.0
+    bt = CODE["박초"]; b = t / bt; v = 0.0
+    for s_, e_, _ in NOTES_:
+        if s_ >= 16 and (e_ - s_) >= 0.75 and s_ + 0.25 <= b < e_ + 0.2:          # 긴 음: 시작 0.25박 뒤부터 감고, 끝나고 0.2박 동안 뜸
+            v = max(v, min(1.0, (b - s_ - 0.25) / 0.35) if b < e_ else max(0.0, 1 - (b - e_) / 0.2))
+    if 8.0 <= b < 11.5: v = max(v, min(1.0, (b - 8.0) / 0.6) if b < 11.0 else max(0.0, 1 - (b - 11.0) / 0.5))   # 전주에서 한 번
+    return 0.85 * v
 def face(t):
     if LIP:
         i = int(round((t - LIP_T0) * LIP["fps"])); lf = LIP["frames"][i] if 0 <= i < len(LIP["frames"]) else [0.0] * 15
@@ -509,7 +525,10 @@ def face(t):
             set_shape("AA_VI_07_SS", ss * 0.7 * MS); set_shape("AA_VI_06_CH", ch * 0.7 * MS); set_shape("AA_VI_05_KK", kk * 0.5 * MS)
         else:
             set_shape("MouthOpen", lf[0] * MS); set_shape("MouthWide", lf[1] * MS); set_shape("MouthRound", lf[2] * MS)
-    set_shape("Blink", blink_v(t))
+    set_shape("Blink", max(blink_v(t), feel_eyes(t)))
+    if LIP is not None and EMO_SMILE > 0:                              # 노래 안 할 때 옅은 미소
+        i_ = int(round((t - LIP_T0) * LIP["fps"])); lf_ = LIP["frames"][i_] if 0 <= i_ < len(LIP["frames"]) else [0.0]
+        set_shape("HB_07_MouthSmile", EMO_SMILE * max(0.0, 1 - lf_[0] * 3))
 # ── 영화식 카메라 (사용자 2026-11-29 '카메라 무빙도 영화 느낌이 나게, 오르빗만 하니 밋밋해') ──
 #   음악 마디(2박 = 약 2.14초)에 맞춰 장면을 바꿈(바로 자르기), 장면 안에서는 천천히 다가가기·돌기·올라가기(부드러운 가속), 가까운 장면은 얕은 초점(배경 흐림)
 def _ease(u): u = min(1.0, max(0.0, u)); return u * u * (3 - 2 * u)
