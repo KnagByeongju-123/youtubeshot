@@ -13,8 +13,11 @@ PLACE = opt("--장소", "kloofendal_48d_partly_cloudy_puresky"); DIST = float(op
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."); HD = os.path.join(ROOT, "models", "polyhaven", "_hdri")
 # ── 자세 읽기: 30fps → 24fps, 빈 장은 앞뒤로 채우고, 시간으로 부드럽게 ──
 J = json.load(open(posef)); fps = J["fps"]; fr = J["frames"]
-Wd = np.array([f["world"] if f["world"] else [[np.nan] * 3] * 33 for f in fr], float)
-IM = np.array([f["img"] if f["img"] else [[np.nan] * 3] * 33 for f in fr], float)
+NOSEV = float(opt("--코보임", "0.15"))   # 얼굴(코)이 거의 안 보이는 장은 자세를 잘못 읽어 몸이 고꾸라졌음 → 빈 장으로 보고 앞뒤 장 사이를 이어 붙임
+bad = lambda f: f["world"] is None or f["img"][0][2] < NOSEV
+Wd = np.array([[[np.nan] * 3] * 33 if bad(f) else f["world"] for f in fr], float)
+IM = np.array([[[np.nan] * 3] * 33 if bad(f) else f["img"] for f in fr], float)
+print("빈 장(못 찾음·얼굴 가림):", sum(bad(f) for f in fr))
 for arr in (Wd, IM):
     for j_ in range(33):
         for c in range(arr.shape[2]):
@@ -29,6 +32,24 @@ def smooth(arr, k):
     return out
 Wd = smooth(Wd, SMOOTH); IM = smooth(IM, SMOOTH)
 dur = len(fr) / fps; N = int(dur * 24)
+# 팔다리 방향은 그림(2D)에서 좌우·위아래를 그대로 쓰고, 앞뒤 깊이는 3D 읽기 값을 줄여서(--깊이 0.4) 씀
+#   — 3D 읽기가 깊이를 크게 잡아 쪼그려 앉기에서 무릎이 옆이 아니라 카메라 쪽으로 굽었음 (사용자 2026-11-29 '무릎 굽히는 위치가 맞지 않음')
+#   그림 픽셀 → 미터 비율은 장마다 몸 여러 마디의 (그림 길이 ÷ 3D 읽기의 앞에서 본 길이) 가운데 값
+IW, IH = (float(x) for x in opt("--영상크기", "528x1138").split("x")); DZ = float(opt("--깊이", "1"))
+PX = np.stack([IM[:, :, 0] * IW, IM[:, :, 1] * IH], -1)                     # 그림 점 (픽셀)
+SEG = [(11, 12), (23, 24), (11, 23), (12, 24), (11, 13), (12, 14), (23, 25), (24, 26), (25, 27), (26, 28)]
+def px_per_m(i):
+    p = at(PX, i); w_ = at(Wd, i)
+    r = [np.linalg.norm(p[b_] - p[a_]) / np.linalg.norm(w_[b_][:2] - w_[a_][:2]) for a_, b_ in SEG if np.linalg.norm(w_[b_][:2] - w_[a_][:2]) > 0.08]
+    return float(np.median(r)) if r else 300.0
+WLEN = {}
+def limb_dir(i, a_, b_):
+    """좌우·위아래 = 그림 그대로(미터로), 앞뒤 = 마디 길이에서 그림에 보이는 길이를 뺀 나머지 (화면에 짧게 보이면 그만큼 앞뒤로 나와 있음, 앞/뒤는 3D 읽기 부호)"""
+    if (a_, b_) not in WLEN: WLEN[(a_, b_)] = float(np.nanmedian(np.linalg.norm(Wd[:, b_] - Wd[:, a_], axis=1)))
+    p = at(PX, i); w_ = at(Wd, i); d2 = (p[b_] - p[a_]) / px_per_m(i); wz = w_[b_][2] - w_[a_][2]
+    dz = math.sqrt(max(WLEN[(a_, b_)] ** 2 - float(d2 @ d2), 0.0)) * (1 if wz >= 0 else -1)
+    dz = DZ * dz + (1 - DZ) * wz if DZ < 1 else dz
+    return mathutils.Vector((d2[0], dz, -d2[1]))
 def at(arr, i):      # 24fps i 번째 장의 값 (선형 보간)
     s = i / 24 * fps; k = int(min(s, len(arr) - 2)); u = s - k; return arr[k] * (1 - u) + arr[k + 1] * u
 def V(p): return mathutils.Vector((p[0], p[2], -p[1]))     # MediaPipe (x 오른쪽, y 아래, z 카메라에서 멀어짐) → 블렌더 (x, y 앞뒤, z 위)
@@ -78,7 +99,7 @@ def twist(name, axis_world, cur_vec, tgt_vec, k=1.0):     # 축 둘레로 돌려
     if c.length < 1e-6 or t.length < 1e-6: return
     ang = math.atan2(ax.dot(c.normalized().cross(t.normalized())), c.normalized().dot(t.normalized()))
     rot_world(name, mathutils.Quaternion(ax, ang * k))
-SHRUG = float(opt("--어깨들기", "0.7"))
+SHRUG = float(opt("--어깨들기", "0.7")); LEAN = float(opt("--최대숙임", "40"))
 def shrug(sd, d):
     """야외_오르빗.py 와 같은 어깨 들기: 팔이 곧게 아래에서 40° 를 넘어 든 만큼 × SHRUG 로 어깨 뼈를 팔 쪽으로 (몸 기준 아래 방향)"""
     if f"Shoulder.{sd}" not in PB: return
@@ -101,6 +122,10 @@ def pose(i):
     bpy.context.view_layer.update()
     P = at(Wd, i); I_ = at(IM, i); L = lambda k: V(P[k])
     hipm = (L(23) + L(24)) / 2; shm = (L(11) + L(12)) / 2
+    # 몸통 기울기 상한: 얼굴이 가려진 장면에서 자세 읽기가 몸을 앞으로 크게 접힌 것으로 잘못 읽었음(쪼그려 앉기인데 고꾸라짐) → 수직에서 LEAN° 까지만
+    upv = shm - hipm; vz = mathutils.Vector((0, 0, 1)); ang = upv.angle(vz) if upv.length > 1e-6 else 0
+    if ang > math.radians(LEAN):
+        axr = vz.cross(upv).normalized(); upv = mathutils.Quaternion(axr, math.radians(LEAN)) @ vz * upv.length; shm = hipm + upv
     # 골반: 엉덩이 선 + 몸 위쪽
     rot_world("Hips", frame_rot(Wh("UpperLeg.L") - Wh("UpperLeg.R"), Wh("Chest") - Wh("Hips"), L(23) - L(24), shm - hipm))
     up = shm - hipm
@@ -115,15 +140,15 @@ def pose(i):
     twist("Head", ftgt, (M3 @ PB["Head"].matrix.to_3x3()) @ (PB["Head"].matrix.to_3x3().inverted() @ (M3i @ mathutils.Vector((1, 0, 0)))), L(7) - L(8), 0.6)
     # 팔
     for sd, (s, e, wr, ix, pk) in (("L", (11, 13, 15, 19, 17)), ("R", (12, 14, 16, 20, 18))):
-        shrug(sd, L(e) - L(s))      # 팔을 들면 어깨 뼈도 같이 (재킷 어깨 끝이 팔보다 솟아 보였음, 사용자 2026-11-29 '어깨와 팔 위치 체크')
-        aim(f"UpperArm.{sd}", lambda sd=sd: Wh(f"ForeArm.{sd}"), L(e) - L(s))
-        aim(f"ForeArm.{sd}", lambda sd=sd: Wh(f"Hand.{sd}"), L(wr) - L(e))
+        shrug(sd, limb_dir(i, s, e))      # 팔을 들면 어깨 뼈도 같이 (재킷 어깨 끝이 팔보다 솟아 보였음, 사용자 2026-11-29 '어깨와 팔 위치 체크')
+        aim(f"UpperArm.{sd}", lambda sd=sd: Wh(f"ForeArm.{sd}"), limb_dir(i, s, e))
+        aim(f"ForeArm.{sd}", lambda sd=sd: Wh(f"Hand.{sd}"), limb_dir(i, e, wr))
         aim(f"Hand.{sd}", lambda sd=sd: (Wh(f"Index1.{sd}") + Wh(f"Little1.{sd}")) / 2, (L(ix) + L(pk)) / 2 - L(wr), 0.8)
         twist(f"Hand.{sd}", (Wh(f"Index1.{sd}") + Wh(f"Little1.{sd}")) / 2 - Wh(f"Hand.{sd}"), Wh(f"Index1.{sd}") - Wh(f"Little1.{sd}"), L(ix) - L(pk), 0.7)
     # 다리
     for sd, (h, k, an, he, ft) in (("L", (23, 25, 27, 29, 31)), ("R", (24, 26, 28, 30, 32))):
-        aim(f"UpperLeg.{sd}", lambda sd=sd: Wh(f"LowerLeg.{sd}"), L(k) - L(h))
-        aim(f"LowerLeg.{sd}", lambda sd=sd: Wh(f"Foot.{sd}"), L(an) - L(k))
+        aim(f"UpperLeg.{sd}", lambda sd=sd: Wh(f"LowerLeg.{sd}"), limb_dir(i, h, k))
+        aim(f"LowerLeg.{sd}", lambda sd=sd: Wh(f"Foot.{sd}"), limb_dir(i, k, an))
         fcur = M3 @ PB[f"Foot.{sd}"].matrix.to_3x3() @ FOOTF[sd]; q = fcur.rotation_difference((L(ft) - L(he)).normalized())
         rot_world(f"Foot.{sd}", mathutils.Quaternion().slerp(q, 0.7))
     # 자리: 낮은 발목이 처음 높이(바닥) · 좌우는 영상 속 골반 자리
@@ -137,9 +162,13 @@ def pose(i):
             for k_ in (1, 2):
                 pb = PB.get(f"{nm}{k_}.{sd}")
                 if pb is not None: pb.rotation_quaternion = pb.rotation_quaternion @ mathutils.Quaternion((1, 0, 0), 0.12)
+    if os.environ.get("DBG"):
+        for sd, (h, k, an) in (("L", (23, 25, 27)), ("R", (24, 26, 28))):
+            print("DBG", sd, "목표", tuple(round(v, 2) for v in limb_dir(i, h, k).normalized()), tuple(round(v, 2) for v in limb_dir(i, k, an).normalized()),
+                  "실제", tuple(round(v, 2) for v in (Wh(f"LowerLeg.{sd}") - Wh(f"UpperLeg.{sd}")).normalized()), tuple(round(v, 2) for v in (Wh(f"Foot.{sd}") - Wh(f"LowerLeg.{sd}")).normalized()))
     cam.location = (dx * 0.5, -DIST, 0.95); cam.rotation_euler = (mathutils.Vector((dx * 0.5, 0, 0.88)) - cam.location).to_track_quat("-Z", "Y").to_euler()
 os.makedirs(folder, exist_ok=True)
-frames = [int(opt("--미리보기", 0))] if "--미리보기" in a else range(int(opt("--시작장", "0")), N if int(opt("--끝장", "-1")) < 0 else int(opt("--끝장", "-1")))
+frames = [int(x) for x in opt("--장들", "").split(",")] if "--장들" in a else [int(opt("--미리보기", 0))] if "--미리보기" in a else range(int(opt("--시작장", "0")), N if int(opt("--끝장", "-1")) < 0 else int(opt("--끝장", "-1")))
 for i in frames:
     pose(i); sc.render.filepath = os.path.join(os.path.abspath(folder), f"f{i:04d}.png"); bpy.ops.render.render(write_still=True)
 print("찍음", len(list(frames)), "장 /", N, "→", folder)
