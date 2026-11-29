@@ -183,6 +183,8 @@ for s, sg in (("L", 1), ("R", -1)):
 if W["Hips"][1] < min(W["UpperLeg.L"][1], W["UpperLeg.R"][1]):      # 골반 뼈는 엉덩관절보다 조금 위
     nm = "Hips"; new = W[nm].copy(); new[1] = max(W["UpperLeg.L"][1], W["UpperLeg.R"][1]) + 0.03
     moved.append((nm, W[nm].copy(), new)); W[nm] = new
+if "Spine" in W and "Chest" in W and W["Spine"][1] < W["Hips"][1] + 0.04 * HEIGHT:     # 엉덩관절을 높이면 골반·허리 뼈가 붙음 → 허리를 골반과 가슴 가운데로
+    nm = "Spine"; new = W[nm].copy(); new[1] = (W["Hips"][1] + W["Chest"][1]) / 2; moved.append((nm, W[nm].copy(), new)); W[nm] = new
 # 어깨 관절: 자동 리깅은 어깨 바깥 끝·꼭대기에 둠(팔이 몸에서 떨어져 돌아 옷이 찢어짐) → 사람 비율로
 #   높이 = 겨드랑이 + 키의 6.8%(어른 겨드랑이~어깨 관절 약 11cm), 옆 = 그 높이 몸 바깥 끝 - 위팔 반지름, 앞뒤 = 위팔 단면 가운데
 for s, sg in (("L", 1), ("R", -1)):
