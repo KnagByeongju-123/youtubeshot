@@ -3,7 +3,7 @@
 import json, os, re, subprocess, sys, wave
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE)); sys.path.insert(0, ROOT)
 from shorts_novel_maker_supertonic import tts_clean
-a = sys.argv[1:]; VOICE = a[a.index("--성우") + 1] if "--성우" in a else "F8"
+a = sys.argv[1:]; VOICE = a[a.index("--성우") + 1] if "--성우" in a else "F7"   # 사용자 2026-11-29: F7(KSS, 비상업용)
 REDO = {int(x) for x in a[a.index("--다시") + 1].split(",")} if "--다시" in a else None
 lines = [l.strip() for l in open(os.path.join(HERE, "대본.txt"), encoding="utf-8") if l.strip()]
 sents = []; chap = -1
