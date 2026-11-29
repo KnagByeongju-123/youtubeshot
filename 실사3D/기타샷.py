@@ -81,7 +81,9 @@ if opt("--조명", "렘브란트") == "무대":
     # 주 조명 = 렘브란트 각도(얼굴 기준 카메라 왼쪽 45°·위 45°) 스포트, 역광 = 뒤 오른쪽 위에서 푸르스름하게(머리·어깨 윤곽), 보조는 아주 약하게
     #   (사용자 2026-11-29: 얼굴이 너무 밝음 → '조명은 렘브란트, 역광도 좀 있는 게 낫지 않아?')
     SPW = float(opt("--빛", "750")); fz = 1.50; dk = 2.6; hk = dk * math.cos(math.radians(45))      # 얼굴 조명 낮춤 (사용자 2026-11-29: 1500 → 1200 → 750 '얼굴이 너무 밝아 인형처럼 보임')
-    spot("무대주", (-hk * math.sin(math.radians(45)), -hk * math.cos(math.radians(45)), fz + dk * math.sin(math.radians(45))), SPW, 30, (0, 0, float(opt("--빛중심", "1.05"))), color=(1.0, 0.88, 0.72))   # 중심을 가슴 쪽으로 — 얼굴은 빛 가장자리에서 부드럽게
+    KA, KE = math.radians(float(opt("--빛방향", "-45"))), math.radians(float(opt("--빛높이", "45")))   # 주 조명 방향: 카메라 기준 좌우(− 왼쪽, + 오른쪽, 180 = 뒤)·높이 (사용자 2026-11-29 '조명 방향은 바꿔도 돼')
+    hk = dk * math.cos(KE)
+    spot("무대주", (hk * math.sin(KA), -hk * math.cos(KA), fz + dk * math.sin(KE)), SPW, 30, (0, 0, float(opt("--빛중심", "1.05"))), color=(1.0, 0.88, 0.72))   # 중심을 가슴 쪽으로 — 얼굴은 빛 가장자리에서 부드럽게
     spot("역광", (0.9, 2.0, 3.3), SPW * float(opt("--역광", "0.8")), 24, (0, 0, 1.35), color=(0.65, 0.78, 1.0))
     area("무대보조", (1.9, -2.2, 1.3), SPW * 0.012, 2.0, aim=(0, 0, 1.3), color=(0.9, 0.94, 1.0))
     bpy.ops.mesh.primitive_plane_add(size=16, location=(0, 0, 0)); fl_ = bpy.context.object; fm_ = bpy.data.materials.new("무대바닥"); fm_.use_nodes = True
