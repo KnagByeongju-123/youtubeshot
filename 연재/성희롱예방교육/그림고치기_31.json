@@ -1,0 +1,47 @@
+{
+ "items": [],
+ "fixes": [
+  {
+   "id": "s_031_고침_11",
+   "image": "연재/성희롱예방교육/_그림/s_031.png",
+   "out": "연재/성희롱예방교육/_그림/s_031_고침_11.png",
+   "box": [
+    160,
+    170,
+    268,
+    432
+   ],
+   "prompt": "Japanese anime style illustration, clean line art, soft cel shading. The woman in the beige knitted cardigan: her left arm hangs naturally down along her left side, the beige cardigan sleeve with ribbed cuff, and her relaxed left hand visible near her hip. Same beige cardigan as her body, same office background behind. Exactly one arm in this area, no extra hands.",
+   "seed": 11,
+   "steps": 4
+  },
+  {
+   "id": "s_031_고침_22",
+   "image": "연재/성희롱예방교육/_그림/s_031.png",
+   "out": "연재/성희롱예방교육/_그림/s_031_고침_22.png",
+   "box": [
+    160,
+    170,
+    268,
+    432
+   ],
+   "prompt": "Japanese anime style illustration, clean line art, soft cel shading. The woman in the beige knitted cardigan: her left arm hangs naturally down along her left side, the beige cardigan sleeve with ribbed cuff, and her relaxed left hand visible near her hip. Same beige cardigan as her body, same office background behind. Exactly one arm in this area, no extra hands.",
+   "seed": 22,
+   "steps": 4
+  },
+  {
+   "id": "s_031_고침_33",
+   "image": "연재/성희롱예방교육/_그림/s_031.png",
+   "out": "연재/성희롱예방교육/_그림/s_031_고침_33.png",
+   "box": [
+    160,
+    170,
+    268,
+    432
+   ],
+   "prompt": "Japanese anime style illustration, clean line art, soft cel shading. The woman in the beige knitted cardigan: her left arm hangs naturally down along her left side, the beige cardigan sleeve with ribbed cuff, and her relaxed left hand visible near her hip. Same beige cardigan as her body, same office background behind. Exactly one arm in this area, no extra hands.",
+   "seed": 33,
+   "steps": 4
+  }
+ ]
+}
