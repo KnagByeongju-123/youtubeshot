@@ -137,11 +137,11 @@ else:
     area("key", (-1.6, -2.6, 2.6), 380, 1.6); area("fill", (1.9, -2.2, 1.4), 120, 2.0, color=(0.92, 0.95, 1.0)); area("rim", (0.8, 2.2, 2.4), 260, 1.2, aim=(0, 0, 1.2), color=(0.85, 0.9, 1.0))
 # 몸 앞면 (허리 높이 재킷 앞) — 기타 뒤판을 그 앞에
 import numpy as np
-dg = bpy.context.evaluated_depsgraph_get(); BODY = []
+dg = bpy.context.evaluated_depsgraph_get(); BODY = []; FLOOR0 = 9.0
 for o in objs:
     if o.type != "MESH": continue
     me = o.evaluated_get(dg).to_mesh(); mw = np.array(o.matrix_world); co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", co)
-    co = co.reshape(-1, 3) @ mw[:3, :3].T + mw[:3, 3]; BODY.append(co[(co[:, 2] > 0.6) & (co[:, 2] < 1.6) & (np.abs(co[:, 0]) < 0.35)])
+    co = co.reshape(-1, 3) @ mw[:3, :3].T + mw[:3, 3]; FLOOR0 = min(FLOOR0, float(co[:, 2].min())); BODY.append(co[(co[:, 2] > 0.6) & (co[:, 2] < 1.6) & (np.abs(co[:, 0]) < 0.35)])
     o.evaluated_get(dg).to_mesh_clear()
 BODY = np.concatenate(BODY); wm = (BODY[:, 2] > 0.88) & (BODY[:, 2] < 1.08) & (np.abs(BODY[:, 0]) < 0.16); front = float(BODY[wm, 1].min())
 def body_front(x, z, back=False):                                   # 그 자리(x, 높이) 몸 앞면 y (back=True 면 등 쪽 뒷면 y, 몸이 없으면 None)
@@ -317,6 +317,60 @@ def curl(sd, amt, thumb=None, only=None, per=None):
             ax = cur.cross(palm_now(sd))
             if ax.length > 1e-6: rot_world(nm, mathutils.Quaternion(ax.normalized(), th))
 bpy.context.view_layer.update()
+# 앉기 (사용자 2026-11-29 '가을 풍경 벤치에 앉아 샹송 기타 연주'): 상체 높이는 그대로 두고 다리만 굽힌 뒤 바닥·벽을 내리고 그 자리에 벤치
+#   허벅지 = 앞으로 거의 수평(무릎이 --허벅지각° 높게, 두 무릎 --무릎벌림° 벌림), 정강이 = 아래로 조금 앞으로(--정강이각°), 발바닥은 새 바닥에
+SIT = "--앉기" in a
+if SIT:
+    TH_, SP_, SH_ = (math.radians(float(opt(k, d))) for k, d in (("--허벅지각", "8"), ("--무릎벌림", "6"), ("--정강이각", "8")))
+    foot_h = min(W("Foot.L").z, W("Foot.R").z) - FLOOR0
+    CROSS = opt("--앉기모양", "꼬기") == "꼬기"
+    for sd, sg in (("L", 1), ("R", -1)):
+        aim(f"UpperLeg.{sd}", f"LowerLeg.{sd}", V((sg * math.sin(SP_), -math.cos(SP_) * math.cos(TH_), math.sin(TH_))))
+        aim(f"LowerLeg.{sd}", f"Foot.{sd}", V((sg * 0.03, -math.sin(SH_), -math.cos(SH_))))
+    bpy.context.view_layer.update()
+    if CROSS:
+        # 다리 꼬기 (사용자 2026-11-29 '다리를 꼬고 옆으로 비스듬히 앉아야 됨'): 오른 무릎을 왼 무릎 위로(--꼬기높이), 오른 정강이는 왼 정강이 앞을 비스듬히 지나 발끝이 떠 있음
+        kL = W("LowerLeg.L"); kR = kL + V((-0.01, -0.02, float(opt("--꼬기높이", "0.12"))))
+        aim("UpperLeg.R", "LowerLeg.R", kR - W("UpperLeg.R")); bpy.context.view_layer.update()
+        aim("LowerLeg.R", "Foot.R", V((0.35, -0.25, -0.9))); bpy.context.view_layer.update()
+    FLOOR = W("Foot.L").z - foot_h; HIPZ = W("UpperLeg.R").z
+    # 기타를 허벅지 위에 얹음: 기타 테두리 점이 허벅지 윗면(뼈 선 + --허벅지두께) 아래로 들어가면 그만큼 기타를 올림 (처음엔 허벅지가 기타 몸통을 뚫었음)
+    TT = float(opt("--허벅지두께", "0.075")); lift = 0.0
+    for sd in "LR":
+        h_, k_ = W(f"UpperLeg.{sd}"), W(f"LowerLeg.{sd}"); ax_ = k_ - h_
+        for x_, y_ in outline:
+            for zz in (-0.05, 0.0, 0.05):
+                p_ = G.matrix_world @ V((x_, y_, zz)); u = (p_ - h_).dot(ax_) / ax_.length_squared
+                if not 0.05 < u < 1.0: continue
+                c_ = h_ + ax_ * u
+                if abs(p_.x - c_.x) < 0.07 and c_.z + TT - p_.z > lift: lift = c_.z + TT - p_.z; dbg_ = (sd, round(x_, 3), round(y_, 3), zz, round(u, 2), tuple(round(v, 3) for v in p_), tuple(round(v, 3) for v in c_), tuple(round(v, 3) for v in h_), tuple(round(v, 3) for v in k_))
+    print("  앉기 디버그", dbg_ if lift > 0 else None)
+    CZ += lift + float(opt("--기타띄움", "0.005"))
+    G.matrix_world = mathutils.Matrix.Translation((CX, CY, CZ)) @ Mg.to_4x4() @ mathutils.Matrix.Scale(GS, 4); bpy.context.view_layer.update()
+    print(f"  앉기: 기타를 허벅지 위로 {lift * 100:+.1f}cm")
+    for nm_ in ("Plane", "그림벽"):
+        if nm_ in bpy.data.objects: bpy.data.objects[nm_].location.z += FLOOR
+    # 벤치 (직접 만든 나무 공원 벤치): 앉는 판 위 = 엉덩관절 아래 --엉덩이두께, 앞 끝 = 무릎 뒤, 등받이는 등 뒤
+    SEAT = HIPZ - float(opt("--엉덩이두께", "0.09")); yk = W("LowerLeg.R").y; yb = float(np.percentile(BODY[(BODY[:, 2] > HIPZ) & (BODY[:, 2] < HIPZ + 0.25), 1], 99))
+    bpy.ops.object.mode_set(mode="OBJECT")
+    bw = mat("벤치나무", (0.32, 0.19, 0.10), rough=0.6); bi_ = mat("벤치쇠", (0.04, 0.04, 0.045), rough=0.4, metal=1.0)
+    def slab(nm, cx, cy, cz, sx, sy, sz, m):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(cx, cy, cz)); o = bpy.context.object; o.name = nm; o.scale = (sx, sy, sz); o.data.materials.append(m)
+        bpy.ops.object.modifier_add(type="BEVEL"); o.modifiers[-1].width = min(0.006, sz / 3, sy / 3); return o
+    y0, y1 = yk + 0.07, yb + 0.06                                           # 앉는 판 앞·뒤
+    for k in range(4):                                                      # 앉는 판 나무 4쪽
+        w_ = (y1 - y0) / 4; slab(f"벤치판{k}", 0, y0 + w_ * (k + 0.5), SEAT - 0.02, 1.6, w_ - 0.012, 0.04, bw)
+    for k in range(3):                                                      # 등받이 3쪽 (뒤로 12° 기울임)
+        o = slab(f"벤치등{k}", 0, y1 + 0.03 + 0.03 * k, SEAT + 0.16 + 0.13 * k, 1.6, 0.03, 0.1, bw); o.rotation_euler.x = math.radians(-12)
+    for sx_ in (-0.7, 0.7):                                                 # 쇠 다리·팔걸이 옆판
+        slab("벤치다리앞", sx_, y0 + 0.04, (SEAT + FLOOR) / 2 - 0.02, 0.05, 0.05, SEAT - FLOOR - 0.04, bi_)
+        slab("벤치다리뒤", sx_, y1 - 0.02, (SEAT + 0.55 + FLOOR) / 2, 0.05, 0.05, SEAT + 0.55 - FLOOR, bi_)
+    BA = math.radians(float(opt("--벤치각", "25")))                         # 옆으로 비스듬히 앉음 = 벤치를 사람 둘레로 돌림 (사람·기타·조명·카메라는 그대로)
+    for o in sc.objects:
+        if o.name.startswith("벤치"):
+            o.location = mathutils.Matrix.Rotation(BA, 3, "Z") @ o.location; o.rotation_euler.z += BA
+    bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE")
+    print(f"  앉기: 바닥 {FLOOR:+.2f} · 앉는 판 {SEAT:.2f} (바닥 위 {SEAT - FLOOR:.2f}m)")
 # 머리·몸: 고개를 아주 살짝 기울이고 미소 (몸은 곧게)
 rot_world("Head", mathutils.Quaternion(V((0, 1, 0)), math.radians(-3)))
 # 가슴을 비틀어 오른쪽 어깨를 앞으로 (오른팔이 기타를 뚫지 않고 줄 위로 오게, 사용자 2026-11-29), 얼굴은 다시 카메라 쪽으로
@@ -594,6 +648,9 @@ for shot in SHOTS:
         apply_cam(*film_cam(float(shot[2:]))); sc.render.filepath = os.path.join(os.path.abspath(folder), f"기타_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", shot); continue
     elif shot.startswith("오르빗"):                                   # 오르빗 한 장 (오르빗30 = 30° 돈 자리)
         an = math.radians(float(shot[3:] or 0)); cam.data.lens = 40; cam.location = (3.4 * math.sin(an), -3.4 * math.cos(an), 1.35); tgt = V((0, 0, 0.98))
+    elif shot in ("앉음", "앉음옆"):                                  # 앉은 전신 (벤치까지) — 앞 / 왼쪽 앞 40°
+        zc = ((FLOOR if SIT else 0.0) + 1.62) / 2; an = math.radians(0 if shot == "앉음" else 40)
+        cam.data.lens = 40; cam.location = (3.3 * math.sin(an), -3.3 * math.cos(an), zc + 0.2); tgt = V((0.0, -0.1, zc))
     elif shot == "얼굴":
         cam.data.lens = 85; cam.location = (0.0, -1.6, 1.52); tgt = V((0.0, 0, 1.47))
     elif shot == "뒤":
