@@ -742,10 +742,12 @@ def bg(t):
 # ── 영화식 카메라 (사용자 2026-11-29 '카메라 무빙도 영화 느낌이 나게, 오르빗만 하니 밋밋해') ──
 #   음악 마디(2박 = 약 2.14초)에 맞춰 장면을 바꿈(바로 자르기), 장면 안에서는 천천히 다가가기·돌기·올라가기(부드러운 가속), 가까운 장면은 얕은 초점(배경 흐림)
 def _ease(u): u = min(1.0, max(0.0, u)); return u * u * (3 - 2 * u)
+CUR_OFF = [V((0, 0, 0))]                                                # 지금 몸이 옮겨 간 양 (body_move 가 채움)
 def _orb(deg, r, h): a_ = math.radians(deg); return V((r * math.sin(a_), -r * math.cos(a_), h))
 def film_cam(t):
     """t 초 → (카메라 자리, 보는 곳, 렌즈 mm, 조리개 f)"""
-    hd, hr, hl = W("Head") + V((0, -0.03, 0.06)), W("Hand.R"), W("Hand.L"); ch = V((0, 0, 1.15)); body = V((0, 0, 1.0))
+    o_ = CUR_OFF[0]                                                     # 걷기로 옮겨 간 만큼은 빼고(부르는 쪽에서 더함 — 두 번 더해져 손 샷이 빗나갔음)
+    hd, hr, hl = W("Head") - o_ + V((0, -0.03, 0.06)), W("Hand.R") - o_, W("Hand.L") - o_; ch = V((0, 0, 1.15)); body = V((0, 0, 1.0))
     B = (CODE["박초"] if CODE else 1.07) * 2                            # 한 마디
     shots = [  # (끝 마디, 함수 u→(자리, 보는 곳, 렌즈, f))
         (4,  lambda u: (_orb(-8, 5.6 - 1.5 * u, 1.7 - 0.35 * u), body, 30, 5.6)),                                 # 넓은 풍경, 다가감
@@ -813,7 +815,7 @@ def body_move(t):
     G.matrix_world = mathutils.Matrix.Translation(off) @ mathutils.Matrix.Translation(c0) @ mathutils.Matrix.Rotation(tl, 4, nrm) @ mathutils.Matrix.Translation(-c0) @ MV["G"]
     if MV["끈"][0]: MV["끈"][0].matrix_world = mathutils.Matrix.Translation(off) @ MV["끈"][1]
     if MV["판"][0]: MV["판"][0].location = MV["판"][1] + V((off.x, off.y, 0))
-    bpy.context.view_layer.update(); return off
+    bpy.context.view_layer.update(); CUR_OFF[0] = off.copy(); return off
 if VIDEO:                                                          # 장마다 손을 다시 맞추고 상반신 구도로 찍음 → f0000.png …
     FPS = 24; N = int(float(opt("--초", str(CODE["길이초"]) if CODE else "4")) * FPS); i0, i1 = int(opt("--시작장", "0")), int(opt("--끝장", str(N)))
     ORBIT = opt("--구도", "상반신") == "오르빗"
@@ -826,7 +828,7 @@ if VIDEO:                                                          # 장마다 �
     bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE"); CAMB = cam.location.copy()
     for i in ([int(x) for x in opt("--장목록", "").split(",")] if "--장목록" in a else range(i0, min(i1, N))):   # --장목록 12,40,…: 그 장들만 (확인용)
         off_ = body_move(i / FPS); offc_ = off_ * float(opt("--카메라따라", "0.6")); hands(i / FPS); face(i / FPS); bg(i / FPS); bpy.context.view_layer.update()
-        if opt("--구도", "") == "영화": l_, t_, ln_, fs_ = film_cam(i / FPS); apply_cam(l_ + offc_, t_ + offc_, ln_, fs_)
+        if opt("--구도", "") == "영화": l_, t_, ln_, fs_ = film_cam(i / FPS); fo_ = off_ if (l_ - t_).length < 2.2 else offc_; apply_cam(l_ + fo_, t_ + fo_, ln_, fs_)   # 가까운 샷은 인물을 그대로 따라감(걸어오는 인물에 카메라가 묻혔음), 먼 샷만 덜 따라가 걸음이 보이게
         if ORBIT:                                                    # 카메라가 인물 둘레를 한 바퀴 (앞에서 시작해 인물 왼쪽으로 돌아감)
             ARC = float(opt("--오르빗각", "120"))                        # 360 = 한 바퀴. 그보다 작으면 앞쪽에서 ±각/2 만큼 천천히 오감(노래하는 얼굴이 늘 보이게, 사용자 2026-11-29)
             an = 2 * math.pi * i / N if ARC >= 360 else math.radians(ARC / 2) * math.sin(2 * math.pi * i / N)
