@@ -55,7 +55,7 @@ if "--가을" in a:
                        (et.outputs["Color"], tint.inputs[6]), (tint.outputs[2], emi.inputs["Color"]), (tint.outputs[2], dg_.inputs[6]), (dg_.outputs[2], dif.inputs["Color"]),
                        (emi.outputs[0], add_.inputs[0]), (dif.outputs[0], add_.inputs[1])): gn.links.new(o_, i_)
         # 가장자리는 투명하게 녹여 뒤의 360° 사진으로 이어짐 (멀리까지 투영하면 난간·기둥이 바닥에 깨진 그림처럼 늘어졌음)
-        GR = float(opt("--바닥반지름", "2.6")); ln_ = gn.nodes.new("ShaderNodeVectorMath"); ln_.operation = "LENGTH"
+        GR = float(opt("--바닥반지름", "1.9")); ln_ = gn.nodes.new("ShaderNodeVectorMath"); ln_.operation = "LENGTH"   # 2.6 은 뒤쪽 난간·벤치 아랫부분을 덮고 기둥이 바닥에 늘어져 보였음(나눠 찍은 세션 검수)
         xy_ = gn.nodes.new("ShaderNodeVectorMath"); xy_.operation = "MULTIPLY"; xy_.inputs[1].default_value = (1, 1, 0)
         mr_ = gn.nodes.new("ShaderNodeMapRange"); mr_.inputs["From Min"].default_value = GR - 0.9; mr_.inputs["From Max"].default_value = GR; mr_.interpolation_type = "SMOOTHSTEP"
         trn = gn.nodes.new("ShaderNodeBsdfTransparent"); mxm = gn.nodes.new("ShaderNodeMixShader")
@@ -273,7 +273,7 @@ elif opt("--조명", "렘브란트") == "가을":
     # 흐린 가을 숲: 빛은 대부분 사진(HDR)에서, 얼굴 쪽에 따뜻한 큰 부드러운 빛 하나(오후 햇살 느낌, --빛 세기·--빛방향)
     KA = math.radians(float(opt("--빛방향", "-35"))); LK = float(opt("--빛", "450"))
     area("가을햇살", (2.6 * math.sin(KA), -2.6 * math.cos(KA), 2.4), LK, 1.5, aim=(0, 0, 1.3), color=(1.0, 0.78, 0.55))
-    spot("노을역광", (0.8, 3.0, 1.9), LK * 6, 30, (0, 0, 1.2), color=(1.0, 0.55, 0.25), blend=0.8)          # 뒤에서 낮게 노을빛 윤곽(머리·어깨)
+    spot("노을역광", (0.8, 3.0, 1.9), LK * float(opt("--노을역광", "3")), 30, (0, 0, 1.2), color=(1.0, 0.55, 0.25), blend=0.8)   # 6배는 뒷모습에서 머리가 은색·옷이 분홍으로 날아갔음          # 뒤에서 낮게 노을빛 윤곽(머리·어깨)
 elif opt("--조명", "렘브란트") == "렘브란트":
     # 렘브란트 조명 (사용자 2026-11-29): 주 조명은 얼굴 기준 카메라 왼쪽 45°·위 45°, 작게(또렷한 그림자 → 그늘진 뺨에 빛 삼각형), 보조는 약하게(약 4:1), 뒤 윤곽 조명
     LK = float(opt("--빛", "230")); fz = 1.50; dk = 2.4; hk = dk * math.cos(math.radians(45))        # 빛 세기 (사용자 2026-11-29 '빛이 너무 밝다': 주 420 → 230)
@@ -781,7 +781,7 @@ if "--가을" in a and int(opt("--낙엽", "80")) > 0:
         b_.inputs["Roughness"].default_value = 0.6; b_.inputs["Subsurface Weight"].default_value = 0.2; lmats.append(m_)
     import bmesh as _bm2
     me_l = bpy.data.meshes.new("잎"); bm_l = _bm2.new()
-    pts = [(0.5 * math.cos(2 * math.pi * k / 10) * (1.0 if k % 2 == 0 else 0.62), 0.5 * math.sin(2 * math.pi * k / 10) * (1.0 if k % 2 == 0 else 0.62), 0) for k in range(10)]   # 들쭉날쭉 잎
+    pts = [(0.5 * math.cos(2 * math.pi * k / 16), 0.27 * math.sin(2 * math.pi * k / 16) * abs(math.sin(2 * math.pi * k / 16)) ** 0.2 * (1 - 0.25 * math.cos(2 * math.pi * k / 16)), 0) for k in range(16)]   # 끝이 뾰족한 길쭉한 잎 (별 모양은 '분홍·노란 별'처럼 보였음)
     bm_l.faces.new([bm_l.verts.new(p_) for p_ in pts]); bm_l.to_mesh(me_l); bm_l.free()
     for k_ in range(int(opt("--낙엽", "80"))):
         o_ = bpy.data.objects.new(f"낙엽{k_}", me_l.copy()); o_.data.materials.append(lmats[k_ % len(lmats)]); sc.collection.objects.link(o_)
