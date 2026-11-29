@@ -20,7 +20,7 @@ objs = list(sc.objects); arm = next(o for o in objs if o.type == "ARMATURE")
 for o in objs:
     if o.name.startswith("Icosphere"): o.hide_render = True
 # 의상 바꾸기: 옷 그림에서 남색(색상 195~255°, 채도 > 0.12)만 새 색으로 — 밝기 결(주름·그림자)은 살림 (사용자 2026-11-29 '의상은 3번' = 아이보리 트위드)
-OUTFITS = {"3": ((226, 212, 184), "트위드")}
+OUTFITS = {"3": ((226, 212, 184), "트위드"), "5": ((172, 128, 84), "울")}       # 5 = 카멜 베이지 (사용자 2026-11-29)
 if opt("--의상", "0") in OUTFITS:
     import numpy as np
     col, kind = OUTFITS[opt("--의상", "0")]; done_ = set()
@@ -42,8 +42,8 @@ if opt("--의상", "0") in OUTFITS:
                 lum = rgb.mean(1); med = float(np.median(lum[m > 0.5])); fac = np.clip((lum / max(med, 1e-3)) ** 0.7, 0.45, 1.6)
                 rng = np.random.default_rng(3); n_ = rng.normal(0, 1, (h_, w_)).astype(np.float32)
                 n_ = (n_ + np.roll(n_, 1, 0) + np.roll(n_, 1, 1) + np.roll(n_, -1, 0) + np.roll(n_, -1, 1)) / 5        # 트위드 결: 작은 얼룩
-                fl = (rng.random((h_, w_)) < 0.06).astype(np.float32)                                         # 갈색·베이지 섞인 실
-                newc = (np.array(col, np.float32) / 255)[None, :] * fac[:, None] * (1 + 0.12 * n_.reshape(-1, 1))
+                fl = (rng.random((h_, w_)) < (0.06 if kind == "트위드" else 0.0)).astype(np.float32)                                         # 갈색·베이지 섞인 실
+                newc = (np.array(col, np.float32) / 255)[None, :] * fac[:, None] * (1 + (0.12 if kind == "트위드" else 0.05) * n_.reshape(-1, 1))
                 newc = newc * (1 - 0.6 * fl.reshape(-1, 1)) + (np.array((176, 150, 112), np.float32) / 255)[None, :] * fac[:, None] * 0.6 * fl.reshape(-1, 1)
                 rgb[:] = rgb * (1 - m[:, None]) + np.clip(newc, 0, 1) * m[:, None]
                 img.pixels.foreach_set(px.reshape(-1)); img.update(); print(f"  의상 {opt('--의상', '0')}: {img.name} 의 {m.mean() * 100:.0f}% 를 바꿈")
@@ -60,10 +60,10 @@ def area(name, loc, power, size, aim=(0, 0, 1.1), color=(1, 1, 1)):
     L.location = loc; L.rotation_euler = (V(aim) - V(loc)).to_track_quat("-Z", "Y").to_euler()
 if opt("--조명", "렘브란트") == "렘브란트":
     # 렘브란트 조명 (사용자 2026-11-29): 주 조명은 얼굴 기준 카메라 왼쪽 45°·위 45°, 작게(또렷한 그림자 → 그늘진 뺨에 빛 삼각형), 보조는 약하게(약 4:1), 뒤 윤곽 조명
-    fz = 1.50; dk = 2.4; hk = dk * math.cos(math.radians(45))
-    area("key", (-hk * math.sin(math.radians(45)), -hk * math.cos(math.radians(45)), fz + dk * math.sin(math.radians(45))), 420, 0.9, aim=(0, 0, fz - 0.05), color=(1.0, 0.96, 0.9))
-    area("fill", (1.9, -2.2, 1.3), 45, 2.0, aim=(0, 0, 1.3), color=(0.9, 0.94, 1.0))
-    area("rim", (1.0, 2.2, 2.4), 220, 1.2, aim=(0, 0, 1.3), color=(0.85, 0.9, 1.0))
+    LK = float(opt("--빛", "230")); fz = 1.50; dk = 2.4; hk = dk * math.cos(math.radians(45))        # 빛 세기 (사용자 2026-11-29 '빛이 너무 밝다': 주 420 → 230)
+    area("key", (-hk * math.sin(math.radians(45)), -hk * math.cos(math.radians(45)), fz + dk * math.sin(math.radians(45))), LK, 0.9, aim=(0, 0, fz - 0.05), color=(1.0, 0.96, 0.9))
+    area("fill", (1.9, -2.2, 1.3), LK * 0.11, 2.0, aim=(0, 0, 1.3), color=(0.9, 0.94, 1.0))
+    area("rim", (1.0, 2.2, 2.4), LK * 0.52, 1.2, aim=(0, 0, 1.3), color=(0.85, 0.9, 1.0))
 else:
     area("key", (-1.6, -2.6, 2.6), 380, 1.6); area("fill", (1.9, -2.2, 1.4), 120, 2.0, color=(0.92, 0.95, 1.0)); area("rim", (0.8, 2.2, 2.4), 260, 1.2, aim=(0, 0, 1.2), color=(0.85, 0.9, 1.0))
 # 몸 앞면 (허리 높이 재킷 앞) — 기타 뒤판을 그 앞에
