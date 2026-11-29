@@ -41,6 +41,19 @@ for p_ in j["meshes"][0]["primitives"][1:]:
     k2 &= ~((I2[:, 0] == I2[:, 1]) & (I2[:, 1] == I2[:, 2])); I2[k2] = I2[k2][:, :1]; killed += int(k2.sum())
     v[a_["bufferView"]] = I2.reshape(-1).astype(COMP[a_["componentType"]]).tobytes()
 print(f"  손목 둘레 틈막음 면 {killed}개 지움")
+if "--옛커프스지움" in sys.argv:   # 몸에 붙어 있던 원래 흰 커프스 고리(들쭉날쭉)를 지움 — 새 블라우스 띠만 남김 (사용자 2026-11-29 '여기 띠 부분 없애줘')
+    pr0 = j["meshes"][0]["primitives"][0]; at0 = pr0["attributes"]
+    P0 = get(j, v, at0["POSITION"]).astype(float); UV0 = get(j, v, at0["TEXCOORD_0"]).astype(float); I0 = get(j, v, pr0["indices"]).reshape(-1, 3).astype(np.int64)
+    mat0 = j["materials"][pr0["material"]]; img0 = j["images"][j["textures"][mat0["pbrMetallicRoughness"]["baseColorTexture"]["index"]]["source"]]
+    T0 = np.asarray(Image.open(io.BytesIO(v[img0["bufferView"]])).convert("RGB")).astype(float); h0, w0 = T0.shape[:2]
+    col = T0[np.clip((UV0[:, 1] * h0).astype(int), 0, h0 - 1), np.clip((UV0[:, 0] * w0).astype(int), 0, w0 - 1)]
+    white = (col.mean(1) > 110) & (col.max(1) - col.min(1) < 40)
+    alive = ~((I0[:, 0] == I0[:, 1]) & (I0[:, 1] == I0[:, 2])); cen0 = P0[I0].mean(1); kill = np.zeros(len(I0), bool)
+    for s in "LR":
+        h, f = JP[f"Hand.{s}"], JP[f"ForeArm.{s}"]; ax = (h - f) / np.linalg.norm(h - f); t = (cen0 - h) @ ax
+        kill |= alive & (np.linalg.norm(cen0 - h, axis=1) < 0.1) & (t > -0.06) & (t < 0.04) & (white[I0].sum(1) >= 2)
+    I0[kill] = I0[kill][:, :1]; a0 = j["accessors"][pr0["indices"]]; v[a0["bufferView"]] = I0.reshape(-1).astype(COMP[a0["componentType"]]).tobytes()
+    print(f"  원래 흰 커프스 면 {int(kill.sum())}개 지움")
 if "--칠안함" in sys.argv: save(j, v, dst); print("→", dst, "(외투 그림은 그대로)"); sys.exit(0)
 # 2) 몸 커프스 천 그림 정리
 pr = j["meshes"][0]["primitives"][0]; at = pr["attributes"]
