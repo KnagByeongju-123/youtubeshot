@@ -9,7 +9,7 @@
         · 손가락이 갈라지는 곳(손가락 뿌리) 아래는 그 손가락에만
      ④ 서로 떨어져야 할 곳(왼발↔오른발, 손↔치마·몸통, 손가락↔다른 손가락)을 잇는 삼각형을 없앰
    사용: python 애니3D/glb_다시리깅.py <원본.glb> <결과.glb> [--치마끝 -0.33] [--머리 0.6] [--몸통폭 0.215] [--허리 0.15]
-                                                          [--발높이 -0.78] [--발가름 0.006] [--확인 <그림.png>] [--어깨바깥 0.014]
+                                                          [--발높이 -0.78] [--발가름 0.006] [--확인 <그림.png>] [--어깨바깥 0.014] [--엉덩관절 0.50] [--엉덩관절폭 0.045]
    · 몸통폭: 허리 아래에서 몸통과 소매 사이 빈틈(가운데에서 떨어진 x). 단면을 찍어 보고 정함 — 이 모델은 몸통 끝 0.19, 소매 시작 0.24
    · 발가름: 두 신발이 맞닿은 곳에서 점이 가장 적은 x. 이 모델은 +0.006
    · --확인: 손가락 뼈를 손 그림 위에 그려 저장(손가락을 제대로 찾았는지 눈으로 확인)
@@ -23,6 +23,9 @@ a = sys.argv[1:]
 opt = {"--치마끝": None, "--머리": 0.6, "--몸통폭": 0.215, "--허리": 0.15, "--발높이": None, "--발가름": None}   # None = 모양을 보고 자동
 check = None; SH_OUT = 0.0
 if "--어깨바깥" in a: i = a.index("--어깨바깥"); SH_OUT = float(a[i + 1]); del a[i:i + 2]   # 어깨 관절을 바깥으로 더 (m) — 4번은 1번보다 1.4cm 안쪽이라 팔을 들면 재킷 어깨 끝이 솟았음 (2026-11-29)
+HIP_R = HIP_X = None    # 엉덩관절 높이(바닥에서 키의 비율)·옆 거리(키의 비율) 직접 — 4번은 자동(무릎+정강이×1.2)이 키의 47%로 가랑이 높이라 다리를 들면 허벅지 중간이 꺾여 보였음 (사용자 2026-11-29)
+if "--엉덩관절" in a: i = a.index("--엉덩관절"); HIP_R = float(a[i + 1]); del a[i:i + 2]
+if "--엉덩관절폭" in a: i = a.index("--엉덩관절폭"); HIP_X = float(a[i + 1]); del a[i:i + 2]
 if "--확인" in a: i = a.index("--확인"); check = a[i + 1]; del a[i:i + 2]
 for k in list(opt):
     if k in a: i = a.index(k); opt[k] = float(a[i + 1]); del a[i:i + 2]
@@ -175,10 +178,13 @@ for s, sg in (("L", 1), ("R", -1)):
         if c is not None: moved.append((nm, W[nm].copy(), c)); W[nm] = c
     c = center_at(side & (P[:, 1] < SKIRT), SKIRT - 0.06)     # 치마 바로 아래 허벅지 가운데 → 엉덩관절 x·z
     if c is not None:
-        nm = f"UpperLeg.{s}"; new = np.array([c[0], hip, c[2]]); moved.append((nm, W[nm].copy(), new)); W[nm] = new
+        if HIP_R is not None: hip = FLOOR + HIP_R * HEIGHT
+        nm = f"UpperLeg.{s}"; new = np.array([c[0] if HIP_X is None else (1 if s == "L" else -1) * HIP_X * HEIGHT, hip, c[2]]); moved.append((nm, W[nm].copy(), new)); W[nm] = new
 if W["Hips"][1] < min(W["UpperLeg.L"][1], W["UpperLeg.R"][1]):      # 골반 뼈는 엉덩관절보다 조금 위
     nm = "Hips"; new = W[nm].copy(); new[1] = max(W["UpperLeg.L"][1], W["UpperLeg.R"][1]) + 0.03
     moved.append((nm, W[nm].copy(), new)); W[nm] = new
+if "Spine" in W and "Chest" in W and W["Spine"][1] < W["Hips"][1] + 0.04 * HEIGHT:     # 엉덩관절을 높이면 골반·허리 뼈가 붙음 → 허리를 골반과 가슴 가운데로
+    nm = "Spine"; new = W[nm].copy(); new[1] = (W["Hips"][1] + W["Chest"][1]) / 2; moved.append((nm, W[nm].copy(), new)); W[nm] = new
 # 어깨 관절: 자동 리깅은 어깨 바깥 끝·꼭대기에 둠(팔이 몸에서 떨어져 돌아 옷이 찢어짐) → 사람 비율로
 #   높이 = 겨드랑이 + 키의 6.8%(어른 겨드랑이~어깨 관절 약 11cm), 옆 = 그 높이 몸 바깥 끝 - 위팔 반지름, 앞뒤 = 위팔 단면 가운데
 for s, sg in (("L", 1), ("R", -1)):
