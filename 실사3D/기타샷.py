@@ -1,7 +1,8 @@
 """GLB 인물이 서서 어쿠스틱 기타를 메고 치는 정지 샷 (블렌더 Cycles, 그래픽카드 없이) — 사용자 2026-11-29 '기타 치는 샷을 만들어줘' (참고 그림: 정장, 기타 몸통은 허리 앞, 오른손은 울림구멍, 왼손은 지판)
    기타는 블렌더로 직접 만듦(오리지널): 드레드넛 몸통(가문비 앞판·로즈우드 옆판), 울림구멍·로제트, 픽가드, 브리지·새들·핀, 지판·프렛·자개 점, 너트, 헤드·줄감개, 줄 6개, 가죽 끈
    팔은 손목 목표점 + 팔꿈치 방향으로 두 마디 IK(직접 계산), 손은 손가락 방향·손바닥 방향을 맞추고 손가락 굽힘
-   사용: .bpy_venv/bin/python -I 실사3D/기타샷.py <인물.glb> <결과폴더> [--크기 1080x1440] [--샘플 48] [--키 1.62] [--샷 전신,상반신]"""
+   사용: .bpy_venv/bin/python -I 실사3D/기타샷.py <인물.glb> <결과폴더> [--크기 1080x1440] [--샘플 48] [--키 1.62] [--샷 전신,상반신]
+         영상: --영상 [--초 4] [--시작장 0 --끝장 96] [--오른손 스트로크|아르페지오] [--긁기 2.0(초당 왕복)] [--음 5(아르페지오 초당 음)] → 폴더/f0000.png …"""
 import bpy, sys, os, math, mathutils
 V = mathutils.Vector
 a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
@@ -193,25 +194,61 @@ rot_world("Shoulder.R", mathutils.Quaternion(V((0, 0, 1)), math.radians(8)))
 rot_world("Neck", mathutils.Quaternion(V((0, 0, 1)), -TW * 0.6)); rot_world("Head", mathutils.Quaternion(V((0, 0, 1)), -TW * 0.4))
 # 오른손: 손목은 위쪽 가장자리 너머 앞판 위, 손가락은 울림구멍과 브리지 사이 줄 쪽으로
 #   손가락 끝(검지·가운데 끝 마디 끝)이 목표점에 오도록 손목 자리를 몇 번 고쳐 맞춤 (사용자 2026-11-29 '오른손은 기타 줄 위에', '왼손이 줄을 파고듦')
-def fit_hand(sd, tip, wr, pole, fdir, pdir, amt, thumb, n=5):
+BASE = {}                                                          # 손 맞추기 전 자세 (영상에서 장마다 여기서 다시 시작)
+def fit_hand(sd, tip, wr, pole, fdir, pdir, amt, thumb, n=5, per=None):
     names = [k for k in PB.keys() if k.endswith("." + sd) and k[:-2].rstrip("123") in ("Shoulder", "UpperArm", "ForeArm", "Hand", "Thumb", "Index", "Middle", "Ring", "Little")]
-    base_ = {k: PB[k].matrix_basis.copy() for k in names}
+    for k in names: BASE.setdefault(k, PB[k].matrix_basis.copy())
+    base_ = BASE
     def tip_now():
         t = [W(f"{fn}3.{sd}") + (W(f"{fn}3.{sd}") - W(f"{fn}2.{sd}")) * 0.8 for fn in ("Index", "Middle")]
         return (t[0] + t[1]) / 2
     for it in range(n):
         for k in names: PB[k].matrix_basis = base_[k]
         bpy.context.view_layer.update()
-        arm_to(sd, wr, pole); hand_to(sd, fdir, pdir); curl(sd, amt, thumb=thumb)
+        arm_to(sd, wr, pole); hand_to(sd, fdir, pdir); curl(sd, amt, thumb=thumb, per=per)
         err = tip - tip_now(); wr = wr + err
-    print(f"  {sd} 손 끝 오차 {err.length * 100:.1f}cm")
-# 오른손: 손가락을 거의 펴서 줄 위에 살짝 얹음 (울림구멍 가장자리, 손가락 끝은 줄 바로 위) — 사용자 '오므리지 말고 줄에 살짝 얹은 느낌, 자연스럽게 펴'
-fit_hand("R", GW(0.09, -0.025, ZFB + 0.016), GW(0.08, 0.09, ZT + 0.08), GW(-0.25, 0.45, -0.25),
-         GD(0.15, -0.90, -0.40), GD(0.0, 0.40, -0.90), float(opt("--오른손굽힘", "0.08")), 0.10)
-# 왼손: 넷째 프렛 근처, 손목은 목 아래, 손가락은 목을 감아 손끝이 지판의 줄 바로 위에 (줄을 파고들지 않게)
-x4 = NUT - SCALE * (1 - 2 ** (-3.5 / 12))
-fit_hand("L", GW(x4, 0.008, ZFB + 0.011), GW(x4 - 0.01, -0.07, ZT - 0.005), GW(x4 - 0.25, -0.35, -0.30),
-         GD(0.10, 0.35, 0.93), GD(0.0, 0.93, -0.35), float(opt("--왼손굽힘", "0.70")), 0.25)
+    if not VIDEO: print(f"  {sd} 손 끝 오차 {err.length * 100:.1f}cm")
+VIDEO = "--영상" in a
+def fret_x(n): return NUT - SCALE * (1 - 2 ** (-n / 12))
+# 코드 순서(영상): (손가락이 누르는 칸, 손가락별 굽힘, 손끝 위아래) — 1초마다 바꿈, 0.2초 동안 손을 살짝 들어 옮김
+CHORDS = [(3.5, {"Index": 0.80, "Middle": 0.85, "Ring": 0.75, "Little": 0.55}, 0.008),
+          (2.0, {"Index": 0.70, "Middle": 0.90, "Ring": 0.95, "Little": 0.70}, 0.000),
+          (5.5, {"Index": 0.85, "Middle": 0.75, "Ring": 0.85, "Little": 0.80}, 0.012),
+          (3.0, {"Index": 0.90, "Middle": 0.80, "Ring": 0.70, "Little": 0.50}, 0.004)]
+def hands(t=None):
+    """t=None: 정지 샷. t(초): 오른손은 위아래로 줄을 긁고(초당 STRUM 번 왕복), 왼손은 1초마다 코드를 바꿈"""
+    if t is None: sy, sz, ch0, ch1, u = 0.0, 0.0, CHORDS[0], CHORDS[0], 1.0
+    else:
+        ph = 2 * math.pi * STRUM * t; sy = 0.032 * math.sin(ph); sz = 0.008 * (1 - math.cos(ph)) / 2     # 줄을 가로질러 위아래, 올라갈 때 살짝 뜸
+        k = int(t // 1.0); f_ = t - k; ch0, ch1 = CHORDS[k % len(CHORDS)], CHORDS[(k + 1) % len(CHORDS)]
+        u = 0.0 if f_ < 0.8 else (f_ - 0.8) / 0.2; u = u * u * (3 - 2 * u)
+        if u >= 1.0: ch0 = ch1; u = 0.0
+    if t is not None and RMODE == "아르페지오":
+        # 아르페지오: 손목은 울림구멍 위에 거의 그대로, 손가락을 줄에 걸치고 엄지-검지-중지-약지-중지-검지 차례로 한 줄씩 튕김 (초당 NOTE 번)
+        rest = {"Index": 0.38, "Middle": 0.38, "Ring": 0.36, "Little": 0.30}
+        fit_hand("R", GW(0.09, -0.012, ZFB + 0.013), GW(0.08, 0.08, ZT + 0.07), GW(-0.25, 0.45, -0.25),
+                 GD(0.12, -0.62, -0.78), GD(0.0, 0.78, -0.62), 0.38, 0.15, per=rest)
+        q = t * NOTE; seq = ("Thumb", "Index", "Middle", "Ring", "Middle", "Index"); fn = seq[int(q) % len(seq)]; ph_ = q - int(q)
+        pl = math.sin(math.pi * min(ph_ / 0.35, 1.0)) if ph_ < 0.35 else 0.0          # 튕김: 짧게 손바닥 쪽으로 굽혔다가 돌아옴
+        if pl > 0:
+            if fn == "Thumb": curl("R", 0.0, thumb=0.55 * pl, only=("Thumb",))
+            else: curl("R", 0.0, only=(fn,), per={fn: 0.45 * pl})
+    else:
+        # 스트로크: 손가락을 거의 펴서 줄 위에 살짝 얹고 위아래로 긁음 — 사용자 '오므리지 말고 줄에 살짝 얹은 느낌, 자연스럽게 펴'
+        fit_hand("R", GW(0.09, -0.025 + sy, ZFB + 0.016 + sz), GW(0.08, 0.09, ZT + 0.08), GW(-0.25, 0.45, -0.25),
+                 GD(0.15, -0.90, -0.40), GD(0.0, 0.40, -0.90), float(opt("--오른손굽힘", "0.08")), 0.10)
+    # 왼손: 손목은 목 아래, 손가락은 목을 감아 손끝이 지판의 줄 바로 위에 (줄을 파고들지 않게)
+    fr = ch0[0] + (ch1[0] - ch0[0]) * u; lift = 0.012 * math.sin(math.pi * u)
+    per = {k_: ch0[1][k_] + (ch1[1][k_] - ch0[1][k_]) * u for k_ in ch0[1]}; yo = ch0[2] + (ch1[2] - ch0[2]) * u
+    xf = fret_x(fr)
+    fit_hand("L", GW(xf, 0.008 + yo, ZFB + 0.011 + lift), GW(xf - 0.01, -0.05, ZT - 0.04), GW(xf - 0.25, -0.35, -0.30),
+             GD(0.10, 0.62, 0.78), GD(0.0, 0.78, -0.62), float(opt("--왼손굽힘", "0.80")), 0.25, per=per)
+    # 왼손 엄지: 기타 목 뒤쪽에 걸침 (사용자 '왼손 엄지는 기타 목 뒤쪽으로 걸치고')
+    TH = GW(xf - 0.012, -0.006, ZT - 0.031)
+    for k_ in (1, 2):
+        for _ in range(3): aim(f"Thumb{k_}.L", f"Thumb{k_ + 1}.L", TH - W(f"Thumb{k_}.L"))
+STRUM = float(opt("--긁기", "2.0")); RMODE = opt("--오른손", "스트로크"); NOTE = float(opt("--음", "5"))   # --오른손 스트로크|아르페지오 (사용자 2026-11-29 '아르페지오, 스트로크도')
+hands(None)
 # 가죽 끈: 뒤꿈치 → 왼쪽 가슴 앞 → 왼쪽 어깨 위 → 등
 ua = W("UpperArm.L"); nk_ = W("Neck")
 pts = [GW(0.262, 0.0, -0.03), V((0.17, front - 0.035, 1.16)), V((0.155, front - 0.03, 1.30)), V((ua.x - 0.05, ua.y - 0.06, ua.z + 0.085)), V((ua.x - 0.07, ua.y + 0.05, ua.z + 0.075)), V((0.06, ua.y + 0.16, 1.10)), V((-0.10, ua.y + 0.17, 0.95))]
@@ -239,9 +276,20 @@ if os.environ.get("DBG_HIDE"):
 # ── 찍기 ──
 cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); sc.collection.objects.link(cam); sc.camera = cam
 os.makedirs(folder, exist_ok=True)
+if VIDEO:                                                          # 장마다 손을 다시 맞추고 상반신 구도로 찍음 → f0000.png …
+    FPS = 24; N = int(float(opt("--초", "4")) * FPS); i0, i1 = int(opt("--시작장", "0")), int(opt("--끝장", str(N)))
+    cam.data.lens = 58; cam.location = (0.16, -2.45, 1.2); cam.rotation_euler = (V((0.16, 0, 1.08)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+    bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE")
+    for i in range(i0, min(i1, N)):
+        hands(i / FPS); bpy.context.view_layer.update()
+        sc.render.filepath = os.path.join(os.path.abspath(folder), f"f{i:04d}.png"); bpy.ops.render.render(write_still=True)
+        if i % 12 == 0: print("찍음", i, "/", N, flush=True)
+    SHOTS = []
 for shot in SHOTS:
     if shot == "전신": cam.data.lens = 85; cam.location = (0.0, -4.6, 0.95); tgt = V((0.0, 0, 0.84))
     elif shot == "상반신": cam.data.lens = 58; cam.location = (0.16, -2.45, 1.2); tgt = V((0.16, 0, 1.08))
+    elif shot == "왼손뒤":                                       # 확인용: 왼손을 뒤(몸 쪽) 위에서 가까이
+        hl = W("Hand.L") if False else (MW @ PB["Hand.L"].head); cam.data.lens = 50; cam.location = hl + V((0.25, 0.45, 0.25)); tgt = hl + V((0.0, 0.0, 0.03))
     else: continue
     cam.rotation_euler = (tgt - cam.location).to_track_quat("-Z", "Y").to_euler()
     sc.render.filepath = os.path.join(os.path.abspath(folder), f"기타_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", sc.render.filepath)
