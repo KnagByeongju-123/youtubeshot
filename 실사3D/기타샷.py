@@ -19,7 +19,7 @@ wd = bpy.data.worlds.new("w"); sc.world = wd; wd.use_nodes = True; wd.node_tree.
 #   --가을 <장소>(기본 autumn_crossing, models/polyhaven/_hdri/ 에 받아 둠) --배경방향 0.5 --세상빛 0.8 --배경돌기 0.6(초당 도, 서서히 돎) --낙엽 80(떨어지는 잎 수)
 BGMAP = None
 if "--가을" in a:
-    _hd = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "models", "polyhaven", "_hdri"); PL = opt("--가을", "autumn_crossing")
+    _hd = opt("--배경폴더", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "models", "polyhaven", "_hdri")); PL = opt("--가을", "autumn_crossing")   # 나눠 찍는 세션용: 깃에 올린 배경 폴더 (실사3D/샹송/배경)
     nt_w = wd.node_tree; nt_w.nodes.clear(); tc_ = nt_w.nodes.new("ShaderNodeTexCoord"); BGMAP = nt_w.nodes.new("ShaderNodeMapping"); nt_w.links.new(tc_.outputs["Generated"], BGMAP.inputs["Vector"])
     BG0 = math.radians((float(opt("--배경방향", "0.5")) - 0.75) * 360); BGMAP.inputs["Rotation"].default_value = (0, 0, BG0)
     ec = nt_w.nodes.new("ShaderNodeTexEnvironment"); ec.image = bpy.data.images.load(os.path.join(_hd, f"{PL}.jpg"))
