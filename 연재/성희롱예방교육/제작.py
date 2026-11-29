@@ -39,7 +39,7 @@ PICS = {
     26: "Office break room. A young female office worker forces an awkward smile while a male coworker in a blue shirt laughs loudly with his mouth open. Her eyes show discomfort. No speech bubbles, no sound effects, no writing anywhere.",
     28: "At night, alone in her own small apartment living room with a warm lamp, a young woman in casual home clothes sits alone on a sofa and looks at her smartphone with a troubled expression. The phone screen faces away from the viewer. Only one person in the whole image.",
     30: "Inside a bright store. A middle-aged male customer leans over the counter making inappropriate remarks to a young female clerk in a green uniform apron, who steps back uncomfortably.",
-    31: "A small back office of a store. A kind female manager in a cardigan gently puts a hand on the arm of the young female clerk in a green uniform apron and reassures her. The clerk looks relieved.",
+    31: "A small back office of a store. A kind female manager in a beige cardigan stands facing a young female clerk in a green uniform apron. The manager gently places her right hand on the clerk's upper arm while her left arm hangs naturally at her side. Both of the manager's arms and both hands are clearly visible, exactly two arms each person. The clerk looks relieved.",
 }
 PICDIR = os.path.join(HERE, "_그림")
 FB = "/usr/share/fonts/truetype/nanum/NanumBarunGothicBold.ttf"; FR = "/usr/share/fonts/truetype/nanum/NanumBarunGothic.ttf"
