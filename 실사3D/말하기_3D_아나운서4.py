@@ -110,7 +110,7 @@ HIP=P('Hips'); CH=P('Chest') if 'Chest' in ar.pose.bones else P('Spine1')
 BONES=[b.name for b in ar.pose.bones if b.name in('Hips','Spine','Spine1','Chest','Neck','Head') or b.name.split('.')[0] in('Shoulder','UpperArm','ForeArm','Hand')]
 # 동작 순서 (사용자 2026-11-27 '동일한 자세는 가급적 자제'): [시작초, 끝초, 자세] — 자세 사이는 RP초 동안 부드럽게 넘어감
 #   rest=손 모음, rest2=조금 낮고 넓게 모음, present=금형 쪽(화면 오른쪽) 팔로 소개, beat=반대 손을 가슴 앞으로 올려 손바닥 보이며 강조, open=두 손을 바깥으로 펼침
-TL=opt.get('timeline',[[0,2.0,'rest2'],[2.0,9.3,'rest'],[9.9,17.0,'present'],[18.9,21.6,'beat'],[22.2,25.8,'rest2'],[27.1,29.6,'open'],[30.0,40,'rest']])
+TL=opt.get('timeline',[[0,0.9,'rest2'],[1.6,3.7,'attn'],[4.4,9.3,'rest'],[9.9,17.0,'present'],[18.9,21.6,'beat'],[22.2,25.8,'rest2'],[27.1,29.6,'open'],[30.0,40,'rest']])
 BOW=opt.get('bows',[[1.9,3.6,30],[31.6,33.0,9]])   # 첫인사 = 허리 굽혀 30°   # [시작, 끝, 숙이는 각도] 인사
 RP=opt.get('ramp',0.7)
 def sm(x): x=min(1.0,max(0.0,x)); return x*x*(3-2*x)
@@ -127,6 +127,9 @@ def pose(nm,s,sd,hip,t,br):
     Sh=P('UpperArm.'+s)
     rest=(V((sd*0.10,hip.y-0.20,hip.z+0.10+0.004*br)),V((sd*0.3,0.6,-0.6)),V((-sd*0.15,-0.4,-0.9)))
     if nm=='rest': return rest
+    if nm=='attn':       # 차렷: 팔을 몸 옆에 곧게 내림 (인사할 때, 사용자 2026-11-29)
+        Ln=(P('ForeArm.'+s)-Sh).length+(P('Hand.'+s)-P('ForeArm.'+s)).length
+        return (Sh+V((sd*0.025,0.01,-Ln*0.97)),V((sd*0.15,1.0,0.0)),V((-sd*0.05,-0.1,-1.0)))
     if nm=='rest2': return (V((sd*0.13,hip.y-0.19,hip.z+0.05+0.004*br)),V((sd*0.35,0.6,-0.6)),V((-sd*0.1,-0.35,-0.93)))
     if nm=='present':
         if sd>0: return (Sh+V((0.40,-0.30,-0.30+0.012*math.sin(t*1.6))),V((0.0,0.4,-1.0)),V((0.55,-0.55,0.05)))
