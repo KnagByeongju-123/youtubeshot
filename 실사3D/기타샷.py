@@ -65,8 +65,9 @@ if opt("--조명", "렘브란트") == "무대":
     # 무대 조명 (사용자 2026-11-29 '주인공만 비추는 무대조명, 빛이 비치는 영역이 영화 장면처럼'): 위 앞에서 따뜻한 스포트라이트 하나, 뒤에서 푸른 윤곽 스포트,
     # 바닥에 둥근 빛 웅덩이, 공기 중 옅은 안개로 빛줄기가 보이게. 주변은 거의 검게
     wd.node_tree.nodes["Background"].inputs[0].default_value = (0.0015, 0.0018, 0.003, 1)
-    spot("무대주", (0.35, -1.3, 3.9), float(opt("--빛", "2600")), 26, (0, 0, 0.95), color=(1.0, 0.88, 0.72))
-    spot("무대뒤", (-0.7, 1.9, 3.3), float(opt("--빛", "2600")) * 0.35, 22, (0, 0, 1.2), color=(0.6, 0.72, 1.0))
+    SPW = float(opt("--빛", "1700"))                                 # 얼굴이 너무 밝았음 (사용자 2026-11-29) → 2600 에서 낮추고 중심을 몸 쪽으로
+    spot("무대주", (0.35, -1.3, 3.9), SPW, 26, (0, 0, 0.80), color=(1.0, 0.88, 0.72))
+    spot("무대뒤", (-0.7, 1.9, 3.3), SPW * 0.35, 22, (0, 0, 1.2), color=(0.6, 0.72, 1.0))
     bpy.ops.mesh.primitive_plane_add(size=16, location=(0, 0, 0)); fl_ = bpy.context.object; fm_ = bpy.data.materials.new("무대바닥"); fm_.use_nodes = True
     fb_ = fm_.node_tree.nodes["Principled BSDF"]; fb_.inputs["Base Color"].default_value = (0.035, 0.03, 0.028, 1); fb_.inputs["Roughness"].default_value = 0.35; fl_.data.materials.append(fm_)
     if opt("--안개", "0.012") != "0":
