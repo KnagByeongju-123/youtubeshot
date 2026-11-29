@@ -26,6 +26,8 @@ for blk in cfg["부르기"]:                                                    
     k = 0
     for gi, g in enumerate(groups):
         n = len(g); s0 = syl[k][1]; s1 = syl[k + n - 1][2]; k += n
+        vo = [q for q in range(int(s0 * 1000 / FP), min(len(f0), int(s1 * 1000 / FP))) if f0[q] > 0]     # 쉼표 뒤 쉬는 시간까지 늘리지 않게: 끝 = 마지막 울림 + 30ms
+        if vo: s1 = min(s1, vo[-1] * FP / 1000 + 0.03)
         t0 = starts[gi] * BEAT; t1 = (starts[gi + 1] if gi + 1 < len(starts) else endb) * BEAT
         t1 = t1 - min(0.06, 0.15 * (t1 - t0))                                       # 다음 음절 앞에 아주 짧은 틈
         cons = min(max(0.35 * (s1 - s0), 0.03), 0.10, 0.5 * (t1 - t0))
@@ -44,7 +46,8 @@ for blk in cfg["부르기"]:                                                    
             nl = next(((e_ - a_) * BEAT for a_, e_, m in seg if a_ <= beat < e_), 0)
             if nl > 0.4: target += 0.3 / 12 * np.sin(2 * np.pi * 5.5 * tau) * min(1, (d - 0.15) / 0.2 if d > 0.15 else 0)
             f0_out[fi] = 2 ** target if f0[si] > 0 else 0.0
-        mouth.append({"음절": "".join(x[0] for x in syl[k - n:k]), "글자": [x[0] for x in syl[k - n:k]], "시작초": round(t0, 3), "끝초": round(t1, 3)})
+        lips = blk.get("입글자"); gl = [lips[gi]] if lips else [x[0] for x in syl[k - n:k]]          # 터키어 음절은 비슷한 한글로 입 모양
+        mouth.append({"음절": "".join(x[0] for x in syl[k - n:k]), "글자": gl, "시작초": round(t0, 3), "끝초": round(t1, 3)})
 y = pw.synthesize(f0_out, np.ascontiguousarray(sp_out), np.ascontiguousarray(ap_out), SR, FP)
 y = y / (np.abs(y).max() + 1e-9) * 0.9
 sf.write(out_wav, y.astype(np.float32), SR)
