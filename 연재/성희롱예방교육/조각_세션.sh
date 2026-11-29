@@ -13,7 +13,7 @@ NP=$(( $(nproc) / 2 )); [ $NP -lt 1 ] && NP=1; [ $NP -gt 4 ] && NP=4
 for p in "$@"; do
   env 나누기=$NP $PY 연재/성희롱예방교육/제작.py 찍기 $p
   f=$(printf "연재/성희롱예방교육/_조각/조각_%02d.mp4" $p)
-  git add -f "$f" && git commit -qm "성희롱 예방교육 조각 $p v7" && git push -q origin HEAD:refs/heads/$BR || \
+  git add -f "$f" && git commit -qm "성희롱 예방교육 조각 $p v8" && git push -q origin HEAD:refs/heads/$BR || \
     (sleep 5; git pull -q --no-edit origin $BR || true; git push -q origin HEAD:refs/heads/$BR)
   echo "조각 $p 올림 → $BR"
 done
