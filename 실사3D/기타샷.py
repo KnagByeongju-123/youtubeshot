@@ -58,7 +58,24 @@ bpy.context.view_layer.update()
 def area(name, loc, power, size, aim=(0, 0, 1.1), color=(1, 1, 1)):
     L = bpy.data.objects.new(name, bpy.data.lights.new(name, "AREA")); L.data.energy = power; L.data.size = size; L.data.color = color; sc.collection.objects.link(L)
     L.location = loc; L.rotation_euler = (V(aim) - V(loc)).to_track_quat("-Z", "Y").to_euler()
-if opt("--조명", "렘브란트") == "렘브란트":
+def spot(name, loc, power, size_deg, aim, color=(1, 1, 1), blend=0.35):
+    L = bpy.data.objects.new(name, bpy.data.lights.new(name, "SPOT")); L.data.energy = power; L.data.spot_size = math.radians(size_deg); L.data.spot_blend = blend
+    L.data.shadow_soft_size = 0.05; L.data.color = color; sc.collection.objects.link(L); L.location = loc; L.rotation_euler = (V(aim) - V(loc)).to_track_quat("-Z", "Y").to_euler(); return L
+if opt("--조명", "렘브란트") == "무대":
+    # 무대 조명 (사용자 2026-11-29 '주인공만 비추는 무대조명, 빛이 비치는 영역이 영화 장면처럼'): 위 앞에서 따뜻한 스포트라이트 하나, 뒤에서 푸른 윤곽 스포트,
+    # 바닥에 둥근 빛 웅덩이, 공기 중 옅은 안개로 빛줄기가 보이게. 주변은 거의 검게
+    wd.node_tree.nodes["Background"].inputs[0].default_value = (0.0015, 0.0018, 0.003, 1)
+    spot("무대주", (0.35, -1.3, 3.9), float(opt("--빛", "2600")), 26, (0, 0, 0.95), color=(1.0, 0.88, 0.72))
+    spot("무대뒤", (-0.7, 1.9, 3.3), float(opt("--빛", "2600")) * 0.35, 22, (0, 0, 1.2), color=(0.6, 0.72, 1.0))
+    bpy.ops.mesh.primitive_plane_add(size=16, location=(0, 0, 0)); fl_ = bpy.context.object; fm_ = bpy.data.materials.new("무대바닥"); fm_.use_nodes = True
+    fb_ = fm_.node_tree.nodes["Principled BSDF"]; fb_.inputs["Base Color"].default_value = (0.035, 0.03, 0.028, 1); fb_.inputs["Roughness"].default_value = 0.35; fl_.data.materials.append(fm_)
+    if opt("--안개", "0.012") != "0":
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 2.5)); fog = bpy.context.object; fog.scale = (9, 9, 5); fog.name = "안개"
+        vm = bpy.data.materials.new("안개"); vm.use_nodes = True; nt_ = vm.node_tree; nt_.nodes.remove(nt_.nodes["Principled BSDF"])
+        pv = nt_.nodes.new("ShaderNodeVolumePrincipled"); pv.inputs["Density"].default_value = float(opt("--안개", "0.012")); pv.inputs["Anisotropy"].default_value = 0.45
+        nt_.links.new(pv.outputs[0], nt_.nodes["Material Output"].inputs["Volume"]); fog.data.materials.append(vm)
+        sc.cycles.volume_step_rate = 4.0; sc.cycles.volume_max_steps = 64
+elif opt("--조명", "렘브란트") == "렘브란트":
     # 렘브란트 조명 (사용자 2026-11-29): 주 조명은 얼굴 기준 카메라 왼쪽 45°·위 45°, 작게(또렷한 그림자 → 그늘진 뺨에 빛 삼각형), 보조는 약하게(약 4:1), 뒤 윤곽 조명
     LK = float(opt("--빛", "230")); fz = 1.50; dk = 2.4; hk = dk * math.cos(math.radians(45))        # 빛 세기 (사용자 2026-11-29 '빛이 너무 밝다': 주 420 → 230)
     area("key", (-hk * math.sin(math.radians(45)), -hk * math.cos(math.radians(45)), fz + dk * math.sin(math.radians(45))), LK, 0.9, aim=(0, 0, fz - 0.05), color=(1.0, 0.96, 0.9))
@@ -352,6 +369,8 @@ cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); sc.collection.ob
 os.makedirs(folder, exist_ok=True)
 if VIDEO:                                                          # 장마다 손을 다시 맞추고 상반신 구도로 찍음 → f0000.png …
     FPS = 24; N = int(float(opt("--초", "4")) * FPS); i0, i1 = int(opt("--시작장", "0")), int(opt("--끝장", str(N)))
+    ORBIT = opt("--구도", "상반신") == "오르빗"
+    if ORBIT: cam.data.lens = 40
     if opt("--구도", "상반신") == "손":                               # 두 손 가까이 (사용자 2026-11-29 '손 가까이 찍어서 아르페지오')
         mid = (W("Hand.R") + W("Hand.L")) / 2 + V((0.0, 0, -0.02)); cam.data.lens = 45
         cam.location = mid + V((-0.08, -1.05, 0.22)); cam.rotation_euler = (mid - cam.location).to_track_quat("-Z", "Y").to_euler()
@@ -360,6 +379,9 @@ if VIDEO:                                                          # 장마다 �
     bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE")
     for i in range(i0, min(i1, N)):
         hands(i / FPS); bpy.context.view_layer.update()
+        if ORBIT:                                                    # 카메라가 인물 둘레를 한 바퀴 (앞에서 시작해 인물 왼쪽으로 돌아감)
+            an = 2 * math.pi * i / N; cam.location = (3.4 * math.sin(an), -3.4 * math.cos(an), 1.35)
+            cam.rotation_euler = (V((0, 0, 0.98)) - cam.location).to_track_quat("-Z", "Y").to_euler()
         sc.render.filepath = os.path.join(os.path.abspath(folder), f"f{i:04d}.png"); bpy.ops.render.render(write_still=True)
         if i % 12 == 0: print("찍음", i, "/", N, flush=True)
     SHOTS = []
@@ -370,6 +392,8 @@ for shot in SHOTS:
         mid = (W("Hand.R") + W("Hand.L")) / 2 + V((0.0, 0, -0.02)); cam.data.lens = 45; cam.location = mid + V((-0.08, -1.05, 0.22)); tgt = mid
     elif shot == "옆":                                            # 인물 왼쪽 앞 45° 에서 (기타·팔이 몸을 뚫는지 확인)
         cam.data.lens = 50; cam.location = (1.7, -1.7, 1.25); tgt = V((0.0, 0, 1.05))
+    elif shot.startswith("오르빗"):                                   # 오르빗 한 장 (오르빗30 = 30° 돈 자리)
+        an = math.radians(float(shot[3:] or 0)); cam.data.lens = 40; cam.location = (3.4 * math.sin(an), -3.4 * math.cos(an), 1.35); tgt = V((0, 0, 0.98))
     elif shot == "얼굴":
         cam.data.lens = 85; cam.location = (0.0, -1.6, 1.52); tgt = V((0.0, 0, 1.47))
     elif shot == "뒤":
