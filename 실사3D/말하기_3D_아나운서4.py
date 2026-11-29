@@ -10,6 +10,13 @@ V=mathutils.Vector
 glb,wav,timing,out=sys.argv[1:5]; opt=json.loads(sys.argv[5]) if len(sys.argv)>5 else {}
 FPS=24
 bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath=glb); sc=bpy.context.scene
+# 옷 색 바꾸기 (사용자 2026-11-29 '고급스러운 텍스처 몇 개'): tex = 바꾼 몸 텍스처 그림, rough = 옷 거칠기(없으면 그대로)
+if opt.get('tex'):
+    _ni=bpy.data.images.load(opt['tex'])
+    for _m in bpy.data.materials:
+        if _m.node_tree:
+            for _n in _m.node_tree.nodes:
+                if _n.type=='TEX_IMAGE' and _n.image and _n.image.name=='Image_0': _n.image=_ni
 for x in list(sc.objects):
     if x.name.startswith('Icosphere') or x.type in('CAMERA','LIGHT'): bpy.data.objects.remove(x)
 ar=next(x for x in sc.objects if x.type=='ARMATURE')
