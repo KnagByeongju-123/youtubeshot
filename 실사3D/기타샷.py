@@ -76,6 +76,29 @@ for o in objs:
             P_[sk] = cc + along + (d_ - along) * SHR; moved += int(sk.sum())
         co0[ix] = P_
     me0.vertices.foreach_set("co", co0.reshape(-1)); me0.update(); print(f"  발 살색 점 {moved}개를 {SHR}배로 줄임")
+    if "--앉기" in a and opt("--앉기모양", "꼬기") == "꼬기":
+        # 다리 꼬기: 치마 속 다리 살은 왼·오른 다리 무게가 반반 섞여 있어(치마 스판) 오른 다리를 들면 안쪽 살이 왼 다리에 붙어 구겨졌음
+        #   (사용자 2026-11-29 '위에 있는 오른쪽 다리 살이 아래 왼쪽 다리로 붙은 것 같음') → 살색 점은 자기 쪽 다리만 따르게 (가운데 ±키 1.5% 는 부드럽게)
+        gi_ = {g.name: g.index for g in o.vertex_groups}; HG = np.ptp(co0, 0).max()
+        cL = np.zeros(3); cR = np.zeros(3); nL = nR = 0
+        for v in me0.vertices:
+            for g in v.groups:
+                if g.weight > 0.9 and vgn[g.group] == "UpperLeg.L": cL += co0[v.index]; nL += 1
+                elif g.weight > 0.9 and vgn[g.group] == "UpperLeg.R": cR += co0[v.index]; nR += 1
+        lat = (cL / max(nL, 1) - cR / max(nR, 1)); mid = (cL / max(nL, 1) + cR / max(nR, 1)) / 2; latn = lat / np.linalg.norm(lat)
+        fixed = 0
+        for bn in ("UpperLeg", "LowerLeg"):
+            iL, iR = gi_[f"{bn}.L"], gi_[f"{bn}.R"]
+            for v in me0.vertices:
+                if not skin[v.index]: continue
+                wl_ = wr_ = 0.0
+                for g in v.groups:
+                    if g.group == iL: wl_ = g.weight
+                    elif g.group == iR: wr_ = g.weight
+                if wl_ < 0.03 or wr_ < 0.03: continue
+                tL = float(np.clip(0.5 + ((co0[v.index] - mid) @ latn) / (0.03 * HG), 0, 1)); tL = tL * tL * (3 - 2 * tL); tw_ = wl_ + wr_
+                o.vertex_groups[iL].add([v.index], tw_ * tL, "REPLACE"); o.vertex_groups[iR].add([v.index], tw_ * (1 - tL), "REPLACE"); fixed += 1
+        print(f"  다리 꼬기: 왼·오른 다리가 섞인 살 {fixed}점을 자기 쪽 다리로")
 # 의상 바꾸기: 옷 그림에서 남색(색상 195~255°, 채도 > 0.12)만 새 색으로 — 밝기 결(주름·그림자)은 살림 (사용자 2026-11-29 '의상은 3번' = 아이보리 트위드)
 OUTFITS = {"3": ((226, 212, 184), "트위드"), "5": ((172, 128, 84), "울"),       # 5 = 카멜 베이지 (사용자 2026-11-29)
            "6": ((112, 36, 44), "울"), "7": ((188, 140, 48), "울"), "8": ((168, 78, 42), "울"), "9": ((98, 98, 58), "울"), "10": ((96, 62, 42), "울")}   # 가을 색 (사용자 2026-11-29): 6 버건디 · 7 머스터드 · 8 테라코타 · 9 올리브 카키 · 10 초콜릿 브라운
@@ -383,6 +406,31 @@ bpy.context.view_layer.update()
 # 앉기 (사용자 2026-11-29 '가을 풍경 벤치에 앉아 샹송 기타 연주'): 상체 높이는 그대로 두고 다리만 굽힌 뒤 바닥·벽을 내리고 그 자리에 벤치
 #   허벅지 = 앞으로 거의 수평(무릎이 --허벅지각° 높게, 두 무릎 --무릎벌림° 벌림), 정강이 = 아래로 조금 앞으로(--정강이각°), 발바닥은 새 바닥에
 SIT = "--앉기" in a
+if SIT and opt("--무릎다듬기", "0.6") != "0":
+    # 무릎 다듬기 (사용자 2026-11-29 '다리 무릎 부분 다듬어줘'): 무릎을 크게 굽히면 오금(무릎 뒤) 살이 접혀 구겨지고 주름·틈이 생김
+    #   → 무릎 둘레 살에만 '고쳐 펴기'(Corrective Smooth: 굽힌 모양을 처음 모양의 고른 면에 맞춰 폄)를 뼈 움직임 뒤에 씀 (--무릎다듬기 세기 0~1)
+    for o in objs:
+        if o.type != "MESH" or len(o.data.vertices) < 100000 or not any(m_.type == "ARMATURE" for m_ in o.modifiers): continue
+        gi = {g.name: g.index for g in o.vertex_groups}
+        if not all(f"{b}.{sd}" in gi for b in ("UpperLeg", "LowerLeg") for sd in "LR"): continue
+        nv = len(o.data.vertices); co_ = np.empty(nv * 3, np.float32); o.data.vertices.foreach_get("co", co_); co_ = co_.reshape(-1, 3)
+        wu = np.zeros((nv, 2)); wl = np.zeros((nv, 2))
+        for v in o.data.vertices:
+            for g in v.groups:
+                for k_, sd in enumerate("LR"):
+                    if g.group == gi[f"UpperLeg.{sd}"]: wu[v.index, k_] = g.weight
+                    elif g.group == gi[f"LowerLeg.{sd}"]: wl[v.index, k_] = g.weight
+        hgt = np.ptp(co_, 0).max(); kg = o.vertex_groups.new(name="무릎다듬기"); tot = 0
+        for k_ in range(2):
+            mix = (wu[:, k_] > 0.2) & (wl[:, k_] > 0.2)
+            if not mix.any(): continue
+            kc = co_[mix].mean(0); d_ = np.linalg.norm(co_ - kc, axis=1) / hgt
+            w_ = np.clip(1 - (d_ - 0.03) / 0.05, 0, 1) ** 2 * ((wu[:, k_] + wl[:, k_]) > 0.5)
+            for i_ in np.where(w_ > 0.01)[0]: kg.add([int(i_)], float(w_[i_]), "REPLACE")
+            tot += int((w_ > 0.01).sum())
+        cs = o.modifiers.new("무릎다듬기", "CORRECTIVE_SMOOTH"); cs.vertex_group = "무릎다듬기"; cs.factor = float(opt("--무릎다듬기", "0.6"))
+        cs.iterations = int(opt("--무릎반복", "12")); cs.smooth_type = "LENGTH_WEIGHTED"; cs.rest_source = "ORCO"; cs.use_pin_boundary = False
+        print(f"  무릎 다듬기: 살 {tot}점")
 if SIT:
     TH_, SP_, SH_ = (math.radians(float(opt(k, d))) for k, d in (("--허벅지각", "8"), ("--무릎벌림", "6"), ("--정강이각", "8")))
     foot_h = min(W("Foot.L").z, W("Foot.R").z) - FLOOR0
@@ -393,7 +441,7 @@ if SIT:
     bpy.context.view_layer.update()
     if CROSS:
         # 다리 꼬기 (사용자 2026-11-29 '다리를 꼬고 옆으로 비스듬히 앉아야 됨'): 오른 무릎을 왼 무릎 위로(--꼬기높이), 오른 정강이는 왼 정강이 앞을 비스듬히 지나 발끝이 떠 있음
-        kL = W("LowerLeg.L"); kR = kL + V((-0.01, -float(opt("--꼬기앞", "0.04")), float(opt("--꼬기높이", "0.15"))))
+        kL = W("LowerLeg.L"); kR = kL + V((float(opt("--꼬기옆", "0.02")), -float(opt("--꼬기앞", "0.04")), float(opt("--꼬기높이", "0.15"))))   # 옆 + = 왼 무릎 너머로 감싸듯
         aim("UpperLeg.R", "LowerLeg.R", kR - W("UpperLeg.R")); bpy.context.view_layer.update()
         sd_ = [float(v) for v in opt("--꼬기정강이", "0.26,-0.55,-0.8").split(",")]       # 오른 정강이: 왼 정강이 앞쪽으로 비스듬히 (뒤로 가면 왼 무릎을 파고듦)
         aim("LowerLeg.R", "Foot.R", V(sd_)); bpy.context.view_layer.update()
