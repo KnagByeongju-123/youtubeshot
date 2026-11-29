@@ -34,9 +34,11 @@ for s, e, n in notes:
     put(s * BEAT + max(0, lag), pluck(hz(n), min((e - s) * BEAT + (1.2 if SAD else 0.6), 3.5 if SAD else 2.5), 0.5 if SAD else 0.55, 0.18 if SAD else 0.35))
 # 반주: 2박 마디마다 화음 고르기
 CH = {"Gm": [55, 58, 62], "Cm": [48, 51, 55], "D7": [50, 54, 57, 60], "Eb": [51, 55, 58], "F": [53, 57, 60], "Bb": [46, 50, 53]}
+CHORD_LOG = []
 for bar in range(int(np.ceil(END / 2))):
     b0 = bar * 2; pcs = [n % 12 for s, e, n in notes if b0 <= s < b0 + 2 for _ in range(max(1, int((e - s) * 4)))]
     best = max(CH, key=lambda c: sum(p in [x % 12 for x in CH[c]] for p in pcs) + (0.5 if c == "Gm" else 0))
+    CHORD_LOG.append({"시작초": round(b0 * BEAT, 3), "코드": best})
     tones = CH[best]; bass = tones[0] - 12 if tones[0] > 47 else tones[0]
     pat = [bass, tones[1], tones[2], tones[1]] * 2                          # 8분음표 4개 × 2박
     for k, n in enumerate(pat):
@@ -94,3 +96,7 @@ for d, g in TAPS:
 mix = mix + rev; mix = mix[: int(SR * TOTAL)]; mix = mix / np.abs(mix).max() * 0.85
 fade = int(2 * SR); mix[-fade:] *= np.linspace(1, 0, fade)
 sf.write(out, np.stack([mix, mix], 1), SR); print("길이", round(len(mix) / SR, 1), "초 →", out)
+if "--코드기록" in a:                                                   # 영상의 손(코드 바꾸기·튕기는 박자)을 음악에 맞추는 기록
+    import json
+    json.dump({"빠르기": BPM, "박초": BEAT, "길이초": round(len(mix) / SR, 3), "아르페지오_초당": 2 / BEAT * 2, "코드": CHORD_LOG}, open(opt("--코드기록", ""), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print("코드 기록 →", opt("--코드기록", ""))

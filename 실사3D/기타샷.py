@@ -336,8 +336,15 @@ def hands(t=None):
     if t is None: sy, sz, ch0, ch1, u = 0.0, 0.0, CHORDS[0], CHORDS[0], 1.0
     else:
         ph = 2 * math.pi * STRUM * t; sy = 0.032 * math.sin(ph); sz = 0.008 * (1 - math.cos(ph)) / 2     # 줄을 가로질러 위아래, 올라갈 때 살짝 뜸
-        k = int(t // 1.0); f_ = t - k; ch0, ch1 = CHORDS[k % len(CHORDS)], CHORDS[(k + 1) % len(CHORDS)]
-        u = 0.0 if f_ < 0.8 else (f_ - 0.8) / 0.2; u = u * u * (3 - 2 * u)
+        if CODE:                                                         # 음악의 코드 기록에 맞춤: 마디가 끝나기 0.25초 전부터 다음 코드로 옮김
+            ts = [c["시작초"] for c in CODE["코드"]]; k = max(0, sum(1 for x in ts if x <= t) - 1)
+            nxt = ts[k + 1] if k + 1 < len(ts) else ts[k] + 2 * CODE["박초"]
+            ch0 = CHORD_SHAPES[CODE["코드"][k]["코드"]]; ch1 = CHORD_SHAPES[CODE["코드"][min(k + 1, len(ts) - 1)]["코드"]]
+            u = min(1.0, max(0.0, (t - (nxt - 0.25)) / 0.25))
+        else:
+            k = int(t // 1.0); f_ = t - k; ch0, ch1 = CHORDS[k % len(CHORDS)], CHORDS[(k + 1) % len(CHORDS)]
+            u = 0.0 if f_ < 0.8 else (f_ - 0.8) / 0.2
+        u = u * u * (3 - 2 * u)
         if u >= 1.0: ch0 = ch1; u = 0.0
     if t is not None and RMODE == "아르페지오":
         # 아르페지오: 손목은 울림구멍 위에 거의 그대로, 손가락을 줄에 걸치고 엄지-검지-중지-약지-중지-검지 차례로 한 줄씩 튕김 (초당 NOTE 번)
@@ -364,7 +371,16 @@ def hands(t=None):
     for k_ in (1, 2):
         for _ in range(3): aim(f"Thumb{k_}.L", f"Thumb{k_ + 1}.L", TH - W(f"Thumb{k_}.L"))
 ELBOW_R = tuple(float(v) for v in opt("--오른팔꿈치", "-0.13,0.20,0.06").split(","))   # 오른 팔꿈치 쪽 기준점(기타 기준: 길이·위아래·앞뒤) — 기타 위쪽 가장자리 위, 팔뚝이 기타에 얹히게 (사용자 2026-11-29)
-STRUM = float(opt("--긁기", "2.0")); RMODE = opt("--오른손", "스트로크"); NOTE = float(opt("--음", "5")); PLUCK = float(opt("--튕김", "0.7"))   # --오른손 스트로크|아르페지오 (사용자 2026-11-29 '아르페지오, 스트로크도')
+# 코드별 왼손 모양 (누르는 칸, 손가락별 굽힘, 손끝 위아래) — 음악 코드 기록(기타연주곡.py --코드기록)에 맞춰 바꿈
+CHORD_SHAPES = {"Gm": (3.0, {"Index": 0.80, "Middle": 0.85, "Ring": 0.75, "Little": 0.55}, 0.008),
+                "D7": (2.0, {"Index": 0.70, "Middle": 0.90, "Ring": 0.95, "Little": 0.70}, 0.000),
+                "Cm": (3.5, {"Index": 0.90, "Middle": 0.80, "Ring": 0.70, "Little": 0.50}, 0.004),
+                "Bb": (1.5, {"Index": 0.85, "Middle": 0.75, "Ring": 0.85, "Little": 0.80}, 0.012),
+                "Eb": (6.0, {"Index": 0.85, "Middle": 0.75, "Ring": 0.85, "Little": 0.80}, 0.006),
+                "F": (1.0, {"Index": 0.90, "Middle": 0.80, "Ring": 0.70, "Little": 0.60}, 0.010)}
+import json as _json
+CODE = _json.load(open(opt("--코드표", ""), encoding="utf-8")) if "--코드표" in a else None
+STRUM = float(opt("--긁기", "2.0")); RMODE = opt("--오른손", "스트로크"); NOTE = float(opt("--음", str(CODE["아르페지오_초당"]) if CODE else "5")); PLUCK = float(opt("--튕김", "0.7"))   # --오른손 스트로크|아르페지오 (사용자 2026-11-29 '아르페지오, 스트로크도')
 hands(None)
 _e = G.matrix_world.inverted() @ W("ForeArm.R"); print(f"  오른 팔꿈치 (기타 기준) 길이 {_e.x:.3f} 위아래 {_e.y:+.3f} 앞뒤 {_e.z - ZT:+.3f} — 위쪽 가장자리는 위아래 +0.15~0.20, 앞판 0")
 if opt("--끈", "있음") == "있음":                                  # 가죽 끈 — 어깨에 걸쳐 등으로 (사용자 2026-11-29 '없애고' → '어깨에 걸치도록 다시')
@@ -428,7 +444,7 @@ if os.environ.get("DBG_HIDE"):
 cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); sc.collection.objects.link(cam); sc.camera = cam
 os.makedirs(folder, exist_ok=True)
 if VIDEO:                                                          # 장마다 손을 다시 맞추고 상반신 구도로 찍음 → f0000.png …
-    FPS = 24; N = int(float(opt("--초", "4")) * FPS); i0, i1 = int(opt("--시작장", "0")), int(opt("--끝장", str(N)))
+    FPS = 24; N = int(float(opt("--초", str(CODE["길이초"]) if CODE else "4")) * FPS); i0, i1 = int(opt("--시작장", "0")), int(opt("--끝장", str(N)))
     ORBIT = opt("--구도", "상반신") == "오르빗"
     if ORBIT: cam.data.lens = 40
     if opt("--구도", "상반신") == "손":                               # 두 손 가까이 (사용자 2026-11-29 '손 가까이 찍어서 아르페지오')
