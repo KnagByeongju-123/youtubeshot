@@ -36,11 +36,17 @@ for blk in cfg["부르기"]:                                                    
         en = np.log(sp[fs:fe].sum(1) + 1e-12) if fe > fs else np.zeros(1)
         on = next((q for q in range(fe - fs) if f0[fs + q] > 0 and en[q] > en.max() - 2.0), 0) * FP / 1000
         cons = min(max(on + 0.02, 0.03), 0.12, 0.5 * (t1 - t0))
+        lastch = syl[k - 1][0][-1]
+        has_coda = "가" <= lastch <= "힣" and (ord(lastch) - 0xAC00) % 28 != 0
+        coda = min(0.07, 0.3 * (s1 - s0 - cons), 0.25 * (t1 - t0)) if has_coda else 0.0
         b0 = starts[gi]; b1 = starts[gi + 1] if gi + 1 < len(starts) else endb
         seg = [(max(a_, b0), min(e_, b1), m) for a_, e_, m in notes if e_ > b0 and a_ < b1] or [(b0, b1, 67)]
         for fi in range(int(t0 * 1000 / FP), min(NF, int(t1 * 1000 / FP))):
             tau = fi * FP / 1000; d = tau - t0
-            ss = s0 + d if d < cons else s0 + cons + (d - cons) * (s1 - s0 - cons) / max(t1 - t0 - cons, 1e-3)
+            # 받침(끝 자음)은 끝에 원래 길이로: 받침 있는 한글 음절이면 마지막 coda 초는 늘리지 않음 (받침까지 늘어나 '기이이일'처럼 뭉개졌음)
+            if d < cons: ss = s0 + d
+            elif d > (t1 - t0) - coda: ss = s1 - ((t1 - t0) - d)
+            else: ss = s0 + cons + (d - cons) * (s1 - s0 - cons - coda) / max(t1 - t0 - cons - coda, 1e-3)
             si = min(len(f0) - 1, int(ss * 1000 / FP)); sp_out[fi] = sp[si]; ap_out[fi] = ap[si]
             beat = tau / BEAT; cur = next((m for a_, e_, m in seg if a_ <= beat < e_), seg[-1][2]); idx = [i for i, x in enumerate(seg) if x[2] == cur]
             target = np.log2(hz(cur))
