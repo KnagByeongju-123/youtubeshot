@@ -589,7 +589,14 @@ CHORD_SHAPES = {"Gm": (3.0, {"Index": 0.80, "Middle": 0.85, "Ring": 0.75, "Littl
                 "Cm": (3.5, {"Index": 0.90, "Middle": 0.80, "Ring": 0.70, "Little": 0.50}, 0.004),
                 "Bb": (1.5, {"Index": 0.85, "Middle": 0.75, "Ring": 0.85, "Little": 0.80}, 0.012),
                 "Eb": (6.0, {"Index": 0.85, "Middle": 0.75, "Ring": 0.85, "Little": 0.80}, 0.006),
-                "F": (1.0, {"Index": 0.90, "Middle": 0.80, "Ring": 0.70, "Little": 0.60}, 0.010)}
+                "F": (1.0, {"Index": 0.90, "Middle": 0.80, "Ring": 0.70, "Little": 0.60}, 0.010),
+                # 샹송 왈츠 화음 (사용자 2026-11-29 「가을 다리 밑 왈츠」): 낮은 칸 열린 화음 모양
+                "Am": (1.5, {"Index": 0.75, "Middle": 0.90, "Ring": 0.90, "Little": 0.40}, 0.004),
+                "Dm": (2.5, {"Index": 0.70, "Middle": 0.85, "Ring": 0.95, "Little": 0.45}, 0.010),
+                "G7": (2.5, {"Index": 0.65, "Middle": 0.90, "Ring": 0.60, "Little": 0.85}, 0.002),
+                "C": (2.0, {"Index": 0.80, "Middle": 0.90, "Ring": 0.95, "Little": 0.40}, 0.006),
+                "E7": (1.5, {"Index": 0.70, "Middle": 0.90, "Ring": 0.50, "Little": 0.45}, 0.000),
+                "C7": (2.5, {"Index": 0.80, "Middle": 0.90, "Ring": 0.95, "Little": 0.75}, 0.006)}
 import json as _json
 CODE = _json.load(open(opt("--코드표", ""), encoding="utf-8")) if "--코드표" in a else None
 STRUM = float(opt("--긁기", "2.0")); RMODE = opt("--오른손", "스트로크"); NOTE = float(opt("--음", str(CODE["아르페지오_초당"]) if CODE else "5")); PLUCK = float(opt("--튕김", "0.7"))   # --오른손 스트로크|아르페지오 (사용자 2026-11-29 '아르페지오, 스트로크도')
@@ -684,7 +691,7 @@ def feel_eyes(t):
     if not NOTES_ or not CODE: return 0.0
     bt = CODE["박초"]; b = t / bt; v = 0.0
     for s_, e_, _ in NOTES_:
-        if s_ >= 16 and (e_ - s_) >= 0.75 and s_ + 0.25 <= b < e_ + 0.2:          # 긴 음: 시작 0.25박 뒤부터 감고, 끝나고 0.2박 동안 뜸
+        if s_ >= 16 and (e_ - s_) >= float(opt("--눈감기박", "0.75")) and s_ + 0.25 <= b < e_ + 0.2:          # 긴 음: 시작 0.25박 뒤부터 감고, 끝나고 0.2박 동안 뜸
             v = max(v, min(1.0, (b - s_ - 0.25) / 0.35) if b < e_ else max(0.0, 1 - (b - e_) / 0.2))
     if 8.0 <= b < 11.5: v = max(v, min(1.0, (b - 8.0) / 0.6) if b < 11.0 else max(0.0, 1 - (b - 11.0) / 0.5))   # 전주에서 한 번
     return 0.85 * v
