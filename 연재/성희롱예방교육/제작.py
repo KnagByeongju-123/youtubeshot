@@ -240,7 +240,7 @@ def join():
         for i in range(len(J["조각"])): f.write(f"file '조각_{i:02d}.mp4'\n")
     outp = os.path.join(HERE, "성희롱예방교육_시험.mp4")
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-i", os.path.join(HERE, "나레이션.mp3"),
-                    "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-shortest", "-movflags", "+faststart", outp], check=True)
+                    "-map", "0:v", "-map", "1:a"] + (["-vf", "scale=480:270", "-c:v", "libx264", "-crf", "27", "-preset", "slow", "-pix_fmt", "yuv420p"] if os.environ.get("작게") else ["-c:v", "copy"]) + ["-c:a", "aac", "-b:a", "96k", "-shortest", "-movflags", "+faststart", outp], check=True)
     print("→", outp)
 
 
