@@ -138,7 +138,9 @@ for p_ in Bj["meshes"][0]["primitives"][1:]:
 sk = Bj["skins"][0]; ibm = np.stack([np.linalg.inv(world(q)) for q in sk["joints"]]).transpose(0, 2, 1).reshape(-1, 16).astype(np.float32)
 Bv[Bj["accessors"][sk["inverseBindMatrices"]]["bufferView"]] = ibm.tobytes()
 # 손 그림: 줄 모델 그림을 받을 모델 손 살색에 맞춤
-skinB = np.median(B["col"][np.isin(B["dom"], [B["names"].index(f"Hand.{s}") for s in "LR"]) & ~B["white"]], 0)
+_hb = np.isin(B["dom"], [B["names"].index(f"Hand.{s}") for s in "LR"]) & ~B["white"]
+_c = B["col"].astype(float); _sk = _hb & (_c[:, 0] > 90) & (_c[:, 0] > _c[:, 1] + 6) & (_c[:, 1] > _c[:, 2] - 4)   # 살색다운 점만 (손 뼈 무게가 소매 끝 천까지 잡혀 어두운 외투 색이 섞였음 — 여자아나운서3, 2026-11-29)
+skinB = np.median(B["col"][_sk if _sk.sum() > 50 else _hb], 0); print("  받을 모델 손 살색", np.round(skinB), "점", int(_sk.sum()))
 skinA = np.median(A["col"][np.isin(A["dom"], [A["names"].index(f"Hand.{s}") for s in "LR"]) & ~A["white"]], 0)
 gain = skinB / np.maximum(skinA, 1); print("  손 그림 색 맞춤 배율", np.round(gain, 3))
 from PIL import ImageDraw, ImageFilter

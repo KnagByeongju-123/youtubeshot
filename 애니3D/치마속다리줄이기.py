@@ -60,7 +60,25 @@ def apply(arr):
 if "--보기" in a:
     print("고를 점", int(sel.sum()))
 # 치마 무게(--치마무게, 기본 켬): 가운데 쪽 치마 점이 왼다리·오른다리 무게를 반씩 나눠 갖게 — 한 다리만 따라가 치마 앞이 뒤로 끌려가며 벌어지던 것 막기
-if "--무게그대로" not in a:
+if "--스판" in a:
+    # 스판 치마(사용자 2026-11-29 '치마는 스판 있는 것으로'): 치마 점이 아래로 갈수록 허벅지를 따라감 — 허리는 골반(Hips), 치마 끝은 그쪽 다리,
+    # 가운데는 두 다리를 좌우 위치에 따라 부드럽게 섞음 → 다리를 들거나 벌리면 치마가 늘어나며 따라가 다리가 뚫고 나오지 않음
+    vg = {g.name: g.index for g in o.vertex_groups}
+    gH = vg.get("Hips"); gL = vg.get("UpperLeg.L"); gR = vg.get("UpperLeg.R")
+    xL = legs["L"][0][0]; hwid = abs(legs["L"][0][0] - legs["R"][0][0]) / 2
+    ztop = zhip + float(opt("--허리", 0.07)); FOL = opt("--따라감", 0.95)
+    sk = dark & (W[:, 2] < ztop) & (W[:, 2] > hem - 0.015) & (np.abs(W[:, 0]) < hwid + 0.16)
+    n_ = 0
+    for vi in map(int, np.where(sk)[0]):
+        z_, x_ = W[vi, 2], W[vi, 0]
+        g_ = float(np.clip((ztop - z_) / (ztop - hem), 0, 1)) ** 0.8 * FOL
+        sd = float(np.clip(x_ / (hwid * opt("--가름", 1.2)), -1, 1)) * np.sign(xL); sd = sd * (1.5 - 0.5 * sd * sd)   # 부드럽게 (smoothstep 꼴)
+        wl, wr = g_ * (0.5 + 0.5 * sd), g_ * (0.5 - 0.5 * sd)
+        v = me.vertices[vi]
+        for gi in [g.group for g in v.groups]: o.vertex_groups[gi].remove([vi])
+        o.vertex_groups[gH].add([vi], 1 - g_, "REPLACE"); o.vertex_groups[gL].add([vi], wl, "REPLACE"); o.vertex_groups[gR].add([vi], wr, "REPLACE"); n_ += 1
+    print("스판 치마 무게:", n_, "점 (허리 z %.3f, 치마 끝 z %.3f)" % (ztop, hem))
+elif "--무게그대로" not in a:
     vg = {g.name: g.index for g in o.vertex_groups}
     pairs = [(vg.get(f"UpperLeg.L"), vg.get(f"UpperLeg.R")), (vg.get(f"LowerLeg.L"), vg.get(f"LowerLeg.R"))]
     sk = dark & (W[:, 2] < zhip) & (W[:, 2] > hem - 0.01)
