@@ -54,6 +54,31 @@ if "--옛커프스지움" in sys.argv:   # 몸에 붙어 있던 원래 흰 커�
         kill |= alive & (np.linalg.norm(cen0 - h, axis=1) < 0.1) & (t > -0.06) & (t < 0.04) & (white[I0].sum(1) >= 2)
     I0[kill] = I0[kill][:, :1]; a0 = j["accessors"][pr0["indices"]]; v[a0["bufferView"]] = I0.reshape(-1).astype(COMP[a0["componentType"]]).tobytes()
     print(f"  원래 흰 커프스 면 {int(kill.sum())}개 지움")
+    # 지운 자리 소매 안쪽 가장자리(열린 모서리)를 매끈한 곡선으로: 테두리 점끼리만 이웃 평균 (톱니처럼 보였음)
+    alive = ~((I0[:, 0] == I0[:, 1]) & (I0[:, 1] == I0[:, 2])); IA = I0[alive]
+    _, g0 = np.unique(np.round(P0 * 2e4).astype(np.int64), axis=0, return_inverse=True); g0 = g0.reshape(-1); G0 = g0.max() + 1
+    E0 = np.sort(np.concatenate([g0[IA][:, [0, 1]], g0[IA][:, [1, 2]], g0[IA][:, [2, 0]]]), 1); E0 = E0[E0[:, 0] != E0[:, 1]]
+    ue, ce = np.unique(E0, axis=0, return_counts=True); bd = ue[ce == 1]
+    gp0 = np.zeros((G0, 3)); np.add.at(gp0, g0, P0); gp0 /= np.bincount(g0, minlength=G0)[:, None]
+    nearw = np.zeros(G0, bool)
+    for s in "LR": nearw |= np.linalg.norm(gp0 - JP[f"Hand.{s}"], axis=1) < 0.1
+    bd = bd[nearw[bd[:, 0]] & nearw[bd[:, 1]]]
+    nb = {}
+    for a_, b_ in bd: nb.setdefault(int(a_), []).append(int(b_)); nb.setdefault(int(b_), []).append(int(a_))
+    ks = np.array(list(nb)); orig = gp0[ks].copy(); pos_ = {k: gp0[k].copy() for k in ks}
+    for _ in range(40):
+        new_ = {k: 0.5 * pos_[k] + 0.5 * np.mean([pos_[q] for q in nb[k]], 0) for k in ks}; pos_ = new_
+    for k in ks: gp0[k] = pos_[k]
+    # 테두리 바로 안쪽 2줄도 따라오게 (테두리만 옮기면 가장자리 면이 꺾임)
+    moveg = np.zeros((G0, 3)); moveg[ks] = gp0[ks] - orig
+    EA = np.concatenate([E0, E0[:, ::-1]])
+    for _ in range(2):
+        acc = np.zeros((G0, 3)); cnt = np.zeros(G0); np.add.at(acc, EA[:, 0], moveg[EA[:, 1]]); np.add.at(cnt, EA[:, 0], 1)
+        inner = (cnt > 0) & ~np.isin(np.arange(G0), ks) & nearw & (np.linalg.norm(moveg, axis=1) == 0)
+        moveg[inner] = 0.5 * acc[inner] / cnt[inner, None]
+    P0 = P0 + moveg[g0]
+    a1 = j["accessors"][at0["POSITION"]]; arr = P0.astype(np.float32); v[a1["bufferView"]] = arr.tobytes(); a1["min"] = arr.min(0).tolist(); a1["max"] = arr.max(0).tolist()
+    print(f"  소매 안쪽 가장자리 점 {len(ks)}개를 매끈하게")
 if "--칠안함" in sys.argv: save(j, v, dst); print("→", dst, "(외투 그림은 그대로)"); sys.exit(0)
 # 2) 몸 커프스 천 그림 정리
 pr = j["meshes"][0]["primitives"][0]; at = pr["attributes"]
