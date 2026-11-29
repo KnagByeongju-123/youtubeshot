@@ -88,8 +88,9 @@ if "--배경벽" in a:
     ring = [(bm_.verts.new((WR * math.sin(2 * math.pi * k / seg), -WR * math.cos(2 * math.pi * k / seg), 0)), bm_.verts.new((WR * math.sin(2 * math.pi * k / seg), -WR * math.cos(2 * math.pi * k / seg), WH))) for k in range(seg + 1)]
     for k in range(seg):
         f_ = bm_.faces.new((ring[k][0], ring[k + 1][0], ring[k + 1][1], ring[k][1]))
-        pp = lambda t: 1 - abs((t % 2.0) - 1)                               # 0→1→0 (거울로 번갈아)
+        pp = (lambda t: 1 - abs((t % 2.0) - 1)) if opt("--벽거울", "예") == "예" else (lambda t: t % 1.0)   # 거울로 번갈아 / 그대로 이어서(파노라마)
         u0, u1 = pp(k / seg * WN), pp((k + 1) / seg * WN)
+        if u1 < u0 and opt("--벽거울", "예") != "예": u1 = 1.0
         for lp, uv in zip(f_.loops, ((u0, 0), (u1, 0), (u1, 1), (u0, 1))): lp[uvl].uv = uv
     for f_ in bm_.faces:                                                      # 면 방향 = 안쪽(주인공 쪽)
         if f_.normal.dot(-f_.calc_center_median().copy().to_2d().to_3d()) < 0: f_.normal_flip()
