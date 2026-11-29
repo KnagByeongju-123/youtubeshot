@@ -40,6 +40,7 @@ bpy.ops.import_scene.gltf(filepath=glb)
 objs = [o for o in sc.objects if o.name != "Plane"]; arm = next(o for o in objs if o.type == "ARMATURE")
 for o in objs:
     if o.name.startswith("Icosphere"): o.hide_render = True
+# (구두·머리카락 그림 자리는 의상 색 바꾸기에서 뺌 — 머리카락이 주황 얼룩으로 물들었음, 2026-11-29)
 # 발이 구두 밖으로 나오지 않게 (사용자 2026-11-29 '구두 바깥으로 발이 나오지 않게 발을 살짝 줄여'): 발 뼈 무게가 큰 점 중 살색 점을
 #   발 단면 가운데 쪽으로 --발줄임 배(기본 0.9, 발 길이 방향은 그대로). 구두 그림 자리는 의상 색 바꾸기에서 뺌(남색 구두가 붉게 물들었음)
 SHOE_UV = None
@@ -47,10 +48,11 @@ import numpy as np
 for o in objs:
     if o.type != "MESH" or not o.data.materials or len(o.data.vertices) < 100000: continue
     me0 = o.data; vgn = {g.index: g.name for g in o.vertex_groups}; nv = len(me0.vertices)
-    side = np.zeros(nv, np.int8)
+    side = np.zeros(nv, np.int8); headw = np.zeros(nv)
     for v in me0.vertices:
         for g in v.groups:
             if g.weight > 0.5 and vgn[g.group] in ("Foot.L", "Foot.R"): side[v.index] = 1 if vgn[g.group] == "Foot.L" else 2
+            if vgn[g.group] == "Head": headw[v.index] += g.weight
     if not side.any(): continue
     im0 = next((nd.image for nd in o.data.materials[0].node_tree.nodes if nd.type == "TEX_IMAGE" and nd.image and nd.image.colorspace_settings.name == "sRGB"), None)
     if im0 is None: continue
@@ -60,6 +62,9 @@ for o in objs:
     fl = side[lv0] > 0; ux = np.clip((uv0[:, 0] * tw_).astype(int), 0, tw_ - 1); uy = np.clip((uv0[:, 1] * th_).astype(int), 0, th_ - 1)
     SHOE_UV = np.zeros((th_, tw_), bool); SHOE_UV[uy[fl], ux[fl]] = True
     for _ in range(4): SHOE_UV = SHOE_UV | np.roll(SHOE_UV, 1, 0) | np.roll(SHOE_UV, -1, 0) | np.roll(SHOE_UV, 1, 1) | np.roll(SHOE_UV, -1, 1)
+    hl = headw[lv0] > float(opt("--머리무게", "0.95")); HM = np.zeros((th_, tw_), bool); HM[uy[hl], ux[hl]] = True      # 머리카락 자리: 머리 뼈만 따르는 점(옷깃은 목·가슴이 섞여 빠짐), 조금만 넓힘
+    for _ in range(2): HM = HM | np.roll(HM, 1, 0) | np.roll(HM, -1, 0) | np.roll(HM, 1, 1) | np.roll(HM, -1, 1)
+    SHOE_UV |= HM
     col_ = tp[uy, ux]; vc = np.zeros((nv, 3)); cnt_ = np.zeros(nv); np.add.at(vc, lv0, col_); np.add.at(cnt_, lv0, 1); vc /= np.maximum(cnt_, 1)[:, None]
     skin = (vc.max(1) > 0.4) & (vc[:, 0] > vc[:, 2] * 1.1)
     co0 = np.empty(nv * 3, np.float32); me0.vertices.foreach_get("co", co0); co0 = co0.reshape(-1, 3)
@@ -118,7 +123,7 @@ if opt("--의상", "0") in OUTFITS:
                 mx, mn = rgb.max(1), rgb.min(1); dlt = mx - mn; sat = np.where(mx > 1e-4, dlt / np.maximum(mx, 1e-4), 0)
                 r_, g_, b_ = rgb[:, 0], rgb[:, 1], rgb[:, 2]; hue = np.zeros(len(rgb), np.float32); dd = np.maximum(dlt, 1e-6)
                 hue = np.where(mx == r_, (g_ - b_) / dd % 6, np.where(mx == g_, (b_ - r_) / dd + 2, (r_ - g_) / dd + 4)) * 60
-                m = ((hue >= 195) & (hue <= 255) & (sat > 0.12) & (mx > 0.03)).astype(np.float32)
+                m = ((hue >= 195) & (hue <= 255) & (sat > 0.12) & (mx > 0.03) & ~((sat < 0.32) & (mx < 0.10))).astype(np.float32)   # 어둡고 흐린 푸른 기(머리카락)는 빼고 옷의 남색만
                 if SHOE_UV is not None and SHOE_UV.size == len(m): m *= ~SHOE_UV.reshape(-1)          # 구두는 그대로
                 if m.mean() < 0.02: continue
                 lum = rgb.mean(1); med = float(np.median(lum[m > 0.5])); fac = np.clip((lum / max(med, 1e-3)) ** 0.7, 0.45, 1.6)
