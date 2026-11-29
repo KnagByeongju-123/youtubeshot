@@ -23,5 +23,6 @@ $BPY -I 애니3D/glb_입모양늘리기.py $W/b6.glb $W/b7.glb
 $BPY -I 애니3D/glb_이넣기.py $W/b7.glb $W/b8.glb
 $BPY -I 애니3D/glb_손크기.py $W/b8.glb $W/b9.glb --크기 0.88
 $PY 애니3D/glb_어깨다듬기.py $W/b9.glb $W/c1.glb --반경 0.26 --번 150
-$PY 애니3D/glb_부분다듬기.py $W/c1.glb $OUT --사이 Shoulder,UpperArm --반경 0.06 --번 30
+$PY 애니3D/glb_부분다듬기.py $W/c1.glb $W/c2.glb --사이 Shoulder,UpperArm --반경 0.11 --번 80   # 가운데가 몸속 깊이라 반경 0.06 이면 살에 안 닿음(0개)
+$PY 애니3D/glb_부분다듬기.py $W/c2.glb $OUT --사이 UpperArm,UpperArm --반경 0.09 --번 60
 echo "완성 → $OUT"
