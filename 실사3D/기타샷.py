@@ -495,6 +495,11 @@ if (SIT or "--꼬기단계" in a) and opt("--무릎다듬기", "0.6") != "0":
             wr_ = np.where(wu[:, 1] < 0.97, 1.0, float(opt("--허벅지다듬기", "0.7"))) * kR_
             for i_ in np.where(wr_ > 0.01)[0]: kg.add([int(i_)], float(wr_[i_]), "ADD")
             tot += int((wr_ > 0.01).sum())
+        # 같은 자리 겹친 점(그림 이음매에서 갈라진 점)을 하나로 — 갈라진 채로 펴면 다리 살에 금이 가듯 갈라졌음 (사용자 2026-11-30 '다리살 갈라짐 수정')
+        import bmesh as _bm3
+        bmw = _bm3.new(); bmw.from_mesh(o.data); nb_ = len(bmw.verts); dl_ = bmw.verts.layers.deform.active; kgi = kg.index
+        _bm3.ops.remove_doubles(bmw, verts=[v_ for v_ in bmw.verts if dl_ is not None and v_[dl_].get(kgi, 0) > 0], dist=1e-6)   # 다듬는 곳만 (발·구두까지 합치면 구두가 구겨졌음)
+        bmw.to_mesh(o.data); o.data.update(); print(f"  겹친 점 {nb_ - len(bmw.verts)}개 합침"); bmw.free()
         cs = o.modifiers.new("무릎다듬기", "CORRECTIVE_SMOOTH"); cs.vertex_group = "무릎다듬기"; cs.factor = float(opt("--무릎다듬기", "0.6"))
         cs.iterations = int(opt("--무릎반복", "12")); cs.smooth_type = "LENGTH_WEIGHTED"; cs.rest_source = "ORCO"; cs.use_pin_boundary = False
         print(f"  무릎 다듬기: 살 {tot}점")
@@ -999,6 +1004,9 @@ for shot in SHOTS:
     elif shot in ("앉음", "앉음옆"):                                  # 앉은 전신 (벤치까지) — 앞 / 왼쪽 앞 40°
         zc = ((FLOOR if SIT else 0.0) + 1.62) / 2; an = math.radians(0 if shot == "앉음" else 40)
         cam.data.lens = 40; cam.location = (3.3 * math.sin(an), -3.3 * math.cos(an), zc + 0.2); tgt = V((0.0, -0.1, zc))
+    elif shot in ("치마", "치마오른", "치마왼"):                         # 치마·허벅지 가까이 (앉은 자세 확인)
+        kc = (W("UpperLeg.L") + W("LowerLeg.L") + W("UpperLeg.R") + W("LowerLeg.R")) / 4
+        cam.data.lens = 50; cam.location = kc + {"치마": V((0, -1.1, 0.25)), "치마오른": V((-0.9, -0.7, 0.25)), "치마왼": V((0.9, -0.7, 0.25))}[shot]; tgt = kc
     elif shot in ("발", "발안"):                                         # 발 가까이 (구두 확인): 발 = 왼쪽 앞에서, 발안 = 오른발 안쪽(왼쪽 옆)에서
         fc = (W("Foot.L") + W("Foot.R")) / 2; cam.data.lens = 60; cam.location = fc + ({"발": V((0.5, -0.8, 0.15)), "발안": V((0.9, -0.15, 0.1))}[shot]); tgt = fc + V((0, 0, -0.03))
     elif shot in ("다리", "다리옆", "다리위"):                           # 꼰 다리 가까이 (겹쳐 파고드는지 확인)
