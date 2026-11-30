@@ -25,6 +25,7 @@ case $N in
   15) S=1344; E=1488; G=$G1; WHO="$P1"; MODE="--구도 손";;              # 1번 손 가까이
   *) echo "조각 번호는 1~15"; exit 1;;
 esac
+[ -n "$LIMIT" ] && E=$(($S + $LIMIT))   # 시험용: 앞 몇 장만
 L=$(rng $S $E)
 if [ $N -le 7 ]; then
   $GS $G4 $T/a $P4 $COM $DUO --카메라옆 0.55 --장목록 $L > $T/la.txt 2>&1
