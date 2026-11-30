@@ -246,7 +246,8 @@ if opt("--조명", "렘브란트") == "무대":
     spot("역광", (0.9, 2.0, 3.3), SPW * float(opt("--역광", "0.8")), 24, (0, 0, 1.35), color=(0.65, 0.78, 1.0))
     area("무대보조", (1.9, -2.2, 1.3), SPW * 0.012, 2.0, aim=(0, 0, 1.3), color=(0.9, 0.94, 1.0))
     bpy.ops.mesh.primitive_plane_add(size=16, location=(0, 0, 0)); fl_ = bpy.context.object; fm_ = bpy.data.materials.new("무대바닥"); fm_.use_nodes = True
-    fb_ = fm_.node_tree.nodes["Principled BSDF"]; fb_.inputs["Base Color"].default_value = (0.035, 0.03, 0.028, 1); fb_.inputs["Roughness"].default_value = float(opt("--바닥거칠기", "0.35"))   # 배경벽 앞에선 0.85 (반짝이는 바닥에 벽 그림이 비쳐 소용돌이 얼룩처럼 보였음); fl_.data.materials.append(fm_)
+    fb_ = fm_.node_tree.nodes["Principled BSDF"]; fb_.inputs["Base Color"].default_value = (0.035, 0.03, 0.028, 1); fb_.inputs["Roughness"].default_value = float(opt("--바닥거칠기", "0.35")); fl_.data.materials.append(fm_)   # 배경벽 앞에선 0.85 (반짝이는 바닥에 벽 그림이 비쳐 소용돌이 얼룩처럼 보였음)
+    if "--바닥무광" in a: fb_.inputs["Roughness"].default_value = 1.0; fb_.inputs["Specular IOR Level"].default_value = 0.05   # 반사 없는 무대 바닥 (배경막이 비쳐 가로 띠가 생겼음)
     if opt("--무대바닥", "") == "마루":                               # 한옥 마루처럼 짙은 나무 널판 (사용자 2026-11-30 '고급스럽게', 한옥마을 배경)
         nt_f = fm_.node_tree; tcf = nt_f.nodes.new("ShaderNodeTexCoord"); mpf = nt_f.nodes.new("ShaderNodeMapping"); mpf.inputs["Scale"].default_value = (0.8, 6.0, 1.0)
         bk = nt_f.nodes.new("ShaderNodeTexBrick"); bk.inputs["Color1"].default_value = (0.16, 0.075, 0.03, 1); bk.inputs["Color2"].default_value = (0.11, 0.05, 0.02, 1)
@@ -1093,6 +1094,11 @@ if VIDEO:                                                          # 장마다 �
             cam.location = (3.4 * math.sin(an), -3.4 * math.cos(an), 1.35)
             cam.rotation_euler = (V((0, 0, 0.98)) - cam.location).to_track_quat("-Z", "Y").to_euler(); cam.location += offc_
         if not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론"): cam.location = CAMB + offc_
+        if "--카메라이동" in a and not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론", "손"):   # 광고처럼 다가가기·물러나기 (사용자 2026-11-30 '촬영 기법은 광고처럼 다이나믹')
+            for seg_ in opt("--카메라이동", "").split(","):                  #   "시작초-끝초:거리1>거리2" 여럿 (거리 = 카메라뒤 m), 구간 안에서 부드럽게(smoothstep)
+                tr_, dd_ = seg_.split(":"); t0_, t1_ = (float(x_) for x_ in tr_.split("-")); d0_, d1_ = (float(x_) for x_ in dd_.split(">"))
+                if t0_ <= i / FPS <= t1_:
+                    u_ = (i / FPS - t0_) / max(t1_ - t0_, 1e-3); u_ = u_ * u_ * (3 - 2 * u_); cam.location.y = -(d0_ + (d1_ - d0_) * u_)
         if FLOOR_BL[0]:                                                     # 카메라가 높을수록 발밑 풀 조각 자리를 넓힘 (드론 높이에서 비춘 바닥이 소용돌이처럼 보였음)
             bl_, rn_ = FLOOR_BL[0]; rr_ = rn_ + max(0.0, cam.location.z - 1.6) * 4.5
             bl_.inputs["From Min"].default_value = rr_ * 0.35; bl_.inputs["From Max"].default_value = rr_ * 1.2
