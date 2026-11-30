@@ -198,6 +198,13 @@ if opt("--의상", "0") in OUTFITS:
                 m = ((hue >= 195) & (hue <= 255) & (sat > 0.12) & (mx > 0.03) & ~((sat < 0.32) & (mx < 0.10))).astype(np.float32)   # 어둡고 흐린 푸른 기(머리카락)는 빼고 옷의 남색만
                 if SHOE_UV is not None and SHOE_UV.size == len(m): m *= ~SHOE_UV.reshape(-1)          # 구두는 그대로
                 if m.mean() < 0.02: continue
+                if "--옷주름" in a:                    # 옷 남색 둘레(5px 안)의 거의 검은 주름·구김 자국도 같은 색으로 — 밝은 옷(카키)에서 검게 찢어진 자국처럼 보였음 (사용자 2026-11-30 1번 상반신)
+                    m2 = m.reshape(h_, w_); dil = m2.copy()
+                    for dy_ in range(-5, 6):
+                        for dx_ in range(-5, 6): dil = np.maximum(dil, np.roll(np.roll(m2, dy_, 0), dx_, 1))
+                    dk = ((dil.reshape(-1) > 0) & (m < 0.5) & (mx < 0.14) & (sat < 0.6)).astype(np.float32)
+                    if SHOE_UV is not None and SHOE_UV.size == len(dk): dk *= ~SHOE_UV.reshape(-1)
+                    m = np.maximum(m, dk); print(f"  옷 주름 자국 {dk.mean() * 100:.2f}% 도 바꿈")
                 lum = rgb.mean(1); med = float(np.median(lum[m > 0.5])); fac = np.clip((lum / max(med, 1e-3)) ** 0.7, 0.45, 1.6)
                 rng = np.random.default_rng(3); n_ = rng.normal(0, 1, (h_, w_)).astype(np.float32)
                 n_ = (n_ + np.roll(n_, 1, 0) + np.roll(n_, 1, 1) + np.roll(n_, -1, 0) + np.roll(n_, -1, 1)) / 5        # 트위드 결: 작은 얼룩
@@ -258,6 +265,8 @@ if opt("--조명", "렘브란트") == "무대":
         nt_f.links.new(bk.outputs["Color"], mxf.inputs[6]); nt_f.links.new(wvf.outputs["Color"], mxf.inputs[7]); nt_f.links.new(mxf.outputs[2], fb_.inputs["Base Color"])
         fb_.inputs["Roughness"].default_value = float(opt("--바닥거칠기", "0.8")); fb_.inputs["Specular IOR Level"].default_value = 0.2   # 반질하면 밝은 배경이 거울처럼 비쳤음
     if "--카메라옆" in a: fl_.location.x += float(opt("--카메라옆", "0"))   # 바닥 무늬도 카메라와 같이 (합친 이음매 막기)
+    for o_ in bpy.data.objects:                                         # 무대 바닥이 그림자를 받으므로 발밑 투명 원판(그림자만 받는 판)은 끔 — 그 판을 통해 바닥 아래 배경막이 비쳐 보였음 (2026-11-30)
+        if o_.type == "MESH" and o_.is_shadow_catcher: o_.hide_render = True        # 조명도 is_shadow_catcher 가 켜져 있어 함께 꺼졌었음(사람이 검게)
     if opt("--안개", "0.012") != "0":
         bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 2.5)); fog = bpy.context.object; fog.scale = (9, 9, 5); fog.name = "안개"
         vm = bpy.data.materials.new("안개"); vm.use_nodes = True; nt_ = vm.node_tree; nt_.nodes.remove(nt_.nodes["Principled BSDF"])
@@ -1068,6 +1077,8 @@ def body_move(t):
     if MV["판"][0] and GPROJ is None: MV["판"][0].location = MV["판"][1] + V((off.x, off.y, 0))
     bpy.context.view_layer.update(); CUR_OFF[0] = off.copy(); return off
 DECO = None
+if os.environ.get("OBJLIST"):                                       # 고치기용: 장면 물체 목록
+    for o_ in sc.objects: print("물체", o_.name, o_.type, "숨김" if o_.hide_render else "", "그림자판" if o_.is_shadow_catcher else "", tuple(round(x_, 2) for x_ in o_.location), tuple(round(x_, 2) for x_ in o_.dimensions))
 if "--청사초롱" in a or "--홀로그램" in a:                         # 무대 공간 채우기: 떠다니는 청사초롱 + 홀로그램 문양 (사용자 2026-11-30, 실사3D/무대장식.py)
     import importlib.util as _iu
     _sp = _iu.spec_from_file_location("무대장식", os.path.join(os.path.dirname(os.path.abspath(__file__)), "무대장식.py")); DECO = _iu.module_from_spec(_sp); _sp.loader.exec_module(DECO)
