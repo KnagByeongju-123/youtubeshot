@@ -270,7 +270,9 @@ if "--무대배경" in a:
     bpy.ops.mesh.primitive_plane_add(size=1, location=(float(opt("--카메라옆", "0")), BY_, BH_ / 2 + float(opt("--막높이", "0")))); bd_ = bpy.context.object; bd_.name = "배경막"
     bd_.rotation_euler = (math.pi / 2, 0, 0); bd_.scale = (BW_, BH_, 1); bd_.visible_shadow = False
     bm_m = bpy.data.materials.new("배경막"); bm_m.use_nodes = True; nb = bm_m.node_tree; pb_ = nb.nodes["Principled BSDF"]; ti_b = nb.nodes.new("ShaderNodeTexImage"); ti_b.image = _bi; ti_b.extension = "EXTEND"
-    nb.links.new(ti_b.outputs["Color"], pb_.inputs["Base Color"]); nb.links.new(ti_b.outputs["Color"], pb_.inputs["Emission Color"]); pb_.inputs["Emission Strength"].default_value = float(opt("--막빛", "0.9")); pb_.inputs["Roughness"].default_value = 0.9
+    hs_b = nb.nodes.new("ShaderNodeHueSaturation"); hs_b.inputs["Saturation"].default_value = float(opt("--막채도", "0.7")); hs_b.inputs["Value"].default_value = float(opt("--막밝기", "0.85"))   # 배경이 너무 진했음 (사용자 2026-11-30)
+    nb.links.new(ti_b.outputs["Color"], hs_b.inputs["Color"])
+    nb.links.new(hs_b.outputs["Color"], pb_.inputs["Base Color"]); nb.links.new(hs_b.outputs["Color"], pb_.inputs["Emission Color"]); pb_.inputs["Emission Strength"].default_value = float(opt("--막빛", "0.6")); pb_.inputs["Roughness"].default_value = 0.9
     bd_.data.materials.append(bm_m)
 if "--배경벽" in a:
     # 주인공을 빙 둘러싼 반투명 그림 벽 (사용자 2026-11-29 '위스키다르 가는 길처럼 주인공 주변에 벽으로 반투명 그림이 둘러 있는')
