@@ -3,7 +3,7 @@
    2) 받을 모델에서 목 중간(--자름, 목→머리 뼈 길이의 비율) 위의 머리 살(머리·턱·얼굴 뼈가 가장 센 점)을 지움 — 모든 재질 조각에서
    3) 줄 모델 머리 살(머리 뼈 쪽이 가장 센 점: 얼굴·머리카락, 자름보다 --겹침 m 아래부터)을 겉면 그림째 'Head_Graft' 부품으로 붙임.
       뼈는 같은 이름(Head·Neck·Jaw), 없으면 Head. 그림 색은 받을 모델 목 살색에 맞춤
-   사용: python 애니3D/glb_머리이식.py <줄 모델.glb> <받을 모델.glb> <결과.glb> [--자름 0.35] [--겹침 0.012] [--크기 1.0(키 비율에 곱함)] [--목 0.02(목 줄이기 m)] [--얼굴색 0.88,0.82,0.78(그림 색 배율, 없으면 자동)] [--아랫입술 0.3(얇게)] [--목맞춤 0.04(목 두께를 받을 모델에 맞추는 높이 m, 0 = 안 함)]
+   사용: python 애니3D/glb_머리이식.py <줄 모델.glb> <받을 모델.glb> <결과.glb> [--자름 0.35] [--겹침 0.012] [--크기 1.0(키 비율에 곱함)] [--목 0.02(목 줄이기 m)] [--얼굴색 0.88,0.82,0.78(그림 색 배율, 없으면 자동)] [--아랫입술 0.3(얇게)] [--광대 0.06(광대뼈 폭 좁게)] [--목맞춤 0.04(목 두께를 받을 모델에 맞추는 높이 m, 0 = 안 함)]
    입 모양 키(립싱크)·입속 부품(Mouth_Inside)도 함께 옮김"""
 import sys, os, io; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from glbio import *
 from PIL import Image
@@ -11,7 +11,8 @@ a = sys.argv[1:]
 def opt(k, d):
     if k in a: i = a.index(k); x = a[i + 1]; del a[i:i + 2]; return float(x)
     return d
-FACEC = None; LIP = 0.0; NECKFIT = 0.04
+FACEC = None; LIP = 0.0; NECKFIT = 0.04; CHEEK = 0.0
+if "--광대" in a: i_ = a.index("--광대"); CHEEK = float(a[i_ + 1]); del a[i_:i_ + 2]
 if "--목맞춤" in a: i_ = a.index("--목맞춤"); NECKFIT = float(a[i_ + 1]); del a[i_:i_ + 2]
 if "--아랫입술" in a: i_ = a.index("--아랫입술"); LIP = float(a[i_ + 1]); del a[i_:i_ + 2]
 if "--얼굴색" in a: i_ = a.index("--얼굴색"); FACEC = [float(x) for x in a[i_ + 1].split(",")]; del a[i_:i_ + 2]
@@ -90,6 +91,17 @@ if LIP > 0 and MI is not None:
     bump = np.where((y_ <= ym) & (y_ >= ym - LH), np.sin(np.pi * (ym - y_) / LH), 0.0)
     d["P"][:, 1] += dy * wx; d["P"][:, 2] -= 0.0012 * LIP / 0.3 * bump * wx
     print(f"  아랫입술 얇게: {int(((dy * wx) > 1e-5).sum())}점 (입술선 y {ym:.3f}, 최대 {LH * LIP * 1000:.1f}mm 위로)")
+if CHEEK > 0 and MI is not None:
+    # 광대뼈 폭 좁게 (사용자 2026-11-30 '광대뼈 폭을 조금 좁게'): 눈 높이(Blink 모양 키가 가장 크게 움직이는 곳)와 입술선 사이 60% 높이를 가운데로,
+    #   위아래로 부드럽게(가우스), 얼굴 가운데(코·입)는 그대로·양옆일수록 x 를 가운데 쪽으로 CHEEK 만큼
+    Q = get(Aj, Av, MI["primitives"][0]["attributes"]["POSITION"]); ym2, xc2 = Q[:, 1].mean(), Q[:, 0].mean()
+    TNa = (Am.get("extras") or {}).get("targetNames", []); eye = ym2 + 0.06
+    if "Blink" in TNa:
+        Db = get(Aj, Av, Am["primitives"][0]["targets"][TNa.index("Blink")]["POSITION"]); mb = np.linalg.norm(Db, axis=1); eye = float(np.median(d["P"][mb > mb.max() * 0.5, 1]))
+    yc, sg = ym2 + 0.6 * (eye - ym2), 0.4 * (eye - ym2)
+    x_ = d["P"][:, 0] - xc2; wy = np.exp(-((d["P"][:, 1] - yc) / sg) ** 2); wx = np.clip((np.abs(x_) - 0.012) / 0.03, 0, 1)
+    d["P"][:, 0] = xc2 + x_ * (1 - CHEEK * wy * wx)
+    print(f"  광대 좁게: 눈 높이 {eye:.3f}, 광대 높이 {yc:.3f}, {CHEEK * 100:.0f}% (옆일수록)")
 PA = (d["P"] @ R.T) * sc + t; tA = (PA - nB) @ axB
 hcA = head_chain(Aj, An)
 # 목 두께 맞춤 (사용자 2026-11-30 '목의 두께가 달라 끼워 넣은 듯'): 자름 높이에서 각도마다 받을 모델 목 반지름 ÷ 줄 모델 목 반지름 → 줄 모델 목 살을 그만큼,
