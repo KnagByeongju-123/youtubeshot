@@ -258,9 +258,20 @@ if "--배경벽" in a:
     import bmesh as _bm
     WR, WH, WN = float(opt("--벽반지름", "2.8")), float(opt("--벽높이", "2.6")), int(opt("--벽반복", "4")); seg = 144     # 반복은 짝수: 좌우로 번갈아 뒤집어 이어서 이음매 없음
     me_ = bpy.data.meshes.new("그림벽"); bm_ = _bm.new(); uvl = bm_.loops.layers.uv.new()
-    ring = [(bm_.verts.new((WR * math.sin(2 * math.pi * k / seg), -WR * math.cos(2 * math.pi * k / seg), 0)), bm_.verts.new((WR * math.sin(2 * math.pi * k / seg), -WR * math.cos(2 * math.pi * k / seg), WH))) for k in range(seg + 1)]
+    ARCW = "--벽각도" in a                                              # 펼친 파노라마 한 장을 인물 뒤 활 모양 벽으로 (사용자 2026-11-30 제미나이 절벽 그림): 각도·크기는 그림 비율로, 그림의 지평선이 눈높이에
+    if ARCW:
+        _im = bpy.data.images.load(os.path.abspath(opt("--배경벽", ""))); _asp = _im.size[0] / _im.size[1]
+        ARC = math.radians(float(opt("--벽각도", "200"))); WH = WR * ARC / _asp; HZ = float(opt("--벽지평선", "0.68"))   # 지평선 = 그림 아래에서 몇 % 높이
+        Z0 = float(opt("--눈높이", "1.35")) - HZ * WH; WN = 1
+        th = lambda k: math.pi - ARC / 2 + ARC * k / seg
+        ring = [(bm_.verts.new((WR * math.sin(th(k)), -WR * math.cos(th(k)), Z0)), bm_.verts.new((WR * math.sin(th(k)), -WR * math.cos(th(k)), Z0 + WH))) for k in range(seg + 1)]
+    else:
+        ring = [(bm_.verts.new((WR * math.sin(2 * math.pi * k / seg), -WR * math.cos(2 * math.pi * k / seg), 0)), bm_.verts.new((WR * math.sin(2 * math.pi * k / seg), -WR * math.cos(2 * math.pi * k / seg), WH))) for k in range(seg + 1)]
     for k in range(seg):
         f_ = bm_.faces.new((ring[k][0], ring[k + 1][0], ring[k + 1][1], ring[k][1]))
+        if ARCW:
+            for lp, uv in zip(f_.loops, ((1 - k / seg, 0), (1 - (k + 1) / seg, 0), (1 - (k + 1) / seg, 1), (1 - k / seg, 1))): lp[uvl].uv = uv
+            continue
         pp = (lambda t: 1 - abs((t % 2.0) - 1)) if opt("--벽거울", "예") == "예" else (lambda t: t % 1.0)   # 거울로 번갈아 / 그대로 이어서(파노라마)
         u0, u1 = pp(k / seg * WN), pp((k + 1) / seg * WN)
         if u1 < u0 and opt("--벽거울", "예") != "예": u1 = 1.0
@@ -283,6 +294,41 @@ if "--배경벽" in a:
     for o_, i_ in ((ti.outputs["Color"], em.inputs["Color"]), (ti.outputs["Color"], df.inputs["Color"]), (em.outputs[0], ad.inputs[0]), (df.outputs[0], ad.inputs[1]),
                    (tr.outputs[0], mx.inputs[1]), (ad.outputs[0], mx.inputs[2]), (mx.outputs[0], nt_.nodes["Material Output"].inputs["Surface"])): nt_.links.new(o_, i_)
     wall.data.materials.append(wm_); wall.visible_shadow = False
+    if ARCW:
+        # 바닥 = 벽 그림을 눈 위치에서 비춘 것 (벽 아래 그림 속 풀밭이 발밑까지 이어짐, 그림자도 받음) — 그림자만 받는 판은 벽을 가려 바닥이 검게 나왔음
+        EYE = float(opt("--눈높이", "1.35"))
+        bpy.ops.mesh.primitive_circle_add(vertices=96, radius=WR * 0.995, fill_type="NGON", location=(0, 0, 0)); fd = bpy.context.object; fd.name = "Plane"
+        fm = bpy.data.materials.new("벽그림바닥"); fm.use_nodes = True; fn = fm.node_tree; fn.nodes.clear(); L_ = fn.links.new
+        def M(op, a_=None, b_=None, va=None, vb=None):
+            n_ = fn.nodes.new("ShaderNodeMath"); n_.operation = op
+            if a_ is not None: L_(a_, n_.inputs[0])
+            elif va is not None: n_.inputs[0].default_value = va
+            if b_ is not None: L_(b_, n_.inputs[1])
+            elif vb is not None: n_.inputs[1].default_value = vb
+            return n_.outputs[0]
+        gg = fn.nodes.new("ShaderNodeNewGeometry"); sx = fn.nodes.new("ShaderNodeSeparateXYZ"); L_(gg.outputs["Position"], sx.inputs[0])
+        X, Y = sx.outputs["X"], sx.outputs["Y"]
+        r_ = M("SQRT", M("ADD", M("MULTIPLY", X, X), M("MULTIPLY", Y, Y)))
+        zc = M("MULTIPLY", M("SUBTRACT", None, M("DIVIDE", None, r_, va=WR), va=1.0), vb=EYE)          # 벽에 닿는 높이 = 눈높이·(1 − R/r)
+        v_ = M("DIVIDE", M("SUBTRACT", zc, vb=Z0), vb=WH)
+        th_ = M("ARCTAN2", X, M("MULTIPLY", Y, vb=-1.0))
+        th_ = M("ADD", th_, M("MULTIPLY", M("LESS_THAN", th_, vb=0.0), vb=2 * math.pi))               # 0..2π
+        u_ = M("PINGPONG", M("SUBTRACT", None, M("DIVIDE", M("SUBTRACT", th_, vb=math.pi - ARC / 2), vb=ARC), va=1.0), vb=1.0)
+        # 발 가까이(반지름 --바닥근처 m 안)는 그림 아래 가운데 풀밭 조각을 바닥에 평평하게 깔아 씀 (비춘 그림이 발밑에서 부채꼴로 늘어졌음)
+        RN = float(opt("--바닥근처", "3.0")); TS = float(opt("--풀조각", "0.35"))
+        up = M("ADD", M("MULTIPLY", M("FRACT", M("MULTIPLY", X, vb=TS)), vb=0.18), vb=0.41)
+        vp = M("ADD", M("MULTIPLY", M("FRACT", M("MULTIPLY", Y, vb=TS)), vb=0.14), vb=0.05)
+        bl = fn.nodes.new("ShaderNodeMapRange"); bl.interpolation_type = "SMOOTHSTEP"; bl.inputs["From Min"].default_value = RN * 0.6; bl.inputs["From Max"].default_value = RN; L_(r_, bl.inputs["Value"])
+        u_ = M("ADD", M("MULTIPLY", up, M("SUBTRACT", None, bl.outputs["Result"], va=1.0)), M("MULTIPLY", u_, bl.outputs["Result"]))
+        v_ = M("ADD", M("MULTIPLY", vp, M("SUBTRACT", None, bl.outputs["Result"], va=1.0)), M("MULTIPLY", v_, bl.outputs["Result"]))
+        cb = fn.nodes.new("ShaderNodeCombineXYZ"); L_(u_, cb.inputs[0]); L_(v_, cb.inputs[1])
+        ft = fn.nodes.new("ShaderNodeTexImage"); ft.image = _im; ft.extension = "EXTEND"; L_(cb.outputs[0], ft.inputs["Vector"])
+        fe = fn.nodes.new("ShaderNodeEmission"); fe.inputs["Strength"].default_value = float(opt("--벽빛", "1.0")) * 0.75
+        fdf = fn.nodes.new("ShaderNodeBsdfDiffuse"); fad = fn.nodes.new("ShaderNodeAddShader"); fo = fn.nodes.new("ShaderNodeOutputMaterial")
+        dm = fn.nodes.new("ShaderNodeMix"); dm.data_type = "RGBA"; dm.blend_type = "MULTIPLY"; dm.inputs["Factor"].default_value = 1.0; dm.inputs[7].default_value = (0.35, 0.35, 0.35, 1)
+        L_(ft.outputs["Color"], fe.inputs["Color"]); L_(ft.outputs["Color"], dm.inputs[6]); L_(dm.outputs[2], fdf.inputs["Color"])
+        L_(fe.outputs[0], fad.inputs[0]); L_(fdf.outputs[0], fad.inputs[1]); L_(fad.outputs[0], fo.inputs["Surface"])
+        fd.data.materials.append(fm)
 if opt("--조명", "렘브란트") == "무대": pass
 elif opt("--조명", "렘브란트") == "가을":
     # 흐린 가을 숲: 빛은 대부분 사진(HDR)에서, 얼굴 쪽에 따뜻한 큰 부드러운 빛 하나(오후 햇살 느낌, --빛 세기·--빛방향)
