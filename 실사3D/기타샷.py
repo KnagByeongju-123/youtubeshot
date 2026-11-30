@@ -1170,7 +1170,7 @@ if MIC:
     _guitar_hands = hands
     def hands(t=None):                                                                                                                 # 기타 치는 손 그대로 + 노래하는 얼굴
         _guitar_hands(t)
-        if LIP is not None and t is not None: return                                                                                  # 립싱크 영상이면 입은 face() 가 노래에 맞춤
+        if t is not None and globals().get("LIP") is not None: return                                                                                  # 립싱크 영상이면 입은 face() 가 노래에 맞춤
         for o_ in objs:
             if o_.type == "MESH" and o_.data.shape_keys:
                 kb_ = o_.data.shape_keys.key_blocks
@@ -1282,7 +1282,18 @@ PUCK = (0.75, 0.5, 0.9); MS = float(opt("--입세기", "0.8"))
 # 눈 지그시 감기: 노래 중 길게 끄는 음(0.75박 이상)에서 감고 음이 바뀌면 천천히 뜸, 전주에 한 번(--악보 의 음표, 박 단위)
 NOTES_ = _json.load(open(opt("--악보", ""), encoding="utf-8")) if "--악보" in a else []
 EMO_SMILE = float(opt("--미소", "0.35"))
+SONGT = _json.load(open(opt("--노래시각", ""), encoding="utf-8")) if "--노래시각" in a else []   # 노래 음절 시각 [음절, 시작, 끝] (실사3D/노래음절시각.py)
+SONG_LONG = float(opt("--긴음", "0.55"))
+def song_feel(t):
+    """노래 감정 (사용자 2026-11-30 '얼굴에 감정 표현이 조금 들어가야'): 길게 끄는 음(--긴음 초 이상)에서 시작 0.2초 뒤부터 눈을 지그시 감고(0.4초에 걸쳐), 끝나면 0.35초에 걸쳐 뜸"""
+    if not SONGT or t is None: return 0.0
+    v = 0.0
+    for _, s_, e_ in SONGT:
+        if e_ - s_ < SONG_LONG or t < s_ or t > e_ + 0.35: continue
+        v = max(v, min(1.0, max(0.0, (t - s_ - 0.2) / 0.4)) if t <= e_ else max(0.0, 1 - (t - e_) / 0.35))
+    return v
 def feel_eyes(t):
+    if SONGT: return float(opt("--노래눈감기", "0.7")) * song_feel(t)
     if not NOTES_ or not CODE: return 0.0
     bt = CODE["박초"]; b = t / bt; v = 0.0
     for s_, e_, _ in NOTES_:
@@ -1306,6 +1317,9 @@ def face(t):
         else:
             set_shape("MouthOpen", lf[0] * MS); set_shape("MouthWide", lf[1] * MS); set_shape("MouthRound", lf[2] * MS)
     set_shape("Blink", max(blink_v(t), feel_eyes(t)))
+    if SONGT and t is not None:                                       # 긴 음에서 고개를 살짝 들고 옆으로 조금 기울임 (몸짓 sway 가 장마다 고개를 되돌려 쌓이지 않음)
+        e_ = song_feel(t); rot_world("Head", mathutils.Quaternion(V((1, 0, 0)), -math.radians(float(opt("--노래고개", "7"))) * e_))
+        rot_world("Head", mathutils.Quaternion(V((0, 1, 0)), math.radians(4) * e_ * (1 if int(t / 8) % 2 else -1)))
     if LIP is not None and EMO_SMILE > 0:                              # 노래 안 할 때 옅은 미소
         i_ = int(round((t - LIP_T0) * LIP["fps"])); lf_ = LIP["frames"][i_] if 0 <= i_ < len(LIP["frames"]) else [0.0]
         set_shape("HB_07_MouthSmile", EMO_SMILE * max(0.0, 1 - lf_[0] * 3))
