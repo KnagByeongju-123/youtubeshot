@@ -70,7 +70,7 @@ for o in objs:
     if o.name.startswith("Icosphere"): o.hide_render = True
 # 손목 블라우스 띠(Cuff)가 재킷 소매를 뚫고 나왔음 (사용자 2026-11-30 '손목 블라우스 띠가 외투를 뚫고 나오지 않게 조금 줄여줘')
 #   → 왼·오른 띠마다 고리 가운데(팔 축)로 --소매띠 배(기본 0.85) 가늘게 (팔 방향 길이는 그대로)
-if "Cuff" in bpy.data.objects and opt("--소매띠", "0.85") != "1":
+if "Cuff" in bpy.data.objects and opt("--소매띠", "0.95") != "1":
     import numpy as np
     _c = bpy.data.objects["Cuff"]; _m = _c.data; _n = len(_m.vertices); _co = np.empty(_n * 3, np.float32); _m.vertices.foreach_get("co", _co); _co = _co.reshape(-1, 3).astype(np.float64)
     _gn = {g.index: g.name for g in _c.vertex_groups}; _sd = np.array([("L" if _gn[max(v.groups, key=lambda g: g.weight).group].endswith(".L") else "R") if v.groups else "R" for v in _m.vertices])
@@ -78,8 +78,11 @@ if "Cuff" in bpy.data.objects and opt("--소매띠", "0.85") != "1":
         ix = np.where(_sd == sd_)[0]
         if len(ix) < 10: continue
         c0 = _co[ix].mean(0); ax_ = np.linalg.svd(_co[ix] - c0)[2][2]               # 고리 두께 방향 = 팔 축
-        d_ = _co[ix] - c0; al_ = (d_ @ ax_)[:, None] * ax_[None, :]; _co[ix] = c0 + al_ + (d_ - al_) * float(opt("--소매띠", "0.85"))
-    _m.vertices.foreach_set("co", _co.astype(np.float32).reshape(-1)); _m.update(); print("  손목 띠 가늘게", opt("--소매띠", "0.85"))
+        hx = np.array([_gn[max(_m.vertices[i].groups, key=lambda g: g.weight).group].startswith("Hand") for i in ix]) if True else None
+        if hx.any() and (~hx).any():
+            tw_ = _co[ix][hx].mean(0) - _co[ix][~hx].mean(0); ax_ = ax_ if ax_ @ tw_ > 0 else -ax_   # 손 쪽 방향
+        d_ = _co[ix] - c0; al_ = (d_ @ ax_)[:, None] * ax_[None, :]; _co[ix] = c0 + al_ + (d_ - al_) * float(opt("--소매띠", "0.95")) + ax_ * float(opt("--소매띠당김", "0.012"))   # 손 쪽으로 살짝 빼서 소매 끝과 겹치지 않게
+    _m.vertices.foreach_set("co", _co.astype(np.float32).reshape(-1)); _m.update(); print("  손목 띠 가늘게", opt("--소매띠", "0.95"))
 # 발·구두 틈을 메운 '틈막음_밝음'(살색) 조각이 다리를 꼬면 구두 안쪽 뒤꿈치에 분홍 날개처럼 드러났음 (사용자 2026-11-29 '오른쪽 구두 안쪽 수정')
 #   → 구두색(틈막음_어두움과 같은 색)으로. --틈살색 이면 예전대로
 if "--틈살색" not in a and "틈막음_밝음" in bpy.data.materials and "틈막음_어두움" in bpy.data.materials:
@@ -1028,6 +1031,8 @@ for shot in SHOTS:
     elif shot in ("치마", "치마오른", "치마왼"):                         # 치마·허벅지 가까이 (앉은 자세 확인)
         kc = (W("UpperLeg.L") + W("LowerLeg.L") + W("UpperLeg.R") + W("LowerLeg.R")) / 4
         cam.data.lens = 50; cam.location = kc + {"치마": V((0, -1.1, 0.25)), "치마오른": V((-0.9, -0.7, 0.25)), "치마왼": V((0.9, -0.7, 0.25))}[shot]; tgt = kc
+    elif shot in ("오른손목", "오른손목위"):                              # 기타 치는 오른손 손목 가까이 (블라우스 띠 확인)
+        hw = W("Hand.R"); cam.data.lens = 70; cam.location = hw + {"오른손목": V((-0.35, -0.55, 0.15)), "오른손목위": V((0.05, -0.35, 0.45))}[shot]; tgt = hw + V((0.03, 0, 0))
     elif shot in ("발", "발안"):                                         # 발 가까이 (구두 확인): 발 = 왼쪽 앞에서, 발안 = 오른발 안쪽(왼쪽 옆)에서
         fc = (W("Foot.L") + W("Foot.R")) / 2; cam.data.lens = 60; cam.location = fc + ({"발": V((0.5, -0.8, 0.15)), "발안": V((0.9, -0.15, 0.1))}[shot]); tgt = fc + V((0, 0, -0.03))
     elif shot in ("다리", "다리옆", "다리위"):                           # 꼰 다리 가까이 (겹쳐 파고드는지 확인)
