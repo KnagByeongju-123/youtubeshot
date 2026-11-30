@@ -950,6 +950,8 @@ if VIDEO:                                                          # 장마다 �
             cam.location = (3.4 * math.sin(an), -3.4 * math.cos(an), 1.35)
             cam.rotation_euler = (V((0, 0, 0.98)) - cam.location).to_track_quat("-Z", "Y").to_euler(); cam.location += offc_
         if not ORBIT and opt("--구도", "") not in ("영화", "상체"): cam.location = CAMB + offc_
+        for lf_ in LEAVES:                                                  # 카메라 바로 앞(0.9m 안)을 지나는 낙엽은 숨김 — 얼굴 위에 큰 점처럼 보였음 (나눠 찍은 세션 검수 2026-11-30)
+            if (V(lf_[0].location) - cam.location).length < float(opt("--낙엽거리", "0.9")): lf_[0].hide_render = True
         sc.render.filepath = os.path.join(os.path.abspath(folder), f"f{i:04d}.png"); bpy.ops.render.render(write_still=True)
         if i % 12 == 0: print("찍음", i, "/", N, flush=True)
     SHOTS = []
