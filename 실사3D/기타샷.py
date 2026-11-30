@@ -55,7 +55,7 @@ if "--가을" in a:
                        (et.outputs["Color"], tint.inputs[6]), (tint.outputs[2], emi.inputs["Color"]), (tint.outputs[2], dg_.inputs[6]), (dg_.outputs[2], dif.inputs["Color"]),
                        (emi.outputs[0], add_.inputs[0]), (dif.outputs[0], add_.inputs[1])): gn.links.new(o_, i_)
         # 가장자리는 투명하게 녹여 뒤의 360° 사진으로 이어짐 (멀리까지 투영하면 난간·기둥이 바닥에 깨진 그림처럼 늘어졌음)
-        GR = float(opt("--바닥반지름", "2.6")); ln_ = gn.nodes.new("ShaderNodeVectorMath"); ln_.operation = "LENGTH"
+        GR = float(opt("--바닥반지름", "1.9")); ln_ = gn.nodes.new("ShaderNodeVectorMath"); ln_.operation = "LENGTH"   # 2.6 은 뒤쪽 난간·벤치 아랫부분을 덮고 기둥이 바닥에 늘어져 보였음(나눠 찍은 세션 검수)
         xy_ = gn.nodes.new("ShaderNodeVectorMath"); xy_.operation = "MULTIPLY"; xy_.inputs[1].default_value = (1, 1, 0)
         mr_ = gn.nodes.new("ShaderNodeMapRange"); mr_.inputs["From Min"].default_value = GR - 0.9; mr_.inputs["From Max"].default_value = GR; mr_.interpolation_type = "SMOOTHSTEP"
         trn = gn.nodes.new("ShaderNodeBsdfTransparent"); mxm = gn.nodes.new("ShaderNodeMixShader")
@@ -68,6 +68,12 @@ bpy.ops.import_scene.gltf(filepath=glb)
 objs = [o for o in sc.objects if o.name != "Plane"]; arm = next(o for o in objs if o.type == "ARMATURE")
 for o in objs:
     if o.name.startswith("Icosphere"): o.hide_render = True
+# 발·구두 틈을 메운 '틈막음_밝음'(살색) 조각이 다리를 꼬면 구두 안쪽 뒤꿈치에 분홍 날개처럼 드러났음 (사용자 2026-11-29 '오른쪽 구두 안쪽 수정')
+#   → 구두색(틈막음_어두움과 같은 색)으로. --틈살색 이면 예전대로
+if "--틈살색" not in a and "틈막음_밝음" in bpy.data.materials and "틈막음_어두움" in bpy.data.materials:
+    _mb, _md = bpy.data.materials["틈막음_밝음"], bpy.data.materials["틈막음_어두움"]
+    for _n in _mb.node_tree.nodes:
+        if _n.type == "BSDF_PRINCIPLED": _n.inputs["Base Color"].default_value = _md.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value[:]; _n.inputs["Roughness"].default_value = 0.35
 # (구두·머리카락 그림 자리는 의상 색 바꾸기에서 뺌 — 머리카락이 주황 얼룩으로 물들었음, 2026-11-29)
 # 발이 구두 밖으로 나오지 않게 (사용자 2026-11-29 '구두 바깥으로 발이 나오지 않게 발을 살짝 줄여'): 발 뼈 무게가 큰 점 중 살색 점을
 #   발 단면 가운데 쪽으로 --발줄임 배(기본 0.9, 발 길이 방향은 그대로). 구두 그림 자리는 의상 색 바꾸기에서 뺌(남색 구두가 붉게 물들었음)
@@ -79,7 +85,7 @@ for o in objs:
     side = np.zeros(nv, np.int8); headw = np.zeros(nv)
     for v in me0.vertices:
         for g in v.groups:
-            if g.weight > 0.5 and vgn[g.group] in ("Foot.L", "Foot.R"): side[v.index] = 1 if vgn[g.group] == "Foot.L" else 2
+            if g.weight > 0.2 and vgn[g.group] in ("Foot.L", "Foot.R"): side[v.index] = 1 if vgn[g.group] == "Foot.L" else 2   # 0.5 는 구두 일부가 빠져 붉게 물들었음
             if vgn[g.group] == "Head": headw[v.index] += g.weight
     if not side.any(): continue
     im0 = next((nd.image for nd in o.data.materials[0].node_tree.nodes if nd.type == "TEX_IMAGE" and nd.image and nd.image.colorspace_settings.name == "sRGB"), None)
@@ -109,7 +115,28 @@ for o in objs:
             P_[sk] = cc + along + (d_ - along) * SHR; moved += int(sk.sum())
         co0[ix] = P_
     me0.vertices.foreach_set("co", co0.reshape(-1)); me0.update(); print(f"  발 살색 점 {moved}개를 {SHR}배로 줄임")
-    if "--앉기" in a and opt("--앉기모양", "꼬기") == "꼬기":
+    if opt("--구두막기", "0") != "0":
+        # 구두 안쪽 옆(두 발이 마주 보는 쪽)이 낮게 파여 발뒤꿈치 살·안감이 보였음 — 서 있을 땐 반대 발에 가려 안 보이다가 다리를 꼬면 드러남
+        #   (사용자 2026-11-29 '오른쪽 구두 안쪽 수정') → 발 안쪽을 향하고 발목뼈 높이보다 낮은 밝은 점(살·안감)을 구두색으로 칠함
+        nrm = np.empty(nv * 3, np.float32); me0.vertices.foreach_get("normal", nrm); nrm = nrm.reshape(-1, 3)
+        dark = vc.max(1) < 0.2; shoe_col = np.median(vc[(side > 0) & dark], 0); paint = np.zeros(nv, bool); HG_ = np.ptp(co0, 0).max()
+        gi2 = {g.name: g.index for g in o.vertex_groups}
+        def cen(nm):
+            ix_ = [v.index for v in me0.vertices if any(g.group == gi2[nm] and g.weight > 0.9 for g in v.groups)]; return co0[ix_].mean(0)
+        latn_ = cen("UpperLeg.L") - cen("UpperLeg.R"); latn_ /= np.linalg.norm(latn_)
+        for sd_, sg_ in ((1, -1), (2, 1)):                                   # 왼발 안쪽 = 오른쪽(−), 오른발 안쪽 = 왼쪽(+)
+            nm_ = "LR"[sd_ - 1]; upv = cen(f"LowerLeg.{nm_}") - cen(f"Foot.{nm_}"); upv /= np.linalg.norm(upv)
+            ix = np.where(side == sd_)[0]; hh = (co0[ix] - co0[ix].mean(0)) @ upv; hmax = np.percentile(hh, 97)
+            inner = (nrm[ix] @ latn_) * sg_ > 0.35
+            sel = inner & ~dark[ix] & (hh < hmax - float(opt("--구두막기높이", "0.012")) * HG_)
+            paint[ix[sel]] = True
+        if paint.any():
+            pl = paint[lv0]; PM = np.zeros((th_, tw_), bool); PM[uy[pl], ux[pl]] = True
+            for _ in range(2): PM = PM | np.roll(PM, 1, 0) | np.roll(PM, -1, 0) | np.roll(PM, 1, 1) | np.roll(PM, -1, 1)
+            full = np.empty(tw_ * th_ * 4, np.float32); im0.pixels.foreach_get(full); full = full.reshape(th_, tw_, 4)
+            full[PM, :3] = shoe_col; im0.pixels.foreach_set(full.reshape(-1)); im0.update()
+            print(f"  구두 막기: 발 안쪽 밝은 점 {int(paint.sum())}점을 구두색으로")
+    if ("--앉기" in a or "--꼬기단계" in a) and opt("--앉기모양", "꼬기") == "꼬기":
         # 다리 꼬기: 치마 속 다리 살은 왼·오른 다리 무게가 반반 섞여 있어(치마 스판) 오른 다리를 들면 안쪽 살이 왼 다리에 붙어 구겨졌음
         #   (사용자 2026-11-29 '위에 있는 오른쪽 다리 살이 아래 왼쪽 다리로 붙은 것 같음') → 살색 점은 자기 쪽 다리만 따르게 (가운데 ±키 1.5% 는 부드럽게)
         gi_ = {g.name: g.index for g in o.vertex_groups}; HG = np.ptp(co0, 0).max()
@@ -120,10 +147,11 @@ for o in objs:
                 elif g.weight > 0.9 and vgn[g.group] == "UpperLeg.R": cR += co0[v.index]; nR += 1
         lat = (cL / max(nL, 1) - cR / max(nR, 1)); mid = (cL / max(nL, 1) + cR / max(nR, 1)) / 2; latn = lat / np.linalg.norm(lat)
         fixed = 0
-        for bn in ("UpperLeg", "LowerLeg"):
+        for bn in ("UpperLeg", "LowerLeg", "Foot"):
             iL, iR = gi_[f"{bn}.L"], gi_[f"{bn}.R"]
             for v in me0.vertices:
-                if not skin[v.index]: continue
+                if bn == "UpperLeg" and not skin[v.index]: continue          # 허벅지는 살만(치마 천은 두 다리 사이로 늘어나야 함), 무릎 아래·발·구두는 모두
+                # (구두 안쪽 뒤꿈치가 반대쪽 발도 따라가 다리를 꼬면 찢어져 보였음 — 사용자 2026-11-29 '오른쪽 구두 안쪽 수정')
                 wl_ = wr_ = 0.0
                 for g in v.groups:
                     if g.group == iL: wl_ = g.weight
@@ -245,7 +273,7 @@ elif opt("--조명", "렘브란트") == "가을":
     # 흐린 가을 숲: 빛은 대부분 사진(HDR)에서, 얼굴 쪽에 따뜻한 큰 부드러운 빛 하나(오후 햇살 느낌, --빛 세기·--빛방향)
     KA = math.radians(float(opt("--빛방향", "-35"))); LK = float(opt("--빛", "450"))
     area("가을햇살", (2.6 * math.sin(KA), -2.6 * math.cos(KA), 2.4), LK, 1.5, aim=(0, 0, 1.3), color=(1.0, 0.78, 0.55))
-    spot("노을역광", (0.8, 3.0, 1.9), LK * 6, 30, (0, 0, 1.2), color=(1.0, 0.55, 0.25), blend=0.8)          # 뒤에서 낮게 노을빛 윤곽(머리·어깨)
+    spot("노을역광", (0.8, 3.0, 1.9), LK * float(opt("--노을역광", "3")), 30, (0, 0, 1.2), color=(1.0, 0.55, 0.25), blend=0.8)   # 6배는 뒷모습에서 머리가 은색·옷이 분홍으로 날아갔음          # 뒤에서 낮게 노을빛 윤곽(머리·어깨)
 elif opt("--조명", "렘브란트") == "렘브란트":
     # 렘브란트 조명 (사용자 2026-11-29): 주 조명은 얼굴 기준 카메라 왼쪽 45°·위 45°, 작게(또렷한 그림자 → 그늘진 뺨에 빛 삼각형), 보조는 약하게(약 4:1), 뒤 윤곽 조명
     LK = float(opt("--빛", "230")); fz = 1.50; dk = 2.4; hk = dk * math.cos(math.radians(45))        # 빛 세기 (사용자 2026-11-29 '빛이 너무 밝다': 주 420 → 230)
@@ -439,7 +467,7 @@ bpy.context.view_layer.update()
 # 앉기 (사용자 2026-11-29 '가을 풍경 벤치에 앉아 샹송 기타 연주'): 상체 높이는 그대로 두고 다리만 굽힌 뒤 바닥·벽을 내리고 그 자리에 벤치
 #   허벅지 = 앞으로 거의 수평(무릎이 --허벅지각° 높게, 두 무릎 --무릎벌림° 벌림), 정강이 = 아래로 조금 앞으로(--정강이각°), 발바닥은 새 바닥에
 SIT = "--앉기" in a
-if SIT and opt("--무릎다듬기", "0.6") != "0":
+if (SIT or "--꼬기단계" in a) and opt("--무릎다듬기", "0.6") != "0":
     # 무릎 다듬기 (사용자 2026-11-29 '다리 무릎 부분 다듬어줘'): 무릎을 크게 굽히면 오금(무릎 뒤) 살이 접혀 구겨지고 주름·틈이 생김
     #   → 무릎 둘레 살에만 '고쳐 펴기'(Corrective Smooth: 굽힌 모양을 처음 모양의 고른 면에 맞춰 폄)를 뼈 움직임 뒤에 씀 (--무릎다듬기 세기 0~1)
     for o in objs:
@@ -742,6 +770,8 @@ def face(t):
     if LIP is not None and EMO_SMILE > 0:                              # 노래 안 할 때 옅은 미소
         i_ = int(round((t - LIP_T0) * LIP["fps"])); lf_ = LIP["frames"][i_] if 0 <= i_ < len(LIP["frames"]) else [0.0]
         set_shape("HB_07_MouthSmile", EMO_SMILE * max(0.0, 1 - lf_[0] * 3))
+    elif LIP is None and EMO_SMILE > 0 and t is not None:              # 연주만(입 다묾): 옅은 미소가 천천히 짙어졌다 옅어짐 (사용자 2026-11-30 '연주만 하는 캐릭터')
+        set_shape("HB_07_MouthSmile", EMO_SMILE * (0.55 + 0.45 * math.sin(2 * math.pi * t / 9.0 + 1.0)))
 # ── 서서히 움직이는 배경 (사용자 2026-11-29): 360° 사진이 천천히 돌고(--배경돌기 초당 °), 단풍잎이 바람에 흔들리며 떨어짐(--낙엽 개수)
 LEAVES = []
 if "--가을" in a and int(opt("--낙엽", "80")) > 0:
@@ -753,7 +783,7 @@ if "--가을" in a and int(opt("--낙엽", "80")) > 0:
         b_.inputs["Roughness"].default_value = 0.6; b_.inputs["Subsurface Weight"].default_value = 0.2; lmats.append(m_)
     import bmesh as _bm2
     me_l = bpy.data.meshes.new("잎"); bm_l = _bm2.new()
-    pts = [(0.5 * math.cos(2 * math.pi * k / 10) * (1.0 if k % 2 == 0 else 0.62), 0.5 * math.sin(2 * math.pi * k / 10) * (1.0 if k % 2 == 0 else 0.62), 0) for k in range(10)]   # 들쭉날쭉 잎
+    pts = [(0.5 * math.cos(2 * math.pi * k / 16), 0.27 * math.sin(2 * math.pi * k / 16) * abs(math.sin(2 * math.pi * k / 16)) ** 0.2 * (1 - 0.25 * math.cos(2 * math.pi * k / 16)), 0) for k in range(16)]   # 끝이 뾰족한 길쭉한 잎 (별 모양은 '분홍·노란 별'처럼 보였음)
     bm_l.faces.new([bm_l.verts.new(p_) for p_ in pts]); bm_l.to_mesh(me_l); bm_l.free()
     for k_ in range(int(opt("--낙엽", "80"))):
         o_ = bpy.data.objects.new(f"낙엽{k_}", me_l.copy()); o_.data.materials.append(lmats[k_ % len(lmats)]); sc.collection.objects.link(o_)
@@ -777,7 +807,7 @@ def film_cam(t):
     """t 초 → (카메라 자리, 보는 곳, 렌즈 mm, 조리개 f)"""
     o_ = CUR_OFF[0]                                                     # 걷기로 옮겨 간 만큼은 빼고(부르는 쪽에서 더함 — 두 번 더해져 손 샷이 빗나갔음)
     hd, hr, hl = W("Head") - o_ + V((0, -0.03, 0.06)), W("Hand.R") - o_, W("Hand.L") - o_; ch = V((0, 0, 1.15)); body = V((0, 0, 1.0))
-    B = (CODE["박초"] if CODE else 1.07) * 2                            # 한 마디
+    B = (CODE["길이초"] / 26.6) if CODE else 2.14                      # 장면 한 칸 = 곡 길이의 1/26.6 (위스키다르 57초 = 2.14초) — 박자로 정하면 빠른 곡은 장면이 일찍 끝나 뒤 절반이 물러나기만 했음(샹송 편)
     shots = [  # (끝 마디, 함수 u→(자리, 보는 곳, 렌즈, f))
         (4,  lambda u: (_orb(-8, 5.6 - 1.5 * u, 1.7 - 0.35 * u), body, 30, 5.6)),                                 # 넓은 풍경, 다가감
         (8,  lambda u: (_orb(-35 + 45 * u, 2.6, 1.3), ch, 45, 3.5)),                                               # 상반신, 왼쪽→오른쪽 돎
@@ -796,6 +826,26 @@ def film_cam(t):
         if bar < end or k == len(shots) - 1:
             dur = (min(end, (CODE["길이초"] if CODE else 57) / B) - prev); u = _ease((bar - prev) / max(dur, 1e-3))
             return fn(u)
+        prev = end
+def upper_cam(t):
+    """상체 구도 카메라 (사용자 2026-11-30 '얼굴만 담는 것보다 상체까지만 담는 것으로'): 머리~허리가 늘 화면에 들어오게(세로 약 0.95m),
+       각도·높이·거리를 바꿔 가며 천천히 돌고 다가감. 화면 세로 ≈ 거리 × 20.25 / 렌즈mm 로 거리를 정함 → (자리, 보는 곳, 렌즈, 조리개)"""
+    L = CODE["길이초"] if CODE else 57.0; B = L / 26.6; tg = V((0, 0, 1.17)); FR = float(opt("--상체높이", "0.95"))
+    r_ = lambda lens: FR * lens / 20.25
+    shots = [
+        (4,  lambda u: (_orb(-6, r_(40) + 0.5 * (1 - u), 1.32), tg, 40, 4.0)),                           # 정면, 천천히 다가감
+        (8,  lambda u: (_orb(-35 + 40 * u, r_(50), 1.30), tg, 50, 3.2)),                                 # 왼쪽 앞 → 정면 쪽으로 돎
+        (11, lambda u: (_orb(38, r_(55) + 0.25 * (1 - u), 1.36), tg + V((0, 0, 0.02)), 55, 2.8)),       # 오른쪽 앞 45°, 다가감
+        (14, lambda u: (_orb(-62 + 14 * u, r_(50), 1.28), tg, 50, 3.0)),                                 # 인물 오른쪽 옆
+        (17, lambda u: (_orb(18, r_(45), 0.98 + 0.12 * u), tg + V((0, 0, 0.04)), 45, 3.5)),             # 조금 낮은 데서 올려다봄
+        (20, lambda u: (V((0.45 - 0.9 * u, -r_(55), 1.34)), tg, 55, 2.8)),                              # 정면에서 옆으로 미끄러짐
+        (23, lambda u: (_orb(50 - 18 * u, r_(55), 1.40), tg, 55, 2.8)),                                  # 왼쪽 앞에서 살짝 내려다봄
+        (99, lambda u: (_orb(-4 + 8 * u, r_(40) + 0.6 * u, 1.32 + 0.1 * u), tg, 40, 4.0)),              # 마무리: 천천히 물러남(상체가 그대로 보이게)
+    ]
+    bar = t / B; prev = 0
+    for k, (end, fn) in enumerate(shots):
+        if bar < end or k == len(shots) - 1:
+            dur = (min(end, L / B) - prev); u = _ease((bar - prev) / max(dur, 1e-3)); return fn(u)
         prev = end
 def apply_cam(loc, tgt, lens, fst):
     cam.location = loc; cam.data.lens = lens; cam.rotation_euler = (tgt - loc).to_track_quat("-Z", "Y").to_euler()
@@ -857,6 +907,7 @@ if VIDEO:                                                          # 장마다 �
     bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE"); CAMB = cam.location.copy()
     for i in ([int(x) for x in opt("--장목록", "").split(",")] if "--장목록" in a else range(i0, min(i1, N))):   # --장목록 12,40,…: 그 장들만 (확인용)
         off_ = body_move(i / FPS); offc_ = off_ * float(opt("--카메라따라", "0.6")); hands(i / FPS); face(i / FPS); bg(i / FPS); bpy.context.view_layer.update()
+        if opt("--구도", "") == "상체": l_, t_, ln_, fs_ = upper_cam(i / FPS); apply_cam(l_ + off_, t_ + off_, ln_, fs_)
         if opt("--구도", "") == "영화": l_, t_, ln_, fs_ = film_cam(i / FPS); fo_ = off_ if (l_ - t_).length < 2.2 else offc_; apply_cam(l_ + fo_, t_ + fo_, ln_, fs_)   # 가까운 샷은 인물을 그대로 따라감(걸어오는 인물에 카메라가 묻혔음), 먼 샷만 덜 따라가 걸음이 보이게
         if ORBIT:                                                    # 카메라가 인물 둘레를 한 바퀴 (앞에서 시작해 인물 왼쪽으로 돌아감)
             ARC = float(opt("--오르빗각", "120"))                        # 360 = 한 바퀴. 그보다 작으면 앞쪽에서 ±각/2 만큼 천천히 오감(노래하는 얼굴이 늘 보이게, 사용자 2026-11-29)
@@ -864,7 +915,7 @@ if VIDEO:                                                          # 장마다 �
             an += math.radians(float(opt("--오르빗중심", "0")))                 # 가운데 각도 (45 = 인물 왼쪽 앞)
             cam.location = (3.4 * math.sin(an), -3.4 * math.cos(an), 1.35)
             cam.rotation_euler = (V((0, 0, 0.98)) - cam.location).to_track_quat("-Z", "Y").to_euler(); cam.location += offc_
-        if not ORBIT and opt("--구도", "") != "영화": cam.location = CAMB + offc_
+        if not ORBIT and opt("--구도", "") not in ("영화", "상체"): cam.location = CAMB + offc_
         sc.render.filepath = os.path.join(os.path.abspath(folder), f"f{i:04d}.png"); bpy.ops.render.render(write_still=True)
         if i % 12 == 0: print("찍음", i, "/", N, flush=True)
     SHOTS = []
@@ -872,6 +923,47 @@ if "--입장면초" in a:                                               # 정지
     bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE"); hands(float(opt("--입장면초", "0"))); face(float(opt("--입장면초", "0"))); bpy.ops.object.mode_set(mode="OBJECT"); bpy.context.view_layer.update()
 bg(float(opt("--입장면초", "0")))
 OFF_ = V((0, 0, 0))
+if "--꼬기단계" in a and not SIT:
+    # 앉은 자세 단계 시험 (사용자 2026-11-29 '서서 다리를 꼬는 것을 먼저 테스트하고 서서히 무릎을 굽히는 자세를 점검'):
+    #   s=0 서서 오른 다리를 왼 다리 앞으로 엇갈려 딛음 → s=1 앉은 높이(엉덩관절이 --앉은높이 m 내려감)에서 오른 무릎이 왼 무릎 위로 올라간 꼰 자세. 사이는 고르게 이음
+    #   두 다리는 발목 목표 + 무릎 방향으로 두 마디 IK, 기타는 숨김(다리만 봄)
+    #   s 에 따라 허벅지가 앞으로 들리고(수직에서 --허벅지각 70°·s) 무릎이 굽음(--무릎각 75°·s, 사용자 '70~80도 정도 꺾이면 맞는 의자에 앉히면 되겠어')
+    #   뼈를 각도로 직접 놓은 뒤 왼발이 땅에 닿게 몸 전체를 내림 → 엉덩이 아래 높이에 둥근 연주용 의자
+    s_ = float(opt("--꼬기단계", "0")); AL = math.radians(float(opt("--허벅지각", "70")) * s_); TK = math.radians(float(opt("--무릎각", "75")) * s_)
+    for o in sc.objects:
+        if o.name in ("기타", "가죽끈") or (o.parent is not None and o.parent.name in ("기타", "헤드축")): o.hide_render = True
+    bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE")
+    zL0 = W("Foot.L").z
+    aim("UpperLeg.L", "LowerLeg.L", V((0.06 * math.sin(AL), -math.sin(AL), -math.cos(AL)))); bpy.context.view_layer.update()
+    aim("LowerLeg.L", "Foot.L", V((0.0, -math.sin(AL - TK), -math.cos(AL - TK)))); bpy.context.view_layer.update()
+    # 오른 다리: 서서는 왼발 앞쪽으로 엇갈려 딛고, 앉을수록 오른 무릎이 왼 무릎 위로(--꼬기높이 m) 올라가 감싸듯 넘어감
+    kL = W("LowerLeg.L"); hR = W("UpperLeg.R"); lt = (W("LowerLeg.R") - hR).length
+    kR_stand = hR + V((0.06, -0.06, -1.0)).normalized() * lt
+    kR_sit = kL + V((float(opt("--꼬기옆", "0.02")), -0.03, float(opt("--꼬기높이", "0.15"))))
+    kR = kR_stand.lerp(kR_sit, s_); aim("UpperLeg.R", "LowerLeg.R", kR - hR); bpy.context.view_layer.update()
+    sh = V((0.04 + 0.26 * s_, -math.sin(AL - TK) - 0.35 * s_, -math.cos(AL - TK))); aim("LowerLeg.R", "Foot.R", sh); bpy.context.view_layer.update()
+    for sd in "LR":                                                             # 발은 땅과 나란히(앉으면 오른발은 발끝을 살짝 내림)
+        pass
+    drop = W("Foot.L").z - zL0
+    pb = PB["Hips"]; pb.matrix = mathutils.Matrix.Translation(MWi.to_3x3() @ V((0, 0, -drop))) @ pb.matrix; bpy.context.view_layer.update()
+    hipz = (W("UpperLeg.L").z + W("UpperLeg.R").z) / 2
+    print(f"  꼬기 단계 {s_}: 몸 {drop:.2f}m 내림, 엉덩관절 높이 {hipz:.2f}m, 무릎 L {math.degrees((W('LowerLeg.L') - W('UpperLeg.L')).angle(W('Foot.L') - W('LowerLeg.L'))):.0f}° R {math.degrees((W('LowerLeg.R') - W('UpperLeg.R')).angle(W('Foot.R') - W('LowerLeg.R'))):.0f}°")
+    if s_ > 0.5 and opt("--의자", "1") != "0":
+        # 둥근 연주용 의자 (직접 만듦): 앉는 판 위 = 엉덩관절 - --엉덩이두께, 엉덩이 아래 조금 뒤, 다리 4개 + 발 받침 고리
+        bpy.ops.object.mode_set(mode="OBJECT")
+        SEATZ = hipz - float(opt("--엉덩이두께", "0.08")); cy = (W("UpperLeg.L").y + W("UpperLeg.R").y) / 2 + 0.07
+        wood = mat("의자나무", (0.20, 0.11, 0.05), rough=0.45, coat=0.3); cush = mat("의자방석", (0.06, 0.035, 0.03), rough=0.7); iron = mat("의자쇠", (0.03, 0.03, 0.03), rough=0.35, metal=1.0)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=0.19, depth=0.045, location=(0, cy, SEATZ - 0.0225)); o_ = bpy.context.object; o_.name = "의자판"; o_.data.materials.append(cush)
+        bpy.ops.object.modifier_add(type="BEVEL"); o_.modifiers[-1].width = 0.012; o_.modifiers[-1].segments = 3
+        bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=0.17, depth=0.03, location=(0, cy, SEATZ - 0.06)); o_ = bpy.context.object; o_.name = "의자틀"; o_.data.materials.append(wood)
+        for k in range(4):                                                      # 다리 4개 (아래로 벌어짐)
+            an = math.pi / 4 + k * math.pi / 2; top = V((0.13 * math.cos(an), cy + 0.13 * math.sin(an), SEATZ - 0.07)); bot = V((0.2 * math.cos(an), cy + 0.2 * math.sin(an), 0.0))
+            d_ = bot - top; bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=0.016, depth=d_.length, location=(top + bot) / 2); o_ = bpy.context.object; o_.name = "의자다리"
+            o_.rotation_euler = d_.to_track_quat("Z", "Y").to_euler(); o_.data.materials.append(wood)
+        rz = SEATZ * 0.35; rr = 0.13 + (0.2 - 0.13) * (1 - rz / max(SEATZ - 0.07, 0.1))
+        bpy.ops.mesh.primitive_torus_add(major_radius=rr, minor_radius=0.008, location=(0, cy, rz)); o_ = bpy.context.object; o_.name = "의자고리"; o_.data.materials.append(iron)
+        print(f"  의자: 앉는 판 높이 {SEATZ:.2f}m")
+    bpy.ops.object.mode_set(mode="OBJECT"); bpy.context.view_layer.update()
 if "--입장면초" in a and SHOTS:
     bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE"); OFF_ = body_move(float(opt("--입장면초", "0"))); hands(float(opt("--입장면초", "0"))); bpy.ops.object.mode_set(mode="OBJECT"); bpy.context.view_layer.update()
 for shot in SHOTS:
@@ -888,6 +980,8 @@ for shot in SHOTS:
     elif shot in ("앉음", "앉음옆"):                                  # 앉은 전신 (벤치까지) — 앞 / 왼쪽 앞 40°
         zc = ((FLOOR if SIT else 0.0) + 1.62) / 2; an = math.radians(0 if shot == "앉음" else 40)
         cam.data.lens = 40; cam.location = (3.3 * math.sin(an), -3.3 * math.cos(an), zc + 0.2); tgt = V((0.0, -0.1, zc))
+    elif shot in ("발", "발안"):                                         # 발 가까이 (구두 확인): 발 = 왼쪽 앞에서, 발안 = 오른발 안쪽(왼쪽 옆)에서
+        fc = (W("Foot.L") + W("Foot.R")) / 2; cam.data.lens = 60; cam.location = fc + ({"발": V((0.5, -0.8, 0.15)), "발안": V((0.9, -0.15, 0.1))}[shot]); tgt = fc + V((0, 0, -0.03))
     elif shot in ("다리", "다리옆", "다리위"):                           # 꼰 다리 가까이 (겹쳐 파고드는지 확인)
         kc = (W("LowerLeg.L") + W("LowerLeg.R")) / 2; off = {"다리": V((0.15, -1.3, 0.05)), "다리옆": V((1.2, -0.5, 0.1)), "다리위": V((-0.9, -0.6, 0.6))}[shot]
         cam.data.lens = 40; cam.location = kc + off; tgt = kc + V((0, 0, -0.12))
