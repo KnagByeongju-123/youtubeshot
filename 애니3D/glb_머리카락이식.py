@@ -3,7 +3,7 @@
    2) 줄 모델에서 머리카락 점 = 그림 색이 어둡고(밝기 < --어둠) 남색 옷이 아닌(파란 기 + 채도 큰 것 뺌) 점, 높이는 가슴 뼈 − --아래 m 위
       그 점만으로 된 면을 'Hair_Graft' 부품(그림째, 뼈 무게는 같은 이름 뼈로)으로 붙임. 머리 가운데에서 --부풀림 배로 살짝 키워 받을 모델 머리(그려진 머리)를 덮음
    3) 받을 모델의 머리카락 조각(재질 이름에 opacity·hair)은 지움 (--원래머리 남김 이면 그대로)
-   사용: python 애니3D/glb_머리카락이식.py <줄 모델.glb> <받을 모델.glb> <결과.glb> [--크기 0.949] [--목 0.02] [--부풀림 1.03] [--어둠 0.22] [--아래 0.25] [--색맞춤 함|안함]"""
+   사용: python 애니3D/glb_머리카락이식.py <줄 모델.glb> <받을 모델.glb> <결과.glb> [--크기 0.949] [--목 0.02] [--부풀림 1.03] [--어둠 0.22] [--아래 0.25] [--색맞춤 함|안함] [--앞머리밝게 1.5] [--뒤어둡게 0]"""
 import sys, os, io; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from glbio import *
 from PIL import Image
 a = sys.argv[1:]
@@ -11,7 +11,7 @@ def opt(k, d):
     if k in a: i = a.index(k); x = a[i + 1]; del a[i:i + 2]; return x
     return d
 SIZE, NECK, INF = float(opt("--크기", "0.949")), float(opt("--목", "0.02")), float(opt("--부풀림", "1.03"))
-DARK, LOW = float(opt("--어둠", "0.22")), float(opt("--아래", "0.25")); KEEP = opt("--원래머리", "지움"); SB = float(opt("--색밝기", "0.55")); SAT = float(opt("--색진하기", "1.6")); CMATCH = opt("--색맞춤", "함")
+DARK, LOW = float(opt("--어둠", "0.22")), float(opt("--아래", "0.25")); KEEP = opt("--원래머리", "지움"); LIGHT = float(opt("--앞머리밝게", "1.5")); BACKD = float(opt("--뒤어둡게", "0")); CMATCH = opt("--색맞춤", "함")
 srcf, dstf, outf = a
 def skin_info(j, v):
     sk = j["skins"][0]; names = [j["nodes"][q]["name"] for q in sk["joints"]]
@@ -46,39 +46,63 @@ fsel = I[hair[I].all(1)]; e_ = np.concatenate([fsel[:, [0, 1]], fsel[:, [1, 2]]]
 nc, lab = connected_components(coo_matrix((np.ones(len(e_)), (e_[:, 0], e_[:, 1])), shape=(len(P), len(P))), directed=False)
 sz = np.bincount(lab[hair], minlength=nc); big = sz >= max(sz.max() * 0.002, 50)   # 작은 조각만 (5% 로 하면 머리카락 가닥 덩어리까지 빠졌음); hair &= big[lab]
 print(f"  머리카락 덩어리 {int((sz > 0).sum())}개 중 {int(big.sum())}개 남김")
+# 가슴 앞 가운데 작은 물건(3번 옷깃의 검은 핀마이크)은 뺌: 몸 가운데(|x| < 8cm), 목뿌리 3cm 아래, 가슴 뼈보다 앞
+hair &= ~((np.abs(PB[:, 0] - BJP["Neck"][0]) < 0.08) & (PB[:, 1] < BJP["Neck"][1] - 0.03) & (PB[:, 2] > BJP["Chest"][2]))
 # 머리 가운데(머리 점들의 상자 가운데)에서 살짝 부풀림
 hc = PB[hair].min(0) * 0.5 + PB[hair].max(0) * 0.5; hc[1] = BJP["Head"][1]
 PB = np.where(hair[:, None], hc + (PB - hc) * INF, PB)
 fA = I[hair[I].all(1)]; used = np.unique(fA); remap = -np.ones(len(P), int); remap[used] = np.arange(len(used))
 print(f"  닮은꼴 크기 {sc:.3f} · 머리카락 점 {int(hair.sum())} · 면 {len(fA)}")
 Jm = np.array([Bn.index(An[q]) if An[q] in Bn else Bn.index("Head") for q in range(len(An))])
-# 머리카락 색 맞춤 (사용자 2026-11-30 '머리카락 색상만 맞춰 줘'): 받을 모델 머리카락 조각 그림(불투명한 갈색 점)의 가운데 색·밝기를 재서,
-#   옮긴 머리카락 그림의 머리카락 자리(어둡고 살·남색 아닌 곳)를 그 색으로 — 결(밝기 차이)은 살림. --색맞춤 안함 이면 그대로
+# 머리카락 색 맞춤 (사용자 2026-11-30 '머리카락 색상만 맞춰 줘' → '기본 텍스처가 다른가 봐' → '앞머리도 연하게 하면서 맞춰 줘'):
+#   받을 모델 머리 그림(앞머리·그려진 머리)의 갈색을 재서 --앞머리밝게 배로 연하게 한 색 하나를 정하고, 앞머리 그림과 옮긴 머리 그림을 둘 다 그 색으로 칠함(결 = 밝기 차이는 살림)
+#   옮긴 머리 재질은 받을 모델 머리 재질과 같은 설정을 씀(빛 받는 방식이 달라 같은 색이어도 다르게 보였음)
 T8 = np.asarray(Image.open(io.BytesIO(Av[img["bufferView"]])).convert("RGB")).astype(np.float32) / 255
+def hairmask(X, brown):
+    mx_, mn_ = X.max(2), X.min(2); st_ = (mx_ - mn_) / np.maximum(mx_, 1e-4); r_, g_, b_ = X[..., 0], X[..., 1], X[..., 2]; dd = np.maximum(mx_ - mn_, 1e-6)
+    if brown:                                                              # 받을 모델: 갈색(색상 5~45°)
+        hue = np.where(mx_ == r_, (g_ - b_) / dd % 6, np.where(mx_ == g_, (b_ - r_) / dd + 2, (r_ - g_) / dd + 4)) * 60
+        return (hue >= 5) & (hue <= 45) & (st_ > 0.25) & (mx_ < 0.62) & (mx_ > 0.02)
+    bl_ = (b_ > r_ * 1.15) & (st_ > 0.25) & (mx_ > 0.15); sk_ = (r_ > b_ + 0.08) & (X.mean(2) > 0.35)
+    return ~bl_ & ~sk_ & (X.mean(2) < 0.5)
+def paint(X, m, col):
+    lum = X.mean(2); md = float(np.median(lum[m])); fac = np.clip(lum / max(md, 1e-3), 0.3, 2.5) ** 0.85
+    return np.where(m[..., None], np.clip(col[None, None, :] * fac[..., None], 0, 1), X)
+HEADMAT = None
 if CMATCH == "함":
-    refc = []
     for m in Bj["meshes"]:
         for p_ in m["primitives"]:
             mt_ = Bj["materials"][p_["material"]] if "material" in p_ else {}
-            if not any(k in mt_.get("name", "").lower() for k in ("opacity", "hair")) or "baseColorTexture" not in mt_.get("pbrMetallicRoughness", {}): continue
-            im_ = Bj["images"][Bj["textures"][mt_["pbrMetallicRoughness"]["baseColorTexture"]["index"]]["source"]]
-            q = np.asarray(Image.open(io.BytesIO(Bv[im_["bufferView"]])).convert("RGBA")).astype(np.float32).reshape(-1, 4) / 255
-            q = q[(q[:, 3] > 0.6) & (q[:, :3].mean(1) < 0.5) & (q[:, :3].mean(1) > 0.03)]; refc.append(q[:, :3])
-    if refc:
-        refc = np.concatenate(refc); rc = np.median(refc, 0); rl = float(np.median(refc.mean(1)))
-        mx_, mn_ = T8.max(2), T8.min(2); st_ = (mx_ - mn_) / np.maximum(mx_, 1e-4)
-        bl_ = (T8[..., 2] > T8[..., 0] * 1.15) & (st_ > 0.25) & (mx_ > 0.15); sk_ = (T8[..., 0] > T8[..., 2] + 0.08) & (T8.mean(2) > 0.35)
-        hm = ~bl_ & ~sk_ & (T8.mean(2) < 0.5); al = float(np.median(T8.mean(2)[hm]))
-        fac = np.clip(T8.mean(2) / max(al, 1e-3), 0.3, 2.5) ** 0.85
-        rcs = rc.mean() + (rc - rc.mean()) * SAT; newc = np.clip(rcs[None, None, :] * SB * fac[..., None], 0, 1)   # 색을 진하게 — 받을 모델 앞머리(금속성 겉면)보다 회색빛으로 보였음   # 옮긴 머리는 겉면이 매끈해 같은 색이어도 밝게 보였음 → 조금 어둡게
-        T8 = np.where(hm[..., None], newc, T8); print(f"  머리카락 색 맞춤: 받을 모델 머리색 {np.round(rc * 255).astype(int)} (밝기 {rl:.2f}, 옮긴 머리 밝기 {al:.2f})")
+            if "head" not in mt_.get("name", "").lower() or "baseColorTexture" not in mt_.get("pbrMetallicRoughness", {}): continue
+            HEADMAT = mt_; im_ = Bj["images"][Bj["textures"][mt_["pbrMetallicRoughness"]["baseColorTexture"]["index"]]["source"]]
+            HX = np.asarray(Image.open(io.BytesIO(Bv[im_["bufferView"]])).convert("RGB")).astype(np.float32) / 255; hh, ww = HX.shape[:2]
+            hm_ = hairmask(HX, True); hm_[int(hh * 0.62):, : int(ww * 0.42)] = False            # 그림 왼쪽 아래(눈알·입속)는 뺌
+            rc = np.median(HX[hm_], 0); tc = np.clip(rc * LIGHT, 0, 1)
+            HX = paint(HX, hm_, tc); b_ = io.BytesIO(); Image.fromarray((HX * 255).astype(np.uint8)).save(b_, "JPEG", quality=92)
+            Bv.append(b_.getvalue()); Bj["bufferViews"].append({"buffer": 0, "byteLength": len(Bv[-1])})
+            Bj["images"].append({"name": "Head_HairColor", "mimeType": "image/jpeg", "bufferView": len(Bj["bufferViews"]) - 1})
+            Bj["textures"].append({"source": len(Bj["images"]) - 1, **({"sampler": 0} if Bj.get("samplers") else {})})
+            mt_["pbrMetallicRoughness"]["baseColorTexture"]["index"] = len(Bj["textures"]) - 1
+            T8 = paint(T8, hairmask(T8, False), tc)
+            print(f"  머리카락 색: 앞머리 {np.round(rc * 255).astype(int)} → 둘 다 {np.round(tc * 255).astype(int)} (×{LIGHT})"); break
+        if HEADMAT is not None: break
 buf = io.BytesIO(); Image.fromarray((T8 * 255).astype(np.uint8)).save(buf, "JPEG", quality=92)
 Bv.append(buf.getvalue()); Bj["bufferViews"].append({"buffer": 0, "byteLength": len(Bv[-1])})
 Bj["images"].append({"name": "Hair_Graft", "mimeType": "image/jpeg", "bufferView": len(Bj["bufferViews"]) - 1})
 Bj["textures"].append({"source": len(Bj["images"]) - 1, "sampler": 0} if Bj.get("samplers") else {"source": len(Bj["images"]) - 1})
-Bj["materials"].append({"name": "Hair_Graft", "doubleSided": True, "pbrMetallicRoughness": {"baseColorTexture": {"index": len(Bj["textures"]) - 1}, "metallicFactor": 0.0, "roughnessFactor": 1.0}})   # 무광 (사용자 2026-11-30 "안 되면 무광으로" — 매끈한 겉면이 빛을 받아 앞머리보다 밝게 보였음)
+import copy
+if HEADMAT is not None:                                                    # 받을 모델 머리 재질과 같은 설정 (그림만 옮긴 머리 것)
+    gm_ = copy.deepcopy(HEADMAT); gm_["name"] = "Hair_Graft"; gm_["doubleSided"] = True; gm_["pbrMetallicRoughness"]["baseColorTexture"] = {"index": len(Bj["textures"]) - 1}
+    for k_ in ("normalTexture", "occlusionTexture", "emissiveTexture"): gm_.pop(k_, None)
+    gm_["pbrMetallicRoughness"].pop("metallicRoughnessTexture", None); Bj["materials"].append(gm_)
+else:
+    Bj["materials"].append({"name": "Hair_Graft", "doubleSided": True, "pbrMetallicRoughness": {"baseColorTexture": {"index": len(Bj["textures"]) - 1}, "metallicFactor": 0.0, "roughnessFactor": 1.0}})
 attrs = {"POSITION": add(Bj, Bv, PB[used].astype(np.float32), 5126, "VEC3", 34962, True), "TEXCOORD_0": add(Bj, Bv, UV[used].astype(np.float32), 5126, "VEC2", 34962),
          "JOINTS_0": add(Bj, Bv, Jm[J[used]].astype(np.uint16), 5123, "VEC4", 34962), "WEIGHTS_0": add(Bj, Bv, (Wt[used] / Wt[used].sum(1, keepdims=True)).astype(np.float32), 5126, "VEC4", 34962)}
+if BACKD > 0:
+    # 뒤쪽 머리를 더 진하게 (사용자 2026-11-30 '뒤쪽 더 진한 색으로'): 머리 가운데보다 뒤(−z)로 갈수록 점 색(COLOR_0, 그림 색에 곱함)을 어둡게, 10cm 에서 최대
+    dz = np.clip((hc[2] - PB[used, 2]) / 0.10, 0, 1); cv = 1 - BACKD * dz * dz * (3 - 2 * dz)
+    attrs["COLOR_0"] = add(Bj, Bv, np.stack([cv, cv, cv, np.ones_like(cv)], 1).astype(np.float32), 5126, "VEC4", 34962)
 if "NORMAL" in at:
     n_ = get(Aj, Av, at["NORMAL"]).astype(float)[used] @ R.T; attrs["NORMAL"] = add(Bj, Bv, (n_ / np.linalg.norm(n_, axis=1, keepdims=True)).astype(np.float32), 5126, "VEC3", 34962)
 Bj["meshes"].append({"name": "Hair_Graft", "primitives": [{"attributes": attrs, "indices": add(Bj, Bv, remap[fA].reshape(-1).astype(np.uint32), 5125, "SCALAR", 34963), "material": len(Bj["materials"]) - 1}]})
