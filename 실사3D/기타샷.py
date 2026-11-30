@@ -1401,7 +1401,7 @@ def film_cam(t):
         (24, lambda u: (_orb(5, 2.3 - 0.45 * u, 1.3), ch, 50, 2.8)),                                                # 정면 상반신, 다가감
         (99, lambda u: (_orb(-5 + 10 * u, 2.4 + 3.0 * u, 1.3 + 1.0 * u), body, 40 - 12 * u, 5.6)),                  # 마무리: 물러나며 올라감
     ]
-    TOT = CODE["길이초"] if CODE else (len(LIP["frames"]) / LIP["fps"] if LIP else 57)
+    TOT = float(opt("--곡길이", str(CODE["길이초"] if CODE else (len(LIP["frames"]) / LIP["fps"] if LIP else 57))))   # --곡길이: 노래 일부만 영상으로 만들 때 그 끝 초 (마지막 8초에 물러남)
     if TOT > 70:                                                        # 긴 곡(노래 4분 등, 사용자 2026-11-30): 장면 한 칸 2.4초, 중간 장면(4~24칸)을 되풀이, 마지막 8초는 물러나며 끝
         B = float(opt("--장면칸", "2.4"))
         if t >= TOT - 8: return shots[-1][1](_ease((t - (TOT - 8)) / 8))
