@@ -9,6 +9,12 @@ V = mathutils.Vector
 a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
 glb, folder = a[0], a[1]
 def opt(k, d): return a[a.index(k) + 1] if k in a else d
+# 기본 무대 조명 (사용자 2026-11-30 '이 조명을 기본 무대 조명으로'): --조명 기본무대 = 무대 + 광고식 조명(윤곽 스트립·헤어라이트) + 렘브란트 각도 주광 + 등대 역광(6초 한 바퀴) + 밤
+#   따로 준 값이 있으면 그 값이 먼저 (예: --등대 8)
+if "--조명" in a and a[a.index("--조명") + 1] == "기본무대":
+    a[a.index("--조명") + 1] = "무대"
+    for k_, v_ in (("--광고조명", None), ("--렘브란트주광", None), ("--등대", "6"), ("--밤", None)):
+        if k_ not in a: a += [k_] + ([v_] if v_ is not None else [])
 W_, H_ = (int(x) for x in opt("--크기", "1080x1440").split("x")); SPP = int(opt("--샘플", "48")); HEIGHT = float(opt("--키", "1.62"))
 SHOTS = opt("--샷", "전신,상반신").split(",")
 # ── 장면 ──
@@ -317,6 +323,9 @@ if "--무대배경" in a:
     nb.links.new(ti_b.outputs["Color"], hs_b.inputs["Color"])
     fd_b = nb.nodes.new("ShaderNodeMix"); fd_b.data_type = "RGBA"; fd_b.inputs["Factor"].default_value = float(opt("--막바램", "0"))   # 빛바랜 느낌: 옅은 미색을 섞음 (사용자 2026-11-30 '빛바랜 느낌, 연한 색')
     fd_b.inputs[7].default_value = (0.80, 0.76, 0.70, 1); nb.links.new(hs_b.outputs["Color"], fd_b.inputs[6])
+    if "--밤" in a:                                                   # 밤 (사용자 2026-11-30 '전체적으로 밤 분위기'): 배경막을 어둡고 푸른 밤빛으로
+        nt_n = nb.nodes.new("ShaderNodeMix"); nt_n.data_type = "RGBA"; nt_n.blend_type = "MULTIPLY"; nt_n.inputs["Factor"].default_value = 1.0
+        nt_n.inputs[7].default_value = (0.30, 0.36, 0.62, 1); nb.links.new(fd_b.outputs[2], nt_n.inputs[6]); fd_b = nt_n
     nb.links.new(fd_b.outputs[2], pb_.inputs["Base Color"]); nb.links.new(fd_b.outputs[2], pb_.inputs["Emission Color"]); pb_.inputs["Emission Strength"].default_value = float(opt("--막빛", "0.6")); pb_.inputs["Roughness"].default_value = 0.9
     if float(opt("--막불투명", "1")) < 1:                            # 반쯤 비치게 (사용자 2026-11-30 '불투명도를 조절해서') — 뒤의 어두운 무대와 섞임
         tr_b = nb.nodes.new("ShaderNodeBsdfTransparent"); mx_b = nb.nodes.new("ShaderNodeMixShader"); mx_b.inputs["Fac"].default_value = float(opt("--막불투명", "1"))
@@ -418,6 +427,61 @@ elif opt("--조명", "렘브란트") == "렘브란트":
     area("rim", (1.0, 2.2, 2.4), LK * 0.52, 1.2, aim=(0, 0, 1.3), color=(0.85, 0.9, 1.0))
 else:
     area("key", (-1.6, -2.6, 2.6), 380, 1.6); area("fill", (1.9, -2.2, 1.4), 120, 2.0, color=(0.92, 0.95, 1.0)); area("rim", (0.8, 2.2, 2.4), 260, 1.2, aim=(0, 0, 1.2), color=(0.85, 0.9, 1.0))
+if "--광고조명" in a:
+    # 광고 촬영식 조명 (사용자 2026-11-30 '배경 어둡고, 조명은 광고 촬영 기법으로'): 큰 소프트박스 주광(앞 왼쪽 위) + 약한 채움광(오른쪽 앞)
+    #   + 뒤 양쪽 세로로 긴 윤곽광(스트립, 머리·어깨·기타 테두리) + 머리 위 헤어라이트. 무대 스포트는 약하게(바닥 빛 웅덩이만 은은히). --광고빛 배율
+    AK = float(opt("--광고빛", "0.32"))   # 1.0 은 검은 기타까지 하얗게 바랬음
+    for n_ in ("무대주", "역광"):
+        if n_ in bpy.data.objects: bpy.data.objects[n_].data.energy *= 0.3
+    NT = "--밤" in a; RIMC = (0.62, 0.76, 1.0) if NT else (1.0, 0.95, 0.88)          # 밤이면 윤곽광은 달빛처럼 푸르게, 채움은 푸르고 약하게
+    if NT: wd.node_tree.nodes["Background"].inputs[0].default_value = (0.002, 0.003, 0.009, 1)
+    if "--렘브란트주광" in a:                                          # 주연 얼굴은 렘브란트 각도 (사용자 2026-11-30 '주연들도 렘브란트 각도 조명'): 얼굴 기준 카메라 왼쪽 45°·위 45°, 작은 광원(또렷한 그림자 → 그늘진 뺨에 빛 삼각형)
+        rk = 2.4; area("광고주광", (-rk * math.cos(math.radians(45)) * math.sin(math.radians(45)), -rk * math.cos(math.radians(45)) * math.cos(math.radians(45)), 1.5 + rk * math.sin(math.radians(45))),
+                       300 * AK * (0.85 if NT else 1), 0.8, aim=(0, 0, 1.45), color=(1.0, 0.9, 0.78) if NT else (1.0, 0.97, 0.93))
+    else: area("광고주광", (-1.9, -2.5, 2.4), 520 * AK * (0.85 if NT else 1), 2.2, aim=(0, 0, 1.25), color=(1.0, 0.9, 0.78) if NT else (1.0, 0.97, 0.93))
+    area("광고채움", (2.3, -2.2, 1.4), 140 * AK * (0.6 if NT else 1), 2.6, aim=(0, 0, 1.2), color=(0.7, 0.8, 1.0) if NT else (0.96, 0.98, 1.0))
+    for nm_, x_ in (("윤곽왼", -1.5), ("윤곽오른", 1.5)):
+        L_ = bpy.data.objects.new(nm_, bpy.data.lights.new(nm_, "AREA")); L_.data.shape = "RECTANGLE"; L_.data.size, L_.data.size_y = 0.35, 1.9
+        L_.data.energy = 420 * AK * (1.2 if NT else 1); L_.data.color = RIMC; sc.collection.objects.link(L_); L_.location = (x_, 1.4, 1.5)
+        L_.rotation_euler = (V((0, 0, 1.25)) - V(L_.location)).to_track_quat("-Z", "Y").to_euler()
+    area("헤어라이트", (0.0, 0.7, 3.2), 110 * AK, 0.8, aim=(0, 0, 1.55), color=(1.0, 0.96, 0.9))
+    for mt_ in bpy.data.materials:                                         # 바닥은 어둡게 — 주광이 바닥까지 비춰 하얗게 떴음
+        if mt_.name == "무대바닥" and mt_.use_nodes:
+            for nd_ in mt_.node_tree.nodes:
+                if nd_.type == "VALTORGB":
+                    for el_ in nd_.color_ramp.elements: el_.color = tuple(c * 0.35 for c in el_.color[:3]) + (1,)
+                if nd_.type == "BSDF_PRINCIPLED": nd_.inputs["Emission Strength"].default_value = 0.0
+BEACON = None
+if "--등대" in a:
+    # 등대 불빛 역광 (사용자 2026-11-30 '뒤쪽에 등대 불빛처럼 돌면서 주인공 쪽으로 비추는 역광'): 사람 뒤 높은 곳에서 좁은 스포트가 수평으로 빙빙 돌고,
+    #   빛줄기(옅게 빛나는 투명 원뿔)가 함께 돎 — 카메라 쪽(사람 쪽)을 지날 때 머리·어깨 윤곽이 번쩍 밝아짐. 자리는 --카메라옆 만큼 함께 옮김(사람마다 따로 찍어 합쳐도 같은 자리)
+    #   --등대 <한 바퀴 초, 기본 6> --등대높이 2.8 --등대거리 2.2(사람 뒤 m) --등대빛 3000
+    import bmesh as _bmb
+    BX, BY, BZ = float(opt("--카메라옆", "0")), float(opt("--등대거리", "2.2")), float(opt("--등대높이", "2.8"))
+    BEAC = bpy.data.objects.new("등대", bpy.data.lights.new("등대", "SPOT")); BEAC.data.energy = float(opt("--등대빛", "3000")); BEAC.data.spot_size = math.radians(14)
+    BEAC.data.spot_blend = 0.5; BEAC.data.shadow_soft_size = 0.05; BEAC.data.color = (1.0, 0.93, 0.78); sc.collection.objects.link(BEAC); BEAC.location = (BX, BY, BZ); BEAC.rotation_mode = "XYZ"
+    me_b = bpy.data.meshes.new("빛줄기"); bmb = _bmb.new(); LEN, RAD = float(opt("--빛줄기길이", "4.5")), 0.55                        # 꼭짓점(등대)에서 -Z(빛 방향)로 뻗는 원뿔
+    tip = bmb.verts.new((0, 0, 0)); ring = [bmb.verts.new((RAD * math.cos(2 * math.pi * k / 24), RAD * math.sin(2 * math.pi * k / 24), -LEN)) for k in range(24)]
+    for k in range(24): bmb.faces.new((tip, ring[k], ring[(k + 1) % 24]))
+    bmb.to_mesh(me_b); bmb.free(); cone = bpy.data.objects.new("빛줄기", me_b); sc.collection.objects.link(cone); cone.parent = BEAC
+    cm = bpy.data.materials.new("빛줄기"); cm.use_nodes = True; nt_c = cm.node_tree; nt_c.nodes.clear(); oc = nt_c.nodes.new("ShaderNodeOutputMaterial")
+    tc_c = nt_c.nodes.new("ShaderNodeTexCoord"); sx = nt_c.nodes.new("ShaderNodeSeparateXYZ"); mr_c = nt_c.nodes.new("ShaderNodeMapRange"); mr_c.inputs["From Min"].default_value = -LEN; mr_c.inputs["From Max"].default_value = 0.0
+    mr_c.inputs["To Min"].default_value = 0.0; mr_c.inputs["To Max"].default_value = 1.0
+    em_c = nt_c.nodes.new("ShaderNodeEmission"); em_c.inputs["Color"].default_value = (1.0, 0.92, 0.75, 1); tr_c = nt_c.nodes.new("ShaderNodeBsdfTransparent"); ad_c = nt_c.nodes.new("ShaderNodeAddShader")
+    mt_c = nt_c.nodes.new("ShaderNodeMath"); mt_c.operation = "MULTIPLY"; mt_c.inputs[1].default_value = float(opt("--빛줄기", "0.18"))   # 등대 가까울수록 밝고 멀수록 옅게
+    lp_c = nt_c.nodes.new("ShaderNodeLightPath")
+    lw_c = nt_c.nodes.new("ShaderNodeLayerWeight"); lw_c.inputs["Blend"].default_value = 0.5; iv_c = nt_c.nodes.new("ShaderNodeMath"); iv_c.operation = "POWER"; iv_c.inputs[1].default_value = 3.0
+    sb_c = nt_c.nodes.new("ShaderNodeMath"); sb_c.operation = "SUBTRACT"; sb_c.inputs[0].default_value = 1.0; m2_c = nt_c.nodes.new("ShaderNodeMath"); m2_c.operation = "MULTIPLY"
+    nt_c.links.new(lw_c.outputs["Facing"], sb_c.inputs[1]); nt_c.links.new(sb_c.outputs[0], iv_c.inputs[0])          # 빛줄기 가장자리는 옅게(각진 흰 삼각형처럼 보였음)
+    nt_c.links.new(mt_c.outputs[0], m2_c.inputs[0]); nt_c.links.new(iv_c.outputs[0], m2_c.inputs[1])
+    for o_, i_ in ((tc_c.outputs["Object"], sx.inputs[0]), (sx.outputs["Z"], mr_c.inputs["Value"]), (mr_c.outputs["Result"], mt_c.inputs[0]), (m2_c.outputs[0], em_c.inputs["Strength"]),
+                   (em_c.outputs[0], ad_c.inputs[0]), (tr_c.outputs[0], ad_c.inputs[1]), (ad_c.outputs[0], oc.inputs["Surface"])): nt_c.links.new(o_, i_)
+    cone.data.materials.append(cm); cone.visible_shadow = False; cone.visible_diffuse = False; cone.visible_glossy = False
+    PER = float(opt("--등대", "6"))
+    def BEACON(t):                                                       # 수평으로 돎(0초에 카메라 쪽), 살짝 아래를 향함
+        th = 2 * math.pi * (t if t is not None else 0.0) / PER
+        d_ = V((math.sin(th), -math.cos(th), -0.18)).normalized(); BEAC.rotation_euler = d_.to_track_quat("-Z", "Y").to_euler()
+    BEACON(0.0)
 # 몸 앞면 (허리 높이 재킷 앞) — 기타 뒤판을 그 앞에
 import numpy as np
 dg = bpy.context.evaluated_depsgraph_get(); BODY = []; FLOOR0 = 9.0
@@ -959,7 +1023,23 @@ if opt("--끈", "있음") == "있음" and not ACC:                              
             for k in range(n):
                 t = k / n; out.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
         out.append(ps[-1]); return out
-    cp = catmull(pts); bm = bmesh.new(); prev = None; ax_c = V((0.0, ua.y, 0))
+    cp = catmull(pts)
+    # 끈이 어깨·가슴을 파고들지 않게 (사용자 2026-11-30 '기타 끈이 어깨를 파고들지 않게'): 끈 자리는 기본 자세의 몸으로 잡았는데 기타를 잡으며 어깨가 올라가 몸속으로 들어갔음
+    #   → 지금 자세의 몸 겉면 점으로 KD 트리를 만들어, 끈 점이 겉면에서 --끈띄움(1.8cm)보다 가까우면 그만큼 바깥으로 밀어냄 (몇 번 되풀이·이웃끼리 고르게)
+    from mathutils.kdtree import KDTree
+    dg2 = bpy.context.evaluated_depsgraph_get(); PP = []
+    for o_ in objs:
+        if o_.type != "MESH": continue
+        me2 = o_.evaluated_get(dg2).to_mesh(); mw2 = o_.matrix_world; PP += [mw2 @ v.co for v in me2.vertices if (mw2 @ v.co).z > 0.85]; o_.evaluated_get(dg2).to_mesh_clear()
+    kd = KDTree(len(PP))
+    for k_, p_ in enumerate(PP): kd.insert(p_, k_)
+    kd.balance(); GAP = float(opt("--끈띄움", "0.018"))
+    for _ in range(6):
+        for k_ in range(2, len(cp) - 2):
+            co_, ix_, dd_ = kd.find(cp[k_])
+            if dd_ < GAP: cp[k_] = co_ + (cp[k_] - co_).normalized() * GAP if dd_ > 1e-6 else cp[k_]
+        cp = [cp[0], cp[1]] + [(cp[k_ - 1] + 2 * cp[k_] + cp[k_ + 1]) / 4 for k_ in range(2, len(cp) - 2)] + cp[-2:]
+    bm = bmesh.new(); prev = None; ax_c = V((0.0, ua.y, 0))
     for i, p in enumerate(cp):
         tg = (cp[min(i + 1, len(cp) - 1)] - cp[max(i - 1, 0)]).normalized()
         nrm = p - V((ax_c.x, ax_c.y, min(p.z, ua.z - 0.02))); nrm = (nrm - tg * nrm.dot(tg)).normalized(); side = tg.cross(nrm).normalized()
@@ -968,6 +1048,8 @@ if opt("--끈", "있음") == "있음" and not ACC:                              
             for k in range(4): bm.faces.new((prev[k], prev[(k + 1) % 4], ring[(k + 1) % 4], ring[k]))
         prev = ring
     me = bpy.data.meshes.new("끈"); bm.to_mesh(me); bm.free(); so = bpy.data.objects.new("가죽끈", me); sc.collection.objects.link(so); so.data.materials.append(M_STRAP)
+    if VIDEO and "--저장" not in a:                                       # 영상: 끈을 가슴 뼈에 붙여 몸짓(좌우 흔들림·숨)을 따라가게
+        mw_s = so.matrix_world.copy(); so.parent = arm; so.parent_type = "BONE"; so.parent_bone = "Chest" if "Chest" in arm.data.bones else "Spine"; bpy.context.view_layer.update(); so.matrix_world = mw_s
 bpy.ops.object.mode_set(mode="OBJECT")
 if "--저장" in a:
     # 기타를 멘 인물을 GLB 로 저장 (사용자 2026-11-29 '여자아나운서4기타 로 저장해둬'): 옷(--의상)·지금 자세·기타·끈, 뼈대 그대로
@@ -1011,7 +1093,7 @@ def set_shape(name, v):
             if v < kb.slider_min: kb.slider_min = -1.0
             kb.value = v
 import random as _rnd
-_rg = _rnd.Random(7); BLINKS = []; _tb = 1.3
+_rg = _rnd.Random(int(opt("--깜빡씨앗", "7"))); BLINKS = []; _tb = 1.3   # 사람마다 씨앗을 달리 (같으면 두 사람이 동시에 깜빡였음)
 while _tb < 600: BLINKS.append(_tb); _tb += _rg.uniform(2.5, 5.5)
 def blink_v(t):
     v = 0.0
@@ -1090,6 +1172,7 @@ if "--가을" in a and int(opt("--낙엽", "80")) > 0:
         sz = _r.uniform(0.035, 0.06); o_.scale = (sz, sz * _r.uniform(0.8, 1.1), sz); o_.visible_shadow = False
         LEAVES.append((o_, _r.uniform(-3.0, 3.0), _r.uniform(-1.6, 3.5), _r.uniform(0, 12), _r.uniform(6, 10), _r.uniform(0.15, 0.35), _r.uniform(0.6, 1.4), _r.uniform(0, 6.28)))
 def bg(t):
+    if BEACON is not None: BEACON(t)
     if BGMAP is not None: BGMAP.inputs["Rotation"].default_value = (0, 0, BG0 + math.radians(float(opt("--배경돌기", "0.6")) * t))
     if BGMAP is not None and GPROJ is not None: GPROJ.inputs["Rotation"].default_value = (0, 0, BG0 + math.radians(float(opt("--배경돌기", "0.6")) * t))
     zt, zb = 3.2, (FLOOR if SIT else 0.0)
@@ -1275,6 +1358,16 @@ if VIDEO:                                                          # 장마다 �
             cam.data.dof.use_dof = True; cam.data.dof.aperture_fstop = float(opt("--조리개", "1.8"))
             cam.data.dof.focus_distance = abs((W("Head") - cam.location).dot(cam.matrix_world.to_3x3() @ V((0, 0, -1))))
         sc.render.filepath = os.path.join(os.path.abspath(folder), f"f{i:04d}.png"); bpy.ops.render.render(write_still=True)
+        if "--가림판" in a and "--사람숨김" not in a:
+            # 사람·악기만의 실루엣(가림판) m####.png 도 찍음 (사용자 2026-11-30 '1번 다리가 배경에 의해 잘리듯 보임' — 빈 무대와의 차이로 찾으면 배경과 색이 비슷한 다리가 빠졌음)
+            #   사람·악기·끈 말고는 모두 숨기고, 빈 곳은 투명, 1샘플 → 알파 = 사람 모양
+            keep_ = set(id(o_) for o_ in list(objs) + list(parts) + list(globals().get("APARTS", [])))
+            hid_ = [o_ for o_ in sc.objects if o_.type == "MESH" and id(o_) not in keep_ and not o_.hide_render and not any(k_ in o_.name for k_ in ("끈",))]
+            for o_ in hid_: o_.hide_render = True
+            sp0, dn0, ft0 = sc.cycles.samples, sc.cycles.use_denoising, sc.render.film_transparent; sc.cycles.samples = 1; sc.cycles.use_denoising = False; sc.render.film_transparent = True
+            sc.render.filepath = os.path.join(os.path.abspath(folder), f"m{i:04d}.png"); bpy.ops.render.render(write_still=True)
+            for o_ in hid_: o_.hide_render = False
+            sc.cycles.samples, sc.cycles.use_denoising, sc.render.film_transparent = sp0, dn0, ft0
         if "--카메라옆" in a: cam.location.x -= float(opt("--카메라옆", "0"))
         if i % 12 == 0: print("찍음", i, "/", N, flush=True)
     SHOTS = []

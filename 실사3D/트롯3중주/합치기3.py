@@ -12,6 +12,9 @@ for fb in sorted(glob.glob(os.path.join(BASE, "f*.png"))):
     for P, PL in PAIRS:
         xp = np.asarray(Image.open(os.path.join(P, n)).convert("RGB")).astype(np.float32); pl = np.asarray(Image.open(os.path.join(PL, n)).convert("RGB")).astype(np.float32)
         m = np.clip((np.abs(xp - pl).max(2) - 10) / 25, 0, 1)
+        mf = os.path.join(P, "m" + n[1:])                                  # 사람 실루엣(--가림판)이 있으면 그것을 함께 — 배경과 색이 비슷한 다리도 빠지지 않게 (차이 가림판은 그림자용으로 남김)
+        if os.path.exists(mf):
+            al = np.asarray(Image.open(mf).convert("RGBA"))[..., 3].astype(np.float32) / 255; m = np.maximum(m, al)
         mi = Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(2)); m = (np.asarray(mi).astype(np.float32) / 255)[..., None]
         x = x * (1 - m) + xp * m
     Image.fromarray(np.clip(x, 0, 255).astype(np.uint8)).save(os.path.join(O, n.replace(".png", ".jpg")), quality=95)

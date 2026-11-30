@@ -3,13 +3,13 @@
    기타1(왼쪽) = 사이 가락(아코디언이 길게 끄는 마디 뒤 반에 대답하는 내림 가락) + B 에서 떨어 치기(트레몰로) 가락
    기타2(오른쪽) = 쿵(근음·5도)·짝(엇박 화음), 아코디언(가운데) = 전주·A 가락, B 에선 긴 화음
    짜임: 전주 4 → A 8 → A' 8 → B(기타 떨어 치기) 8 → A'(아코디언+기타 함께) 8 → 맺음 2
-   사용: python 실사3D/처량트롯.py <결과.mp3> [--박자 96] [--코드기록 <폴더>(기타 손 모양용 코드표: 처량_반주.json·처량_가락.json)]"""
+   사용: python 실사3D/처량트롯.py <결과.mp3> [--박자 96] [--기타만(아코디언 없이 기타 듀엣: 아코디언 가락을 기타1이 맡음)] [--코드기록 <폴더>(기타 손 모양용 코드표: 처량_반주.json·처량_가락.json)]"""
 import sys, os, subprocess, wave
 import numpy as np
 from scipy.signal import lfilter
 a = sys.argv[1:]; out = a[0]
 def opt(k, d): return float(a[a.index(k) + 1]) if k in a else d
-BPM = opt("--박자", 96); BT = 60 / BPM; E = BT / 2; BAR = 2 * BT; SR = 44100; rng = np.random.default_rng(11)
+BPM = opt("--박자", 96); GONLY = "--기타만" in a; BT = 60 / BPM; E = BT / 2; BAR = 2 * BT; SR = 44100; rng = np.random.default_rng(11)
 hz = lambda m: 440 * 2 ** ((m - 69) / 12)
 def env(t, dur, att, rel):
     return (0.5 - 0.5 * np.cos(np.pi * np.clip(t / att, 0, 1))) * (0.5 - 0.5 * np.cos(np.pi * np.clip((dur - t) / rel, 0, 1)))
@@ -62,21 +62,26 @@ for b, (cn, mel, inst) in enumerate(SONG):
             put(guitar(bn, BT * 0.95, 0.40, 0.32), t0 + k * BT, 0.45)
             for j, m in enumerate(ch): put(guitar(m, E * 0.8, 0.12, 0.5), t0 + k * BT + E + j * 0.012, 0.45)
     if inst == "g":                                                       # B: 아코디언은 긴 화음(가운데), 기타1 떨어 치기 가락(왼쪽)
-        for m in ch[:3]: put(accordion(m, BAR * 0.98, 0.055, 0.5, bend=False), t0, 0.0)
+        if not GONLY:
+            for m in ch[:3]: put(accordion(m, BAR * 0.98, 0.055, 0.5, bend=False), t0, 0.0)
     t = t0
     for m, d in mel:
         dd = (d * E + 3.0) if last else d * E + 0.06
-        if inst in ("a", "ag"): put(accordion(m, dd, 0.27), t, 0.0)
-        if inst == "ag": put(guitar(m - 12, dd, 0.16, 0.55, vib=0.3, slide=d >= 2), t + 0.012, -0.45)
+        if inst in ("a", "ag") and not GONLY: put(accordion(m, dd, 0.27), t, 0.0)
+        if inst in ("a", "ag") and GONLY:                                  # 기타 듀엣: 기타1이 가락 (긴 음은 떨어 치기, 짧은 음은 떨림·미끄럼)
+            if d >= 3: put(tremolo(m - 12, dd, 0.22), t, -0.45)
+            else: put(guitar(m - 12, dd, 0.34, 0.62, vib=0.3, slide=d >= 2), t, -0.45)
+        if inst == "ag" and not GONLY: put(guitar(m - 12, dd, 0.16, 0.55, vib=0.3, slide=d >= 2), t + 0.012, -0.45)
         if inst == "g":
             if d >= 2: put(tremolo(m - 12, dd, 0.20), t, -0.45)
             else: put(guitar(m - 12, dd, 0.3, 0.6, vib=0.2), t, -0.45)
         t += d * E
-    if inst in ("a",) and len(mel) == 1 and b >= 4:                       # 아코디언이 한 마디를 길게 끄는 곳: 기타1이 뒤 반에 대답
+    if inst in ("a",) and len(mel) == 1 and b >= 4 and not GONLY:                       # 아코디언이 한 마디를 길게 끄는 곳: 기타1이 뒤 반에 대답
         for k, (m, d) in enumerate(FILL[cn]): put(guitar(m - 12, E * 1.2, 0.26, 0.6, vib=0.25, slide=k == 0), t0 + BT + k * E, -0.45)
     if last:
         for m in (45, 57, 60, 64, 69):
-            put(accordion(m, 3.5, 0.08, 0.5, bend=False), t0, 0.0); put(guitar(m, 3.5, 0.13, 0.45), t0 + 0.03 * (m % 5), -0.3)
+            if not GONLY: put(accordion(m, 3.5, 0.08, 0.5, bend=False), t0, 0.0)
+            put(guitar(m, 3.5, 0.13, 0.45), t0 + 0.03 * (m % 5), -0.3)
         put(tremolo(57, 2.5, 0.12), t0 + BT, -0.45)
 mix = np.stack([L, R], 1); rev = np.zeros_like(mix)
 for dl, g in ((0.031, 0.24), (0.053, 0.19), (0.089, 0.15), (0.137, 0.12), (0.211, 0.09), (0.32, 0.07), (0.47, 0.05), (0.68, 0.03)):   # 처량하게 울림을 넉넉히
@@ -93,4 +98,8 @@ if "--코드기록" in a:                                                     # 
     base = {"빠르기": BPM, "박초": BT, "길이초": round(DUR, 3), "코드": [{"시작초": round(b * BAR, 3), "코드": c} for b, (c, _, _) in enumerate(SONG)]}
     json.dump(dict(base, 아르페지오_초당=round(1 / E, 3)), open(os.path.join(d_, "처량_반주.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     json.dump(dict(base, 아르페지오_초당=round(1 / BT, 3)), open(os.path.join(d_, "처량_가락.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    print("코드표 →", d_)
+    notes, tb_ = [], 0.0                                                    # 가락 음표(박 단위: 시작, 끝, 음) — 기타샷.py --악보 (긴 음에서 눈을 지그시 감음)
+    for c_, mel_, _ in SONG:
+        for m_, dd_ in mel_: notes.append([round(tb_, 3), round(tb_ + dd_ / 2, 3), m_]); tb_ += dd_ / 2
+    json.dump(notes, open(os.path.join(d_, "처량_악보.json"), "w", encoding="utf-8"))
+    print("코드표·악보 →", d_)
