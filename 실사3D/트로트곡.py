@@ -37,8 +37,9 @@ def bassg(m, dur, vol):
     """부드러운 베이스기타 (사용자 2026-11-30 '베이스 기타 잡음이 좀 들림 — 부드러운 베이스 음'): 줄 튕김 잡음(카플러스-스트롱)을 빼고
        맑은 바탕음 + 약한 2·3배음(배음은 더 빨리 잦아듦), 시작 12ms 를 부드럽게, 손가락으로 둥글게 뜯은 소리"""
     n = int((dur + 0.1) * SR); t = np.arange(n) / SR; ph = 2 * np.pi * hz(m) * t
-    y = np.sin(ph) * np.exp(-t / 0.9) + 0.28 * np.sin(2 * ph) * np.exp(-t / 0.35) + 0.08 * np.sin(3 * ph) * np.exp(-t / 0.2)
-    return y * env(t, dur + 0.1, 0.012, 0.09) * vol
+    # 낮게 울리는 느낌 (사용자 2026-11-30 '베이스는 낮게 울리는 듯한 느낌'): 바탕음을 길게(1.6초에 걸쳐 잦아듦), 한 옥타브 아래 울림을 더하고, 2배음은 약하게
+    y = np.sin(ph) * np.exp(-t / 1.6) + 0.45 * np.sin(ph / 2) * np.exp(-t / 1.2) + 0.16 * np.sin(2 * ph) * np.exp(-t / 0.3)
+    return y * env(t, dur + 0.1, 0.015, 0.14) * vol
 def kick(vol):
     t = np.arange(int(0.25 * SR)) / SR; return np.sin(2 * np.pi * (55 + 90 * np.exp(-t / 0.03)) * t) * np.exp(-t / 0.12) * vol
 def snare(vol):
@@ -65,8 +66,8 @@ for b, (cn, mel, inst) in enumerate(SONG):
         for k, bn in enumerate((root, fifth)):                                          # 쿵: 기타 낮은 줄 (박마다) / 베이스기타가 있으면 베이스가 한 옥타브 낮게
             if BASS:
                 if k == 1 and not intro and b % 2 == 1 and nxt != root:                   # 두 마디마다 둘째 박: 5도 → 다음 화음 반음·온음 앞 음으로 걸어감 (8분 두 개)
-                    put(bassg(fifth - 12, E * 0.9, 0.5), t0 + BT, 0.0); put(bassg(nxt - 12 + (1 if nxt < fifth else -2), E * 0.9, 0.45), t0 + BT + E, 0.0)
-                else: put(bassg(bn - 12, BT * 0.92, 0.55), t0 + k * BT, 0.0)
+                    put(bassg(fifth - 12, E * 1.0, 0.62), t0 + BT, 0.0); put(bassg(nxt - 12 + (1 if nxt < fifth else -2), E * 1.05, 0.58), t0 + BT + E, 0.0)
+                else: put(bassg(bn - 12, BT * 1.02, 0.7), t0 + k * BT, 0.0)   # 다음 박까지 이어 울림
             else: put(guitar(bn, BT * 0.9, 0.42, 0.35), t0 + k * BT, 0.25)
             for j, m in enumerate(ch):                                                  # 짝: 엇박에 화음 긁기 (줄마다 8ms 차)
                 put(guitar(m, E * 0.85, 0.16, 0.55), t0 + k * BT + E + j * 0.008, 0.3)
@@ -84,7 +85,7 @@ for b, (cn, mel, inst) in enumerate(SONG):
     if last:
         for m in (45, 57, 60, 64, 69):
             put(accordion(m, 3.0, 0.09, 0.5, bend=False), t0, -0.2); put(guitar(m, 3.0, 0.14, 0.5), t0 + 0.02 * (m % 5), 0.3)
-        if BASS: put(bassg(33, 3.0, 0.6), t0)
+        if BASS: put(bassg(33, 3.0, 0.75), t0)
         put(kick(0.4), t0)
 mix = np.stack([L, R], 1)
 rev = np.zeros_like(mix)
