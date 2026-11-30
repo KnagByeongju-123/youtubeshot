@@ -535,6 +535,18 @@ elif GCOL == "선버스트":                    # 빈티지 선버스트: 울림
     nt.links.new(tc.outputs["Object"], mp2.inputs["Vector"]); nt.links.new(mp2.outputs["Vector"], wv.inputs["Vector"])
     nt.links.new(cr.outputs["Color"], mx.inputs[6]); nt.links.new(wv.outputs["Color"], mx.inputs[7]); nt.links.new(mx.outputs[2], b_.inputs["Base Color"])
     b_.inputs["Specular IOR Level"].default_value = 0.25
+if GCOL in ("와인", "와인버스트"):                                       # 고급 색 (사용자 2026-11-30 '기타 색은 고급스럽게'): 깊은 와인빛 버스트, 거울 같은 광택
+    M_TOP = mat("와인앞판", (0.3, 0.02, 0.03), 0.25, coat=1.0); nt = M_TOP.node_tree; b_ = nt.nodes["Principled BSDF"]
+    tc = nt.nodes.new("ShaderNodeTexCoord"); mp = nt.nodes.new("ShaderNodeMapping"); mp.inputs["Location"].default_value = (-0.03, 0, 0); mp.inputs["Scale"].default_value = (1 / 0.27, 1 / 0.205, 1)
+    gr = nt.nodes.new("ShaderNodeTexGradient"); gr.gradient_type = "SPHERICAL"; cr = nt.nodes.new("ShaderNodeValToRGB"); el = cr.color_ramp.elements
+    el[0].position = 0.0; el[0].color = (0.012, 0.002, 0.003, 1); el[1].position = 0.6; el[1].color = (0.36, 0.025, 0.04, 1); e2 = el.new(0.25); e2.color = (0.09, 0.006, 0.01, 1)
+    nt.links.new(tc.outputs["Object"], mp.inputs["Vector"]); nt.links.new(mp.outputs["Vector"], gr.inputs["Vector"]); nt.links.new(gr.outputs["Fac"], cr.inputs["Fac"]); nt.links.new(cr.outputs["Color"], b_.inputs["Base Color"])
+    b_.inputs["Coat Roughness"].default_value = 0.03; M_SIDE = mat("와인옆판", (0.05, 0.004, 0.006), 0.25, coat=1.0)
+elif GCOL in ("코아", "코아나무"):                                       # 꿀빛 금색 원목, 진한 나뭇결 + 광택
+    M_TOP = mat("코아앞판", (0.42, 0.2, 0.05), 0.3, coat=0.9, wood=((0.2, 0.08, 0.02), 18.0)); M_SIDE = mat("코아옆판", (0.24, 0.1, 0.03), 0.3, coat=0.9, wood=((0.1, 0.04, 0.012), 14.0))
+elif GCOL in ("피아노블랙", "블랙골드"):                                   # 거울처럼 반짝이는 검정
+    M_TOP = mat("피아노블랙앞판", (0.006, 0.006, 0.007), 0.12, coat=1.0); M_SIDE = mat("피아노블랙옆판", (0.006, 0.006, 0.007), 0.12, coat=1.0)
+    for m_ in (M_TOP, M_SIDE): m_.node_tree.nodes["Principled BSDF"].inputs["Coat Roughness"].default_value = 0.02
 M_NECK = mat("마호가니목", (0.15, 0.05, 0.016), 0.35, coat=0.4, wood=((0.10, 0.032, 0.01), 30.0))
 M_FB = mat("흑단지판", (0.012, 0.007, 0.005), 0.6)
 M_BLACK = mat("울림구멍", (0.004, 0.003, 0.003), 0.9); M_CREAM = mat("상아", (0.80, 0.74, 0.60), 0.35); M_ROS = mat("로제트", (0.04, 0.018, 0.008), 0.4)
