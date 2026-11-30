@@ -246,6 +246,33 @@ if opt("--머리색", "") in HAIRC:
                 newc = hc_[None, None, :] * fac[..., None]
                 rgb[:] = rgb * (1 - m[..., None]) + np.clip(newc, 0, 1) * m[..., None]
                 img.pixels.foreach_set(px.reshape(-1)); img.update(); print(f"  머리색 {opt('--머리색', '')}: {img.name} 의 {m.mean() * 100:.0f}%")
+# 립스틱 색 (사용자 2026-11-30 '입술 색은 조금 더 핑크 립스틱'): 입 모양 키(MouthOpen)로 가장 많이 움직이는 점 = 입술 → 그 점들의 그림 자리(조금 넓힘)에서
+#   붉은 기 있는 픽셀만 핑크(--립스틱 핑크|코랄|레드 또는 R,G,B 0~1)로 — 밝기 결은 살림, --립스틱세기 0~1
+LIPC = {"핑크": (0.86, 0.36, 0.52), "코랄": (0.9, 0.42, 0.36), "레드": (0.75, 0.1, 0.14)}
+if "--립스틱" in a:
+    import numpy as np
+    lc_ = opt("--립스틱", "핑크"); lc_ = np.array(LIPC[lc_] if lc_ in LIPC else [float(v) for v in lc_.split(",")], np.float32); LS = float(opt("--립스틱세기", "0.75"))
+    for o in objs:
+        if o.type != "MESH" or not o.data.shape_keys or "MouthOpen" not in o.data.shape_keys.key_blocks or not o.data.uv_layers: continue
+        me0 = o.data; nv = len(me0.vertices); kb_ = me0.shape_keys.key_blocks
+        c0 = np.empty(nv * 3, np.float32); kb_[0].data.foreach_get("co", c0); c1 = np.empty(nv * 3, np.float32); kb_["MouthOpen"].data.foreach_get("co", c1)
+        mv = np.linalg.norm((c1 - c0).reshape(-1, 3), axis=1); lipv = mv > mv.max() * float(opt("--립스틱기준", "0.5"))   # 턱살까지 잡혀 턱선에 분홍 줄이 번졌음 → 크게 움직이는 점만
+        if lipv.sum() < 10: continue
+        uv0 = np.empty(len(me0.loops) * 2, np.float32); me0.uv_layers.active.data.foreach_get("uv", uv0); uv0 = uv0.reshape(-1, 2)
+        lv0 = np.empty(len(me0.loops), np.int64); me0.loops.foreach_get("vertex_index", lv0); sel = lipv[lv0]
+        for ms in o.material_slots:
+            if not ms.material or not ms.material.use_nodes: continue
+            img = next((nd.image for nd in ms.material.node_tree.nodes if nd.type == "TEX_IMAGE" and nd.image and nd.image.colorspace_settings.name == "sRGB"), None)
+            if img is None: continue
+            w_, h_ = img.size; px = np.empty(w_ * h_ * 4, np.float32); img.pixels.foreach_get(px); px = px.reshape(h_, w_, 4); rgb = px[..., :3]
+            M_ = np.zeros((h_, w_), bool); ux = np.clip((uv0[sel, 0] * w_).astype(int), 0, w_ - 1); uy = np.clip((uv0[sel, 1] * h_).astype(int), 0, h_ - 1); M_[uy, ux] = True
+            for _ in range(int(opt("--립스틱넓힘", "4"))): M_ = M_ | np.roll(M_, 1, 0) | np.roll(M_, -1, 0) | np.roll(M_, 1, 1) | np.roll(M_, -1, 1)
+            r_, g_, b_ = rgb[..., 0], rgb[..., 1], rgb[..., 2]; red = M_ & (r_ > g_ * 1.4) & (r_ > b_ * 1.15) & (r_ > 0.2)     # 입술의 붉은 픽셀만 (살색은 G 가 높아 빠짐)
+            if red.sum() < 20: continue
+            lum = rgb.mean(2); md = float(np.median(lum[red])); fac = np.clip(lum / max(md, 1e-3), 0.4, 1.6) ** 0.8
+            newc = lc_[None, None, :] * fac[..., None]; wgt = (red * LS)[..., None]
+            rgb[:] = rgb * (1 - wgt) + np.clip(newc, 0, 1) * wgt; img.pixels.foreach_set(px.reshape(-1)); img.update()
+            print(f"  립스틱 {opt('--립스틱', '핑크')}: {img.name} 의 {int(red.sum())}픽셀")
 # 피부를 조금 어둡고 따뜻하게 (사용자 2026-11-29 '얼굴 조명이 너무 밝아 인형처럼 보임' — 조명을 낮춰도 피부 그림이 하얘서 그대로였음)
 SKIN = float(opt("--피부", "1.0"))      # 기본은 원래 피부색 (사용자 2026-11-29 '피부색은 복귀') — 0.82 등으로 낮출 수 있음
 if SKIN != 1.0:
