@@ -770,6 +770,8 @@ def face(t):
     if LIP is not None and EMO_SMILE > 0:                              # 노래 안 할 때 옅은 미소
         i_ = int(round((t - LIP_T0) * LIP["fps"])); lf_ = LIP["frames"][i_] if 0 <= i_ < len(LIP["frames"]) else [0.0]
         set_shape("HB_07_MouthSmile", EMO_SMILE * max(0.0, 1 - lf_[0] * 3))
+    elif LIP is None and EMO_SMILE > 0 and t is not None:              # 연주만(입 다묾): 옅은 미소가 천천히 짙어졌다 옅어짐 (사용자 2026-11-30 '연주만 하는 캐릭터')
+        set_shape("HB_07_MouthSmile", EMO_SMILE * (0.55 + 0.45 * math.sin(2 * math.pi * t / 9.0 + 1.0)))
 # ── 서서히 움직이는 배경 (사용자 2026-11-29): 360° 사진이 천천히 돌고(--배경돌기 초당 °), 단풍잎이 바람에 흔들리며 떨어짐(--낙엽 개수)
 LEAVES = []
 if "--가을" in a and int(opt("--낙엽", "80")) > 0:
@@ -824,6 +826,26 @@ def film_cam(t):
         if bar < end or k == len(shots) - 1:
             dur = (min(end, (CODE["길이초"] if CODE else 57) / B) - prev); u = _ease((bar - prev) / max(dur, 1e-3))
             return fn(u)
+        prev = end
+def upper_cam(t):
+    """상체 구도 카메라 (사용자 2026-11-30 '얼굴만 담는 것보다 상체까지만 담는 것으로'): 머리~허리가 늘 화면에 들어오게(세로 약 0.95m),
+       각도·높이·거리를 바꿔 가며 천천히 돌고 다가감. 화면 세로 ≈ 거리 × 20.25 / 렌즈mm 로 거리를 정함 → (자리, 보는 곳, 렌즈, 조리개)"""
+    L = CODE["길이초"] if CODE else 57.0; B = L / 26.6; tg = V((0, 0, 1.17)); FR = float(opt("--상체높이", "0.95"))
+    r_ = lambda lens: FR * lens / 20.25
+    shots = [
+        (4,  lambda u: (_orb(-6, r_(40) + 0.5 * (1 - u), 1.32), tg, 40, 4.0)),                           # 정면, 천천히 다가감
+        (8,  lambda u: (_orb(-35 + 40 * u, r_(50), 1.30), tg, 50, 3.2)),                                 # 왼쪽 앞 → 정면 쪽으로 돎
+        (11, lambda u: (_orb(38, r_(55) + 0.25 * (1 - u), 1.36), tg + V((0, 0, 0.02)), 55, 2.8)),       # 오른쪽 앞 45°, 다가감
+        (14, lambda u: (_orb(-62 + 14 * u, r_(50), 1.28), tg, 50, 3.0)),                                 # 인물 오른쪽 옆
+        (17, lambda u: (_orb(18, r_(45), 0.98 + 0.12 * u), tg + V((0, 0, 0.04)), 45, 3.5)),             # 조금 낮은 데서 올려다봄
+        (20, lambda u: (V((0.45 - 0.9 * u, -r_(55), 1.34)), tg, 55, 2.8)),                              # 정면에서 옆으로 미끄러짐
+        (23, lambda u: (_orb(50 - 18 * u, r_(55), 1.40), tg, 55, 2.8)),                                  # 왼쪽 앞에서 살짝 내려다봄
+        (99, lambda u: (_orb(-4 + 8 * u, r_(40) + 0.6 * u, 1.32 + 0.1 * u), tg, 40, 4.0)),              # 마무리: 천천히 물러남(상체가 그대로 보이게)
+    ]
+    bar = t / B; prev = 0
+    for k, (end, fn) in enumerate(shots):
+        if bar < end or k == len(shots) - 1:
+            dur = (min(end, L / B) - prev); u = _ease((bar - prev) / max(dur, 1e-3)); return fn(u)
         prev = end
 def apply_cam(loc, tgt, lens, fst):
     cam.location = loc; cam.data.lens = lens; cam.rotation_euler = (tgt - loc).to_track_quat("-Z", "Y").to_euler()
@@ -885,6 +907,7 @@ if VIDEO:                                                          # 장마다 �
     bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE"); CAMB = cam.location.copy()
     for i in ([int(x) for x in opt("--장목록", "").split(",")] if "--장목록" in a else range(i0, min(i1, N))):   # --장목록 12,40,…: 그 장들만 (확인용)
         off_ = body_move(i / FPS); offc_ = off_ * float(opt("--카메라따라", "0.6")); hands(i / FPS); face(i / FPS); bg(i / FPS); bpy.context.view_layer.update()
+        if opt("--구도", "") == "상체": l_, t_, ln_, fs_ = upper_cam(i / FPS); apply_cam(l_ + off_, t_ + off_, ln_, fs_)
         if opt("--구도", "") == "영화": l_, t_, ln_, fs_ = film_cam(i / FPS); fo_ = off_ if (l_ - t_).length < 2.2 else offc_; apply_cam(l_ + fo_, t_ + fo_, ln_, fs_)   # 가까운 샷은 인물을 그대로 따라감(걸어오는 인물에 카메라가 묻혔음), 먼 샷만 덜 따라가 걸음이 보이게
         if ORBIT:                                                    # 카메라가 인물 둘레를 한 바퀴 (앞에서 시작해 인물 왼쪽으로 돌아감)
             ARC = float(opt("--오르빗각", "120"))                        # 360 = 한 바퀴. 그보다 작으면 앞쪽에서 ±각/2 만큼 천천히 오감(노래하는 얼굴이 늘 보이게, 사용자 2026-11-29)
@@ -892,7 +915,7 @@ if VIDEO:                                                          # 장마다 �
             an += math.radians(float(opt("--오르빗중심", "0")))                 # 가운데 각도 (45 = 인물 왼쪽 앞)
             cam.location = (3.4 * math.sin(an), -3.4 * math.cos(an), 1.35)
             cam.rotation_euler = (V((0, 0, 0.98)) - cam.location).to_track_quat("-Z", "Y").to_euler(); cam.location += offc_
-        if not ORBIT and opt("--구도", "") != "영화": cam.location = CAMB + offc_
+        if not ORBIT and opt("--구도", "") not in ("영화", "상체"): cam.location = CAMB + offc_
         sc.render.filepath = os.path.join(os.path.abspath(folder), f"f{i:04d}.png"); bpy.ops.render.render(write_still=True)
         if i % 12 == 0: print("찍음", i, "/", N, flush=True)
     SHOTS = []
