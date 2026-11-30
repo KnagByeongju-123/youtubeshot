@@ -273,6 +273,9 @@ if "--무대배경" in a:
     hs_b = nb.nodes.new("ShaderNodeHueSaturation"); hs_b.inputs["Saturation"].default_value = float(opt("--막채도", "0.7")); hs_b.inputs["Value"].default_value = float(opt("--막밝기", "0.85"))   # 배경이 너무 진했음 (사용자 2026-11-30)
     nb.links.new(ti_b.outputs["Color"], hs_b.inputs["Color"])
     nb.links.new(hs_b.outputs["Color"], pb_.inputs["Base Color"]); nb.links.new(hs_b.outputs["Color"], pb_.inputs["Emission Color"]); pb_.inputs["Emission Strength"].default_value = float(opt("--막빛", "0.6")); pb_.inputs["Roughness"].default_value = 0.9
+    if float(opt("--막불투명", "1")) < 1:                            # 반쯤 비치게 (사용자 2026-11-30 '불투명도를 조절해서') — 뒤의 어두운 무대와 섞임
+        tr_b = nb.nodes.new("ShaderNodeBsdfTransparent"); mx_b = nb.nodes.new("ShaderNodeMixShader"); mx_b.inputs["Fac"].default_value = float(opt("--막불투명", "1"))
+        out_b = nb.nodes["Material Output"]; nb.links.new(tr_b.outputs[0], mx_b.inputs[1]); nb.links.new(pb_.outputs[0], mx_b.inputs[2]); nb.links.new(mx_b.outputs[0], out_b.inputs["Surface"])
     bd_.data.materials.append(bm_m)
 if "--배경벽" in a:
     # 주인공을 빙 둘러싼 반투명 그림 벽 (사용자 2026-11-29 '위스키다르 가는 길처럼 주인공 주변에 벽으로 반투명 그림이 둘러 있는')
