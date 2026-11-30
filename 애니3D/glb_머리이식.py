@@ -3,7 +3,7 @@
    2) 받을 모델에서 목 중간(--자름, 목→머리 뼈 길이의 비율) 위의 머리 살(머리·턱·얼굴 뼈가 가장 센 점)을 지움 — 모든 재질 조각에서
    3) 줄 모델 머리 살(머리 뼈 쪽이 가장 센 점: 얼굴·머리카락, 자름보다 --겹침 m 아래부터)을 겉면 그림째 'Head_Graft' 부품으로 붙임.
       뼈는 같은 이름(Head·Neck·Jaw), 없으면 Head. 그림 색은 받을 모델 목 살색에 맞춤
-   사용: python 애니3D/glb_머리이식.py <줄 모델.glb> <받을 모델.glb> <결과.glb> [--자름 0.35] [--겹침 0.012] [--크기 1.0(키 비율에 곱함)] [--목 0.02(목 줄이기 m)] [--얼굴색 0.88,0.82,0.78(그림 색 배율, 없으면 자동)] [--아랫입술 0.3(얇게)] [--광대 0.06(광대뼈 폭 좁게)] [--입다물기 0.5(쉴 때 입술 누르기)] [--입술다시(바뀐 입술 모양에 맞춰 입술 색·선을 새로 칠함)] [--2번목 --자름 0.7(받을 모델 목을 그 높이까지 살리고 줄 모델 살은 그 위만, 머리카락은 --머리카락높이 0.35 부터)] [--목맞춤 0.04(목 두께를 받을 모델에 맞추는 높이 m, 0 = 안 함)]
+   사용: python 애니3D/glb_머리이식.py <줄 모델.glb> <받을 모델.glb> <결과.glb> [--자름 0.35] [--겹침 0.012] [--크기 1.0(키 비율에 곱함)] [--목 0.02(목 줄이기 m)] [--얼굴색 0.88,0.82,0.78(그림 색 배율, 없으면 자동)] [--아랫입술 0.3(얇게)] [--광대 0.06(광대뼈 폭 좁게)] [--입다물기 0.5(쉴 때 입술 누르기)] [--입술다시(바뀐 입술 모양에 맞춰 입술 색·선을 새로 칠함)] [--2번목 --자름 0.7(받을 모델 목을 그 높이까지 살리고 줄 모델 살은 그 위만, 머리카락은 --머리카락높이 0.35 부터)] [--목맞춤 0.04(목 두께를 받을 모델에 맞추는 높이 m, 0 = 안 함)] [--숙임 15(도, 숙여 붙이고 뼈로 듦)] [--목앞 0.05 --앞양 0.02(목 살 앞으로 m)] [--목숨김 0.8(받을 모델 목 윗부분을 안으로)] [--목색 1.05,1.05,1.05(목 아래쪽 그림 색 배율)] [--턱여유 0.025]
    입 모양 키(립싱크)·입속 부품(Mouth_Inside)도 함께 옮김"""
 import sys, os, io; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from glbio import *
 from PIL import Image
@@ -11,16 +11,21 @@ a = sys.argv[1:]
 def opt(k, d):
     if k in a: i = a.index(k); x = a[i + 1]; del a[i:i + 2]; return float(x)
     return d
-FACEC = None; LIP = 0.0; NECKFIT = 0.04; CHEEK = 0.0; PRESS = 0.0; REDRAW = "--입술다시" in a; NECKB = 0; HAIRCUT = None
+FACEC = None; NECKC = None; FWD = None; HIDE = 0.0; NOD = 0.0; FAMT = None; LIP = 0.0; NECKFIT = 0.04; CHEEK = 0.0; PRESS = 0.0; REDRAW = "--입술다시" in a; NECKB = 0; HAIRCUT = None
 if "--2번목" in a: NECKB = 1; a.remove("--2번목")
 if "--머리카락높이" in a: i_ = a.index("--머리카락높이"); HAIRCUT = float(a[i_ + 1]); del a[i_:i_ + 2]
 a = [x for x in a if x != "--입술다시"]
+if "--목숨김" in a: i_ = a.index("--목숨김"); HIDE = float(a[i_ + 1]); del a[i_:i_ + 2]
+if "--숙임" in a: i_ = a.index("--숙임"); NOD = float(a[i_ + 1]); del a[i_:i_ + 2]
+if "--앞양" in a: i_ = a.index("--앞양"); FAMT = float(a[i_ + 1]); del a[i_:i_ + 2]
+if "--목색" in a: i_ = a.index("--목색"); NECKC = [float(x) for x in a[i_ + 1].split(",")]; del a[i_:i_ + 2]
+if "--목앞" in a: i_ = a.index("--목앞"); FWD = float(a[i_ + 1]); del a[i_:i_ + 2]
 if "--입다물기" in a: i_ = a.index("--입다물기"); PRESS = float(a[i_ + 1]); del a[i_:i_ + 2]
 if "--광대" in a: i_ = a.index("--광대"); CHEEK = float(a[i_ + 1]); del a[i_:i_ + 2]
 if "--목맞춤" in a: i_ = a.index("--목맞춤"); NECKFIT = float(a[i_ + 1]); del a[i_:i_ + 2]
 if "--아랫입술" in a: i_ = a.index("--아랫입술"); LIP = float(a[i_ + 1]); del a[i_:i_ + 2]
 if "--얼굴색" in a: i_ = a.index("--얼굴색"); FACEC = [float(x) for x in a[i_ + 1].split(",")]; del a[i_:i_ + 2]
-CUT, OV, SIZE, NECK = opt("--자름", 0.35), opt("--겹침", 0.012), opt("--크기", 1.0), opt("--목", 0.0); srcf, dstf, outf = a
+CHINM0 = opt("--턱여유", 0.025); CUT, OV, SIZE, NECK = opt("--자름", 0.35), opt("--겹침", 0.012), opt("--크기", 1.0), opt("--목", 0.0); srcf, dstf, outf = a
 if HAIRCUT is None: HAIRCUT = 0.35 if NECKB else CUT
 
 def skin_info(j, v):
@@ -65,6 +70,19 @@ for p in Bm["primitives"]:
     d = prim_data(Bj, Bv, p); tB = (d["P"] - nB) @ axB
     _rv = (d["P"] - nB) - np.outer(tB, axB)       # 2번은 점이 적어(가벼운 모델) 자름 높이 ±2cm 의 목 둘레 점으로 잼
     NECKPTS.append(d["P"][(np.abs(tB - cutT) < 0.02) & (np.linalg.norm(_rv, axis=1) < 0.058)])   # 목 살은 가슴 뼈에 묶인 점이 많음, 블라우스 깃(반지름 6cm 넘음)은 뺌
+    if HIDE > 0:
+        # 2번 목 윗부분 숨기기 (사용자 2026-11-30 '3번 턱까지 올라온 2번의 턱선을 없애면 되겠어'): 자름 1cm 아래부터 위의 목 살(반지름 7cm 안, 살색)을
+        #   목 가운데 쪽으로 HIDE 배로 눌러 3번 목 안에 숨김 — 2번은 면이 커서 목 끝이 3번 목 앞으로 각지게 삐져나왔음
+        uvh = get(Bj, Bv, p["attributes"]["TEXCOORD_0"]) if "TEXCOORD_0" in p["attributes"] else None
+        rvh = (d["P"] - nB) - np.outer(tB, axB); wh = np.clip((tB - (cutT - OV)) / max(OV - 0.01, 0.005), 0, 1) * (np.linalg.norm(rvh, axis=1) < 0.07)
+        if uvh is not None and "material" in p and "baseColorTexture" in Bj["materials"][p["material"]].get("pbrMetallicRoughness", {}):
+            im_ = Bj["images"][Bj["textures"][Bj["materials"][p["material"]]["pbrMetallicRoughness"]["baseColorTexture"]["index"]]["source"]]
+            tx_ = np.asarray(Image.open(io.BytesIO(Bv[im_["bufferView"]])).convert("RGB")).astype(float); hh, ww = tx_.shape[:2]
+            cc = tx_[np.clip((uvh[:, 1] * hh).astype(int), 0, hh - 1), np.clip((uvh[:, 0] * ww).astype(int), 0, ww - 1)]; wh *= (cc[:, 0] > cc[:, 2] + 15) & (cc[:, 0] > 90)
+        else: wh *= 0
+        if (wh > 0).any():
+            P2 = d["P"] - rvh * ((1 - HIDE) * wh)[:, None]; ac_ = Bj["accessors"][p["attributes"]["POSITION"]]
+            p["attributes"]["POSITION"] = add(Bj, Bv, P2.astype(np.float32), 5126, "VEC3", 34962, True); print(f"  2번 목 윗부분 숨김: {int((wh > 0).sum())}점 ×{HIDE}")
     kill = np.isin(d["dom"][d["I"]], hcB).all(1) & (tB[d["I"]].min(1) > cutT - 0.004)
     kill |= (tB[d["I"]].min(1) > cutT + 0.02) & np.isin(d["dom"][d["I"]], hcB + [Bn.index("Neck")]).all(1)
     I2 = d["I"].copy(); I2[kill] = I2[kill][:, :1]
@@ -108,10 +126,51 @@ if CHEEK > 0 and MI is not None:
     d["P"][:, 0] = xc2 + x_ * (1 - CHEEK * wy * wx)
     print(f"  광대 좁게: 눈 높이 {eye:.3f}, 광대 높이 {yc:.3f}, {CHEEK * 100:.0f}% (옆일수록)")
 PA = (d["P"] @ R.T) * sc + t; tA = (PA - nB) @ axB
+_jw = (d["W"] * (d["J"] == An.index("Jaw"))).sum(1) if "Jaw" in An else np.zeros(len(PA))
+T_CHIN = float(np.percentile(tA[_jw > 0.5], 3)) if (_jw > 0.5).sum() > 20 else cutT + 0.08    # 턱 끝 높이(목뿌리에서)
+CHINM = CHINM0   # 턱 밑 접힘 막기: 옮기기·숙이기를 턱 끝보다 이만큼 아래에서 끝냄 (턱 밑이 거의 수평이라 높이로 섞으면 목 살이 턱 밑 살을 뚫고 접혀 검게 보였음)
+T0 = tA.copy()                                                                                   # 옮기기 전 높이 (목 색 칠하기에 씀)
 hcA = head_chain(Aj, An)
 # 목 두께 맞춤 (사용자 2026-11-30 '목의 두께가 달라 끼워 넣은 듯'): 자름 높이에서 각도마다 받을 모델 목 반지름 ÷ 줄 모델 목 반지름 → 줄 모델 목 살을 그만큼,
 #   자름 높이부터 위로 --목맞춤 m 에 걸쳐 원래 굵기로 서서히 (머리카락은 그대로 — 살색 점만)
 BL = NECKFIT
+if NOD:
+    # 고개를 숙여 붙이고 뼈로 다시 듦 (사용자 2026-11-30 '고개를 숙여서 붙이고 본으로 고개를 들면 될 듯'):
+    #   ① 붙일 머리 전체를 목뿌리(Neck 뼈)에서 앞으로 NOD 도 숙임 → 3번 목이 앞으로 기울어 2번 목 앞쪽과 만남
+    #   ② 머리 뼈(Head 와 그 아래 뼈) 무게만큼 Head 뼈 자리에서 다시 NOD 도 들어 올림(뼈로 드는 것과 같은 섞기) → 얼굴은 제자리 방향, 목만 자연스럽게 휨
+    def _rot(axis, deg):
+        axis = axis / np.linalg.norm(axis); th = np.radians(deg); K_ = np.array([[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]])
+        return np.eye(3) + np.sin(th) * K_ + (1 - np.cos(th)) * K_ @ K_
+    side = np.cross(axB, [0, 0, 1.0]); side /= np.linalg.norm(side)              # 앞(+z)으로 숙이는 축
+    Rd = _rot(side, -NOD) if (_rot(side, -NOD) @ axB)[2] > 0 else _rot(side, NOD)
+    PA = nB + (PA - nB) @ Rd.T
+    wh = (d["W"] * np.isin(d["J"], hcA)).sum(1)
+    _Ut = get(Aj, Av, at["TEXCOORD_0"]).astype(float); _mt = Aj["materials"][pr["material"]]; _it = Aj["images"][Aj["textures"][_mt["pbrMetallicRoughness"]["baseColorTexture"]["index"]]["source"]]
+    _tt = np.asarray(Image.open(io.BytesIO(Av[_it["bufferView"]])).convert("RGB")).astype(float); _ht, _wt = _tt.shape[:2]
+    _ct = _tt[np.clip((_Ut[:, 1] * _ht).astype(int), 0, _ht - 1), np.clip((_Ut[:, 0] * _wt).astype(int), 0, _wt - 1)]
+    _tq = T0
+    if True:
+        tc = T_CHIN; _u = np.clip((_tq - cutT) / max(tc - CHINM - cutT, 0.01), 0, 1); wh = np.maximum(wh, _u * _u * (3 - 2 * _u))   # 자름 높이 → 턱 끝까지 서서히 (숙인 목이 턱 밑을 뚫고 나와 검게 보였음)
+    wh = np.where((_ct[:, 0] > _ct[:, 2] + 15) & (_ct[:, 0] > 90), wh, 1.0)      # 머리카락(살색 아님)은 머리와 함께 그대로 — 목 무게가 섞인 뒷머리가 늘어져 들쭉날쭉했음
+    hB2 = nB + (hB - nB) @ Rd.T                                                 # 숙인 머리 뼈 자리
+    PA = PA + wh[:, None] * (((PA - hB2) @ Rd + hB2 + (hB - hB2)) - PA)       # 머리 무게만큼 되돌려 듦(머리 뼈도 원래 자리로)
+    tA = (PA - nB) @ axB; print(f"  숙여 붙이고 듦: {NOD}도, 머리 무게 평균 {wh.mean():.2f}")
+if FWD is not None:
+    # 목을 앞으로 (사용자 2026-11-30 '3번의 목을 앞으로 이동'): 3번 목이 2번 목보다 뒤에 있어 2번 목 앞쪽 윗부분이 3번 턱 밑에 턱선처럼 튀어나왔음
+    #   → 자름 높이에서 두 목 가운데(살색 점)의 앞뒤·좌우 차이만큼 3번 목 살을 옮기고, 턱 쪽(위로 FWD m)으로 갈수록 0 으로
+    _UV = get(Aj, Av, Am["primitives"][0]["attributes"]["TEXCOORD_0"]).astype(float)
+    _m = Aj["materials"][Am["primitives"][0]["material"]]; _img = Aj["images"][Aj["textures"][_m["pbrMetallicRoughness"]["baseColorTexture"]["index"]]["source"]]
+    _tx = np.asarray(Image.open(io.BytesIO(Av[_img["bufferView"]])).convert("RGB")).astype(float); _h, _w = _tx.shape[:2]
+    _c = _tx[np.clip((_UV[:, 1] * _h).astype(int), 0, _h - 1), np.clip((_UV[:, 0] * _w).astype(int), 0, _w - 1)]; _sk = (_c[:, 0] > _c[:, 2] + 15) & (_c[:, 0] > 90)
+    def _ring(Q):
+        X_ = Q - nB; tt = X_ @ axB; rv = X_ - np.outer(tt, axB); return (rv.max(0) + rv.min(0)) / 2      # 둘레 상자 가운데
+    QB = np.concatenate(NECKPTS); selA = (np.abs(tA - cutT) < 0.008) & _sk & (np.linalg.norm((PA - nB) - np.outer(tA, axB), axis=1) < 0.07)
+    off = _ring(QB) - _ring(PA[selA])
+    if FAMT is not None: fz = np.array([0, 0, 1.0]) - axB[2] * axB; off = fz / np.linalg.norm(fz) * FAMT     # 정한 만큼 앞으로 (사용자 2026-11-30 '2cm 앞으로 이동 15도 숙임')
+    print(f"  목 앞으로: 차이 {np.round(off * 100, 2)}cm (받을 {len(QB)}점, 붙일 {int(selA.sum())}점)")
+    X_ = PA - nB; tt = X_ @ axB; rv = X_ - np.outer(tt, axB)
+    _u = np.clip((T0 - cutT - 0.01) / max(T_CHIN - CHINM - cutT - 0.01, 0.01), 0, 1); w = (1 - _u * _u * (3 - 2 * _u)) * (np.linalg.norm(rv, axis=1) < 0.12) * _sk   # 자름 위 1cm 까지 통째로, 턱 끝에서 0 (턱 밑까지 밀려 접혀 검게 보였음)
+    PA = PA + np.outer(w, off); tA = (PA - nB) @ axB
 if BL > 0:
     UVa = get(Aj, Av, Am["primitives"][0]["attributes"]["TEXCOORD_0"]).astype(float)
     _m = Aj["materials"][Am["primitives"][0]["material"]]; _img = Aj["images"][Aj["textures"][_m["pbrMetallicRoughness"]["baseColorTexture"]["index"]]["source"]]
@@ -204,6 +263,25 @@ if REDRAW and MI is not None:
         paint[yy_[ok], xx_[ok]] = C_[ok]; amask[yy_[ok], xx_[ok]] = A_[ok]
     tex = tex * (1 - amask[..., None]) + paint * amask[..., None] / np.maximum(gain, 1e-3)    # 얼굴색 배율을 곱하기 전이라 미리 나눔
     print(f"  입술 다시 그림: 삼각형 {len(tri)}, 칠한 칸 {int((amask > 0.02).sum())}")
+if NECKC is not None:
+    # 목 색 (사용자 2026-11-30 '피부색을 맞춰 줘'): 얼굴색 배율(--얼굴색)로 목까지 어두워져 2번 가슴(하얀 살)과 경계가 보였음
+    #   → 턱 끝 아래 목 살은 아래로 갈수록 --목색 배율이 되게(턱 끝 = 얼굴색, 자름 높이 아래 = 목색) 그림에 칠함
+    _u = np.clip((T0 - (cutT - OV)) / max(T_CHIN - (cutT - OV), 0.01), 0, 1); _u = _u * _u * (3 - 2 * _u)
+    mul = (1 - _u)[:, None] * (np.array(NECKC) / gain)[None, :] + _u[:, None]                     # 점마다 그림 색에 더 곱할 배율
+    _skc = (colA[:, 0] > colA[:, 2] + 15) & (colA[:, 0] > 90); mul[~_skc] = 1.0                        # 머리카락은 그대로
+    tri = fA[(T0[fA] < T_CHIN + 0.005).any(1) & _skc[fA].any(1)]; Hh, Ww = tex.shape[:2]; mmap = np.ones((Hh, Ww, 3))
+    for t3 in tri:
+        u = UV[t3, 0] * Ww; v = UV[t3, 1] * Hh
+        x0, x1, y0, y1 = int(np.floor(u.min())), int(np.ceil(u.max())), int(np.floor(v.min())), int(np.ceil(v.max()))
+        if x1 - x0 > 80 or y1 - y0 > 80: continue
+        gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+        den = (v[1] - v[2]) * (u[0] - u[2]) + (u[2] - u[1]) * (v[0] - v[2])
+        if abs(den) < 1e-9: continue
+        l0 = ((v[1] - v[2]) * (gx - u[2]) + (u[2] - u[1]) * (gy - v[2])) / den; l1 = ((v[2] - v[0]) * (gx - u[2]) + (u[0] - u[2]) * (gy - v[2])) / den; l2 = 1 - l0 - l1
+        ins = (l0 >= -0.05) & (l1 >= -0.05) & (l2 >= -0.05)
+        yy_, xx_ = gy[ins].astype(int), gx[ins].astype(int); ok = (yy_ >= 0) & (yy_ < Hh) & (xx_ >= 0) & (xx_ < Ww)
+        mmap[yy_[ok], xx_[ok]] = (l0[ins][:, None] * mul[t3[0]] + l1[ins][:, None] * mul[t3[1]] + l2[ins][:, None] * mul[t3[2]])[ok]
+    tex = tex * mmap; print(f"  목 색: 삼각형 {len(tri)}, 턱 끝 {T_CHIN * 100:.1f}cm, 자름 {cutT * 100:.1f}cm, 목 아래 배율 {np.round(NECKC, 2)}")
 buf = io.BytesIO(); Image.fromarray(np.clip(tex * gain, 0, 255).astype(np.uint8)).save(buf, "JPEG", quality=92)
 Bv.append(buf.getvalue()); Bj["bufferViews"].append({"buffer": 0, "byteLength": len(Bv[-1])})
 Bj["images"].append({"name": "Head_Graft", "mimeType": "image/jpeg", "bufferView": len(Bj["bufferViews"]) - 1})
