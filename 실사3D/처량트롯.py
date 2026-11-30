@@ -3,7 +3,7 @@
    기타1(왼쪽) = 사이 가락(아코디언이 길게 끄는 마디 뒤 반에 대답하는 내림 가락) + B 에서 떨어 치기(트레몰로) 가락
    기타2(오른쪽) = 쿵(근음·5도)·짝(엇박 화음), 아코디언(가운데) = 전주·A 가락, B 에선 긴 화음
    짜임: 전주 4 → A 8 → A' 8 → B(기타 떨어 치기) 8 → A'(아코디언+기타 함께) 8 → 맺음 2
-   사용: python 실사3D/처량트롯.py <결과.mp3> [--박자 96]"""
+   사용: python 실사3D/처량트롯.py <결과.mp3> [--박자 96] [--코드기록 <폴더>(기타 손 모양용 코드표: 처량_반주.json·처량_가락.json)]"""
 import sys, os, subprocess, wave
 import numpy as np
 from scipy.signal import lfilter
@@ -87,3 +87,10 @@ with wave.open(wp, "wb") as w:
     w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes((mix * 32767).astype(np.int16).tobytes())
 if out.endswith(".mp3"): subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", wp, "-b:a", "192k", out], check=True); os.remove(wp)
 print("→", out, f"({DUR:.1f}초, {BPM:.0f} BPM, {len(SONG)}마디)")
+if "--코드기록" in a:                                                     # 기타샷.py --코드표 용 (마디마다 코드, 2026-11-30 3중주 영상)
+    import json
+    d_ = a[a.index("--코드기록") + 1]; os.makedirs(d_, exist_ok=True)
+    base = {"빠르기": BPM, "박초": BT, "길이초": round(DUR, 3), "코드": [{"시작초": round(b * BAR, 3), "코드": c} for b, (c, _, _) in enumerate(SONG)]}
+    json.dump(dict(base, 아르페지오_초당=round(1 / E, 3)), open(os.path.join(d_, "처량_반주.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    json.dump(dict(base, 아르페지오_초당=round(1 / BT, 3)), open(os.path.join(d_, "처량_가락.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print("코드표 →", d_)

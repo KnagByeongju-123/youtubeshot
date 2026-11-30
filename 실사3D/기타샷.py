@@ -291,6 +291,12 @@ if opt("--조명", "렘브란트") == "무대":
         nt_f.links.new(tcf.outputs["Object"], mpf.inputs["Vector"]); nt_f.links.new(mpf.outputs["Vector"], bk.inputs["Vector"]); nt_f.links.new(mpf.outputs["Vector"], wvf.inputs["Vector"])
         nt_f.links.new(bk.outputs["Color"], mxf.inputs[6]); nt_f.links.new(wvf.outputs["Color"], mxf.inputs[7]); nt_f.links.new(mxf.outputs[2], fb_.inputs["Base Color"])
         fb_.inputs["Roughness"].default_value = float(opt("--바닥거칠기", "0.8")); fb_.inputs["Specular IOR Level"].default_value = 0.2   # 반질하면 밝은 배경이 거울처럼 비쳤음
+    if opt("--무대바닥", "") == "흙길":                               # 꽃밭 사이 흙길·풀 (사용자 2026-11-30 꽃밭 배경 3중주): 흙색과 풀색을 얼룩 무늬로 섞음, 무광
+        nt_f = fm_.node_tree; tcf = nt_f.nodes.new("ShaderNodeTexCoord"); nz = nt_f.nodes.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 1.6; nz.inputs["Detail"].default_value = 8.0
+        crf = nt_f.nodes.new("ShaderNodeValToRGB"); el_ = crf.color_ramp.elements; el_[0].position = 0.42; el_[0].color = (0.42, 0.33, 0.25, 1); el_[1].position = 0.6; el_[1].color = (0.30, 0.38, 0.22, 1)
+        nt_f.links.new(tcf.outputs["Object"], nz.inputs["Vector"]); nt_f.links.new(nz.outputs["Fac"], crf.inputs["Fac"]); nt_f.links.new(crf.outputs["Color"], fb_.inputs["Base Color"])
+        fb_.inputs["Roughness"].default_value = 1.0; fb_.inputs["Specular IOR Level"].default_value = 0.05
+        nt_f.links.new(crf.outputs["Color"], fb_.inputs["Emission Color"]); fb_.inputs["Emission Strength"].default_value = float(opt("--바닥빛", "0.35"))   # 어두운 무대 띠처럼 보였음 → 은은히 밝혀 꽃밭 배경과 이음
     if "--카메라옆" in a: fl_.location.x += float(opt("--카메라옆", "0"))   # 바닥 무늬도 카메라와 같이 (합친 이음매 막기)
     for o_ in bpy.data.objects:                                         # 무대 바닥이 그림자를 받으므로 발밑 투명 원판(그림자만 받는 판)은 끔 — 그 판을 통해 바닥 아래 배경막이 비쳐 보였음 (2026-11-30)
         if o_.type == "MESH" and o_.is_shadow_catcher: o_.hide_render = True        # 조명도 is_shadow_catcher 가 켜져 있어 함께 꺼졌었음(사람이 검게)
