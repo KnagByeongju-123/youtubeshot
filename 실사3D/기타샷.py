@@ -9,11 +9,11 @@ V = mathutils.Vector
 a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
 glb, folder = a[0], a[1]
 def opt(k, d): return a[a.index(k) + 1] if k in a else d
-# 기본 무대 조명 (사용자 2026-11-30 '이 조명을 기본 무대 조명으로'): --조명 기본무대 = 무대 + 광고식 조명(윤곽 스트립·헤어라이트) + 렘브란트 각도 주광 + 등대 역광(6초 한 바퀴) + 밤
+# 기본 무대 조명 (사용자 2026-11-30 '이 조명을 기본 무대 조명으로', '기본에 등대 조명 같은 것은 제외'): --조명 기본무대 = 무대 + 광고식 조명(윤곽 스트립·헤어라이트) + 렘브란트 각도 주광 + 밤
 #   따로 준 값이 있으면 그 값이 먼저 (예: --등대 8)
 if "--조명" in a and a[a.index("--조명") + 1] == "기본무대":
     a[a.index("--조명") + 1] = "무대"
-    for k_, v_ in (("--광고조명", None), ("--렘브란트주광", None), ("--등대", "6"), ("--밤", None)):
+    for k_, v_ in (("--광고조명", None), ("--렘브란트주광", None), ("--밤", None)):   # 등대 역광 같은 효과는 기본에서 뺌(사용자 2026-11-30) — 필요하면 --등대 6 을 따로
         if k_ not in a: a += [k_] + ([v_] if v_ is not None else [])
 W_, H_ = (int(x) for x in opt("--크기", "1080x1440").split("x")); SPP = int(opt("--샘플", "48")); HEIGHT = float(opt("--키", "1.62"))
 SHOTS = opt("--샷", "전신,상반신").split(",")
