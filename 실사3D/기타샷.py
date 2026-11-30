@@ -930,8 +930,9 @@ if "--꼬기단계" in a and not SIT:
     #   s 에 따라 허벅지가 앞으로 들리고(수직에서 --허벅지각 70°·s) 무릎이 굽음(--무릎각 75°·s, 사용자 '70~80도 정도 꺾이면 맞는 의자에 앉히면 되겠어')
     #   뼈를 각도로 직접 놓은 뒤 왼발이 땅에 닿게 몸 전체를 내림 → 엉덩이 아래 높이에 둥근 연주용 의자
     s_ = float(opt("--꼬기단계", "0")); AL = math.radians(float(opt("--허벅지각", "70")) * s_); TK = math.radians(float(opt("--무릎각", "75")) * s_)
+    GUIT = "--기타숨김" not in a
     for o in sc.objects:
-        if o.name in ("기타", "가죽끈") or (o.parent is not None and o.parent.name in ("기타", "헤드축")): o.hide_render = True
+        if (not GUIT and (o.name in ("기타", "가죽끈") or (o.parent is not None and o.parent.name in ("기타", "헤드축")))) or (GUIT and o.name == "가죽끈"): o.hide_render = True   # 앉으면 끈은 뺌
     bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE")
     zL0 = W("Foot.L").z
     aim("UpperLeg.L", "LowerLeg.L", V((0.06 * math.sin(AL), -math.sin(AL), -math.cos(AL)))); bpy.context.view_layer.update()
@@ -963,6 +964,24 @@ if "--꼬기단계" in a and not SIT:
         rz = SEATZ * 0.35; rr = 0.13 + (0.2 - 0.13) * (1 - rz / max(SEATZ - 0.07, 0.1))
         bpy.ops.mesh.primitive_torus_add(major_radius=rr, minor_radius=0.008, location=(0, cy, rz)); o_ = bpy.context.object; o_.name = "의자고리"; o_.data.materials.append(iron)
         print(f"  의자: 앉는 판 높이 {SEATZ:.2f}m")
+    if GUIT:
+        # 기타를 꼰 오른 허벅지 위에 (사용자 2026-11-30 '기타 올려서 해줘'): 몸이 내려간 만큼 내린 뒤, 기타 테두리가 허벅지 윗면(뼈 선 + --허벅지두께)보다
+        #   아래로 들어간 만큼 올려 허리(잘록한 곳)가 허벅지에 얹히게. 그다음 두 손을 기타에 다시 맞춤
+        bpy.ops.object.mode_set(mode="OBJECT")
+        G.matrix_world = mathutils.Matrix.Translation((0, 0, -drop)) @ G.matrix_world; bpy.context.view_layer.update()
+        TT = float(opt("--허벅지두께", "0.065")); lift = -1.0
+        for sd in "LR":
+            h_, k_ = W(f"UpperLeg.{sd}"), W(f"LowerLeg.{sd}"); ax_ = k_ - h_
+            for x_, y_ in outline:
+                for zz in (-0.05, 0.0, 0.05):
+                    p_ = G.matrix_world @ V((x_, y_, zz)); u = (p_ - h_).dot(ax_) / ax_.length_squared
+                    if not 0.1 < u < 1.0: continue
+                    c_ = h_ + ax_ * u
+                    if abs(p_.x - c_.x) < 0.07 and abs(p_.y - c_.y) < 0.09: lift = max(lift, c_.z + TT - p_.z)
+        lift = max(lift, 0.0) + float(opt("--기타띄움", "0.004"))
+        G.matrix_world = mathutils.Matrix.Translation((0, 0, lift)) @ G.matrix_world; bpy.context.view_layer.update()
+        bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE"); hands(None); bpy.context.view_layer.update()
+        print(f"  앉아서 기타: {(-drop + lift) * 100:+.1f}cm (몸 따라 {-drop * 100:+.1f}, 허벅지 위로 {lift * 100:+.1f})")
     bpy.ops.object.mode_set(mode="OBJECT"); bpy.context.view_layer.update()
 if "--입장면초" in a and SHOTS:
     bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE"); OFF_ = body_move(float(opt("--입장면초", "0"))); hands(float(opt("--입장면초", "0"))); bpy.ops.object.mode_set(mode="OBJECT"); bpy.context.view_layer.update()
