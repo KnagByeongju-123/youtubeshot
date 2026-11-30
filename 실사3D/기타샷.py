@@ -318,7 +318,12 @@ if "--무대배경" in a:
     _bi = bpy.data.images.load(os.path.abspath(opt("--무대배경", ""))); BW_ = float(opt("--막너비", "6.6")); BH_ = BW_ * _bi.size[1] / _bi.size[0]; BY_ = float(opt("--막거리", "2.5"))
     bpy.ops.mesh.primitive_plane_add(size=1, location=(float(opt("--카메라옆", "0")), BY_, BH_ / 2 + float(opt("--막높이", "0")))); bd_ = bpy.context.object; bd_.name = "배경막"
     bd_.rotation_euler = (math.pi / 2, 0, 0); bd_.scale = (BW_, BH_, 1); bd_.visible_shadow = False
+    XST = float(opt("--막늘림", "1"))                                   # 판만 양옆으로 늘림(그림 크기는 그대로, 바깥은 그림 가장자리 색을 이어 씀) — 한 사람 장면에서 카메라가 옆으로 가면 막 끝이 보여 검게 비었음 (2026-11-30)
+    bd_.scale.x *= XST
     bm_m = bpy.data.materials.new("배경막"); bm_m.use_nodes = True; nb = bm_m.node_tree; pb_ = nb.nodes["Principled BSDF"]; ti_b = nb.nodes.new("ShaderNodeTexImage"); ti_b.image = _bi; ti_b.extension = "EXTEND"
+    if XST != 1:
+        tcb = nb.nodes.new("ShaderNodeTexCoord"); mpb = nb.nodes.new("ShaderNodeMapping"); mpb.inputs["Scale"].default_value = (XST, 1, 1); mpb.inputs["Location"].default_value = (-(XST - 1) / 2, 0, 0)
+        nb.links.new(tcb.outputs["UV"], mpb.inputs["Vector"]); nb.links.new(mpb.outputs["Vector"], ti_b.inputs["Vector"])
     hs_b = nb.nodes.new("ShaderNodeHueSaturation"); hs_b.inputs["Saturation"].default_value = float(opt("--막채도", "0.7")); hs_b.inputs["Value"].default_value = float(opt("--막밝기", "0.85"))   # 배경이 너무 진했음 (사용자 2026-11-30)
     nb.links.new(ti_b.outputs["Color"], hs_b.inputs["Color"])
     fd_b = nb.nodes.new("ShaderNodeMix"); fd_b.data_type = "RGBA"; fd_b.inputs["Factor"].default_value = float(opt("--막바램", "0"))   # 빛바랜 느낌: 옅은 미색을 섞음 (사용자 2026-11-30 '빛바랜 느낌, 연한 색')

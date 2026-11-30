@@ -29,7 +29,7 @@ if [ -z "$G" ]; then
   .supertonic_venv/bin/python $D/합치기3.py $T/out $T/a $T/b $T/p
   IN="$T/out/f%04d.jpg"
 else
-  $GS $G $T/s $WHO $COM $MODE --장목록 $L > $T/ls.txt 2>&1
+  $GS $G $T/s $WHO $COM $MODE --막늘림 4 --장목록 $L > $T/ls.txt 2>&1
   IN="$T/s/f%04d.png"
 fi
 mkdir -p $D/조각
