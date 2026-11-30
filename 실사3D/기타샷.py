@@ -362,7 +362,7 @@ if "--무대배경" in a:
     nb.links.new(ti_b.outputs["Color"], hs_b.inputs["Color"])
     fd_b = nb.nodes.new("ShaderNodeMix"); fd_b.data_type = "RGBA"; fd_b.inputs["Factor"].default_value = float(opt("--막바램", "0"))   # 빛바랜 느낌: 옅은 미색을 섞음 (사용자 2026-11-30 '빛바랜 느낌, 연한 색')
     fd_b.inputs[7].default_value = (0.80, 0.76, 0.70, 1); nb.links.new(hs_b.outputs["Color"], fd_b.inputs[6])
-    if "--밤" in a:                                                   # 밤 (사용자 2026-11-30 '전체적으로 밤 분위기'): 배경막을 어둡고 푸른 밤빛으로
+    if "--밤" in a and opt("--막밤", "1") != "0":                    # 밤 (사용자 2026-11-30 '전체적으로 밤 분위기'): 배경막을 어둡고 푸른 밤빛으로 (--막밤 0: 이미 밤인 그림은 색 그대로)
         nt_n = nb.nodes.new("ShaderNodeMix"); nt_n.data_type = "RGBA"; nt_n.blend_type = "MULTIPLY"; nt_n.inputs["Factor"].default_value = 1.0
         nt_n.inputs[7].default_value = (0.30, 0.36, 0.62, 1); nb.links.new(fd_b.outputs[2], nt_n.inputs[6]); fd_b = nt_n
     nb.links.new(fd_b.outputs[2], pb_.inputs["Base Color"]); nb.links.new(fd_b.outputs[2], pb_.inputs["Emission Color"]); pb_.inputs["Emission Strength"].default_value = float(opt("--막빛", "0.6")); pb_.inputs["Roughness"].default_value = 0.9
