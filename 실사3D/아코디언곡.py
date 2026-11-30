@@ -26,24 +26,27 @@ def add(sig, at):
     i = int(at * SR)
     if i >= N: return
     n = min(len(sig), N - i); mix[i:i + n] += sig[:n]
+def smooth_env(t, dur, att, rel):
+    """시작·끝을 코사인 곡선으로 부드럽게 (사용자 2026-11-30 '음 바뀔 때 미세하게 튀는 부분' — 직선으로 짧게 끊어 틱 소리가 났음)"""
+    a_ = 0.5 - 0.5 * np.cos(np.pi * np.clip(t / att, 0, 1)); r_ = 0.5 - 0.5 * np.cos(np.pi * np.clip((dur - t) / rel, 0, 1)); return a_ * r_
 def accordion(m, dur, vol, bright=0.7):
     n = int(dur * SR); t = np.arange(n) / SR; vib = 1 + 0.0035 * np.sin(2 * np.pi * 5.6 * t); s = 0
     for det in (0.0, 0.0042, -0.0028):                                   # 뮈제트 떨림
         ph = 2 * np.pi * np.cumsum(f(m) * (1 + det) * vib) / SR
         for k in range(1, 8): s = s + np.sin(k * ph) * (bright ** (k - 1)) / k ** 1.05
-    env = np.minimum(1, t / 0.035) * np.clip((dur - t) / 0.05, 0, 1); return s * env * vol / 3
+    return s * smooth_env(t, dur, 0.045, 0.09) * vol / 3
 def bass(m, dur, vol):
     n = int(dur * SR); t = np.arange(n) / SR; ph = 2 * np.pi * f(m) * t
-    return (np.sin(ph) + 0.45 * np.sin(2 * ph) + 0.2 * np.sin(3 * ph)) * np.exp(-t / 0.45) * np.minimum(1, t / 0.01) * vol
+    return (np.sin(ph) + 0.45 * np.sin(2 * ph) + 0.2 * np.sin(3 * ph)) * np.exp(-t / 0.45) * smooth_env(t, dur, 0.012, 0.12) * vol   # 끝을 잘라 '틱' 소리가 났음
 THIRD = {0: 3, 2: 4, 4: 3, 5: 4, 7: 3, 9: 3, 11: 3}                       # 다장조 음계에서 3도 아래 반음 수
 for b, (cn, mel, sec) in enumerate(BARS):
     t0 = b * 3 * beat; root, fifth, ch = CH[cn]; sw = 1 + 0.12 * np.sin(np.pi * (b % 2 + 0.5) / 2)   # 바람통 부풂
     add(bass(root if b % 2 == 0 else fifth, beat * 0.95, 0.5), t0)                                  # 쿵
     for k in (1, 2):                                                                              # 짝 짝
-        for m in ch: add(accordion(m, beat * 0.5, 0.075 * sw, 0.5), t0 + k * beat)
+        for m in ch: add(accordion(m, beat * 0.55, 0.075 * sw, 0.5), t0 + k * beat)
     last = b == len(BARS) - 1; t = t0
     for m, d in mel:
-        dd = (d + 2.5) * beat if last else d * beat * 0.94
+        dd = (d + 2.5) * beat if last else d * beat + 0.06     # 다음 음과 살짝 겹쳐(레가토) 이음매가 끊기지 않게
         add(accordion(m, dd, 0.27 * sw), t)
         if sec == 1: add(accordion(m - THIRD.get(m % 12, 3), dd, 0.15 * sw), t)              # B: 3도 아래 화음
         if sec == 2 and b >= len(BARS) - 4: add(accordion(m - 12, dd, 0.12 * sw), t)            # 끝 네 마디: 옥타브 아래 겹침
