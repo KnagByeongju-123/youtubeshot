@@ -1097,6 +1097,9 @@ if VIDEO:                                                          # 장마다 �
                 if o_.type in ("LIGHT", "CAMERA") or o_.name.startswith(("배경막", "Plane", "안개", "그림벽")): continue
                 o_.hide_render = True
         if "--카메라옆" in a: cam.location.x += float(opt("--카메라옆", "0"))   # 두 사람 합주(사용자 2026-11-30 '여자아나운서 1·2 기타 합주'): 사람마다 따로 찍고 카메라만 옆으로(방향은 그대로) → 합치면 나란히 선 모습
+        if "--조리개" in a and opt("--구도", "") not in ("오르빗드론", "상체", "영화"):   # 망원·밝은 조리개로 배경 흐림 (사용자 2026-11-30 '렌즈 85mm f1.8 배경 아웃포커싱'): 초점은 인물 얼굴 깊이
+            cam.data.dof.use_dof = True; cam.data.dof.aperture_fstop = float(opt("--조리개", "1.8"))
+            cam.data.dof.focus_distance = abs((W("Head") - cam.location).dot(cam.matrix_world.to_3x3() @ V((0, 0, -1))))
         sc.render.filepath = os.path.join(os.path.abspath(folder), f"f{i:04d}.png"); bpy.ops.render.render(write_still=True)
         if "--카메라옆" in a: cam.location.x -= float(opt("--카메라옆", "0"))
         if i % 12 == 0: print("찍음", i, "/", N, flush=True)
