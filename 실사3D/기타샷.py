@@ -17,7 +17,7 @@ sc.render.resolution_x, sc.render.resolution_y = W_, H_; sc.view_settings.view_t
 wd = bpy.data.worlds.new("w"); sc.world = wd; wd.use_nodes = True; wd.node_tree.nodes["Background"].inputs[0].default_value = (0.012, 0.016, 0.035, 1); wd.node_tree.nodes["Background"].inputs[1].default_value = 1.0
 # 가을 숲 배경 (사용자 2026-11-29 '가을 풍경 벤치 샹송', '서서히 움직이는 배경'): Poly Haven 360° 사진(CC0)을 세상 전체로 — 카메라엔 고화질 사진, 빛은 HDR
 #   --가을 <장소>(기본 autumn_crossing, models/polyhaven/_hdri/ 에 받아 둠) --배경방향 0.5 --세상빛 0.8 --배경돌기 0.6(초당 도, 서서히 돎) --낙엽 80(떨어지는 잎 수)
-BGMAP = None; GPROJ = None
+BGMAP = None; GPROJ = None; FLOOR_BL = [None]
 if "--가을" in a:
     _hd = opt("--배경폴더", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "models", "polyhaven", "_hdri")); PL = opt("--가을", "autumn_crossing")   # 나눠 찍는 세션용: 깃에 올린 배경 폴더 (실사3D/샹송/배경)
     nt_w = wd.node_tree; nt_w.nodes.clear(); tc_ = nt_w.nodes.new("ShaderNodeTexCoord"); BGMAP = nt_w.nodes.new("ShaderNodeMapping"); nt_w.links.new(tc_.outputs["Generated"], BGMAP.inputs["Vector"])
@@ -318,7 +318,7 @@ if "--배경벽" in a:
         RN = float(opt("--바닥근처", "4.5")); TS = float(opt("--풀조각", "0.35"))
         up = M("ADD", M("MULTIPLY", M("FRACT", M("MULTIPLY", X, vb=TS)), vb=0.18), vb=0.41)
         vp = M("ADD", M("MULTIPLY", M("FRACT", M("MULTIPLY", Y, vb=TS)), vb=0.14), vb=0.05)
-        bl = fn.nodes.new("ShaderNodeMapRange"); bl.interpolation_type = "SMOOTHSTEP"; bl.inputs["From Min"].default_value = RN * 0.35; bl.inputs["From Max"].default_value = RN * 1.2; L_(r_, bl.inputs["Value"])
+        bl = fn.nodes.new("ShaderNodeMapRange"); bl.interpolation_type = "SMOOTHSTEP"; FLOOR_BL[0] = (bl, RN); bl.inputs["From Min"].default_value = RN * 0.35; bl.inputs["From Max"].default_value = RN * 1.2; L_(r_, bl.inputs["Value"])
         u_ = M("ADD", M("MULTIPLY", up, M("SUBTRACT", None, bl.outputs["Result"], va=1.0)), M("MULTIPLY", u_, bl.outputs["Result"]))
         v_ = M("ADD", M("MULTIPLY", vp, M("SUBTRACT", None, bl.outputs["Result"], va=1.0)), M("MULTIPLY", v_, bl.outputs["Result"]))
         cb = fn.nodes.new("ShaderNodeCombineXYZ"); L_(u_, cb.inputs[0]); L_(v_, cb.inputs[1])
@@ -953,7 +953,7 @@ def orbit_cam(t):
     ROLL[0] = 0.0
     if x < 0.12:                                                        # 드론 날아 들어옴
         u = _ease(x / 0.12); ROLL[0] = math.radians(12) * math.sin(math.pi * u) * (1 - u)
-        return (_orb(-45 + 20 * u, 7.0 - 4.2 * u ** 0.8, 2.3 - 0.85 * u ** 0.7), hd.lerp(V((0, 0, 1.0)), 1 - u), 28 + (LN - 28) * u, 4.0)   # 너무 높으면 바닥 그림이 섬처럼 보이고 벽 끝이 드러났음
+        return (_orb(-32 + 7 * u, 7.0 - 4.2 * u ** 0.8, 2.3 - 0.85 * u ** 0.7), hd.lerp(V((0, 0, 1.0)), 1 - u), 28 + (LN - 28) * u, 4.0)   # 너무 높으면 바닥 그림이 섬처럼 보이고 벽 끝이 드러났음
     if x > 0.85:                                                        # 드론 솟아오르며 물러남
         u = _ease((x - 0.85) / 0.15); ROLL[0] = -math.radians(6) * math.sin(math.pi * u)
         a0 = -30.0
@@ -1038,6 +1038,9 @@ if VIDEO:                                                          # 장마다 �
             cam.location = (3.4 * math.sin(an), -3.4 * math.cos(an), 1.35)
             cam.rotation_euler = (V((0, 0, 0.98)) - cam.location).to_track_quat("-Z", "Y").to_euler(); cam.location += offc_
         if not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론"): cam.location = CAMB + offc_
+        if FLOOR_BL[0]:                                                     # 카메라가 높을수록 발밑 풀 조각 자리를 넓힘 (드론 높이에서 비춘 바닥이 소용돌이처럼 보였음)
+            bl_, rn_ = FLOOR_BL[0]; rr_ = rn_ + max(0.0, cam.location.z - 1.6) * 4.5
+            bl_.inputs["From Min"].default_value = rr_ * 0.35; bl_.inputs["From Max"].default_value = rr_ * 1.2
         for lf_ in LEAVES:                                                  # 카메라 바로 앞(0.9m 안)을 지나는 낙엽은 숨김 — 얼굴 위에 큰 점처럼 보였음 (나눠 찍은 세션 검수 2026-11-30)
             p_ = V(lf_[0].location); c_ = cam.location; h_ = W("Head") + V((0, 0, 0.05)); d_ = h_ - c_; u_ = max(0.0, min(1.0, (p_ - c_).dot(d_) / d_.length_squared))
             if (p_ - (c_ + d_ * u_)).length < float(opt("--낙엽거리", "0.3")) or (p_ - c_).length < 0.9: lf_[0].hide_render = True   # 카메라와 얼굴 사이를 지나는 잎도 숨김
