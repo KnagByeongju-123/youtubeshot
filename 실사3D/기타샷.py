@@ -796,6 +796,25 @@ def face(t):
         set_shape("HB_07_MouthSmile", EMO_SMILE * max(0.0, 1 - lf_[0] * 3))
     elif LIP is None and EMO_SMILE > 0 and t is not None:              # 연주만(입 다묾): 옅은 미소가 천천히 짙어졌다 옅어짐 (사용자 2026-11-30 '연주만 하는 캐릭터')
         set_shape("HB_07_MouthSmile", EMO_SMILE * (0.55 + 0.45 * math.sin(2 * math.pi * t / 9.0 + 1.0)))
+# ── 기대는 나무 (사용자 2026-11-30 '나무에 기대어 넓은 들판을 바라보며 기타 연주'): 인물 바로 뒤에 굵은 나무줄기(직접 만듦) — 위로 갈수록 가늘고 굽이짐, 짙은 나무껍질, 밑동은 뿌리로 퍼짐
+if "--나무" in a:
+    _bk = bpy.data.materials.new("기댄나무껍질"); _bk.use_nodes = True; _nt = _bk.node_tree; _bs = _nt.nodes["Principled BSDF"]
+    _tc = _nt.nodes.new("ShaderNodeTexCoord"); _mp = _nt.nodes.new("ShaderNodeMapping"); _mp.inputs["Scale"].default_value = (10, 10, 1.6)
+    _nz = _nt.nodes.new("ShaderNodeTexNoise"); _nz.inputs["Scale"].default_value = 3.0; _nz.inputs["Detail"].default_value = 10.0
+    _cr = _nt.nodes.new("ShaderNodeValToRGB"); _cr.color_ramp.elements[0].color = (0.010, 0.008, 0.006, 1); _cr.color_ramp.elements[1].color = (0.085, 0.065, 0.045, 1)
+    _bp = _nt.nodes.new("ShaderNodeBump"); _bp.inputs["Strength"].default_value = 0.9
+    for o_, i_ in ((_tc.outputs["Object"], _mp.inputs["Vector"]), (_mp.outputs["Vector"], _nz.inputs["Vector"]), (_nz.outputs["Fac"], _cr.inputs["Fac"]),
+                   (_cr.outputs["Color"], _bs.inputs["Base Color"]), (_nz.outputs["Fac"], _bp.inputs["Height"]), (_bp.outputs["Normal"], _bs.inputs["Normal"])): _nt.links.new(o_, i_)
+    _bs.inputs["Roughness"].default_value = 0.9
+    TR = float(opt("--나무굵기", "0.30")); TY = float(BODY[:, 1].max()) + TR + float(opt("--나무틈", "0.02")); TH = 7.0
+    bpy.ops.object.mode_set(mode="OBJECT") if bpy.context.object and bpy.context.object.mode != "OBJECT" else None
+    bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=TR, depth=TH, location=(0.05, TY, TH / 2)); _tr = bpy.context.object; _tr.name = "기댄나무"
+    bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.subdivide(number_cuts=12); bpy.ops.object.mode_set(mode="OBJECT")
+    for v in _tr.data.vertices:
+        z_ = v.co.z + TH / 2; an_ = math.atan2(v.co.y, v.co.x)
+        k_ = (1 - 0.35 * z_ / TH) * (1 + 0.05 * math.sin(6 * an_ + z_ * 1.3) + 0.03 * math.sin(13 * an_)) + 0.5 * max(0, 0.35 - z_) / 0.35
+        v.co.x *= k_; v.co.y *= k_; v.co.x += 0.18 * math.sin(z_ * 0.45)
+    _tr.data.materials.append(_bk); bpy.ops.object.shade_smooth()
 # ── 서서히 움직이는 배경 (사용자 2026-11-29): 360° 사진이 천천히 돌고(--배경돌기 초당 °), 단풍잎이 바람에 흔들리며 떨어짐(--낙엽 개수)
 LEAVES = []
 if "--가을" in a and int(opt("--낙엽", "80")) > 0:
