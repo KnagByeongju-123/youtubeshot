@@ -68,6 +68,18 @@ bpy.ops.import_scene.gltf(filepath=glb)
 objs = [o for o in sc.objects if o.name != "Plane"]; arm = next(o for o in objs if o.type == "ARMATURE")
 for o in objs:
     if o.name.startswith("Icosphere"): o.hide_render = True
+# 손목 블라우스 띠(Cuff)가 재킷 소매를 뚫고 나왔음 (사용자 2026-11-30 '손목 블라우스 띠가 외투를 뚫고 나오지 않게 조금 줄여줘')
+#   → 왼·오른 띠마다 고리 가운데(팔 축)로 --소매띠 배(기본 0.85) 가늘게 (팔 방향 길이는 그대로)
+if "Cuff" in bpy.data.objects and opt("--소매띠", "0.85") != "1":
+    import numpy as np
+    _c = bpy.data.objects["Cuff"]; _m = _c.data; _n = len(_m.vertices); _co = np.empty(_n * 3, np.float32); _m.vertices.foreach_get("co", _co); _co = _co.reshape(-1, 3).astype(np.float64)
+    _gn = {g.index: g.name for g in _c.vertex_groups}; _sd = np.array([("L" if _gn[max(v.groups, key=lambda g: g.weight).group].endswith(".L") else "R") if v.groups else "R" for v in _m.vertices])
+    for sd_ in "LR":
+        ix = np.where(_sd == sd_)[0]
+        if len(ix) < 10: continue
+        c0 = _co[ix].mean(0); ax_ = np.linalg.svd(_co[ix] - c0)[2][2]               # 고리 두께 방향 = 팔 축
+        d_ = _co[ix] - c0; al_ = (d_ @ ax_)[:, None] * ax_[None, :]; _co[ix] = c0 + al_ + (d_ - al_) * float(opt("--소매띠", "0.85"))
+    _m.vertices.foreach_set("co", _co.astype(np.float32).reshape(-1)); _m.update(); print("  손목 띠 가늘게", opt("--소매띠", "0.85"))
 # 발·구두 틈을 메운 '틈막음_밝음'(살색) 조각이 다리를 꼬면 구두 안쪽 뒤꿈치에 분홍 날개처럼 드러났음 (사용자 2026-11-29 '오른쪽 구두 안쪽 수정')
 #   → 구두색(틈막음_어두움과 같은 색)으로. --틈살색 이면 예전대로
 if "--틈살색" not in a and "틈막음_밝음" in bpy.data.materials and "틈막음_어두움" in bpy.data.materials:
