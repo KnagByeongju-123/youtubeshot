@@ -7,7 +7,13 @@ def load(p):
     return j, views
 def get(j, views, i):
     ac = j["accessors"][i]; dt = np.dtype(COMP[ac["componentType"]]); k = K[ac["type"]]
-    return np.frombuffer(views[ac["bufferView"]], dt, ac["count"] * k, ac.get("byteOffset", 0)).reshape(-1, k).copy()
+    if "bufferView" in ac: out = np.frombuffer(views[ac["bufferView"]], dt, ac["count"] * k, ac.get("byteOffset", 0)).reshape(-1, k).copy()
+    else: out = np.zeros((ac["count"], k), dt)                    # 빈 곳은 0 (모양 키처럼 '드문 자료' sparse 로 저장된 것)
+    sp = ac.get("sparse")
+    if sp:
+        ii = np.frombuffer(views[sp["indices"]["bufferView"]], np.dtype(COMP[sp["indices"]["componentType"]]), sp["count"], sp["indices"].get("byteOffset", 0)).astype(np.int64)
+        out[ii] = np.frombuffer(views[sp["values"]["bufferView"]], dt, sp["count"] * k, sp["values"].get("byteOffset", 0)).reshape(-1, k)
+    return out
 def add(j, views, arr, comp, typ, target=None, minmax=False):
     arr = np.ascontiguousarray(arr.astype(COMP[comp])); views.append(arr.tobytes())
     bv = {"buffer": 0, "byteLength": len(views[-1])}
