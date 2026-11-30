@@ -315,10 +315,10 @@ if "--배경벽" in a:
         th_ = M("ADD", th_, M("MULTIPLY", M("LESS_THAN", th_, vb=0.0), vb=2 * math.pi))               # 0..2π
         u_ = M("PINGPONG", M("SUBTRACT", None, M("DIVIDE", M("SUBTRACT", th_, vb=math.pi - ARC / 2), vb=ARC), va=1.0), vb=1.0)
         # 발 가까이(반지름 --바닥근처 m 안)는 그림 아래 가운데 풀밭 조각을 바닥에 평평하게 깔아 씀 (비춘 그림이 발밑에서 부채꼴로 늘어졌음)
-        RN = float(opt("--바닥근처", "3.0")); TS = float(opt("--풀조각", "0.35"))
+        RN = float(opt("--바닥근처", "4.5")); TS = float(opt("--풀조각", "0.35"))
         up = M("ADD", M("MULTIPLY", M("FRACT", M("MULTIPLY", X, vb=TS)), vb=0.18), vb=0.41)
         vp = M("ADD", M("MULTIPLY", M("FRACT", M("MULTIPLY", Y, vb=TS)), vb=0.14), vb=0.05)
-        bl = fn.nodes.new("ShaderNodeMapRange"); bl.interpolation_type = "SMOOTHSTEP"; bl.inputs["From Min"].default_value = RN * 0.6; bl.inputs["From Max"].default_value = RN; L_(r_, bl.inputs["Value"])
+        bl = fn.nodes.new("ShaderNodeMapRange"); bl.interpolation_type = "SMOOTHSTEP"; bl.inputs["From Min"].default_value = RN * 0.35; bl.inputs["From Max"].default_value = RN * 1.2; L_(r_, bl.inputs["Value"])
         u_ = M("ADD", M("MULTIPLY", up, M("SUBTRACT", None, bl.outputs["Result"], va=1.0)), M("MULTIPLY", u_, bl.outputs["Result"]))
         v_ = M("ADD", M("MULTIPLY", vp, M("SUBTRACT", None, bl.outputs["Result"], va=1.0)), M("MULTIPLY", v_, bl.outputs["Result"]))
         cb = fn.nodes.new("ShaderNodeCombineXYZ"); L_(u_, cb.inputs[0]); L_(v_, cb.inputs[1])
@@ -722,7 +722,8 @@ CHORD_SHAPES = {"Gm": (3.0, {"Index": 0.80, "Middle": 0.85, "Ring": 0.75, "Littl
                 "G7": (2.5, {"Index": 0.65, "Middle": 0.90, "Ring": 0.60, "Little": 0.85}, 0.002),
                 "C": (2.0, {"Index": 0.80, "Middle": 0.90, "Ring": 0.95, "Little": 0.40}, 0.006),
                 "E7": (1.5, {"Index": 0.70, "Middle": 0.90, "Ring": 0.50, "Little": 0.45}, 0.000),
-                "C7": (2.5, {"Index": 0.80, "Middle": 0.90, "Ring": 0.95, "Little": 0.75}, 0.006)}
+                "C7": (2.5, {"Index": 0.80, "Middle": 0.90, "Ring": 0.95, "Little": 0.75}, 0.006),
+                "A7": (1.5, {"Index": 0.60, "Middle": 0.90, "Ring": 0.85, "Little": 0.45}, 0.004)}
 import json as _json
 CODE = _json.load(open(opt("--코드표", ""), encoding="utf-8")) if "--코드표" in a else None
 STRUM = float(opt("--긁기", "2.0")); RMODE = opt("--오른손", "스트로크"); NOTE = float(opt("--음", str(CODE["아르페지오_초당"]) if CODE else "5")); PLUCK = float(opt("--튕김", "0.7"))   # --오른손 스트로크|아르페지오 (사용자 2026-11-29 '아르페지오, 스트로크도')
@@ -944,8 +945,27 @@ def upper_cam(t):
         if bar < end or k == len(shots) - 1:
             dur = (min(end, L / B) - prev); u = _ease((bar - prev) / max(dur, 1e-3)); return fn(u)
         prev = end
+def orbit_cam(t):
+    """오르빗 + 드론 (사용자 2026-11-30 '카메라가 주인공을 오르빗으로 높낮이를 서서히 변화시키면서, 드론 촬영 기법 등 자유스러운 연주'):
+       처음 12% = 드론이 높고 먼 왼쪽 앞에서 비스듬히 내려와 다가옴 → 가운데 = 인물 둘레를 크게 오가며(앞쪽 반원 ±75°) 높이(무릎~머리 위)·거리를 천천히 바꿈
+       → 끝 15% = 드론처럼 위로 솟으며 물러나 절벽·바다 전체가 보이게. 렌즈 --렌즈(기본 50), 초점은 얼굴"""
+    L = CODE["길이초"] if CODE else float(opt("--초", "57")); x = t / L; hd = V((0, 0, 1.38)); LN = float(opt("--렌즈", "50"))
+    ROLL[0] = 0.0
+    if x < 0.12:                                                        # 드론 날아 들어옴
+        u = _ease(x / 0.12); ROLL[0] = math.radians(12) * math.sin(math.pi * u) * (1 - u)
+        return (_orb(-45 + 20 * u, 7.0 - 4.2 * u ** 0.8, 2.3 - 0.85 * u ** 0.7), hd.lerp(V((0, 0, 1.0)), 1 - u), 28 + (LN - 28) * u, 4.0)   # 너무 높으면 바닥 그림이 섬처럼 보이고 벽 끝이 드러났음
+    if x > 0.85:                                                        # 드론 솟아오르며 물러남
+        u = _ease((x - 0.85) / 0.15); ROLL[0] = -math.radians(6) * math.sin(math.pi * u)
+        a0 = -30.0
+        return (_orb(a0 - 10 * u, 2.8 + 4.5 * u, 1.45 + 0.8 * u), hd.lerp(V((0, 0, 1.0)), u), LN - (LN - 32) * u, 1.5 + 4.0 * u)
+    u = (x - 0.12) / 0.73                                               # 0~1 오르빗
+    an = -10 + 55 * math.sin(2 * math.pi * u * 1.25)                          # 앞쪽에서 크게 오감 (-65° ~ +45°, 더 돌면 벽 끝이 보였음)
+    hh = 1.15 + 0.55 * (0.5 - 0.5 * math.cos(2 * math.pi * u * 1.7))          # 높이 1.15 ~ 1.7m 천천히
+    rr = 2.8 + 0.5 * math.sin(2 * math.pi * u * 0.9 + 1.0)                    # 거리 2.3 ~ 3.3m
+    ROLL[0] = math.radians(2.5) * math.sin(2 * math.pi * u * 2.3)                 # 손으로 든 듯 살짝 기울기
+    return (_orb(an, rr, hh), hd + V((0, 0, -0.12)), LN, float(opt("--조리개", "1.5")))
 def apply_cam(loc, tgt, lens, fst):
-    cam.location = loc; cam.data.lens = float(opt("--렌즈", str(lens))); q_ = (tgt - loc).to_track_quat("-Z", "Y")   # --렌즈 50 = 모든 장면 50mm
+    cam.location = loc; cam.data.lens = float(opt("--렌즈", str(lens))) if opt("--구도", "") != "오르빗드론" else lens; q_ = (tgt - loc).to_track_quat("-Z", "Y")   # --렌즈 50 = 모든 장면 50mm
     if ROLL[0]: q_ = q_ @ mathutils.Quaternion(V((0, 0, 1)), ROLL[0])
     cam.rotation_euler = q_.to_euler()
     # 초점은 주인공 얼굴, 배경은 흐리게 (사용자 2026-11-30 '배경은 아웃포커싱으로 조금 흐리게, 초점은 주인공 얼굴') — --조리개 로 흐림 세기(작을수록 흐림)
@@ -1008,6 +1028,7 @@ if VIDEO:                                                          # 장마다 �
     bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE"); CAMB = cam.location.copy()
     for i in ([int(x) for x in opt("--장목록", "").split(",")] if "--장목록" in a else range(i0, min(i1, N))):   # --장목록 12,40,…: 그 장들만 (확인용)
         off_ = body_move(i / FPS); offc_ = off_ * float(opt("--카메라따라", "0.6")); hands(i / FPS); face(i / FPS); bg(i / FPS); bpy.context.view_layer.update()
+        if opt("--구도", "") == "오르빗드론": l_, t_, ln_, fs_ = orbit_cam(i / FPS); apply_cam(l_ + offc_, t_ + off_, ln_, fs_)
         if opt("--구도", "") == "상체": l_, t_, ln_, fs_ = upper_cam(i / FPS); apply_cam(l_ + offc_, t_ + off_, ln_, fs_)   # 카메라는 덜 따라가고(걸음이 보이게) 보는 곳은 인물
         if opt("--구도", "") == "영화": l_, t_, ln_, fs_ = film_cam(i / FPS); fo_ = off_ if (l_ - t_).length < 2.2 else offc_; apply_cam(l_ + fo_, t_ + fo_, ln_, fs_)   # 가까운 샷은 인물을 그대로 따라감(걸어오는 인물에 카메라가 묻혔음), 먼 샷만 덜 따라가 걸음이 보이게
         if ORBIT:                                                    # 카메라가 인물 둘레를 한 바퀴 (앞에서 시작해 인물 왼쪽으로 돌아감)
@@ -1016,7 +1037,7 @@ if VIDEO:                                                          # 장마다 �
             an += math.radians(float(opt("--오르빗중심", "0")))                 # 가운데 각도 (45 = 인물 왼쪽 앞)
             cam.location = (3.4 * math.sin(an), -3.4 * math.cos(an), 1.35)
             cam.rotation_euler = (V((0, 0, 0.98)) - cam.location).to_track_quat("-Z", "Y").to_euler(); cam.location += offc_
-        if not ORBIT and opt("--구도", "") not in ("영화", "상체"): cam.location = CAMB + offc_
+        if not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론"): cam.location = CAMB + offc_
         for lf_ in LEAVES:                                                  # 카메라 바로 앞(0.9m 안)을 지나는 낙엽은 숨김 — 얼굴 위에 큰 점처럼 보였음 (나눠 찍은 세션 검수 2026-11-30)
             p_ = V(lf_[0].location); c_ = cam.location; h_ = W("Head") + V((0, 0, 0.05)); d_ = h_ - c_; u_ = max(0.0, min(1.0, (p_ - c_).dot(d_) / d_.length_squared))
             if (p_ - (c_ + d_ * u_)).length < float(opt("--낙엽거리", "0.3")) or (p_ - c_).length < 0.9: lf_[0].hide_render = True   # 카메라와 얼굴 사이를 지나는 잎도 숨김
