@@ -2,6 +2,7 @@
    기타는 블렌더로 직접 만듦(오리지널): 드레드넛 몸통(가문비 앞판·로즈우드 옆판), 울림구멍·로제트, 픽가드, 브리지·새들·핀, 지판·프렛·자개 점, 너트, 헤드·줄감개, 줄 6개, 가죽 끈
    팔은 손목 목표점 + 팔꿈치 방향으로 두 마디 IK(직접 계산), 손은 손가락 방향·손바닥 방향을 맞추고 손가락 굽힘
    사용: .bpy_venv/bin/python -I 실사3D/기타샷.py <인물.glb> <결과폴더> [--크기 1080x1440] [--샘플 48] [--키 1.62] [--샷 전신,상반신] [--의상 3(아이보리 트위드)] [--손목꺾임 30]
+         두 사람 합주: --영상 ... --카메라옆 ±0.8 --카메라뒤 5 --렌즈 50 --카메라봄 0.98 (사람마다 따로 찍어 합침)
          영상: --영상 [--초 4] [--시작장 0 --끝장 96] [--오른손 스트로크|아르페지오] [--긁기 2.0(초당 왕복)] [--음 5(아르페지오 초당 음)] → 폴더/f0000.png …"""
 import bpy, sys, os, math, mathutils
 V = mathutils.Vector
@@ -1024,7 +1025,7 @@ if VIDEO:                                                          # 장마다 �
         mid = (W("Hand.R") + W("Hand.L")) / 2 + V((0.0, 0, -0.02)); cam.data.lens = 45
         cam.location = mid + V((-0.08, -1.05, 0.22)); cam.rotation_euler = (mid - cam.location).to_track_quat("-Z", "Y").to_euler()
     else:
-        cam.data.lens = 58; cam.location = (0.16, -2.45, 1.2); cam.rotation_euler = (V((0.16, 0, 1.08)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+        cam.data.lens = float(opt("--렌즈", "58")); cam.location = (0.16, -float(opt("--카메라뒤", "2.45")), float(opt("--카메라높이", "1.2"))); cam.rotation_euler = (V((0.16, 0, float(opt("--카메라봄", "1.08")))) - cam.location).to_track_quat("-Z", "Y").to_euler()
     bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE"); CAMB = cam.location.copy()
     for i in ([int(x) for x in opt("--장목록", "").split(",")] if "--장목록" in a else range(i0, min(i1, N))):   # --장목록 12,40,…: 그 장들만 (확인용)
         off_ = body_move(i / FPS); offc_ = off_ * float(opt("--카메라따라", "0.6")); hands(i / FPS); face(i / FPS); bg(i / FPS); bpy.context.view_layer.update()
@@ -1044,7 +1045,9 @@ if VIDEO:                                                          # 장마다 �
         for lf_ in LEAVES:                                                  # 카메라 바로 앞(0.9m 안)을 지나는 낙엽은 숨김 — 얼굴 위에 큰 점처럼 보였음 (나눠 찍은 세션 검수 2026-11-30)
             p_ = V(lf_[0].location); c_ = cam.location; h_ = W("Head") + V((0, 0, 0.05)); d_ = h_ - c_; u_ = max(0.0, min(1.0, (p_ - c_).dot(d_) / d_.length_squared))
             if (p_ - (c_ + d_ * u_)).length < float(opt("--낙엽거리", "0.3")) or (p_ - c_).length < 0.9: lf_[0].hide_render = True   # 카메라와 얼굴 사이를 지나는 잎도 숨김
+        if "--카메라옆" in a: cam.location.x += float(opt("--카메라옆", "0"))   # 두 사람 합주(사용자 2026-11-30 '여자아나운서 1·2 기타 합주'): 사람마다 따로 찍고 카메라만 옆으로(방향은 그대로) → 합치면 나란히 선 모습
         sc.render.filepath = os.path.join(os.path.abspath(folder), f"f{i:04d}.png"); bpy.ops.render.render(write_still=True)
+        if "--카메라옆" in a: cam.location.x -= float(opt("--카메라옆", "0"))
         if i % 12 == 0: print("찍음", i, "/", N, flush=True)
     SHOTS = []
 if "--입장면초" in a:                                               # 정지 샷에서 그 초의 손·입 모양으로 (확인용)
