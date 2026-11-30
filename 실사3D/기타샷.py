@@ -1085,6 +1085,10 @@ if VIDEO:                                                          # 장마다 �
         for lf_ in LEAVES:                                                  # 카메라 바로 앞(0.9m 안)을 지나는 낙엽은 숨김 — 얼굴 위에 큰 점처럼 보였음 (나눠 찍은 세션 검수 2026-11-30)
             p_ = V(lf_[0].location); c_ = cam.location; h_ = W("Head") + V((0, 0, 0.05)); d_ = h_ - c_; u_ = max(0.0, min(1.0, (p_ - c_).dot(d_) / d_.length_squared))
             if (p_ - (c_ + d_ * u_)).length < float(opt("--낙엽거리", "0.3")) or (p_ - c_).length < 0.9: lf_[0].hide_render = True   # 카메라와 얼굴 사이를 지나는 잎도 숨김
+        if "--사람숨김" in a:                                           # 빈 무대(사람·기타 없이) — 두 사람 합치기용 바탕: 합친 그림 = A + (B − B빈무대)
+            for o_ in sc.objects:
+                if o_.type in ("LIGHT", "CAMERA") or o_.name.startswith(("배경막", "Plane", "안개", "그림벽")): continue
+                o_.hide_render = True
         if "--카메라옆" in a: cam.location.x += float(opt("--카메라옆", "0"))   # 두 사람 합주(사용자 2026-11-30 '여자아나운서 1·2 기타 합주'): 사람마다 따로 찍고 카메라만 옆으로(방향은 그대로) → 합치면 나란히 선 모습
         sc.render.filepath = os.path.join(os.path.abspath(folder), f"f{i:04d}.png"); bpy.ops.render.render(write_still=True)
         if "--카메라옆" in a: cam.location.x -= float(opt("--카메라옆", "0"))
