@@ -280,6 +280,7 @@ if "--배경벽" in a:
     for f_ in bm_.faces:                                                      # 면 방향 = 안쪽(주인공 쪽)
         if f_.normal.dot(-f_.calc_center_median().copy().to_2d().to_3d()) < 0: f_.normal_flip()
     bm_.to_mesh(me_); bm_.free(); wall = bpy.data.objects.new("그림벽", me_); sc.collection.objects.link(wall)
+    if "--카메라옆" in a: wall.location.x += float(opt("--카메라옆", "0"))   # 두 사람 합주: 벽도 카메라와 같이 옮김 → 사람마다 따로 찍어도 배경이 똑같이 찍혀 합친 이음매가 안 보임
     wm_ = bpy.data.materials.new("그림벽"); wm_.use_nodes = True; nt_ = wm_.node_tree; nt_.nodes.remove(nt_.nodes["Principled BSDF"])
     ti = nt_.nodes.new("ShaderNodeTexImage"); ti.image = bpy.data.images.load(os.path.abspath(opt("--배경벽", ""))); ti.extension = "REPEAT"
     em = nt_.nodes.new("ShaderNodeEmission"); em.inputs["Strength"].default_value = float(opt("--벽빛", "0.25"))
