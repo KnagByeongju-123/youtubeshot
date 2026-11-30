@@ -2,8 +2,9 @@
    가락(SCORE)은 아리랑처럼 세마치 9/8·바장조 다섯 음(파솔라도레)·'길게 끌고 짧게 꺾는' 흐름으로 새로 지음 (A-A'-B-A'' 16마디). 표기는 전통악기/아리랑.py 의 parse 와 같음
    --아리랑 을 붙이면 원래 아리랑 가락. 줄 튕김 소리는 기타연주곡.py 와 같은 카플러스-스트롱. --가락쪽 오른쪽|왼쪽 = 가락 기타 소리 위치
    마디(9칸 = 8분음표 9개)마다 가락 음과 잘 맞는 코드(F·Bb·C7·Dm·Gm)를 고르고, 반주는 베이스-화음 8분음표 아르페지오 (2절은 첫 박에 화음을 함께 긁어 조금 더 꽉 차게)
+   --곡 동요풍 = 민요풍 동요(밝고 통통 튀게, 빠르게 --칸 0.17 권장)
    --곡 홀로풍 = 홀로아리랑 느낌으로 새로 지은 곡(레 중심, 후렴에서 솟아오름, 끝은 Dm)
-   사용: python 실사3D/민요풍기타듀엣.py <결과.wav> [--곡 민요풍|홀로풍] [--칸 0.22] [--절 2] [--코드기록 <폴더>]  → <폴더>/코드_가락.json·코드_반주.json (기타샷.py --코드표)"""
+   사용: python 실사3D/민요풍기타듀엣.py <결과.wav> [--곡 민요풍|홀로풍|동요풍] [--칸 0.22] [--절 2] [--코드기록 <폴더>]  → <폴더>/코드_가락.json·코드_반주.json (기타샷.py --코드표)"""
 import sys, os, json, importlib.util
 import numpy as np, soundfile as sf
 a = sys.argv[1:]; out = a[0]
@@ -23,8 +24,15 @@ d4. f4 g8 a4. | c4 d8 c4 a8 g4. | f4. g4 a8 g4 f8 | g4. ~ g4. r4. |
 d'4. ~ d4 c8 a4 c8 | d4. f4 d8 c4. | a4. c4 a8 g4 f8 | g4. ~ g4. r4. |
 a4. ~ a4 c8 d4 c8 | a4. g4 f8 g4. | f4 g8 a4 g8 f4 d8 | d4. ~ d4. r4.
 """   # 홀로풍(사용자 2026-11-30 '홀로아리랑 느낌의 민요풍 연주곡, 기타 듀엣용' — 원곡(한돌)은 저작권이 있어 쓰지 않고 새로 지음): 레 중심 다섯 음(레파솔라도), 낮고 그리운 앞부분 → 높이 솟는 후렴
-SONG = "홀로풍" if opt("--곡", "") == "홀로풍" else "민요풍"
+DONGYO = """
+f4 g8 a4 g8 f4 d8 | f4 g8 a4 c8 a4. | c4 a8 g4 a8 g4 f8 | g4. ~ g4. r4. |
+f4 g8 a4 g8 f4 d8 | f4 g8 a4 c8 d4. | c4 a8 g4 f8 g4 a8 | f4. ~ f4. r4. |
+c'4 c8 d4 c8 a4 c8 | d4 d8 c4 a8 g4. | a4 a8 c4 a8 g4 f8 | g4. a4 g8 f4. |
+c'4 c8 d4 c8 a4 c8 | d4 f8 d4 c8 a4. | c4 a8 g4 a8 g4 f8 | f4. ~ f4. r4.
+"""   # 동요풍(사용자 2026-11-30 '민요풍의 동요 연주곡'): 전래동요처럼 밝고 통통 튀게 — '긴-짧은'(4 8) 리듬, 짧은 가락을 묻고 답하듯, 바장조 다섯 음
+SONG = opt("--곡", "민요풍") if opt("--곡", "민요풍") in ("홀로풍", "동요풍") else "민요풍"
 if SONG == "홀로풍": SCORE = HOLO
+if SONG == "동요풍": SCORE = DONGYO
 MEL = AR.parse(AR.SCORE if "--아리랑" in a else SCORE)         # [(MIDI|None, 칸)] — 한 절 16마디 (9칸씩)
 assert abs(sum(d for _, d in MEL) - 16 * 9) < 1e-6, sum(d for _, d in MEL)
 rng = np.random.default_rng(7)
@@ -61,6 +69,7 @@ for b in range(16):
     chord_of[b] = max(CH, key=lambda c: sum(p in [x % 12 for x in CH[c]] for p in pcs) + PREF[c])
 HOME = "Dm" if SONG == "홀로풍" else "F"; DOM = "A7" if SONG == "홀로풍" else "C7"
 chord_of[15] = HOME; chord_of[3] = HOME if SONG == "홀로풍" else chord_of[3]; chord_of[14] = DOM if SONG == "홀로풍" else chord_of.get(14, "C7")
+if SONG == "동요풍": chord_of[0] = chord_of[4] = "F"                 # 밝게 시작 (단조로 시작하면 동요 느낌이 안 났음)
 LOG = [{"시작초": 0.0, "코드": HOME}, {"시작초": round(BAR, 3), "코드": DOM}]
 for v in range(VERSES):
     for b in range(16): LOG.append({"시작초": round((INTRO + v * 16 + b) * BAR, 3), "코드": chord_of[b]})
