@@ -333,7 +333,7 @@ if opt("--조명", "렘브란트") == "무대": pass
 elif opt("--조명", "렘브란트") == "가을":
     # 흐린 가을 숲: 빛은 대부분 사진(HDR)에서, 얼굴 쪽에 따뜻한 큰 부드러운 빛 하나(오후 햇살 느낌, --빛 세기·--빛방향)
     KA = math.radians(float(opt("--빛방향", "-35"))); LK = float(opt("--빛", "450"))
-    area("가을햇살", (2.6 * math.sin(KA), -2.6 * math.cos(KA), 2.4), LK, 1.5, aim=(0, 0, 1.3), color=(1.0, 0.78, 0.55))
+    area("가을햇살", (2.6 * math.sin(KA), -2.6 * math.cos(KA), float(opt("--빛높이", "2.4"))), LK, 1.5, aim=(0, 0, 1.45), color=(1.0, 0.72, 0.45))   # --빛방향 ±90 = 옆빛(측광), --빛높이 = 얼굴 높이 근처
     if opt("--노을해", "2.0") != "0":                                     # 낮게 비치는 노을 해 → 발밑에 길게 그림자 (공중에 떠 보이지 않게)
         sun_ = bpy.data.objects.new("노을해", bpy.data.lights.new("노을해", "SUN")); sun_.data.energy = float(opt("--노을해", "2.0")); sun_.data.angle = math.radians(3)
         sun_.data.color = (1.0, 0.62, 0.35); sc.collection.objects.link(sun_)
@@ -945,7 +945,7 @@ def upper_cam(t):
             dur = (min(end, L / B) - prev); u = _ease((bar - prev) / max(dur, 1e-3)); return fn(u)
         prev = end
 def apply_cam(loc, tgt, lens, fst):
-    cam.location = loc; cam.data.lens = lens; q_ = (tgt - loc).to_track_quat("-Z", "Y")
+    cam.location = loc; cam.data.lens = float(opt("--렌즈", str(lens))); q_ = (tgt - loc).to_track_quat("-Z", "Y")   # --렌즈 50 = 모든 장면 50mm
     if ROLL[0]: q_ = q_ @ mathutils.Quaternion(V((0, 0, 1)), ROLL[0])
     cam.rotation_euler = q_.to_euler()
     # 초점은 주인공 얼굴, 배경은 흐리게 (사용자 2026-11-30 '배경은 아웃포커싱으로 조금 흐리게, 초점은 주인공 얼굴') — --조리개 로 흐림 세기(작을수록 흐림)
@@ -1197,6 +1197,9 @@ for shot in SHOTS:
     else: continue
     cam.location = V(cam.location) + OFF_; tgt = tgt + OFF_
     cam.rotation_euler = (tgt - cam.location).to_track_quat("-Z", "Y").to_euler()
+    if "--렌즈" in a:                                                   # 같은 크기로 보이게 거리를 렌즈에 맞춰 조정 후 렌즈 바꿈
+        L0 = cam.data.lens; L1 = float(opt("--렌즈", "50")); d_ = cam.location - tgt; tgt = tgt + V((0, 0, 0.12)); cam.location = tgt + d_ * max(L1 / L0, 1.0); cam.data.lens = L1
+        cam.rotation_euler = (tgt - cam.location).to_track_quat("-Z", "Y").to_euler()   # 머리가 잘리지 않게 조금 위를 봄
     if "--조리개" in a:                                                 # 정지 샷도 얼굴에 초점, 배경 흐림
         cam.data.dof.use_dof = True; cam.data.dof.focus_distance = (W("Head") + V((0, -0.06, 0.08)) - cam.location).length; cam.data.dof.aperture_fstop = float(opt("--조리개", "2.8"))
     sc.render.filepath = os.path.join(os.path.abspath(folder), f"기타_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", sc.render.filepath)
