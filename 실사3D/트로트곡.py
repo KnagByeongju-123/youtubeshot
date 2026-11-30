@@ -2,13 +2,14 @@
    2박자 '쿵짝 쿵짝'(박마다 베이스 '쿵', 엇박에 기타 화음 '짝'), 가단조 요나누키(라·시·도·미·파) 가락에 꺾기(긴 음 아래에서 밀어 올림·끝에서 살짝 떨굼)
    짜임: 전주(아코디언 4마디) → A(아코디언 가락 8마디) → A(기타가 한 옥타브 아래로 겹침) → B(기타 가락, 아코디언은 긴 화음) → A(둘이 함께) → 맺음 4마디
    소리: 아코디언 = 리드 셋 떨림(뮈제트, 아코디언곡.py 와 같음) + 트로트처럼 깊은 떨림, 기타 = 줄 튕김 합성(카플러스-스트롱), 북 = 쿵(낮은 북)·짝(스네어) 작게
-   사용: python 실사3D/트로트곡.py <결과.mp3> [--박자 120]"""
+   사용: python 실사3D/트로트곡.py <결과.mp3> [--박자 120] [--베이스]
+   --베이스: 베이스기타를 더함(사용자 2026-11-30 '베이스기타와 일반 기타, 아코디언 조합') — 쿵(근음·5도)은 베이스가 한 옥타브 낮게, 마디 끝엔 다음 화음으로 걸어가는 음, 일반 기타는 짝 화음만"""
 import sys, os, subprocess, wave
 import numpy as np
 from scipy.signal import lfilter
 a = sys.argv[1:]; out = a[0]
 def opt(k, d): return float(a[a.index(k) + 1]) if k in a else d
-BPM = opt("--박자", 120); BT = 60 / BPM; E = BT / 2; BAR = 2 * BT; SR = 44100; rng = np.random.default_rng(7)
+BPM = opt("--박자", 120); BASS = "--베이스" in a; BT = 60 / BPM; E = BT / 2; BAR = 2 * BT; SR = 44100; rng = np.random.default_rng(7)
 hz = lambda m: 440 * 2 ** ((m - 69) / 12)
 def env(t, dur, att, rel):
     return (0.5 - 0.5 * np.cos(np.pi * np.clip(t / att, 0, 1))) * (0.5 - 0.5 * np.cos(np.pi * np.clip((dur - t) / rel, 0, 1)))
@@ -32,6 +33,11 @@ def guitar(m, dur, vol, bright=0.5, vib=0.0):
     if vib:                                                              # 가락 기타: 긴 음에 떨림 (시간 늘이기)
         r = 2 ** (vib * np.clip((t - 0.2) / 0.3, 0, 1) * np.sin(2 * np.pi * 5.5 * t) / 12); pos = np.clip(np.cumsum(r) - r[0], 0, len(y) - 1); y = np.interp(pos, np.arange(len(y)), y)
     return y * env(t, dur + 0.05, 0.002, 0.06) * vol
+def bassg(m, dur, vol):
+    """베이스기타: 굵은 줄 튕김(카플러스-스트롱, 어둡게·오래) + 낮은 사인으로 몸통 — 손가락으로 뜯는 소리"""
+    y = ks(hz(m), dur + 0.08, 0.25, 0.9985); t = np.arange(len(y)) / SR
+    body = np.sin(2 * np.pi * hz(m) * t) * np.exp(-t / 0.6)
+    return (0.55 * y + 0.75 * body) * env(t, dur + 0.08, 0.004, 0.07) * vol
 def kick(vol):
     t = np.arange(int(0.25 * SR)) / SR; return np.sin(2 * np.pi * (55 + 90 * np.exp(-t / 0.03)) * t) * np.exp(-t / 0.12) * vol
 def snare(vol):
@@ -54,8 +60,13 @@ def put(sig, t, pan=0.0):
 for b, (cn, mel, inst) in enumerate(SONG):
     t0 = b * BAR; root, fifth, ch = CH[cn]; last = b == len(SONG) - 1; intro = b < 4
     if not last:
-        for k, bn in enumerate((root, fifth)):                                          # 쿵: 기타 낮은 줄 (박마다)
-            put(guitar(bn, BT * 0.9, 0.42, 0.35), t0 + k * BT, 0.25)
+        nxt = CH[SONG[b + 1][0]][0] if b + 1 < len(SONG) else root
+        for k, bn in enumerate((root, fifth)):                                          # 쿵: 기타 낮은 줄 (박마다) / 베이스기타가 있으면 베이스가 한 옥타브 낮게
+            if BASS:
+                if k == 1 and not intro and b % 2 == 1 and nxt != root:                   # 두 마디마다 둘째 박: 5도 → 다음 화음 반음·온음 앞 음으로 걸어감 (8분 두 개)
+                    put(bassg(fifth - 12, E * 0.9, 0.5), t0 + BT, 0.0); put(bassg(nxt - 12 + (1 if nxt < fifth else -2), E * 0.9, 0.45), t0 + BT + E, 0.0)
+                else: put(bassg(bn - 12, BT * 0.92, 0.55), t0 + k * BT, 0.0)
+            else: put(guitar(bn, BT * 0.9, 0.42, 0.35), t0 + k * BT, 0.25)
             for j, m in enumerate(ch):                                                  # 짝: 엇박에 화음 긁기 (줄마다 8ms 차)
                 put(guitar(m, E * 0.85, 0.16, 0.55), t0 + k * BT + E + j * 0.008, 0.3)
         if not intro:
@@ -72,6 +83,7 @@ for b, (cn, mel, inst) in enumerate(SONG):
     if last:
         for m in (45, 57, 60, 64, 69):
             put(accordion(m, 3.0, 0.09, 0.5, bend=False), t0, -0.2); put(guitar(m, 3.0, 0.14, 0.5), t0 + 0.02 * (m % 5), 0.3)
+        if BASS: put(bassg(33, 3.0, 0.6), t0)
         put(kick(0.4), t0)
 mix = np.stack([L, R], 1)
 rev = np.zeros_like(mix)
