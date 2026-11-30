@@ -246,7 +246,7 @@ if opt("--조명", "렘브란트") == "무대":
     spot("역광", (0.9, 2.0, 3.3), SPW * float(opt("--역광", "0.8")), 24, (0, 0, 1.35), color=(0.65, 0.78, 1.0))
     area("무대보조", (1.9, -2.2, 1.3), SPW * 0.012, 2.0, aim=(0, 0, 1.3), color=(0.9, 0.94, 1.0))
     bpy.ops.mesh.primitive_plane_add(size=16, location=(0, 0, 0)); fl_ = bpy.context.object; fm_ = bpy.data.materials.new("무대바닥"); fm_.use_nodes = True
-    fb_ = fm_.node_tree.nodes["Principled BSDF"]; fb_.inputs["Base Color"].default_value = (0.035, 0.03, 0.028, 1); fb_.inputs["Roughness"].default_value = 0.35; fl_.data.materials.append(fm_)
+    fb_ = fm_.node_tree.nodes["Principled BSDF"]; fb_.inputs["Base Color"].default_value = (0.035, 0.03, 0.028, 1); fb_.inputs["Roughness"].default_value = float(opt("--바닥거칠기", "0.35"))   # 배경벽 앞에선 0.85 (반짝이는 바닥에 벽 그림이 비쳐 소용돌이 얼룩처럼 보였음); fl_.data.materials.append(fm_)
     if opt("--안개", "0.012") != "0":
         bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 2.5)); fog = bpy.context.object; fog.scale = (9, 9, 5); fog.name = "안개"
         vm = bpy.data.materials.new("안개"); vm.use_nodes = True; nt_ = vm.node_tree; nt_.nodes.remove(nt_.nodes["Principled BSDF"])
@@ -1033,6 +1033,11 @@ def body_move(t):
     if MV["끈"][0]: MV["끈"][0].matrix_world = mathutils.Matrix.Translation(off) @ MV["끈"][1]
     if MV["판"][0] and GPROJ is None: MV["판"][0].location = MV["판"][1] + V((off.x, off.y, 0))
     bpy.context.view_layer.update(); CUR_OFF[0] = off.copy(); return off
+DECO = None
+if "--청사초롱" in a or "--홀로그램" in a:                         # 무대 공간 채우기: 떠다니는 청사초롱 + 홀로그램 문양 (사용자 2026-11-30, 실사3D/무대장식.py)
+    import importlib.util as _iu
+    _sp = _iu.spec_from_file_location("무대장식", os.path.join(os.path.dirname(os.path.abspath(__file__)), "무대장식.py")); DECO = _iu.module_from_spec(_sp); _sp.loader.exec_module(DECO)
+    DECO.setup(sc, float(opt("--카메라옆", "0")), int(opt("--청사초롱", "12")), int(opt("--홀로그램", "6")), os.path.abspath(folder))
 if VIDEO:                                                          # 장마다 손을 다시 맞추고 상반신 구도로 찍음 → f0000.png …
     FPS = 24; N = int(float(opt("--초", str(CODE["길이초"]) if CODE else "4")) * FPS); i0, i1 = int(opt("--시작장", "0")), int(opt("--끝장", str(N)))
     ORBIT = opt("--구도", "상반신") == "오르빗"
@@ -1044,7 +1049,7 @@ if VIDEO:                                                          # 장마다 �
         cam.data.lens = float(opt("--렌즈", "58")); cam.location = (0.16, -float(opt("--카메라뒤", "2.45")), float(opt("--카메라높이", "1.2"))); cam.rotation_euler = (V((0.16, 0, float(opt("--카메라봄", "1.08")))) - cam.location).to_track_quat("-Z", "Y").to_euler()
     bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE"); CAMB = cam.location.copy()
     for i in ([int(x) for x in opt("--장목록", "").split(",")] if "--장목록" in a else range(i0, min(i1, N))):   # --장목록 12,40,…: 그 장들만 (확인용)
-        off_ = body_move(i / FPS); offc_ = off_ * float(opt("--카메라따라", "0.6")); hands(i / FPS); face(i / FPS); bg(i / FPS); bpy.context.view_layer.update()
+        off_ = body_move(i / FPS); offc_ = off_ * float(opt("--카메라따라", "0.6")); hands(i / FPS); face(i / FPS); bg(i / FPS); DECO and DECO.update(i / FPS); bpy.context.view_layer.update()
         if opt("--구도", "") == "오르빗드론": l_, t_, ln_, fs_ = orbit_cam(i / FPS); apply_cam(l_ + offc_, t_ + off_, ln_, fs_)
         if opt("--구도", "") == "상체": l_, t_, ln_, fs_ = upper_cam(i / FPS); apply_cam(l_ + offc_, t_ + off_, ln_, fs_)   # 카메라는 덜 따라가고(걸음이 보이게) 보는 곳은 인물
         if opt("--구도", "") == "영화": l_, t_, ln_, fs_ = film_cam(i / FPS); fo_ = off_ if (l_ - t_).length < 2.2 else offc_; apply_cam(l_ + fo_, t_ + fo_, ln_, fs_)   # 가까운 샷은 인물을 그대로 따라감(걸어오는 인물에 카메라가 묻혔음), 먼 샷만 덜 따라가 걸음이 보이게
