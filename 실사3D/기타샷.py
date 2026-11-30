@@ -11,6 +11,13 @@ glb, folder = a[0], a[1]
 def opt(k, d): return a[a.index(k) + 1] if k in a else d
 # 기본 무대 조명 (사용자 2026-11-30 '이 조명을 기본 무대 조명으로', '기본에 등대 조명 같은 것은 제외'): --조명 기본무대 = 무대 + 광고식 조명(윤곽 스트립·헤어라이트) + 렘브란트 각도 주광 + 밤
 #   따로 준 값이 있으면 그 값이 먼저 (예: --등대 8)
+# 기본 영상 촬영 = 영화처럼 + 50mm f1.8 (사용자 2026-11-30 '영상 촬영 기법은 영화처럼 50mm f1.8 렌즈도 기본으로'): --영상 인데 구도·카메라를 따로 안 주면
+#   --구도 영화(음악 마디마다 장면을 바꿔 다가가기·돌기·올려다보기·손·얼굴) + --렌즈 50 + --조리개 1.8(얼굴에 초점, 배경 흐림). 여러 사람 합성처럼 카메라를 정한 경우는 그대로
+if "--영상" in a and "--구도" not in a and not any(k_ in a for k_ in ("--카메라뒤", "--카메라옆", "--카메라이동", "--카메라높이")):
+    a += ["--구도", "영화"]
+if "--영상" in a and "--구도" in a and a[a.index("--구도") + 1] == "영화":
+    if "--렌즈" not in a: a += ["--렌즈", "50"]
+    if "--조리개" not in a: a += ["--조리개", "1.8"]
 if "--조명" in a and a[a.index("--조명") + 1] == "기본무대":
     a[a.index("--조명") + 1] = "무대"
     for k_, v_ in (("--광고조명", None), ("--렘브란트주광", None), ("--밤", None)):   # 등대 역광 같은 효과는 기본에서 뺌(사용자 2026-11-30) — 필요하면 --등대 6 을 따로
@@ -1394,10 +1401,17 @@ def film_cam(t):
         (24, lambda u: (_orb(5, 2.3 - 0.45 * u, 1.3), ch, 50, 2.8)),                                                # 정면 상반신, 다가감
         (99, lambda u: (_orb(-5 + 10 * u, 2.4 + 3.0 * u, 1.3 + 1.0 * u), body, 40 - 12 * u, 5.6)),                  # 마무리: 물러나며 올라감
     ]
-    bar = t / B; prev = 0
+    TOT = CODE["길이초"] if CODE else (len(LIP["frames"]) / LIP["fps"] if LIP else 57)
+    if TOT > 70:                                                        # 긴 곡(노래 4분 등, 사용자 2026-11-30): 장면 한 칸 2.4초, 중간 장면(4~24칸)을 되풀이, 마지막 8초는 물러나며 끝
+        B = float(opt("--장면칸", "2.4"))
+        if t >= TOT - 8: return shots[-1][1](_ease((t - (TOT - 8)) / 8))
+        bar = t / B
+        if bar >= 24: bar = 4 + (bar - 4) % 20
+    else: bar = t / B
+    prev = 0
     for k, (end, fn) in enumerate(shots):
         if bar < end or k == len(shots) - 1:
-            dur = (min(end, (CODE["길이초"] if CODE else 57) / B) - prev); u = _ease((bar - prev) / max(dur, 1e-3))
+            dur = (min(end, TOT / B) - prev) if TOT <= 70 else (end - prev); u = _ease((bar - prev) / max(dur, 1e-3))
             return fn(u)
         prev = end
 ROLL = [0.0]                                                            # 카메라 옆으로 기울임(라디안, 드론 샷)
