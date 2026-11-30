@@ -3,14 +3,16 @@
    2) 받을 모델에서 목 중간(--자름, 목→머리 뼈 길이의 비율) 위의 머리 살(머리·턱·얼굴 뼈가 가장 센 점)을 지움 — 모든 재질 조각에서
    3) 줄 모델 머리 살(머리 뼈 쪽이 가장 센 점: 얼굴·머리카락, 자름보다 --겹침 m 아래부터)을 겉면 그림째 'Head_Graft' 부품으로 붙임.
       뼈는 같은 이름(Head·Neck·Jaw), 없으면 Head. 그림 색은 받을 모델 목 살색에 맞춤
-   사용: python 애니3D/glb_머리이식.py <줄 모델.glb> <받을 모델.glb> <결과.glb> [--자름 0.35] [--겹침 0.012] [--크기 1.0(키 비율에 곱함)] [--목 0.02(목 줄이기 m)] [--얼굴색 0.88,0.82,0.78(그림 색 배율, 없으면 자동)]"""
+   사용: python 애니3D/glb_머리이식.py <줄 모델.glb> <받을 모델.glb> <결과.glb> [--자름 0.35] [--겹침 0.012] [--크기 1.0(키 비율에 곱함)] [--목 0.02(목 줄이기 m)] [--얼굴색 0.88,0.82,0.78(그림 색 배율, 없으면 자동)] [--아랫입술 0.3(얇게)]
+   입 모양 키(립싱크)·입속 부품(Mouth_Inside)도 함께 옮김"""
 import sys, os, io; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from glbio import *
 from PIL import Image
 a = sys.argv[1:]
 def opt(k, d):
     if k in a: i = a.index(k); x = a[i + 1]; del a[i:i + 2]; return float(x)
     return d
-FACEC = None
+FACEC = None; LIP = 0.0
+if "--아랫입술" in a: i_ = a.index("--아랫입술"); LIP = float(a[i_ + 1]); del a[i_:i_ + 2]
 if "--얼굴색" in a: i_ = a.index("--얼굴색"); FACEC = [float(x) for x in a[i_ + 1].split(",")]; del a[i_:i_ + 2]
 CUT, OV, SIZE, NECK = opt("--자름", 0.35), opt("--겹침", 0.012), opt("--크기", 1.0), opt("--목", 0.0); srcf, dstf, outf = a
 
@@ -72,6 +74,18 @@ for p in Bm["primitives"]:
 # 줄 모델 머리 살
 pr = Am["primitives"][0]; at = pr["attributes"]; d = prim_data(Aj, Av, pr)
 UV = get(Aj, Av, at["TEXCOORD_0"]).astype(float); NA = get(Aj, Av, at["NORMAL"]).astype(float) if "NORMAL" in at else None
+MI = next((m for m in Aj["meshes"] if m.get("name") == "Mouth_Inside"), None)
+if LIP > 0 and MI is not None:
+    # 아랫입술을 얇게 (사용자 2026-11-30 '아랫입술을 좀 줄이고(너무 도톰함)'): 입속 부품 높이 = 입술선, 그 아래 입술 높이(--입술높이, 줄 모델 단위)를
+    #   입술선 쪽으로 LIP 만큼 눌러 올리고(아래 가장자리 위로), 앞으로 나온 곳을 1mm 쯤 뒤로. 그 아래 턱까지 서서히 이어짐. 입 가운데에서 좌우로 갈수록 덜
+    Q = get(Aj, Av, MI["primitives"][0]["attributes"]["POSITION"]); ym, zf, xc = Q[:, 1].mean(), Q[:, 2].max(), Q[:, 0].mean()
+    LH, TP, HW = 0.020, 0.013, 0.032
+    y_, x_, z_ = d["P"][:, 1], d["P"][:, 0] - xc, d["P"][:, 2]
+    wx = np.clip(1 - (np.abs(x_) / HW) ** 2, 0, 1) * (z_ > zf - 0.012)
+    dy = np.where((y_ <= ym) & (y_ >= ym - LH), (ym - y_) * LIP, np.where((y_ < ym - LH) & (y_ > ym - LH - TP), LH * LIP * (y_ - (ym - LH - TP)) / TP, 0.0))
+    bump = np.where((y_ <= ym) & (y_ >= ym - LH), np.sin(np.pi * (ym - y_) / LH), 0.0)
+    d["P"][:, 1] += dy * wx; d["P"][:, 2] -= 0.0012 * LIP / 0.3 * bump * wx
+    print(f"  아랫입술 얇게: {int(((dy * wx) > 1e-5).sum())}점 (입술선 y {ym:.3f}, 최대 {LH * LIP * 1000:.1f}mm 위로)")
 PA = (d["P"] @ R.T) * sc + t; tA = (PA - nB) @ axB
 hcA = head_chain(Aj, An)
 keep = np.isin(d["dom"], hcA) | ((d["dom"] == An.index("Neck")) & (tA > cutT - OV))
@@ -109,7 +123,21 @@ attrs = {"POSITION": add(Bj, Bv, PA[used].astype(np.float32), 5126, "VEC3", 3496
 if NA is not None:
     n_ = NA[used] @ R.T; attrs["NORMAL"] = add(Bj, Bv, (n_ / np.linalg.norm(n_, axis=1, keepdims=True)).astype(np.float32), 5126, "VEC3", 34962)
 prim = {"attributes": attrs, "indices": add(Bj, Bv, remap[fA].reshape(-1).astype(np.uint32), 5125, "SCALAR", 34963), "material": len(Bj["materials"]) - 1}
-Bj["meshes"].append({"name": "Head_Graft", "primitives": [prim]})
+def add_sparse(arr):
+    """움직이는 점만 저장(드문 자료 sparse) — 통째로 저장하면 5번 모델이 113MB 로 깃허브 한도(100MB)를 넘었음"""
+    nz = np.where(np.abs(arr).max(1) > 1e-7)[0].astype(np.uint32); arr = arr.astype(np.float32)
+    Bv.append(nz.tobytes()); Bj["bufferViews"].append({"buffer": 0, "byteLength": len(Bv[-1])}); iv = len(Bj["bufferViews"]) - 1
+    Bv.append(np.ascontiguousarray(arr[nz]).tobytes()); Bj["bufferViews"].append({"buffer": 0, "byteLength": len(Bv[-1])}); vv = len(Bj["bufferViews"]) - 1
+    ac = {"componentType": 5126, "count": len(arr), "type": "VEC3", "min": arr.min(0).tolist(), "max": arr.max(0).tolist(),
+          "sparse": {"count": int(len(nz)), "indices": {"bufferView": iv, "componentType": 5125}, "values": {"bufferView": vv}}}
+    if len(nz) == 0: ac.pop("sparse")
+    Bj["accessors"].append(ac); return len(Bj["accessors"]) - 1
+def copy_targets(src_pr, sel):
+    """입 모양 키(모양 키)를 옮김 — 위치 차이를 같은 회전·크기로 (사용자 2026-11-30 '아나운서5 립싱크도 되게'). 노멀 차이는 빼서 크기를 줄임"""
+    return [{"POSITION": add_sparse((get(Aj, Av, tg["POSITION"])[sel].astype(float) @ R.T) * sc)} for tg in src_pr.get("targets", [])]
+TN = (Am.get("extras") or {}).get("targetNames", [])
+if pr.get("targets"): prim["targets"] = copy_targets(pr, used)
+Bj["meshes"].append({"name": "Head_Graft", "primitives": [prim], **({"extras": {"targetNames": TN}, "weights": [0.0] * len(TN)} if pr.get("targets") else {})})
 N = Bj["nodes"]; par = {c: i for i, nd in enumerate(N) for c in nd.get("children", [])}
 bi = Bj["meshes"].index(Bm); body = next(i for i, n in enumerate(N) if n.get("mesh") == bi)
 N.append({"name": "Head_Graft", "mesh": len(Bj["meshes"]) - 1, "skin": N[body].get("skin", 0)})
@@ -118,4 +146,22 @@ for k in ("translation", "rotation", "scale", "matrix"):
 ni = len(N) - 1
 if body in par: N[par[body]]["children"].append(ni)
 else: Bj["scenes"][0]["nodes"].append(ni)
+if MI is not None:                                     # 입속(이·혀·입안) 부품도 통째로 — 입을 벌리면 안이 비어 보이지 않게
+    mp = MI["primitives"][0]; ma = mp["attributes"]; Q = get(Aj, Av, ma["POSITION"]).astype(float)
+    JQ = get(Aj, Av, ma["JOINTS_0"]).astype(int); WQ = get(Aj, Av, ma["WEIGHTS_0"]).astype(float); WQ /= {5121: 255.0, 5123: 65535.0}.get(Aj["accessors"][ma["WEIGHTS_0"]]["componentType"], 1.0)
+    allq = np.arange(len(Q)); m_at = {"POSITION": add(Bj, Bv, ((Q @ R.T) * sc + t).astype(np.float32), 5126, "VEC3", 34962, True),
+            "JOINTS_0": add(Bj, Bv, Jm[JQ].astype(np.uint16), 5123, "VEC4", 34962), "WEIGHTS_0": add(Bj, Bv, (WQ / WQ.sum(1, keepdims=True)).astype(np.float32), 5126, "VEC4", 34962)}
+    if "NORMAL" in ma: nq = get(Aj, Av, ma["NORMAL"]).astype(float) @ R.T; m_at["NORMAL"] = add(Bj, Bv, (nq / np.linalg.norm(nq, axis=1, keepdims=True)).astype(np.float32), 5126, "VEC3", 34962)
+    Bj["materials"].append(dict(Aj["materials"][mp["material"]], name="Mouth_Inside_Graft"))
+    mprim = {"attributes": m_at, "indices": add(Bj, Bv, get(Aj, Av, mp["indices"]).reshape(-1).astype(np.uint32), 5125, "SCALAR", 34963), "material": len(Bj["materials"]) - 1}
+    TNm = (MI.get("extras") or {}).get("targetNames", [])
+    if mp.get("targets"): mprim["targets"] = copy_targets(mp, allq)
+    Bj["meshes"].append({"name": "Mouth_Inside_Graft", "primitives": [mprim], **({"extras": {"targetNames": TNm}, "weights": [0.0] * len(TNm)} if mp.get("targets") else {})})
+    N.append({"name": "Mouth_Inside_Graft", "mesh": len(Bj["meshes"]) - 1, "skin": N[body].get("skin", 0)})
+    for k in ("translation", "rotation", "scale", "matrix"):
+        if k in N[body]: N[-1][k] = N[body][k]
+    if body in par: N[par[body]]["children"].append(len(N) - 1)
+    else: Bj["scenes"][0]["nodes"].append(len(N) - 1)
+    print(f"  입속 부품 {len(Q)}점, 모양 키 {len(TNm)}개")
+print(f"  붙인 머리 모양 키 {len(TN) if pr.get('targets') else 0}개")
 save(Bj, Bv, outf); print("→", outf)
