@@ -1,0 +1,1229 @@
+"""GLB 인물이 서서 어쿠스틱 기타를 메고 치는 정지 샷 (블렌더 Cycles, 그래픽카드 없이) — 사용자 2026-11-29 '기타 치는 샷을 만들어줘' (참고 그림: 정장, 기타 몸통은 허리 앞, 오른손은 울림구멍, 왼손은 지판)
+   기타는 블렌더로 직접 만듦(오리지널): 드레드넛 몸통(가문비 앞판·로즈우드 옆판), 울림구멍·로제트, 픽가드, 브리지·새들·핀, 지판·프렛·자개 점, 너트, 헤드·줄감개, 줄 6개, 가죽 끈
+   팔은 손목 목표점 + 팔꿈치 방향으로 두 마디 IK(직접 계산), 손은 손가락 방향·손바닥 방향을 맞추고 손가락 굽힘
+   사용: .bpy_venv/bin/python -I 실사3D/기타샷.py <인물.glb> <결과폴더> [--크기 1080x1440] [--샘플 48] [--키 1.62] [--샷 전신,상반신] [--의상 3(아이보리 트위드)] [--손목꺾임 30]
+         영상: --영상 [--초 4] [--시작장 0 --끝장 96] [--오른손 스트로크|아르페지오] [--긁기 2.0(초당 왕복)] [--음 5(아르페지오 초당 음)] → 폴더/f0000.png …"""
+import bpy, sys, os, math, mathutils
+V = mathutils.Vector
+a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
+glb, folder = a[0], a[1]
+def opt(k, d): return a[a.index(k) + 1] if k in a else d
+W_, H_ = (int(x) for x in opt("--크기", "1080x1440").split("x")); SPP = int(opt("--샘플", "48")); HEIGHT = float(opt("--키", "1.62"))
+SHOTS = opt("--샷", "전신,상반신").split(",")
+# ── 장면 ──
+bpy.ops.wm.read_factory_settings(use_empty=True)
+sc = bpy.context.scene; sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = SPP; sc.cycles.use_denoising = True
+sc.render.resolution_x, sc.render.resolution_y = W_, H_; sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"
+wd = bpy.data.worlds.new("w"); sc.world = wd; wd.use_nodes = True; wd.node_tree.nodes["Background"].inputs[0].default_value = (0.012, 0.016, 0.035, 1); wd.node_tree.nodes["Background"].inputs[1].default_value = 1.0
+# 가을 숲 배경 (사용자 2026-11-29 '가을 풍경 벤치 샹송', '서서히 움직이는 배경'): Poly Haven 360° 사진(CC0)을 세상 전체로 — 카메라엔 고화질 사진, 빛은 HDR
+#   --가을 <장소>(기본 autumn_crossing, models/polyhaven/_hdri/ 에 받아 둠) --배경방향 0.5 --세상빛 0.8 --배경돌기 0.6(초당 도, 서서히 돎) --낙엽 80(떨어지는 잎 수)
+BGMAP = None; GPROJ = None; FLOOR_BL = [None]
+if "--가을" in a:
+    _hd = opt("--배경폴더", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "models", "polyhaven", "_hdri")); PL = opt("--가을", "autumn_crossing")   # 나눠 찍는 세션용: 깃에 올린 배경 폴더 (실사3D/샹송/배경)
+    nt_w = wd.node_tree; nt_w.nodes.clear(); tc_ = nt_w.nodes.new("ShaderNodeTexCoord"); BGMAP = nt_w.nodes.new("ShaderNodeMapping"); nt_w.links.new(tc_.outputs["Generated"], BGMAP.inputs["Vector"])
+    BG0 = math.radians((float(opt("--배경방향", "0.5")) - 0.75) * 360); BGMAP.inputs["Rotation"].default_value = (0, 0, BG0)
+    ec = nt_w.nodes.new("ShaderNodeTexEnvironment"); ec.image = bpy.data.images.load(os.path.join(_hd, f"{PL}.jpg"))
+    el = nt_w.nodes.new("ShaderNodeTexEnvironment"); el.image = bpy.data.images.load(os.path.join(_hd, f"{PL}_1k.hdr"))
+    for e_ in (ec, el): nt_w.links.new(BGMAP.outputs["Vector"], e_.inputs["Vector"])
+    bc = nt_w.nodes.new("ShaderNodeBackground"); bl = nt_w.nodes.new("ShaderNodeBackground"); bl.inputs["Strength"].default_value = float(opt("--세상빛", "1.4"))
+    # 저녁 무렵 (사용자 2026-11-29 '저녁 무렵 시간대'): 사진·빛을 어둡고 노을빛(주황)으로 — --저녁 0(낮)~1(해 질 녘)
+    EV = float(opt("--저녁", "0.7"))
+    for src_, dst_ in ((ec, bc), (el, bl)):
+        mm = nt_w.nodes.new("ShaderNodeMix"); mm.data_type = "RGBA"; mm.blend_type = "MULTIPLY"; mm.inputs["Factor"].default_value = 1.0
+        mm.inputs[7].default_value = (1 - 0.35 * EV, 1 - 0.55 * EV, 1 - 0.72 * EV, 1)
+        nt_w.links.new(src_.outputs["Color"], mm.inputs[6]); nt_w.links.new(mm.outputs[2], dst_.inputs["Color"])
+    lp_ = nt_w.nodes.new("ShaderNodeLightPath"); mx_ = nt_w.nodes.new("ShaderNodeMixShader"); out_ = nt_w.nodes.new("ShaderNodeOutputWorld")
+    nt_w.links.new(lp_.outputs["Is Camera Ray"], mx_.inputs["Fac"]); nt_w.links.new(bl.outputs[0], mx_.inputs[1]); nt_w.links.new(bc.outputs[0], mx_.inputs[2]); nt_w.links.new(mx_.outputs[0], out_.inputs["Surface"])
+    sc.view_settings.look = "AgX - Base Contrast"
+    GPROJ = None
+    if opt("--바닥투영", "1.7") != "0":
+        # 바닥에 사진 투영 (2026-11-29 나눠 찍던 세션: '인물이 자물쇠 난간 위에 떠 보임' — 360° 사진은 무한히 먼 벽이라 발밑 바닥이 맞지 않았음)
+        #   넓은 둥근 바닥(반지름 30m)에 '사진을 찍은 높이(--바닥투영 m)에서 그 점을 본 방향'의 사진 색을 입힘 → 발이 사진 속 바닥(타일)에 닿음, 그림자도 받음
+        HC = float(opt("--바닥투영", "1.7"))
+        bpy.ops.mesh.primitive_circle_add(vertices=96, radius=30, fill_type="NGON", location=(0, 0, 0)); gd = bpy.context.object; gd.name = "Plane"
+        gm = bpy.data.materials.new("사진바닥"); gm.use_nodes = True; gn = gm.node_tree; gn.nodes.clear()
+        geo_ = gn.nodes.new("ShaderNodeNewGeometry"); sub_ = gn.nodes.new("ShaderNodeVectorMath"); sub_.operation = "SUBTRACT"; sub_.inputs[1].default_value = (0, 0, HC)
+        GPROJ = gn.nodes.new("ShaderNodeMapping"); GPROJ.vector_type = "VECTOR"; GPROJ.inputs["Rotation"].default_value = (0, 0, BG0)
+        et = gn.nodes.new("ShaderNodeTexEnvironment"); et.image = ec.image
+        tint = gn.nodes.new("ShaderNodeMix"); tint.data_type = "RGBA"; tint.blend_type = "MULTIPLY"; tint.inputs["Factor"].default_value = 1.0
+        tint.inputs[7].default_value = (1 - 0.35 * EV, 1 - 0.55 * EV, 1 - 0.72 * EV, 1)
+        dg_ = gn.nodes.new("ShaderNodeMix"); dg_.data_type = "RGBA"; dg_.blend_type = "MULTIPLY"; dg_.inputs["Factor"].default_value = 1.0
+        dg_.inputs[7].default_value = (float(opt("--바닥받는빛", "0.45")),) * 3 + (1,)          # 조명을 받는 정도 (크면 둥근 바닥만 밝게 떠 보였음)
+        emi = gn.nodes.new("ShaderNodeEmission"); dif = gn.nodes.new("ShaderNodeBsdfDiffuse"); add_ = gn.nodes.new("ShaderNodeAddShader"); outm = gn.nodes.new("ShaderNodeOutputMaterial")
+        emi.inputs["Strength"].default_value = float(opt("--바닥빛", "0.3"))
+        for o_, i_ in ((geo_.outputs["Position"], sub_.inputs[0]), (sub_.outputs["Vector"], GPROJ.inputs["Vector"]), (GPROJ.outputs["Vector"], et.inputs["Vector"]),
+                       (et.outputs["Color"], tint.inputs[6]), (tint.outputs[2], emi.inputs["Color"]), (tint.outputs[2], dg_.inputs[6]), (dg_.outputs[2], dif.inputs["Color"]),
+                       (emi.outputs[0], add_.inputs[0]), (dif.outputs[0], add_.inputs[1])): gn.links.new(o_, i_)
+        # 가장자리는 투명하게 녹여 뒤의 360° 사진으로 이어짐 (멀리까지 투영하면 난간·기둥이 바닥에 깨진 그림처럼 늘어졌음)
+        GR = float(opt("--바닥반지름", "1.9")); ln_ = gn.nodes.new("ShaderNodeVectorMath"); ln_.operation = "LENGTH"   # 2.6 은 뒤쪽 난간·벤치 아랫부분을 덮고 기둥이 바닥에 늘어져 보였음(나눠 찍은 세션 검수)
+        xy_ = gn.nodes.new("ShaderNodeVectorMath"); xy_.operation = "MULTIPLY"; xy_.inputs[1].default_value = (1, 1, 0)
+        mr_ = gn.nodes.new("ShaderNodeMapRange"); mr_.inputs["From Min"].default_value = GR - 0.9; mr_.inputs["From Max"].default_value = GR; mr_.interpolation_type = "SMOOTHSTEP"
+        trn = gn.nodes.new("ShaderNodeBsdfTransparent"); mxm = gn.nodes.new("ShaderNodeMixShader")
+        for o_, i_ in ((geo_.outputs["Position"], xy_.inputs[0]), (xy_.outputs["Vector"], ln_.inputs[0]), (ln_.outputs["Value"], mr_.inputs["Value"]), (mr_.outputs["Result"], mxm.inputs["Fac"]),
+                       (add_.outputs[0], mxm.inputs[1]), (trn.outputs[0], mxm.inputs[2]), (mxm.outputs[0], outm.inputs["Surface"])): gn.links.new(o_, i_)
+        gd.data.materials.append(gm)
+    else:
+        bpy.ops.mesh.primitive_circle_add(vertices=48, radius=1.3, fill_type="NGON", location=(0, 0, 0)); bpy.context.object.name = "Plane"; bpy.context.object.is_shadow_catcher = True   # 발밑 그림자만 받는 둥근 판 (큰 판은 화면 아래 절반을 어둡게 했음)
+bpy.ops.import_scene.gltf(filepath=glb)
+objs = [o for o in sc.objects if o.name != "Plane"]; arm = next(o for o in objs if o.type == "ARMATURE")
+for o in objs:
+    if o.name.startswith("Icosphere"): o.hide_render = True
+# 손목 블라우스 띠(Cuff)가 재킷 소매를 뚫고 나왔음 (사용자 2026-11-30 '손목 블라우스 띠가 외투를 뚫고 나오지 않게 조금 줄여줘')
+#   → 왼·오른 띠마다 고리 가운데(팔 축)로 --소매띠 배(기본 0.85) 가늘게 (팔 방향 길이는 그대로)
+if "Cuff" in bpy.data.objects and opt("--소매띠", "0.95") != "1":
+    import numpy as np
+    _c = bpy.data.objects["Cuff"]; _m = _c.data; _n = len(_m.vertices); _co = np.empty(_n * 3, np.float32); _m.vertices.foreach_get("co", _co); _co = _co.reshape(-1, 3).astype(np.float64)
+    _gn = {g.index: g.name for g in _c.vertex_groups}; _sd = np.array([("L" if _gn[max(v.groups, key=lambda g: g.weight).group].endswith(".L") else "R") if v.groups else "R" for v in _m.vertices])
+    for sd_ in "LR":
+        ix = np.where(_sd == sd_)[0]
+        if len(ix) < 10: continue
+        c0 = _co[ix].mean(0); ax_ = np.linalg.svd(_co[ix] - c0)[2][2]               # 고리 두께 방향 = 팔 축
+        hx = np.array([_gn[max(_m.vertices[i].groups, key=lambda g: g.weight).group].startswith("Hand") for i in ix]) if True else None
+        if hx.any() and (~hx).any():
+            tw_ = _co[ix][hx].mean(0) - _co[ix][~hx].mean(0); ax_ = ax_ if ax_ @ tw_ > 0 else -ax_   # 손 쪽 방향
+        d_ = _co[ix] - c0; al_ = (d_ @ ax_)[:, None] * ax_[None, :]; _co[ix] = c0 + al_ + (d_ - al_) * float(opt("--소매띠", "0.95")) + ax_ * float(opt("--소매띠당김", "0.012"))   # 손 쪽으로 살짝 빼서 소매 끝과 겹치지 않게
+    _m.vertices.foreach_set("co", _co.astype(np.float32).reshape(-1)); _m.update(); print("  손목 띠 가늘게", opt("--소매띠", "0.95"))
+# 발·구두 틈을 메운 '틈막음_밝음'(살색) 조각이 다리를 꼬면 구두 안쪽 뒤꿈치에 분홍 날개처럼 드러났음 (사용자 2026-11-29 '오른쪽 구두 안쪽 수정')
+#   → 구두색(틈막음_어두움과 같은 색)으로. --틈살색 이면 예전대로
+if "--틈살색" not in a and "틈막음_밝음" in bpy.data.materials and "틈막음_어두움" in bpy.data.materials:
+    _mb, _md = bpy.data.materials["틈막음_밝음"], bpy.data.materials["틈막음_어두움"]
+    for _n in _mb.node_tree.nodes:
+        if _n.type == "BSDF_PRINCIPLED": _n.inputs["Base Color"].default_value = _md.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value[:]; _n.inputs["Roughness"].default_value = 0.35
+# (구두·머리카락 그림 자리는 의상 색 바꾸기에서 뺌 — 머리카락이 주황 얼룩으로 물들었음, 2026-11-29)
+# 발이 구두 밖으로 나오지 않게 (사용자 2026-11-29 '구두 바깥으로 발이 나오지 않게 발을 살짝 줄여'): 발 뼈 무게가 큰 점 중 살색 점을
+#   발 단면 가운데 쪽으로 --발줄임 배(기본 0.9, 발 길이 방향은 그대로). 구두 그림 자리는 의상 색 바꾸기에서 뺌(남색 구두가 붉게 물들었음)
+SHOE_UV = None
+import numpy as np
+for o in objs:
+    if o.type != "MESH" or not o.data.materials or len(o.data.vertices) < 100000: continue
+    me0 = o.data; vgn = {g.index: g.name for g in o.vertex_groups}; nv = len(me0.vertices)
+    side = np.zeros(nv, np.int8); headw = np.zeros(nv)
+    for v in me0.vertices:
+        for g in v.groups:
+            if g.weight > 0.2 and vgn[g.group] in ("Foot.L", "Foot.R"): side[v.index] = 1 if vgn[g.group] == "Foot.L" else 2   # 0.5 는 구두 일부가 빠져 붉게 물들었음
+            if vgn[g.group] == "Head": headw[v.index] += g.weight
+    if not side.any(): continue
+    im0 = next((nd.image for nd in o.data.materials[0].node_tree.nodes if nd.type == "TEX_IMAGE" and nd.image and nd.image.colorspace_settings.name == "sRGB"), None)
+    if im0 is None: continue
+    tw_, th_ = im0.size; tp = np.empty(tw_ * th_ * 4, np.float32); im0.pixels.foreach_get(tp); tp = tp.reshape(th_, tw_, 4)[:, :, :3]
+    uv0 = np.empty(len(me0.loops) * 2, np.float32); me0.uv_layers.active.data.foreach_get("uv", uv0); uv0 = uv0.reshape(-1, 2)
+    lv0 = np.empty(len(me0.loops), np.int64); me0.loops.foreach_get("vertex_index", lv0)
+    fl = side[lv0] > 0; ux = np.clip((uv0[:, 0] * tw_).astype(int), 0, tw_ - 1); uy = np.clip((uv0[:, 1] * th_).astype(int), 0, th_ - 1)
+    SHOE_UV = np.zeros((th_, tw_), bool); SHOE_UV[uy[fl], ux[fl]] = True
+    for _ in range(4): SHOE_UV = SHOE_UV | np.roll(SHOE_UV, 1, 0) | np.roll(SHOE_UV, -1, 0) | np.roll(SHOE_UV, 1, 1) | np.roll(SHOE_UV, -1, 1)
+    hl = headw[lv0] > float(opt("--머리무게", "0.95")); HM = np.zeros((th_, tw_), bool); HM[uy[hl], ux[hl]] = True      # 머리카락 자리: 머리 뼈만 따르는 점(옷깃은 목·가슴이 섞여 빠짐), 조금만 넓힘
+    for _ in range(2): HM = HM | np.roll(HM, 1, 0) | np.roll(HM, -1, 0) | np.roll(HM, 1, 1) | np.roll(HM, -1, 1)
+    SHOE_UV |= HM
+    col_ = tp[uy, ux]; vc = np.zeros((nv, 3)); cnt_ = np.zeros(nv); np.add.at(vc, lv0, col_); np.add.at(cnt_, lv0, 1); vc /= np.maximum(cnt_, 1)[:, None]
+    skin = (vc.max(1) > 0.4) & (vc[:, 0] > vc[:, 2] * 1.1)
+    co0 = np.empty(nv * 3, np.float32); me0.vertices.foreach_get("co", co0); co0 = co0.reshape(-1, 3)
+    SHR = float(opt("--발줄임", "0.9")); moved = 0
+    for sd_ in (1, 2):
+        ix = np.where(side == sd_)[0]; P_ = co0[ix].astype(np.float64); c0 = P_.mean(0); ax_ = np.linalg.svd(P_ - c0)[2][0]
+        tt = (P_ - c0) @ ax_; bins = np.clip(((tt - tt.min()) / (np.ptp(tt) + 1e-9) * 24).astype(int), 0, 23)
+        for b_ in range(24):
+            sel = bins == b_
+            if not sel.any(): continue
+            cc = P_[sel].mean(0); sk = sel & skin[ix]
+            if not sk.any(): continue
+            d_ = P_[sk] - cc; along = (d_ @ ax_)[:, None] * ax_[None, :]
+            P_[sk] = cc + along + (d_ - along) * SHR; moved += int(sk.sum())
+        co0[ix] = P_
+    me0.vertices.foreach_set("co", co0.reshape(-1)); me0.update(); print(f"  발 살색 점 {moved}개를 {SHR}배로 줄임")
+    if opt("--구두막기", "0") != "0":
+        # 구두 안쪽 옆(두 발이 마주 보는 쪽)이 낮게 파여 발뒤꿈치 살·안감이 보였음 — 서 있을 땐 반대 발에 가려 안 보이다가 다리를 꼬면 드러남
+        #   (사용자 2026-11-29 '오른쪽 구두 안쪽 수정') → 발 안쪽을 향하고 발목뼈 높이보다 낮은 밝은 점(살·안감)을 구두색으로 칠함
+        nrm = np.empty(nv * 3, np.float32); me0.vertices.foreach_get("normal", nrm); nrm = nrm.reshape(-1, 3)
+        dark = vc.max(1) < 0.2; shoe_col = np.median(vc[(side > 0) & dark], 0); paint = np.zeros(nv, bool); HG_ = np.ptp(co0, 0).max()
+        gi2 = {g.name: g.index for g in o.vertex_groups}
+        def cen(nm):
+            ix_ = [v.index for v in me0.vertices if any(g.group == gi2[nm] and g.weight > 0.9 for g in v.groups)]; return co0[ix_].mean(0)
+        latn_ = cen("UpperLeg.L") - cen("UpperLeg.R"); latn_ /= np.linalg.norm(latn_)
+        for sd_, sg_ in ((1, -1), (2, 1)):                                   # 왼발 안쪽 = 오른쪽(−), 오른발 안쪽 = 왼쪽(+)
+            nm_ = "LR"[sd_ - 1]; upv = cen(f"LowerLeg.{nm_}") - cen(f"Foot.{nm_}"); upv /= np.linalg.norm(upv)
+            ix = np.where(side == sd_)[0]; hh = (co0[ix] - co0[ix].mean(0)) @ upv; hmax = np.percentile(hh, 97)
+            inner = (nrm[ix] @ latn_) * sg_ > 0.35
+            sel = inner & ~dark[ix] & (hh < hmax - float(opt("--구두막기높이", "0.012")) * HG_)
+            paint[ix[sel]] = True
+        if paint.any():
+            pl = paint[lv0]; PM = np.zeros((th_, tw_), bool); PM[uy[pl], ux[pl]] = True
+            for _ in range(2): PM = PM | np.roll(PM, 1, 0) | np.roll(PM, -1, 0) | np.roll(PM, 1, 1) | np.roll(PM, -1, 1)
+            full = np.empty(tw_ * th_ * 4, np.float32); im0.pixels.foreach_get(full); full = full.reshape(th_, tw_, 4)
+            full[PM, :3] = shoe_col; im0.pixels.foreach_set(full.reshape(-1)); im0.update()
+            print(f"  구두 막기: 발 안쪽 밝은 점 {int(paint.sum())}점을 구두색으로")
+    if ("--앉기" in a or "--꼬기단계" in a) and opt("--앉기모양", "꼬기") == "꼬기":
+        # 다리 꼬기: 치마 속 다리 살은 왼·오른 다리 무게가 반반 섞여 있어(치마 스판) 오른 다리를 들면 안쪽 살이 왼 다리에 붙어 구겨졌음
+        #   (사용자 2026-11-29 '위에 있는 오른쪽 다리 살이 아래 왼쪽 다리로 붙은 것 같음') → 살색 점은 자기 쪽 다리만 따르게 (가운데 ±키 1.5% 는 부드럽게)
+        gi_ = {g.name: g.index for g in o.vertex_groups}; HG = np.ptp(co0, 0).max()
+        cL = np.zeros(3); cR = np.zeros(3); nL = nR = 0
+        for v in me0.vertices:
+            for g in v.groups:
+                if g.weight > 0.9 and vgn[g.group] == "UpperLeg.L": cL += co0[v.index]; nL += 1
+                elif g.weight > 0.9 and vgn[g.group] == "UpperLeg.R": cR += co0[v.index]; nR += 1
+        lat = (cL / max(nL, 1) - cR / max(nR, 1)); mid = (cL / max(nL, 1) + cR / max(nR, 1)) / 2; latn = lat / np.linalg.norm(lat)
+        fixed = 0
+        for bn in ("UpperLeg", "LowerLeg", "Foot"):
+            iL, iR = gi_[f"{bn}.L"], gi_[f"{bn}.R"]
+            for v in me0.vertices:
+                if bn == "UpperLeg" and not skin[v.index]: continue          # 허벅지는 살만(치마 천은 두 다리 사이로 늘어나야 함), 무릎 아래·발·구두는 모두
+                # (구두 안쪽 뒤꿈치가 반대쪽 발도 따라가 다리를 꼬면 찢어져 보였음 — 사용자 2026-11-29 '오른쪽 구두 안쪽 수정')
+                wl_ = wr_ = 0.0
+                for g in v.groups:
+                    if g.group == iL: wl_ = g.weight
+                    elif g.group == iR: wr_ = g.weight
+                if wl_ < 0.03 or wr_ < 0.03: continue
+                tL = float(np.clip(0.5 + ((co0[v.index] - mid) @ latn) / (0.03 * HG), 0, 1)); tL = tL * tL * (3 - 2 * tL); tw_ = wl_ + wr_
+                o.vertex_groups[iL].add([v.index], tw_ * tL, "REPLACE"); o.vertex_groups[iR].add([v.index], tw_ * (1 - tL), "REPLACE"); fixed += 1
+        print(f"  다리 꼬기: 왼·오른 다리가 섞인 살 {fixed}점을 자기 쪽 다리로")
+# 의상 바꾸기: 옷 그림에서 남색(색상 195~255°, 채도 > 0.12)만 새 색으로 — 밝기 결(주름·그림자)은 살림 (사용자 2026-11-29 '의상은 3번' = 아이보리 트위드)
+OUTFITS = {"3": ((226, 212, 184), "트위드"), "5": ((172, 128, 84), "울"),       # 5 = 카멜 베이지 (사용자 2026-11-29)
+           "6": ((112, 36, 44), "울"), "7": ((188, 140, 48), "울"), "8": ((168, 78, 42), "울"), "9": ((98, 98, 58), "울"), "10": ((96, 62, 42), "울")}   # 가을 색 (사용자 2026-11-29): 6 버건디 · 7 머스터드 · 8 테라코타 · 9 올리브 카키 · 10 초콜릿 브라운
+if opt("--의상", "0") in OUTFITS:
+    import numpy as np
+    col, kind = OUTFITS[opt("--의상", "0")]; done_ = set()
+    for o in objs:
+        if o.type != "MESH": continue
+        for ms in o.material_slots:
+            if not ms.material or not ms.material.use_nodes: continue
+            for nd in ms.material.node_tree.nodes:
+                if nd.type != "TEX_IMAGE" or nd.image is None or nd.image.name in done_: continue
+                if nd.image.colorspace_settings.name != "sRGB": continue          # 노멀맵(푸른색)·거칠기 그림은 건드리지 않음 — 바꾸면 얼굴·다리에 얼룩
+                img = nd.image; done_.add(img.name); w_, h_ = img.size
+                if w_ * h_ < 512 * 512: continue
+                px = np.empty(w_ * h_ * 4, np.float32); img.pixels.foreach_get(px); px = px.reshape(-1, 4); rgb = px[:, :3]
+                mx, mn = rgb.max(1), rgb.min(1); dlt = mx - mn; sat = np.where(mx > 1e-4, dlt / np.maximum(mx, 1e-4), 0)
+                r_, g_, b_ = rgb[:, 0], rgb[:, 1], rgb[:, 2]; hue = np.zeros(len(rgb), np.float32); dd = np.maximum(dlt, 1e-6)
+                hue = np.where(mx == r_, (g_ - b_) / dd % 6, np.where(mx == g_, (b_ - r_) / dd + 2, (r_ - g_) / dd + 4)) * 60
+                m = ((hue >= 195) & (hue <= 255) & (sat > 0.12) & (mx > 0.03) & ~((sat < 0.32) & (mx < 0.10))).astype(np.float32)   # 어둡고 흐린 푸른 기(머리카락)는 빼고 옷의 남색만
+                if SHOE_UV is not None and SHOE_UV.size == len(m): m *= ~SHOE_UV.reshape(-1)          # 구두는 그대로
+                if m.mean() < 0.02: continue
+                lum = rgb.mean(1); med = float(np.median(lum[m > 0.5])); fac = np.clip((lum / max(med, 1e-3)) ** 0.7, 0.45, 1.6)
+                rng = np.random.default_rng(3); n_ = rng.normal(0, 1, (h_, w_)).astype(np.float32)
+                n_ = (n_ + np.roll(n_, 1, 0) + np.roll(n_, 1, 1) + np.roll(n_, -1, 0) + np.roll(n_, -1, 1)) / 5        # 트위드 결: 작은 얼룩
+                fl = (rng.random((h_, w_)) < (0.06 if kind == "트위드" else 0.0)).astype(np.float32)                                         # 갈색·베이지 섞인 실
+                newc = (np.array(col, np.float32) / 255)[None, :] * fac[:, None] * (1 + (0.12 if kind == "트위드" else 0.05) * n_.reshape(-1, 1))
+                newc = newc * (1 - 0.6 * fl.reshape(-1, 1)) + (np.array((176, 150, 112), np.float32) / 255)[None, :] * fac[:, None] * 0.6 * fl.reshape(-1, 1)
+                rgb[:] = rgb * (1 - m[:, None]) + np.clip(newc, 0, 1) * m[:, None]
+                img.pixels.foreach_set(px.reshape(-1)); img.update(); print(f"  의상 {opt('--의상', '0')}: {img.name} 의 {m.mean() * 100:.0f}% 를 바꿈")
+# 피부를 조금 어둡고 따뜻하게 (사용자 2026-11-29 '얼굴 조명이 너무 밝아 인형처럼 보임' — 조명을 낮춰도 피부 그림이 하얘서 그대로였음)
+SKIN = float(opt("--피부", "1.0"))      # 기본은 원래 피부색 (사용자 2026-11-29 '피부색은 복귀') — 0.82 등으로 낮출 수 있음
+if SKIN != 1.0:
+    import numpy as np
+    for img in list(bpy.data.images):
+        if img.colorspace_settings.name != "sRGB" or img.size[0] * img.size[1] < 512 * 512: continue
+        w_, h_ = img.size; px = np.empty(w_ * h_ * 4, np.float32); img.pixels.foreach_get(px); px = px.reshape(-1, 4); rgb = px[:, :3]
+        r_, g_, b_ = rgb[:, 0], rgb[:, 1], rgb[:, 2]
+        skin = (r_ > 0.45) & (r_ > g_) & (g_ > b_) & (r_ - b_ > 0.06) & (r_ - b_ < 0.45)            # 밝은 살구색 = 피부
+        if skin.mean() < 0.01: continue
+        rgb[skin] = rgb[skin] * np.array([SKIN, SKIN * 0.97, SKIN * 0.93], np.float32)
+        img.pixels.foreach_set(px.reshape(-1)); img.update(); print(f"  피부 {img.name}: {skin.mean() * 100:.0f}% 를 {SKIN} 배로")
+sc.view_settings.exposure = float(opt("--노출", "-0.3"))
+roots = [o for o in objs if o.parent is None]; bpy.context.view_layer.update()
+zs = [(o.matrix_world @ V(c)).z for o in objs if o.type == "MESH" for c in o.bound_box]
+s_ = HEIGHT / (max(zs) - min(zs))
+for r in roots: r.scale = r.scale * s_; r.location = r.location * s_
+bpy.context.view_layer.update()
+zs = [(o.matrix_world @ V(c)).z for o in objs if o.type == "MESH" for c in o.bound_box]
+for r in roots: r.location.z -= min(zs)
+bpy.context.view_layer.update()
+def area(name, loc, power, size, aim=(0, 0, 1.1), color=(1, 1, 1)):
+    L = bpy.data.objects.new(name, bpy.data.lights.new(name, "AREA")); L.data.energy = power; L.data.size = size; L.data.color = color; sc.collection.objects.link(L)
+    L.location = loc; L.rotation_euler = (V(aim) - V(loc)).to_track_quat("-Z", "Y").to_euler()
+def spot(name, loc, power, size_deg, aim, color=(1, 1, 1), blend=0.35):
+    L = bpy.data.objects.new(name, bpy.data.lights.new(name, "SPOT")); L.data.energy = power; L.data.spot_size = math.radians(size_deg); L.data.spot_blend = blend
+    L.data.shadow_soft_size = 0.05; L.data.color = color; sc.collection.objects.link(L); L.location = loc; L.rotation_euler = (V(aim) - V(loc)).to_track_quat("-Z", "Y").to_euler(); return L
+if opt("--조명", "렘브란트") == "무대":
+    # 무대 조명 (사용자 2026-11-29 '주인공만 비추는 무대조명, 빛이 비치는 영역이 영화 장면처럼'): 위 앞에서 따뜻한 스포트라이트 하나, 뒤에서 푸른 윤곽 스포트,
+    # 바닥에 둥근 빛 웅덩이, 공기 중 옅은 안개로 빛줄기가 보이게. 주변은 거의 검게
+    wd.node_tree.nodes["Background"].inputs[0].default_value = (0.0015, 0.0018, 0.003, 1)
+    # 주 조명 = 렘브란트 각도(얼굴 기준 카메라 왼쪽 45°·위 45°) 스포트, 역광 = 뒤 오른쪽 위에서 푸르스름하게(머리·어깨 윤곽), 보조는 아주 약하게
+    #   (사용자 2026-11-29: 얼굴이 너무 밝음 → '조명은 렘브란트, 역광도 좀 있는 게 낫지 않아?')
+    SPW = float(opt("--빛", "750")); fz = 1.50; dk = 2.6; hk = dk * math.cos(math.radians(45))      # 얼굴 조명 낮춤 (사용자 2026-11-29: 1500 → 1200 → 750 '얼굴이 너무 밝아 인형처럼 보임')
+    KA, KE = math.radians(float(opt("--빛방향", "-45"))), math.radians(float(opt("--빛높이", "45")))   # 주 조명 방향: 카메라 기준 좌우(− 왼쪽, + 오른쪽, 180 = 뒤)·높이 (사용자 2026-11-29 '조명 방향은 바꿔도 돼')
+    hk = dk * math.cos(KE)
+    spot("무대주", (hk * math.sin(KA), -hk * math.cos(KA), fz + dk * math.sin(KE)), SPW, 30, (0, 0, float(opt("--빛중심", "1.05"))), color=(1.0, 0.88, 0.72))   # 중심을 가슴 쪽으로 — 얼굴은 빛 가장자리에서 부드럽게
+    spot("역광", (0.9, 2.0, 3.3), SPW * float(opt("--역광", "0.8")), 24, (0, 0, 1.35), color=(0.65, 0.78, 1.0))
+    area("무대보조", (1.9, -2.2, 1.3), SPW * 0.012, 2.0, aim=(0, 0, 1.3), color=(0.9, 0.94, 1.0))
+    bpy.ops.mesh.primitive_plane_add(size=16, location=(0, 0, 0)); fl_ = bpy.context.object; fm_ = bpy.data.materials.new("무대바닥"); fm_.use_nodes = True
+    fb_ = fm_.node_tree.nodes["Principled BSDF"]; fb_.inputs["Base Color"].default_value = (0.035, 0.03, 0.028, 1); fb_.inputs["Roughness"].default_value = 0.35; fl_.data.materials.append(fm_)
+    if opt("--안개", "0.012") != "0":
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 2.5)); fog = bpy.context.object; fog.scale = (9, 9, 5); fog.name = "안개"
+        vm = bpy.data.materials.new("안개"); vm.use_nodes = True; nt_ = vm.node_tree; nt_.nodes.remove(nt_.nodes["Principled BSDF"])
+        pv = nt_.nodes.new("ShaderNodeVolumePrincipled"); pv.inputs["Density"].default_value = float(opt("--안개", "0.012")); pv.inputs["Anisotropy"].default_value = 0.45
+        nt_.links.new(pv.outputs[0], nt_.nodes["Material Output"].inputs["Volume"]); fog.data.materials.append(vm)
+        sc.cycles.volume_step_rate = 4.0; sc.cycles.volume_max_steps = 64
+if "--배경벽" in a:
+    # 주인공을 빙 둘러싼 반투명 그림 벽 (사용자 2026-11-29 '위스키다르 가는 길처럼 주인공 주변에 벽으로 반투명 그림이 둘러 있는')
+    #   둥근 벽(반지름 --벽반지름 2.4m, 높이 3m)에 그림을 --벽반복 3 번 이어 붙임, 어둠 속에서 은은하게 빛나고(--벽빛) 반쯤 비침(--벽불투명 0.45)
+    import bmesh as _bm
+    WR, WH, WN = float(opt("--벽반지름", "2.8")), float(opt("--벽높이", "2.6")), int(opt("--벽반복", "4")); seg = 144     # 반복은 짝수: 좌우로 번갈아 뒤집어 이어서 이음매 없음
+    me_ = bpy.data.meshes.new("그림벽"); bm_ = _bm.new(); uvl = bm_.loops.layers.uv.new()
+    ARCW = "--벽각도" in a                                              # 펼친 파노라마 한 장을 인물 뒤 활 모양 벽으로 (사용자 2026-11-30 제미나이 절벽 그림): 각도·크기는 그림 비율로, 그림의 지평선이 눈높이에
+    if ARCW:
+        _im = bpy.data.images.load(os.path.abspath(opt("--배경벽", ""))); _asp = _im.size[0] / _im.size[1]
+        ARC = math.radians(float(opt("--벽각도", "200"))); WH = WR * ARC / _asp; HZ = float(opt("--벽지평선", "0.68"))   # 지평선 = 그림 아래에서 몇 % 높이
+        Z0 = float(opt("--눈높이", "1.35")) - HZ * WH; WN = 1
+        th = lambda k: math.pi - ARC / 2 + ARC * k / seg
+        ring = [(bm_.verts.new((WR * math.sin(th(k)), -WR * math.cos(th(k)), Z0)), bm_.verts.new((WR * math.sin(th(k)), -WR * math.cos(th(k)), Z0 + WH))) for k in range(seg + 1)]
+    else:
+        ring = [(bm_.verts.new((WR * math.sin(2 * math.pi * k / seg), -WR * math.cos(2 * math.pi * k / seg), 0)), bm_.verts.new((WR * math.sin(2 * math.pi * k / seg), -WR * math.cos(2 * math.pi * k / seg), WH))) for k in range(seg + 1)]
+    for k in range(seg):
+        f_ = bm_.faces.new((ring[k][0], ring[k + 1][0], ring[k + 1][1], ring[k][1]))
+        if ARCW:
+            for lp, uv in zip(f_.loops, ((1 - k / seg, 0), (1 - (k + 1) / seg, 0), (1 - (k + 1) / seg, 1), (1 - k / seg, 1))): lp[uvl].uv = uv
+            continue
+        pp = (lambda t: 1 - abs((t % 2.0) - 1)) if opt("--벽거울", "예") == "예" else (lambda t: t % 1.0)   # 거울로 번갈아 / 그대로 이어서(파노라마)
+        u0, u1 = pp(k / seg * WN), pp((k + 1) / seg * WN)
+        if u1 < u0 and opt("--벽거울", "예") != "예": u1 = 1.0
+        for lp, uv in zip(f_.loops, ((u0, 0), (u1, 0), (u1, 1), (u0, 1))): lp[uvl].uv = uv
+    for f_ in bm_.faces:                                                      # 면 방향 = 안쪽(주인공 쪽)
+        if f_.normal.dot(-f_.calc_center_median().copy().to_2d().to_3d()) < 0: f_.normal_flip()
+    bm_.to_mesh(me_); bm_.free(); wall = bpy.data.objects.new("그림벽", me_); sc.collection.objects.link(wall)
+    wm_ = bpy.data.materials.new("그림벽"); wm_.use_nodes = True; nt_ = wm_.node_tree; nt_.nodes.remove(nt_.nodes["Principled BSDF"])
+    ti = nt_.nodes.new("ShaderNodeTexImage"); ti.image = bpy.data.images.load(os.path.abspath(opt("--배경벽", ""))); ti.extension = "REPEAT"
+    em = nt_.nodes.new("ShaderNodeEmission"); em.inputs["Strength"].default_value = float(opt("--벽빛", "0.25"))
+    df = nt_.nodes.new("ShaderNodeBsdfDiffuse"); ad = nt_.nodes.new("ShaderNodeAddShader"); tr = nt_.nodes.new("ShaderNodeBsdfTransparent"); mx = nt_.nodes.new("ShaderNodeMixShader")
+    # 카메라 쪽 앞벽(바깥면이 보임 = 뒷면)은 옅게, 주인공 뒤 벽(안쪽면)은 진하게 — 앞벽이 주인공을 가렸음
+    #   앞벽 판정 = 벽 점 위치(가로)와 카메라 쪽 방향(Incoming)이 같은 쪽이면 앞벽 — 면 방향으로 가렸더니 뒤에서 찍을 때 반대로 나왔음
+    geo = nt_.nodes.new("ShaderNodeNewGeometry"); xy = nt_.nodes.new("ShaderNodeVectorMath"); xy.operation = "MULTIPLY"; xy.inputs[1].default_value = (1, 1, 0)
+    dt = nt_.nodes.new("ShaderNodeVectorMath"); dt.operation = "DOT_PRODUCT"; mr = nt_.nodes.new("ShaderNodeMapRange")
+    mr.inputs["From Min"].default_value = -0.3; mr.inputs["From Max"].default_value = 0.3
+    mr.inputs["To Min"].default_value = float(opt("--벽불투명", "0.7")); mr.inputs["To Max"].default_value = float(opt("--앞벽불투명", "0"))
+    nt_.links.new(geo.outputs["Position"], xy.inputs[0]); nt_.links.new(xy.outputs["Vector"], dt.inputs[0]); nt_.links.new(geo.outputs["Incoming"], dt.inputs[1])
+    nt_.links.new(dt.outputs["Value"], mr.inputs["Value"]); nt_.links.new(mr.outputs["Result"], mx.inputs["Fac"])
+    for o_, i_ in ((ti.outputs["Color"], em.inputs["Color"]), (ti.outputs["Color"], df.inputs["Color"]), (em.outputs[0], ad.inputs[0]), (df.outputs[0], ad.inputs[1]),
+                   (tr.outputs[0], mx.inputs[1]), (ad.outputs[0], mx.inputs[2]), (mx.outputs[0], nt_.nodes["Material Output"].inputs["Surface"])): nt_.links.new(o_, i_)
+    wall.data.materials.append(wm_); wall.visible_shadow = False
+    if ARCW:
+        # 바닥 = 벽 그림을 눈 위치에서 비춘 것 (벽 아래 그림 속 풀밭이 발밑까지 이어짐, 그림자도 받음) — 그림자만 받는 판은 벽을 가려 바닥이 검게 나왔음
+        EYE = float(opt("--눈높이", "1.35"))
+        bpy.ops.mesh.primitive_circle_add(vertices=96, radius=WR * 0.995, fill_type="NGON", location=(0, 0, 0)); fd = bpy.context.object; fd.name = "Plane"
+        fm = bpy.data.materials.new("벽그림바닥"); fm.use_nodes = True; fn = fm.node_tree; fn.nodes.clear(); L_ = fn.links.new
+        def M(op, a_=None, b_=None, va=None, vb=None):
+            n_ = fn.nodes.new("ShaderNodeMath"); n_.operation = op
+            if a_ is not None: L_(a_, n_.inputs[0])
+            elif va is not None: n_.inputs[0].default_value = va
+            if b_ is not None: L_(b_, n_.inputs[1])
+            elif vb is not None: n_.inputs[1].default_value = vb
+            return n_.outputs[0]
+        gg = fn.nodes.new("ShaderNodeNewGeometry"); sx = fn.nodes.new("ShaderNodeSeparateXYZ"); L_(gg.outputs["Position"], sx.inputs[0])
+        X, Y = sx.outputs["X"], sx.outputs["Y"]
+        r_ = M("SQRT", M("ADD", M("MULTIPLY", X, X), M("MULTIPLY", Y, Y)))
+        zc = M("MULTIPLY", M("SUBTRACT", None, M("DIVIDE", None, r_, va=WR), va=1.0), vb=EYE)          # 벽에 닿는 높이 = 눈높이·(1 − R/r)
+        v_ = M("DIVIDE", M("SUBTRACT", zc, vb=Z0), vb=WH)
+        th_ = M("ARCTAN2", X, M("MULTIPLY", Y, vb=-1.0))
+        th_ = M("ADD", th_, M("MULTIPLY", M("LESS_THAN", th_, vb=0.0), vb=2 * math.pi))               # 0..2π
+        u_ = M("PINGPONG", M("SUBTRACT", None, M("DIVIDE", M("SUBTRACT", th_, vb=math.pi - ARC / 2), vb=ARC), va=1.0), vb=1.0)
+        # 발 가까이(반지름 --바닥근처 m 안)는 그림 아래 가운데 풀밭 조각을 바닥에 평평하게 깔아 씀 (비춘 그림이 발밑에서 부채꼴로 늘어졌음)
+        RN = float(opt("--바닥근처", "4.5")); TS = float(opt("--풀조각", "0.35"))
+        up = M("ADD", M("MULTIPLY", M("FRACT", M("MULTIPLY", X, vb=TS)), vb=0.18), vb=0.41)
+        vp = M("ADD", M("MULTIPLY", M("FRACT", M("MULTIPLY", Y, vb=TS)), vb=0.14), vb=0.05)
+        bl = fn.nodes.new("ShaderNodeMapRange"); bl.interpolation_type = "SMOOTHSTEP"; FLOOR_BL[0] = (bl, RN); bl.inputs["From Min"].default_value = RN * 0.35; bl.inputs["From Max"].default_value = RN * 1.2; L_(r_, bl.inputs["Value"])
+        u_ = M("ADD", M("MULTIPLY", up, M("SUBTRACT", None, bl.outputs["Result"], va=1.0)), M("MULTIPLY", u_, bl.outputs["Result"]))
+        v_ = M("ADD", M("MULTIPLY", vp, M("SUBTRACT", None, bl.outputs["Result"], va=1.0)), M("MULTIPLY", v_, bl.outputs["Result"]))
+        cb = fn.nodes.new("ShaderNodeCombineXYZ"); L_(u_, cb.inputs[0]); L_(v_, cb.inputs[1])
+        ft = fn.nodes.new("ShaderNodeTexImage"); ft.image = _im; ft.extension = "EXTEND"; L_(cb.outputs[0], ft.inputs["Vector"])
+        fe = fn.nodes.new("ShaderNodeEmission"); fe.inputs["Strength"].default_value = float(opt("--벽빛", "1.0")) * 0.75
+        fdf = fn.nodes.new("ShaderNodeBsdfDiffuse"); fad = fn.nodes.new("ShaderNodeAddShader"); fo = fn.nodes.new("ShaderNodeOutputMaterial")
+        dm = fn.nodes.new("ShaderNodeMix"); dm.data_type = "RGBA"; dm.blend_type = "MULTIPLY"; dm.inputs["Factor"].default_value = 1.0; dm.inputs[7].default_value = (0.35, 0.35, 0.35, 1)
+        L_(ft.outputs["Color"], fe.inputs["Color"]); L_(ft.outputs["Color"], dm.inputs[6]); L_(dm.outputs[2], fdf.inputs["Color"])
+        L_(fe.outputs[0], fad.inputs[0]); L_(fdf.outputs[0], fad.inputs[1]); L_(fad.outputs[0], fo.inputs["Surface"])
+        fd.data.materials.append(fm)
+if opt("--조명", "렘브란트") == "무대": pass
+elif opt("--조명", "렘브란트") == "가을":
+    # 흐린 가을 숲: 빛은 대부분 사진(HDR)에서, 얼굴 쪽에 따뜻한 큰 부드러운 빛 하나(오후 햇살 느낌, --빛 세기·--빛방향)
+    KA = math.radians(float(opt("--빛방향", "-35"))); LK = float(opt("--빛", "450"))
+    area("가을햇살", (2.6 * math.sin(KA), -2.6 * math.cos(KA), float(opt("--빛높이", "2.4"))), LK, 1.5, aim=(0, 0, 1.45), color=(1.0, 0.72, 0.45))   # --빛방향 ±90 = 옆빛(측광), --빛높이 = 얼굴 높이 근처
+    if opt("--노을해", "2.0") != "0":                                     # 낮게 비치는 노을 해 → 발밑에 길게 그림자 (공중에 떠 보이지 않게)
+        sun_ = bpy.data.objects.new("노을해", bpy.data.lights.new("노을해", "SUN")); sun_.data.energy = float(opt("--노을해", "2.0")); sun_.data.angle = math.radians(3)
+        sun_.data.color = (1.0, 0.62, 0.35); sc.collection.objects.link(sun_)
+        sun_.rotation_euler = (V((0, 0, 0)) - V((1.2, 3.0, 1.35))).to_track_quat("-Z", "Y").to_euler()     # 뒤쪽 오른편 낮은 곳에서 → 그림자가 앞으로
+    spot("노을역광", (0.8, 3.0, 1.9), LK * float(opt("--노을역광", "3")), 30, (0, 0, 1.2), color=(1.0, 0.55, 0.25), blend=0.8)   # 6배는 뒷모습에서 머리가 은색·옷이 분홍으로 날아갔음          # 뒤에서 낮게 노을빛 윤곽(머리·어깨)
+elif opt("--조명", "렘브란트") == "렘브란트":
+    # 렘브란트 조명 (사용자 2026-11-29): 주 조명은 얼굴 기준 카메라 왼쪽 45°·위 45°, 작게(또렷한 그림자 → 그늘진 뺨에 빛 삼각형), 보조는 약하게(약 4:1), 뒤 윤곽 조명
+    LK = float(opt("--빛", "230")); fz = 1.50; dk = 2.4; hk = dk * math.cos(math.radians(45))        # 빛 세기 (사용자 2026-11-29 '빛이 너무 밝다': 주 420 → 230)
+    area("key", (-hk * math.sin(math.radians(45)), -hk * math.cos(math.radians(45)), fz + dk * math.sin(math.radians(45))), LK, 0.9, aim=(0, 0, fz - 0.05), color=(1.0, 0.96, 0.9))
+    area("fill", (1.9, -2.2, 1.3), LK * 0.11, 2.0, aim=(0, 0, 1.3), color=(0.9, 0.94, 1.0))
+    area("rim", (1.0, 2.2, 2.4), LK * 0.52, 1.2, aim=(0, 0, 1.3), color=(0.85, 0.9, 1.0))
+else:
+    area("key", (-1.6, -2.6, 2.6), 380, 1.6); area("fill", (1.9, -2.2, 1.4), 120, 2.0, color=(0.92, 0.95, 1.0)); area("rim", (0.8, 2.2, 2.4), 260, 1.2, aim=(0, 0, 1.2), color=(0.85, 0.9, 1.0))
+# 몸 앞면 (허리 높이 재킷 앞) — 기타 뒤판을 그 앞에
+import numpy as np
+dg = bpy.context.evaluated_depsgraph_get(); BODY = []; FLOOR0 = 9.0
+for o in objs:
+    if o.type != "MESH": continue
+    me = o.evaluated_get(dg).to_mesh(); mw = np.array(o.matrix_world); co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", co)
+    co = co.reshape(-1, 3) @ mw[:3, :3].T + mw[:3, 3]; FLOOR0 = min(FLOOR0, float(co[:, 2].min())); BODY.append(co[(co[:, 2] > 0.6) & (co[:, 2] < 1.6) & (np.abs(co[:, 0]) < 0.35)])
+    o.evaluated_get(dg).to_mesh_clear()
+BODY = np.concatenate(BODY); wm = (BODY[:, 2] > 0.88) & (BODY[:, 2] < 1.08) & (np.abs(BODY[:, 0]) < 0.16); front = float(BODY[wm, 1].min())
+def body_front(x, z, back=False):                                   # 그 자리(x, 높이) 몸 앞면 y (back=True 면 등 쪽 뒷면 y, 몸이 없으면 None)
+    m = (np.abs(BODY[:, 0] - x) < 0.025) & (np.abs(BODY[:, 2] - z) < 0.025)
+    return (float(BODY[m, 1].max()) if back else float(BODY[m, 1].min())) if m.any() else None
+def body_top(x, y):                                                 # 그 자리 위쪽 끝 높이 (어깨 위)
+    m = (np.abs(BODY[:, 0] - x) < 0.025) & (np.abs(BODY[:, 1] - y) < 0.03)
+    return float(BODY[m, 2].max()) if m.any() else None
+def body_side(z, sgn):                                              # 그 높이 몸 옆 끝 x (sgn=-1 오른쪽, 허리·엉덩이)
+    m = (np.abs(BODY[:, 2] - z) < 0.02) & (np.abs(BODY[:, 1] - np.median(BODY[:, 1])) < 0.06) & (np.abs(BODY[:, 0]) < 0.25)
+    return float((BODY[m, 0] * sgn).max() * sgn)
+print("허리 앞면 y", round(front, 3))
+# ── 재질 ──
+def mat(name, col, rough=0.4, metal=0.0, coat=0.0, wood=None):
+    m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; b = nt.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (*col, 1); b.inputs["Roughness"].default_value = rough; b.inputs["Metallic"].default_value = metal
+    if coat: b.inputs["Coat Weight"].default_value = coat; b.inputs["Coat Roughness"].default_value = 0.08
+    if wood:                                                      # 나뭇결: 결 방향(로컬 x)으로 늘린 물결 + 잡음
+        c2, scale_ = wood; tc = nt.nodes.new("ShaderNodeTexCoord"); mp = nt.nodes.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1.0, scale_, scale_)
+        wv = nt.nodes.new("ShaderNodeTexWave"); wv.wave_type = "BANDS"; wv.bands_direction = "Y"; wv.inputs["Scale"].default_value = 3.0; wv.inputs["Distortion"].default_value = 6.0; wv.inputs["Detail"].default_value = 4.0
+        cr = nt.nodes.new("ShaderNodeValToRGB"); cr.color_ramp.elements[0].color = (*col, 1); cr.color_ramp.elements[1].color = (*c2, 1)
+        nt.links.new(tc.outputs["Object"], mp.inputs["Vector"]); nt.links.new(mp.outputs["Vector"], wv.inputs["Vector"]); nt.links.new(wv.outputs["Fac"], cr.inputs["Fac"]); nt.links.new(cr.outputs["Color"], b.inputs["Base Color"])
+    return m
+M_TOP = mat("가문비앞판", (0.40, 0.19, 0.055), 0.6, coat=0.08, wood=((0.30, 0.13, 0.035), 40.0))
+M_TOP.node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = 0.15     # 앞판을 위로 눕히면 조명이 하얗게 비쳐 나뭇결이 바랬음
+M_SIDE = mat("로즈우드옆판", (0.07, 0.022, 0.008), 0.3, coat=0.6, wood=((0.035, 0.011, 0.004), 25.0))
+M_NECK = mat("마호가니목", (0.15, 0.05, 0.016), 0.35, coat=0.4, wood=((0.10, 0.032, 0.01), 30.0))
+M_FB = mat("흑단지판", (0.012, 0.007, 0.005), 0.6)
+M_BLACK = mat("울림구멍", (0.004, 0.003, 0.003), 0.9); M_CREAM = mat("상아", (0.80, 0.74, 0.60), 0.35); M_ROS = mat("로제트", (0.04, 0.018, 0.008), 0.4)
+M_PG = mat("픽가드", (0.045, 0.008, 0.003), 0.55, coat=0.08, wood=((0.012, 0.003, 0.0015), 6.0))
+M_PG.node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = 0.15
+M_FRET = mat("프렛", (0.85, 0.83, 0.80), 0.2, 1.0); M_STR = mat("쇠줄", (0.80, 0.80, 0.82), 0.25, 1.0); M_BRONZE = mat("청동줄", (0.78, 0.56, 0.30), 0.3, 1.0)
+M_GOLD = mat("금색줄감개", (0.85, 0.62, 0.28), 0.25, 1.0); M_STRAP = mat("가죽끈", (0.022, 0.011, 0.006), 0.5)
+# ── 기타 (로컬: x = 꼬리→머리, y = 위쪽 가장자리 방향, z = 앞판 쪽, 몸통 가운데 원점, 깊이 10cm) ──
+G = bpy.data.objects.new("기타", None); sc.collection.objects.link(G)
+parts = []
+def link(o, m=None):
+    if m is not None: o.data.materials.clear(); o.data.materials.append(m)
+    o.parent = G; parts.append(o); return o
+ZT = 0.05; ZFB = ZT + 0.006; NUT = 0.604; SCALE = 0.645
+half = [(-0.25, 0.0), (-0.238, 0.095), (-0.195, 0.165), (-0.12, 0.197), (-0.04, 0.178), (0.03, 0.142), (0.075, 0.137), (0.13, 0.147), (0.185, 0.14), (0.228, 0.112), (0.25, 0.06)]
+outline = half + [(x, -y) for x, y in reversed(half[1:-1])] + [(0.25, -0.06)]
+outline = half[:-1] + [(0.25, 0.06), (0.25, -0.06)] + [(x, -y) for x, y in reversed(half[1:-1])]
+def flat_shape(name, pts, depth, z, m):
+    cu = bpy.data.curves.new(name, "CURVE"); cu.dimensions = "2D"; cu.fill_mode = "BOTH"; cu.extrude = depth / 2; cu.resolution_u = 24
+    sp = cu.splines.new("BEZIER"); sp.bezier_points.add(len(pts) - 1)
+    for bp_, (x, y) in zip(sp.bezier_points, pts): bp_.co = (x, y, 0); bp_.handle_left_type = bp_.handle_right_type = "AUTO"
+    sp.use_cyclic_u = True; o = bpy.data.objects.new(name, cu); sc.collection.objects.link(o); o.location = (0, 0, z)
+    for o2 in sc.objects: o2.select_set(False)          # 선택된 인물까지 메쉬로 굳히지 않게 (뼈와 떨어져 자세가 안 먹었음)
+    bpy.context.view_layer.objects.active = o; o.select_set(True); bpy.ops.object.convert(target="MESH"); o.select_set(False)
+    o.data.materials.append(m); return link(o)
+body = flat_shape("몸통", outline, 0.10, 0.0, M_TOP); body.data.materials.append(M_SIDE)
+for f in body.data.polygons: f.material_index = 0 if (abs(f.normal.z) > 0.9 and f.center.z > 0) else 1
+if os.environ.get("DBG"):
+    import collections; print("DBG 몸통 재질", [m_.name for m_ in body.data.materials], collections.Counter((f.material_index, round(f.normal.z, 1), round(f.center.z, 3)) for f in body.data.polygons if abs(f.normal.z) > 0.5).most_common(6))
+bpy.context.view_layer.objects.active = body; bpy.ops.object.shade_smooth()
+for f in body.data.polygons:
+    if abs(f.normal.z) > 0.9: f.use_smooth = False
+bev = body.modifiers.new("b", "BEVEL"); bev.width = 0.004; bev.segments = 3
+def cyl(name, r, h, loc, m, rot=(0, 0, 0), verts=48):
+    bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=h, location=loc, rotation=rot, vertices=verts); o = bpy.context.object; o.name = name
+    bpy.ops.object.shade_smooth(); return link(o, m)
+def box(name, x0, x1, w0, w1, z0, z1, m, y=0.0):
+    import bmesh
+    me = bpy.data.meshes.new(name); bm = bmesh.new()
+    vs = [bm.verts.new((x, y + s * w / 2, z)) for x, w in ((x0, w0), (x1, w1)) for z in (z0, z1) for s in (-1, 1)]
+    for f_ in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)): bm.faces.new([vs[k] for k in f_])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
+    o = bpy.data.objects.new(name, me); sc.collection.objects.link(o); return link(o, m)
+SH = 0.112                                                         # 울림구멍 가운데
+cyl("로제트겉", 0.064, 0.0008, (SH, 0, ZT + 0.0003), M_ROS); cyl("로제트상아", 0.059, 0.0009, (SH, 0, ZT + 0.0004), M_CREAM)
+cyl("로제트안", 0.0555, 0.001, (SH, 0, ZT + 0.0005), M_ROS); cyl("울림구멍", 0.051, 0.0012, (SH, 0, ZT + 0.0006), M_BLACK)
+pg = flat_shape("픽가드", [(0.13, -0.052), (0.085, -0.066), (0.03, -0.074), (-0.01, -0.095), (0.0, -0.13), (0.05, -0.135), (0.11, -0.115), (0.15, -0.085)], 0.0008, ZT + 0.0005, M_PG)
+box("브리지", -0.066, -0.036, 0.155, 0.155, ZT, ZT + 0.009, M_FB); box("새들", -0.044, -0.041, 0.074, 0.074, ZT + 0.009, ZT + 0.0125, M_CREAM)
+for k in range(6): cyl(f"핀{k}", 0.0028, 0.006, (-0.058, -0.0265 + k * 0.0106, ZT + 0.0105), M_CREAM, verts=16)
+def wid(x): return 0.0435 + (0.056 - 0.0435) * (NUT - x) / (NUT - 0.163)      # 지판 폭
+FB_END = NUT - SCALE * (1 - 2 ** (-20 / 12))
+box("지판", FB_END, NUT, wid(FB_END), wid(NUT), ZT, ZFB, M_FB)
+nk = box("목", 0.236, NUT, wid(0.25), wid(NUT), ZT - 0.024, ZT, M_NECK); bv = nk.modifiers.new("b", "BEVEL"); bv.width = 0.009; bv.segments = 4
+box("뒤꿈치", 0.236, 0.27, wid(0.25), wid(0.27), -0.05, ZT - 0.01, M_NECK)
+box("너트", NUT, NUT + 0.005, wid(NUT), wid(NUT), ZFB, ZFB + 0.004, M_CREAM)
+for n in range(1, 21):
+    x = NUT - SCALE * (1 - 2 ** (-n / 12)); cyl(f"프렛{n}", 0.0011, wid(x), (x, 0, ZFB), M_FRET, rot=(math.pi / 2, 0, 0), verts=12)
+for n in (3, 5, 7, 9, 15, 17):
+    x = NUT - SCALE * (1 - 2 ** (-(n - 0.5) / 12)); cyl(f"점{n}", 0.003, 0.0006, (x, 0, ZFB + 0.0002), M_CREAM, verts=20)
+x12 = NUT - SCALE * (1 - 2 ** (-11.5 / 12))
+for yy in (-0.011, 0.011): cyl("점12", 0.003, 0.0006, (x12, yy, ZFB + 0.0002), M_CREAM, verts=20)
+# 머리(헤드): 너트에서 뒤로 13° 꺾임
+HD = bpy.data.objects.new("헤드축", None); sc.collection.objects.link(HD); HD.parent = G; HD.location = (NUT + 0.005, 0, ZFB); HD.rotation_euler = (0, math.radians(13), 0)
+hd = box("헤드", 0.0, 0.19, 0.074, 0.088, -0.015, 0.0, M_NECK); hd.parent = HD
+hd2 = box("헤드판", 0.0, 0.19, 0.074, 0.088, 0.0, 0.0012, mat("헤드판", (0.03, 0.01, 0.004), 0.55)); hd2.parent = HD
+for k in range(3):
+    xx = 0.045 + k * 0.05
+    for sgn in (-1, 1):
+        p_ = cyl("줄감개기둥", 0.0035, 0.013, (xx, sgn * 0.026, 0.006), M_GOLD, verts=16); p_.parent = HD
+        b_ = cyl("줄감개손잡이", 0.008, 0.006, (xx, sgn * 0.063, -0.008), M_GOLD, rot=(math.pi / 2, 0, 0), verts=24); b_.parent = HD
+        s2 = cyl("줄감개축", 0.0025, 0.03, (xx, sgn * 0.048, -0.008), M_GOLD, rot=(math.pi / 2, 0, 0), verts=12); s2.parent = HD
+# 줄 6개: 새들 → 너트
+for k in range(6):
+    ys, yn = -0.0265 + k * 0.0106, -0.0182 + k * 0.0073
+    p0, p1 = V((-0.0425, ys, ZT + 0.0125)), V((NUT, yn, ZFB + 0.0042)); d = p1 - p0
+    r = (0.00028, 0.00036, 0.00048, 0.00062, 0.00078, 0.00095)[k]
+    o = cyl(f"줄{k}", r, d.length, (p0 + p1) / 2, M_STR if k < 2 else M_BRONZE, verts=8)
+    o.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
+cyl("끈단추", 0.006, 0.012, (-0.256, 0, 0.0), M_GOLD, rot=(0, math.pi / 2, 0), verts=16)
+# 기타 놓기: 목은 인물 왼쪽(+x) 위로 TILT°, 앞판은 카메라 쪽(-y), 뒤판은 재킷 앞 1cm
+TILT = math.radians(float(opt("--기타각", "22"))); CX, CZ = float(opt("--기타x", "-0.11")), float(opt("--기타높이", "0.96"))
+XG = V((math.cos(TILT), 0, math.sin(TILT))); ZG = V((0, -1, 0)); YG = ZG.cross(XG)
+Mg = mathutils.Matrix((XG, YG, ZG)).transposed()
+# 팔을 꺾는 대신 기타 각도로 (사용자 2026-11-29): 앞판을 위로 눕힘(--앞판눕힘°, 몸통 길이축 둘레) + 목이 카메라 쪽으로 나오게 돌림(--목앞으로°, 세로축 둘레)
+LAY, YAW = math.radians(float(opt("--앞판눕힘", "14"))), math.radians(float(opt("--목앞으로", "10")))
+Mg = mathutils.Matrix.Rotation(-YAW, 3, "Z") @ mathutils.Matrix.Rotation(-LAY, 3, XG) @ Mg
+GS = float(opt("--기타크기", "0.88"))          # 기타 크기 배율 (작을수록 오른팔이 줄에 닿기 쉬움, 사용자 2026-11-29 '기타를 좀 더 작게')
+CY = front - 0.012 - 0.05 * GS
+G.matrix_world = mathutils.Matrix.Translation((CX, CY, CZ)) @ Mg.to_4x4() @ mathutils.Matrix.Scale(GS, 4); bpy.context.view_layer.update()
+# 뒤판이 몸(재킷) 앞 8mm 에 닿게 앞뒤 자리 맞춤 — 돌리면 몸통 한쪽이 재킷 속으로 들어감
+gap = []
+for x_, y_ in outline[::2]:
+    p_ = G.matrix_world @ V((x_ * 0.92, y_ * 0.92, -0.05)); bf = body_front(p_.x, p_.z)
+    if bf is not None: gap.append(bf - 0.008 - p_.y)
+if gap:
+    CY += min(gap); G.matrix_world = mathutils.Matrix.Translation((CX, CY, CZ)) @ Mg.to_4x4() @ mathutils.Matrix.Scale(GS, 4); bpy.context.view_layer.update()
+    print(f"  기타 앞뒤 맞춤 {min(gap) * 100:+.1f}cm")
+def GW(x, y, z): return G.matrix_world @ V((x, y, z))
+def GD(x, y, z): return (Mg @ V((x, y, z))).normalized()     # 방향 (크기 배율과 무관)
+# ── 자세 ──
+bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE")
+MW = arm.matrix_world; MWi = MW.inverted(); PB = arm.pose.bones
+for b in PB: b.rotation_mode = "QUATERNION"
+def W(n): return MW @ PB[n].head
+def rot_world(name, q):
+    pb = PB[name]; R = (MWi.to_3x3() @ q.to_matrix() @ MW.to_3x3()).to_4x4()
+    pb.matrix = mathutils.Matrix.Translation(pb.head) @ R @ mathutils.Matrix.Translation(-pb.head) @ pb.matrix; bpy.context.view_layer.update()
+def aim(name, child, target_dir):
+    bpy.context.view_layer.update(); cur = (W(child) - W(name)).normalized(); rot_world(name, cur.rotation_difference(target_dir.normalized()))
+def shrug(sd, d, k=0.5):
+    if f"Shoulder.{sd}" not in PB: return
+    down = V((0, 0, -1)); d = d.normalized(); amt = max(0.0, down.angle(d) - math.radians(40)) * k; ax = down.cross(d)
+    if amt > 1e-4 and ax.length > 1e-6: rot_world(f"Shoulder.{sd}", mathutils.Quaternion(ax.normalized(), amt))
+palm = {}
+for sd in "LR":
+    h_, i1, l1 = W(f"Hand.{sd}"), W(f"Index1.{sd}"), W(f"Little1.{sd}"); n = (i1 - h_).cross(l1 - h_).normalized()
+    if n.dot(W(f"Thumb3.{sd}") - h_) < 0: n = -n
+    palm[sd] = PB[f"Hand.{sd}"].matrix.to_3x3().inverted() @ MWi.to_3x3() @ n
+def palm_now(sd): bpy.context.view_layer.update(); return (MW.to_3x3() @ PB[f"Hand.{sd}"].matrix.to_3x3() @ palm[sd]).normalized()
+def arm_to(sd, wrist, pole):
+    """두 마디 IK: 어깨→손목 거리로 팔꿈치 자리를 계산(팔꿈치는 pole 쪽), 위팔·아래팔을 그쪽으로"""
+    S = W(f"UpperArm.{sd}"); l1 = (W(f"ForeArm.{sd}") - S).length; l2 = (W(f"Hand.{sd}") - W(f"ForeArm.{sd}")).length
+    d = min((wrist - S).length, (l1 + l2) * 0.995); u = (wrist - S).normalized(); a_ = (l1 * l1 - l2 * l2 + d * d) / (2 * d); h_ = math.sqrt(max(l1 * l1 - a_ * a_, 0))
+    p = pole - S; p = (p - u * p.dot(u)).normalized(); E = S + u * a_ + p * h_
+    shrug(sd, E - S); S = W(f"UpperArm.{sd}")
+    aim(f"UpperArm.{sd}", f"ForeArm.{sd}", E - S); aim(f"ForeArm.{sd}", f"Hand.{sd}", wrist - W(f"ForeArm.{sd}"))
+    print(f"  팔 {sd}: 손목까지 {(wrist - S).length:.3f} / 팔 길이 {l1 + l2:.3f}")
+WRIST = math.radians(float(opt("--손목꺾임", "30")))
+def hand_to(sd, fdir, pdir):
+    """손: 손목→가운데 손가락 뿌리 = fdir, 손바닥 = pdir. 손이 팔뚝 방향에서 WRIST° 넘게 꺾이지 않게
+       (크게 꺾으면 흰 소매 띠·재킷 소매가 일그러졌음, 사용자 2026-11-29 '손목 수정')"""
+    fa = (W(f"Hand.{sd}") - W(f"ForeArm.{sd}")).normalized(); fdir = fdir.normalized(); ang = fa.angle(fdir)
+    if ang > WRIST:
+        ax = fa.cross(fdir)
+        if ax.length > 1e-6: fdir = mathutils.Quaternion(ax.normalized(), WRIST) @ fa
+    aim(f"Hand.{sd}", f"Middle1.{sd}", fdir); f = (W(f"Middle1.{sd}") - W(f"Hand.{sd}")).normalized()
+    c = palm_now(sd); c = (c - f * c.dot(f)).normalized(); t = (pdir - f * pdir.dot(f)).normalized()
+    rot_world(f"Hand.{sd}", mathutils.Quaternion(f, math.atan2(f.dot(c.cross(t)), c.dot(t))))
+def curl(sd, amt, thumb=None, only=None, per=None):
+    for fn in (only or ("Index", "Middle", "Ring", "Little", "Thumb")):
+        th0 = (thumb if thumb is not None else amt * 0.5) if fn == "Thumb" else (per or {}).get(fn, amt)
+        fm = {"Index": 0.92, "Middle": 1.0, "Ring": 1.05, "Little": 1.1, "Thumb": 1.0}[fn]
+        for k in (1, 2, 3):
+            th = th0 * fm * ((0.85, 1.2, 0.8) if fn != "Thumb" else (0.5, 1.0, 1.0))[k - 1]; nm = f"{fn}{k}.{sd}"
+            if nm not in PB: continue
+            cur = (W(f"{fn}{k + 1}.{sd}") - W(nm)).normalized() if k < 3 else (W(nm) - W(f"{fn}{k - 1}.{sd}")).normalized()
+            ax = cur.cross(palm_now(sd))
+            if ax.length > 1e-6: rot_world(nm, mathutils.Quaternion(ax.normalized(), th))
+bpy.context.view_layer.update()
+# 앉기 (사용자 2026-11-29 '가을 풍경 벤치에 앉아 샹송 기타 연주'): 상체 높이는 그대로 두고 다리만 굽힌 뒤 바닥·벽을 내리고 그 자리에 벤치
+#   허벅지 = 앞으로 거의 수평(무릎이 --허벅지각° 높게, 두 무릎 --무릎벌림° 벌림), 정강이 = 아래로 조금 앞으로(--정강이각°), 발바닥은 새 바닥에
+SIT = "--앉기" in a
+if (SIT or "--꼬기단계" in a) and opt("--무릎다듬기", "0.6") != "0":
+    # 무릎 다듬기 (사용자 2026-11-29 '다리 무릎 부분 다듬어줘'): 무릎을 크게 굽히면 오금(무릎 뒤) 살이 접혀 구겨지고 주름·틈이 생김
+    #   → 무릎 둘레 살에만 '고쳐 펴기'(Corrective Smooth: 굽힌 모양을 처음 모양의 고른 면에 맞춰 폄)를 뼈 움직임 뒤에 씀 (--무릎다듬기 세기 0~1)
+    for o in objs:
+        if o.type != "MESH" or len(o.data.vertices) < 100000 or not any(m_.type == "ARMATURE" for m_ in o.modifiers): continue
+        gi = {g.name: g.index for g in o.vertex_groups}
+        if not all(f"{b}.{sd}" in gi for b in ("UpperLeg", "LowerLeg") for sd in "LR"): continue
+        nv = len(o.data.vertices); co_ = np.empty(nv * 3, np.float32); o.data.vertices.foreach_get("co", co_); co_ = co_.reshape(-1, 3)
+        wu = np.zeros((nv, 2)); wl = np.zeros((nv, 2))
+        for v in o.data.vertices:
+            for g in v.groups:
+                for k_, sd in enumerate("LR"):
+                    if g.group == gi[f"UpperLeg.{sd}"]: wu[v.index, k_] = g.weight
+                    elif g.group == gi[f"LowerLeg.{sd}"]: wl[v.index, k_] = g.weight
+        hgt = np.ptp(co_, 0).max(); kg = o.vertex_groups.new(name="무릎다듬기"); tot = 0
+        for k_ in range(2):
+            mix = (wu[:, k_] > 0.2) & (wl[:, k_] > 0.2)
+            if not mix.any(): continue
+            kc = co_[mix].mean(0); d_ = np.linalg.norm(co_ - kc, axis=1) / hgt
+            w_ = np.clip(1 - (d_ - 0.03) / 0.05, 0, 1) ** 2 * ((wu[:, k_] + wl[:, k_]) > 0.5)
+            for i_ in np.where(w_ > 0.01)[0]: kg.add([int(i_)], float(w_[i_]), "REPLACE")
+            tot += int((w_ > 0.01).sum())
+        if opt("--앉기모양", "꼬기") == "꼬기":
+            # 꼬아 올린 오른 허벅지 (사용자 2026-11-29 '오른쪽 다리를 좀 더 다듬어줘' — 허벅지 밑·치마 끝 쪽에 접힌 주름·틈): 오른 허벅지 살 전체 + 엉덩이 쪽 이어지는 곳까지
+            kR_ = (wu[:, 1] > 0.05) & skin[:nv] if len(skin) >= nv else (wu[:, 1] > 0.05)
+            wr_ = np.where(wu[:, 1] < 0.97, 1.0, float(opt("--허벅지다듬기", "0.7"))) * kR_
+            for i_ in np.where(wr_ > 0.01)[0]: kg.add([int(i_)], float(wr_[i_]), "ADD")
+            tot += int((wr_ > 0.01).sum())
+        # 같은 자리 겹친 점(그림 이음매에서 갈라진 점)을 하나로 — 갈라진 채로 펴면 다리 살에 금이 가듯 갈라졌음 (사용자 2026-11-30 '다리살 갈라짐 수정')
+        import bmesh as _bm3
+        bmw = _bm3.new(); bmw.from_mesh(o.data); nb_ = len(bmw.verts); dl_ = bmw.verts.layers.deform.active; kgi = kg.index
+        _bm3.ops.remove_doubles(bmw, verts=[v_ for v_ in bmw.verts if dl_ is not None and v_[dl_].get(kgi, 0) > 0], dist=1e-6)   # 다듬는 곳만 (발·구두까지 합치면 구두가 구겨졌음)
+        bmw.to_mesh(o.data); o.data.update(); print(f"  겹친 점 {nb_ - len(bmw.verts)}개 합침"); bmw.free()
+        cs = o.modifiers.new("무릎다듬기", "CORRECTIVE_SMOOTH"); cs.vertex_group = "무릎다듬기"; cs.factor = float(opt("--무릎다듬기", "0.6"))
+        cs.iterations = int(opt("--무릎반복", "12")); cs.smooth_type = "LENGTH_WEIGHTED"; cs.rest_source = "ORCO"; cs.use_pin_boundary = False
+        print(f"  무릎 다듬기: 살 {tot}점")
+if SIT:
+    TH_, SP_, SH_ = (math.radians(float(opt(k, d))) for k, d in (("--허벅지각", "8"), ("--무릎벌림", "6"), ("--정강이각", "8")))
+    foot_h = min(W("Foot.L").z, W("Foot.R").z) - FLOOR0
+    CROSS = opt("--앉기모양", "꼬기") == "꼬기"
+    for sd, sg in (("L", 1), ("R", -1)):
+        aim(f"UpperLeg.{sd}", f"LowerLeg.{sd}", V((sg * math.sin(SP_), -math.cos(SP_) * math.cos(TH_), math.sin(TH_))))
+        aim(f"LowerLeg.{sd}", f"Foot.{sd}", V((sg * 0.03, -math.sin(SH_), -math.cos(SH_))))
+    bpy.context.view_layer.update()
+    if CROSS:
+        # 다리 꼬기 (사용자 2026-11-29 '다리를 꼬고 옆으로 비스듬히 앉아야 됨'): 오른 무릎을 왼 무릎 위로(--꼬기높이), 오른 정강이는 왼 정강이 앞을 비스듬히 지나 발끝이 떠 있음
+        kL = W("LowerLeg.L"); kR = kL + V((float(opt("--꼬기옆", "0.02")), -float(opt("--꼬기앞", "0.04")), float(opt("--꼬기높이", "0.15"))))   # 옆 + = 왼 무릎 너머로 감싸듯
+        aim("UpperLeg.R", "LowerLeg.R", kR - W("UpperLeg.R")); bpy.context.view_layer.update()
+        sd_ = [float(v) for v in opt("--꼬기정강이", "0.26,-0.55,-0.8").split(",")]       # 오른 정강이: 왼 정강이 앞쪽으로 비스듬히 (뒤로 가면 왼 무릎을 파고듦)
+        aim("LowerLeg.R", "Foot.R", V(sd_)); bpy.context.view_layer.update()
+    FLOOR = W("Foot.L").z - foot_h; HIPZ = W("UpperLeg.R").z
+    # 기타를 허벅지 위에 얹음: 기타 테두리 점이 허벅지 윗면(뼈 선 + --허벅지두께) 아래로 들어가면 그만큼 기타를 올림 (처음엔 허벅지가 기타 몸통을 뚫었음)
+    TT = float(opt("--허벅지두께", "0.075")); lift = 0.0
+    for sd in "LR":
+        h_, k_ = W(f"UpperLeg.{sd}"), W(f"LowerLeg.{sd}"); ax_ = k_ - h_
+        for x_, y_ in outline:
+            for zz in (-0.05, 0.0, 0.05):
+                p_ = G.matrix_world @ V((x_, y_, zz)); u = (p_ - h_).dot(ax_) / ax_.length_squared
+                if not 0.05 < u < 1.0: continue
+                c_ = h_ + ax_ * u
+                if abs(p_.x - c_.x) < 0.07 and c_.z + TT - p_.z > lift: lift = c_.z + TT - p_.z; dbg_ = (sd, round(x_, 3), round(y_, 3), zz, round(u, 2), tuple(round(v, 3) for v in p_), tuple(round(v, 3) for v in c_), tuple(round(v, 3) for v in h_), tuple(round(v, 3) for v in k_))
+    print("  앉기 디버그", dbg_ if lift > 0 else None)
+    CZ += lift + float(opt("--기타띄움", "0.005"))
+    G.matrix_world = mathutils.Matrix.Translation((CX, CY, CZ)) @ Mg.to_4x4() @ mathutils.Matrix.Scale(GS, 4); bpy.context.view_layer.update()
+    print(f"  앉기: 기타를 허벅지 위로 {lift * 100:+.1f}cm")
+    for nm_ in ("Plane", "그림벽"):
+        if nm_ in bpy.data.objects: bpy.data.objects[nm_].location.z += FLOOR
+    # 벤치 (직접 만든 나무 공원 벤치): 앉는 판 위 = 엉덩관절 아래 --엉덩이두께, 앞 끝 = 무릎 뒤, 등받이는 등 뒤
+    SEAT = HIPZ - float(opt("--엉덩이두께", "0.09")); yk = W("LowerLeg.R").y; yb = float(np.percentile(BODY[(BODY[:, 2] > HIPZ) & (BODY[:, 2] < HIPZ + 0.25), 1], 99))
+    bpy.ops.object.mode_set(mode="OBJECT")
+    bw = mat("벤치나무", (0.32, 0.19, 0.10), rough=0.6); bi_ = mat("벤치쇠", (0.04, 0.04, 0.045), rough=0.4, metal=1.0)
+    def slab(nm, cx, cy, cz, sx, sy, sz, m):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(cx, cy, cz)); o = bpy.context.object; o.name = nm; o.scale = (sx, sy, sz); o.data.materials.append(m)
+        bpy.ops.object.modifier_add(type="BEVEL"); o.modifiers[-1].width = min(0.006, sz / 3, sy / 3); return o
+    y0, y1 = yk + 0.07, yb + 0.06                                           # 앉는 판 앞·뒤
+    for k in range(4):                                                      # 앉는 판 나무 4쪽
+        w_ = (y1 - y0) / 4; slab(f"벤치판{k}", 0, y0 + w_ * (k + 0.5), SEAT - 0.02, 1.6, w_ - 0.012, 0.04, bw)
+    for k in range(3):                                                      # 등받이 3쪽 (뒤로 12° 기울임)
+        o = slab(f"벤치등{k}", 0, y1 + 0.03 + 0.03 * k, SEAT + 0.16 + 0.13 * k, 1.6, 0.03, 0.1, bw); o.rotation_euler.x = math.radians(-12)
+    for sx_ in (-0.7, 0.7):                                                 # 쇠 다리·팔걸이 옆판
+        slab("벤치다리앞", sx_, y0 + 0.04, (SEAT + FLOOR) / 2 - 0.02, 0.05, 0.05, SEAT - FLOOR - 0.04, bi_)
+        slab("벤치다리뒤", sx_, y1 - 0.02, (SEAT + 0.55 + FLOOR) / 2, 0.05, 0.05, SEAT + 0.55 - FLOOR, bi_)
+    BA = math.radians(float(opt("--벤치각", "25")))                         # 옆으로 비스듬히 앉음 = 벤치를 사람 둘레로 돌림 (사람·기타·조명·카메라는 그대로)
+    for o in sc.objects:
+        if o.name.startswith("벤치"):
+            o.location = mathutils.Matrix.Rotation(BA, 3, "Z") @ o.location; o.rotation_euler.z += BA
+    bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE")
+    print(f"  앉기: 바닥 {FLOOR:+.2f} · 앉는 판 {SEAT:.2f} (바닥 위 {SEAT - FLOOR:.2f}m)")
+# 머리·몸: 고개를 아주 살짝 기울이고 미소 (몸은 곧게)
+rot_world("Head", mathutils.Quaternion(V((0, 1, 0)), math.radians(-3)))
+# 가슴을 비틀어 오른쪽 어깨를 앞으로 (오른팔이 기타를 뚫지 않고 줄 위로 오게, 사용자 2026-11-29), 얼굴은 다시 카메라 쪽으로
+TW = math.radians(float(opt("--어깨비틀기", "6")))
+rot_world("Spine", mathutils.Quaternion(V((0, 0, 1)), TW * 0.4)); rot_world("Chest", mathutils.Quaternion(V((0, 0, 1)), TW * 0.6))
+rot_world("Shoulder.R", mathutils.Quaternion(V((0, 0, 1)), math.radians(float(opt("--오른어깨", "0")))))
+rot_world("Neck", mathutils.Quaternion(V((0, 0, 1)), -TW * 0.6)); rot_world("Head", mathutils.Quaternion(V((0, 0, 1)), -TW * 0.4))
+# 오른손: 손목은 위쪽 가장자리 너머 앞판 위, 손가락은 울림구멍과 브리지 사이 줄 쪽으로
+#   손가락 끝(검지·가운데 끝 마디 끝)이 목표점에 오도록 손목 자리를 몇 번 고쳐 맞춤 (사용자 2026-11-29 '오른손은 기타 줄 위에', '왼손이 줄을 파고듦')
+BASE = {}                                                          # 손 맞추기 전 자세 (영상에서 장마다 여기서 다시 시작)
+def fit_hand(sd, tip, wr, pole, fdir, pdir, amt, thumb, n=5, per=None):
+    names = [k for k in PB.keys() if k.endswith("." + sd) and k[:-2].rstrip("123") in ("Shoulder", "UpperArm", "ForeArm", "Hand", "Thumb", "Index", "Middle", "Ring", "Little")]
+    for k in names: BASE.setdefault(k, PB[k].matrix_basis.copy())
+    base_ = BASE
+    def tip_now():
+        t = [W(f"{fn}3.{sd}") + (W(f"{fn}3.{sd}") - W(f"{fn}2.{sd}")) * 0.8 for fn in ("Index", "Middle")]
+        return (t[0] + t[1]) / 2
+    for it in range(n):
+        for k in names: PB[k].matrix_basis = base_[k]
+        bpy.context.view_layer.update()
+        arm_to(sd, wr, pole); hand_to(sd, fdir, pdir); curl(sd, amt, thumb=thumb, per=per)
+        err = tip - tip_now(); wr = wr + err
+    if not VIDEO: print(f"  {sd} 손 끝 오차 {err.length * 100:.1f}cm")
+VIDEO = "--영상" in a
+def fret_x(n): return NUT - SCALE * (1 - 2 ** (-n / 12))
+# 코드 순서(영상): (손가락이 누르는 칸, 손가락별 굽힘, 손끝 위아래) — 1초마다 바꿈, 0.2초 동안 손을 살짝 들어 옮김
+CHORDS = [(3.5, {"Index": 0.80, "Middle": 0.85, "Ring": 0.75, "Little": 0.55}, 0.008),
+          (2.0, {"Index": 0.70, "Middle": 0.90, "Ring": 0.95, "Little": 0.70}, 0.000),
+          (5.5, {"Index": 0.85, "Middle": 0.75, "Ring": 0.85, "Little": 0.80}, 0.012),
+          (3.0, {"Index": 0.90, "Middle": 0.80, "Ring": 0.70, "Little": 0.50}, 0.004)]
+SWAY_B = {}
+def sway(t):
+    """부드러운 몸짓 (사용자 2026-11-29 '부드러운 동작으로'): 네 박마다 몸이 아주 작게 좌우로, 고개는 천천히 기울고 박자마다 살짝 끄덕임, 숨쉬기"""
+    if t is None or "--몸짓없음" in a: return
+    for n in ("Spine", "Chest", "Neck", "Head"):
+        SWAY_B.setdefault(n, PB[n].matrix_basis.copy()); PB[n].matrix_basis = SWAY_B[n]
+    bpy.context.view_layer.update()
+    bt = (CODE["박초"] if CODE else 1.0); ph = 2 * math.pi * t / (4 * bt)
+    rot_world("Spine", mathutils.Quaternion(V((0, 1, 0)), math.radians(1.2) * math.sin(ph)))                 # 좌우로
+    rot_world("Chest", mathutils.Quaternion(V((1, 0, 0)), math.radians(0.8) * math.sin(2 * math.pi * t / 3.6)))   # 숨
+    # 감정 실은 고개 (사용자 2026-11-29 '얼굴도 감정이 실리면 좋겠어, 고개를 앞뒤·좌우로, 눈도 감고'):
+    #   소절(8박)마다 한쪽으로 천천히 기울었다 돌아옴(±6°), 박자마다 조금 깊게 끄덕(2.6°), 소절 끝 2박은 고개를 살짝 들어 여운(−4°)
+    EMO = float(opt("--감정", "1.0"))
+    rot_world("Head", mathutils.Quaternion(V((0, 1, 0)), math.radians(6.0 * EMO) * math.sin(2 * math.pi * t / (8 * bt) + 0.7)))
+    rot_world("Neck", mathutils.Quaternion(V((0, 0, 1)), math.radians(4.0 * EMO) * math.sin(2 * math.pi * t / (16 * bt))))     # 천천히 좌우로 돌아봄
+    nod = max(0.0, math.cos(2 * math.pi * t / bt)) ** 3
+    pb_ = (t / bt) % 8; lift = math.sin(math.pi * min(1, max(0, (pb_ - 6) / 2))) if pb_ > 6 else 0.0
+    rot_world("Head", mathutils.Quaternion(V((1, 0, 0)), math.radians(2.6 * EMO) * nod - math.radians(4.0 * EMO) * lift))
+def hands(t=None):
+    """t=None: 정지 샷. t(초): 오른손은 위아래로 줄을 긁고(초당 STRUM 번 왕복), 왼손은 1초마다 코드를 바꿈"""
+    if t is None: sy, sz, ch0, ch1, u = 0.0, 0.0, CHORDS[0], CHORDS[0], 1.0
+    else:
+        ph = 2 * math.pi * STRUM * t; sy = 0.032 * math.sin(ph); sz = 0.008 * (1 - math.cos(ph)) / 2     # 줄을 가로질러 위아래, 올라갈 때 살짝 뜸
+        if CODE:                                                         # 음악의 코드 기록에 맞춤: 마디가 끝나기 0.25초 전부터 다음 코드로 옮김
+            ts = [c["시작초"] for c in CODE["코드"]]; k = max(0, sum(1 for x in ts if x <= t) - 1)
+            nxt = ts[k + 1] if k + 1 < len(ts) else ts[k] + 2 * CODE["박초"]
+            ch0 = CHORD_SHAPES[CODE["코드"][k]["코드"]]; ch1 = CHORD_SHAPES[CODE["코드"][min(k + 1, len(ts) - 1)]["코드"]]
+            u = min(1.0, max(0.0, (t - (nxt - 0.25)) / 0.25))
+        else:
+            k = int(t // 1.0); f_ = t - k; ch0, ch1 = CHORDS[k % len(CHORDS)], CHORDS[(k + 1) % len(CHORDS)]
+            u = 0.0 if f_ < 0.8 else (f_ - 0.8) / 0.2
+        u = u * u * (3 - 2 * u)
+        if u >= 1.0: ch0 = ch1; u = 0.0
+    sway(t)
+    if t is not None and RMODE == "아르페지오":
+        # 아르페지오: 손목은 울림구멍 위에 거의 그대로, 손가락을 줄에 걸치고 엄지-검지-중지-약지-중지-검지 차례로 한 줄씩 튕김 (초당 NOTE 번)
+        rest = {"Index": 0.38, "Middle": 0.38, "Ring": 0.36, "Little": 0.30}
+        fit_hand("R", GW(0.09, -0.012, ZFB + 0.013), GW(0.08, 0.08, ZT + 0.07), GW(*ELBOW_R),
+                 GD(0.12, -0.62, -0.78), GD(0.0, 0.78, -0.62), 0.38, 0.15, per=rest)
+        q = t * NOTE; seq = ("Thumb", "Index", "Middle", "Ring", "Middle", "Index"); fn = seq[int(q) % len(seq)]; ph_ = q - int(q)
+        pl = math.sin(math.pi * min(ph_ / 0.35, 1.0)) if ph_ < 0.35 else 0.0          # 튕김: 짧게 손바닥 쪽으로 굽혔다가 돌아옴
+        if pl > 0:
+            if fn == "Thumb": curl("R", 0.0, thumb=PLUCK * 1.2 * pl, only=("Thumb",))
+            else: curl("R", 0.0, only=(fn,), per={fn: PLUCK * pl})
+    else:
+        # 스트로크: 손가락을 거의 펴서 줄 위에 살짝 얹고 위아래로 긁음 — 사용자 '오므리지 말고 줄에 살짝 얹은 느낌, 자연스럽게 펴'
+        fit_hand("R", GW(0.09, -0.025 + sy, ZFB + 0.016 + sz), GW(0.08, 0.09, ZT + 0.08), GW(*ELBOW_R),
+                 GD(0.15, -0.90, -0.40), GD(0.0, 0.40, -0.90), float(opt("--오른손굽힘", "0.08")), 0.10)
+    # 왼손: 손목은 목 아래, 손가락은 목을 감아 손끝이 지판의 줄 바로 위에 (줄을 파고들지 않게)
+    fr = ch0[0] + (ch1[0] - ch0[0]) * u; lift = 0.012 * math.sin(math.pi * u)
+    per = {k_: ch0[1][k_] + (ch1[1][k_] - ch0[1][k_]) * u for k_ in ch0[1]}; yo = ch0[2] + (ch1[2] - ch0[2]) * u
+    xf = fret_x(fr)
+    fit_hand("L", GW(xf, 0.008 + yo, ZFB + 0.011 + lift), GW(xf - 0.01, -0.05, ZT - 0.04), GW(xf - 0.25, -0.35, -0.30),
+             GD(0.10, 0.62, 0.78), GD(0.0, 0.78, -0.62), float(opt("--왼손굽힘", "0.80")), 0.25, per=per)
+    # 왼손 엄지: 기타 목 뒤쪽에 걸침 (사용자 '왼손 엄지는 기타 목 뒤쪽으로 걸치고')
+    TH = GW(xf - 0.012, -0.006, ZT - 0.031)
+    for k_ in (1, 2):
+        for _ in range(3): aim(f"Thumb{k_}.L", f"Thumb{k_ + 1}.L", TH - W(f"Thumb{k_}.L"))
+ELBOW_R = tuple(float(v) for v in opt("--오른팔꿈치", "-0.13,0.20,0.06").split(","))   # 오른 팔꿈치 쪽 기준점(기타 기준: 길이·위아래·앞뒤) — 기타 위쪽 가장자리 위, 팔뚝이 기타에 얹히게 (사용자 2026-11-29)
+# 코드별 왼손 모양 (누르는 칸, 손가락별 굽힘, 손끝 위아래) — 음악 코드 기록(기타연주곡.py --코드기록)에 맞춰 바꿈
+CHORD_SHAPES = {"Gm": (3.0, {"Index": 0.80, "Middle": 0.85, "Ring": 0.75, "Little": 0.55}, 0.008),
+                "D7": (2.0, {"Index": 0.70, "Middle": 0.90, "Ring": 0.95, "Little": 0.70}, 0.000),
+                "Cm": (3.5, {"Index": 0.90, "Middle": 0.80, "Ring": 0.70, "Little": 0.50}, 0.004),
+                "Bb": (1.5, {"Index": 0.85, "Middle": 0.75, "Ring": 0.85, "Little": 0.80}, 0.012),
+                "Eb": (6.0, {"Index": 0.85, "Middle": 0.75, "Ring": 0.85, "Little": 0.80}, 0.006),
+                "F": (1.0, {"Index": 0.90, "Middle": 0.80, "Ring": 0.70, "Little": 0.60}, 0.010),
+                # 샹송 왈츠 화음 (사용자 2026-11-29 「가을 다리 밑 왈츠」): 낮은 칸 열린 화음 모양
+                "Am": (1.5, {"Index": 0.75, "Middle": 0.90, "Ring": 0.90, "Little": 0.40}, 0.004),
+                "Dm": (2.5, {"Index": 0.70, "Middle": 0.85, "Ring": 0.95, "Little": 0.45}, 0.010),
+                "G7": (2.5, {"Index": 0.65, "Middle": 0.90, "Ring": 0.60, "Little": 0.85}, 0.002),
+                "C": (2.0, {"Index": 0.80, "Middle": 0.90, "Ring": 0.95, "Little": 0.40}, 0.006),
+                "E7": (1.5, {"Index": 0.70, "Middle": 0.90, "Ring": 0.50, "Little": 0.45}, 0.000),
+                "C7": (2.5, {"Index": 0.80, "Middle": 0.90, "Ring": 0.95, "Little": 0.75}, 0.006),
+                "A7": (1.5, {"Index": 0.60, "Middle": 0.90, "Ring": 0.85, "Little": 0.45}, 0.004)}
+import json as _json
+CODE = _json.load(open(opt("--코드표", ""), encoding="utf-8")) if "--코드표" in a else None
+STRUM = float(opt("--긁기", "2.0")); RMODE = opt("--오른손", "스트로크"); NOTE = float(opt("--음", str(CODE["아르페지오_초당"]) if CODE else "5")); PLUCK = float(opt("--튕김", "0.7"))   # --오른손 스트로크|아르페지오 (사용자 2026-11-29 '아르페지오, 스트로크도')
+hands(None)
+_e = G.matrix_world.inverted() @ W("ForeArm.R"); print(f"  오른 팔꿈치 (기타 기준) 길이 {_e.x:.3f} 위아래 {_e.y:+.3f} 앞뒤 {_e.z - ZT:+.3f} — 위쪽 가장자리는 위아래 +0.15~0.20, 앞판 0")
+if opt("--끈", "있음") == "있음":                                  # 가죽 끈 — 어깨에 걸쳐 등으로 (사용자 2026-11-29 '없애고' → '어깨에 걸치도록 다시')
+    # 가죽 끈: 뒤꿈치 → 왼쪽 가슴 앞 → 왼쪽 어깨 위 → 등
+    ua = W("UpperArm.L"); nk_ = W("Neck")
+    OFF = 0.012                                                          # 끈은 몸 겉에서 1.2cm (사용자 2026-11-29 확인: 등 뒤 끈이 허공에 떠 있었음)
+    uax = ua.x - 0.05; tz = min(body_top(uax, ua.y) or (ua.z + 0.08), ua.z + 0.085)       # 머리카락 높이를 어깨로 잘못 재지 않게
+    pts = [GW(0.262, 0.0, -0.03),                                                        # 목 쪽 끈 단추
+           V((0.14, body_front(0.14, 1.18) - OFF, 1.18)), V((0.15, body_front(0.15, 1.30) - OFF, 1.30)),   # 왼쪽 가슴 앞
+           V((uax, ua.y - 0.02, tz + OFF)),                                              # 왼쪽 어깨 위
+           V((0.11, body_front(0.11, 1.30, True) + OFF, 1.30)), V((0.0, body_front(0.0, 1.14, True) + OFF, 1.14)),   # 등을 대각선으로
+           V((-0.12, body_front(-0.12, 0.99, True) + OFF, 0.99)),
+           V((body_side(0.95, -1) - OFF, body_front(-0.10, 0.95, True) * 0.3, 0.95)),   # 오른쪽 허리를 돌아
+           GW(-0.262, 0.0, 0.0)]                                                         # 몸통 꼬리 끈 단추
+    import bmesh
+    def catmull(ps, n=14):
+        out = []
+        for i in range(len(ps) - 1):
+            p0, p1, p2, p3 = ps[max(i - 1, 0)], ps[i], ps[i + 1], ps[min(i + 2, len(ps) - 1)]
+            for k in range(n):
+                t = k / n; out.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
+        out.append(ps[-1]); return out
+    cp = catmull(pts); bm = bmesh.new(); prev = None; ax_c = V((0.0, ua.y, 0))
+    for i, p in enumerate(cp):
+        tg = (cp[min(i + 1, len(cp) - 1)] - cp[max(i - 1, 0)]).normalized()
+        nrm = p - V((ax_c.x, ax_c.y, min(p.z, ua.z - 0.02))); nrm = (nrm - tg * nrm.dot(tg)).normalized(); side = tg.cross(nrm).normalized()
+        ring = [bm.verts.new(p + side * sw * 0.026 + nrm * nw * 0.002) for sw, nw in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        if prev:
+            for k in range(4): bm.faces.new((prev[k], prev[(k + 1) % 4], ring[(k + 1) % 4], ring[k]))
+        prev = ring
+    me = bpy.data.meshes.new("끈"); bm.to_mesh(me); bm.free(); so = bpy.data.objects.new("가죽끈", me); sc.collection.objects.link(so); so.data.materials.append(M_STRAP)
+bpy.ops.object.mode_set(mode="OBJECT")
+if "--저장" in a:
+    # 기타를 멘 인물을 GLB 로 저장 (사용자 2026-11-29 '여자아나운서4기타 로 저장해둬'): 옷(--의상)·지금 자세·기타·끈, 뼈대 그대로
+    #   기타·끈은 허리(Spine) 뼈에 붙여 몸을 따라 움직이게. 무대·조명·그림 벽은 넣지 않음
+    bpy.context.view_layer.update(); sp_ = arm.pose.bones["Spine"]
+    def to_bone(o):
+        mw_ = o.matrix_world.copy(); o.parent = arm; o.parent_type = "BONE"; o.parent_bone = "Spine"; bpy.context.view_layer.update()
+        o.matrix_world = mw_
+    keep = [G] + parts + [o for o in sc.objects if o.name in ("가죽끈", "헤드축")]
+    for o in [G] + [o for o in sc.objects if o.name == "가죽끈"]: to_bone(o)
+    for o in sc.objects: o.select_set(False)
+    for o in objs + keep: o.select_set(True)
+    for img in bpy.data.images:
+        if img.is_dirty: img.pack()                                       # 바꾼 옷 그림이 파일에 들어가게
+    for o in parts:                                                       # 계산으로 만든 나뭇결은 GLB 에 안 담김(앞판이 하얗게 나왔음) → 나무 색 한 가지로
+        for ms in o.material_slots:
+            m_ = ms.material
+            if not m_ or not m_.use_nodes: continue
+            b_ = m_.node_tree.nodes.get("Principled BSDF"); cr_ = next((n for n in m_.node_tree.nodes if n.type == "VALTORGB"), None)
+            if b_ is not None and cr_ is not None and b_.inputs["Base Color"].is_linked:
+                c0, c1 = cr_.color_ramp.elements[0].color, cr_.color_ramp.elements[1].color
+                for l_ in list(b_.inputs["Base Color"].links): m_.node_tree.links.remove(l_)
+                b_.inputs["Base Color"].default_value = tuple((c0[i] + c1[i]) / 2 for i in range(3)) + (1,)
+    bpy.ops.export_scene.gltf(filepath=os.path.abspath(opt("--저장", "")), use_selection=True, export_format="GLB", export_rest_position_armature=False, export_apply=False, export_image_format=opt("--그림형식", "JPEG"), export_jpeg_quality=90, export_morph_normal=False, export_morph_tangent=False)   # PNG 면 191MB (깃허브 100MB 제한)
+    print("저장", opt("--저장", ""))
+if os.environ.get("DBG_HIDE"):
+    for o in sc.objects:
+        if o.type == "MESH" and (o.parent is not None and o.parent.type == "ARMATURE" or any(o.name.startswith(k) for k in os.environ["DBG_HIDE"].split(","))): o.hide_render = True
+# ── 찍기 ──
+cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); sc.collection.objects.link(cam); sc.camera = cam
+os.makedirs(folder, exist_ok=True)
+# ── 입·눈 (노래 립싱크, 사용자 2026-11-29): 애니3D/입모양_프레임.py 결과(--입)로 15가지 입 모양 + 눈 깜빡임 — 야외_오르빗.py 의 face() 와 같은 방식
+LIP = _json.load(open(opt("--입", ""), encoding="utf-8")) if "--입" in a else None
+LIP_T0 = float(opt("--입시작", "0"))                              # 입 모양 첫 장 = 영상 몇 초
+keyed = [o for o in objs if o.type == "MESH" and o.data.shape_keys]
+for o in keyed: o.data.shape_keys.animation_data_clear()
+def set_shape(name, v):
+    for o in keyed:
+        kb = o.data.shape_keys.key_blocks.get(name)
+        if kb is not None:
+            if v < kb.slider_min: kb.slider_min = -1.0
+            kb.value = v
+import random as _rnd
+_rg = _rnd.Random(7); BLINKS = []; _tb = 1.3
+while _tb < 600: BLINKS.append(_tb); _tb += _rg.uniform(2.5, 5.5)
+def blink_v(t):
+    v = 0.0
+    for c in BLINKS:
+        d = t - c
+        if -0.06 < d <= 0: v = max(v, 1 + d / 0.06)
+        elif 0 < d < 0.11: v = max(v, 1 - d / 0.11)
+    return v
+PUCK = (0.75, 0.5, 0.9); MS = float(opt("--입세기", "0.8"))
+# 눈 지그시 감기: 노래 중 길게 끄는 음(0.75박 이상)에서 감고 음이 바뀌면 천천히 뜸, 전주에 한 번(--악보 의 음표, 박 단위)
+NOTES_ = _json.load(open(opt("--악보", ""), encoding="utf-8")) if "--악보" in a else []
+EMO_SMILE = float(opt("--미소", "0.35"))
+def feel_eyes(t):
+    if not NOTES_ or not CODE: return 0.0
+    bt = CODE["박초"]; b = t / bt; v = 0.0
+    for s_, e_, _ in NOTES_:
+        if s_ >= 16 and (e_ - s_) >= float(opt("--눈감기박", "0.75")) and s_ + 0.25 <= b < e_ + 0.2:          # 긴 음: 시작 0.25박 뒤부터 감고, 끝나고 0.2박 동안 뜸
+            v = max(v, min(1.0, (b - s_ - 0.25) / 0.35) if b < e_ else max(0.0, 1 - (b - e_) / 0.2))
+    if 8.0 <= b < 11.5: v = max(v, min(1.0, (b - 8.0) / 0.6) if b < 11.0 else max(0.0, 1 - (b - 11.0) / 0.5))   # 전주에서 한 번
+    return 0.85 * v
+def face(t):
+    if LIP:
+        i = int(round((t - LIP_T0) * LIP["fps"])); lf = LIP["frames"][i] if 0 <= i < len(LIP["frames"]) else [0.0] * 15
+        if len(lf) >= 15:
+            aa, ih, ou, ee, oh, pp, dd, nn, rr, ss, ch, kk = lf[3:15]
+            set_shape("MouthWide", ih * MS); set_shape("AA_VI_11_E", ee * MS)
+            ro, ru = min(1.0, oh * 1.3), min(1.0, ou * 1.3); rr_ = max(ro, ru)
+            set_shape("HB_07_MouthSmile", -0.45 * rr_); set_shape("AA_VI_13_O", 0.4 * ro); set_shape("AK_32_MouthFunnel", 0.5 * ro)
+            set_shape("AU_18_LipPuckerer", PUCK[0] * ru); set_shape("AU_22_LipFunneler", 0.3 * ro + PUCK[1] * ru)
+            set_shape("MouthOpen", aa * MS * (1 - 0.5 * rr_)); set_shape("MouthRound", 0.0)
+            set_shape("AA_VI_01_PP", pp * 0.6); set_shape("AU_24_LipPressor", pp * 0.5)
+            set_shape("AA_VI_04_DD", dd * 0.6 * MS); set_shape("AA_VI_08_nn", nn * 0.6 * MS); set_shape("AA_VI_09_RR", rr * 0.6 * MS)
+            set_shape("AA_VI_07_SS", ss * 0.7 * MS); set_shape("AA_VI_06_CH", ch * 0.7 * MS); set_shape("AA_VI_05_KK", kk * 0.5 * MS)
+        else:
+            set_shape("MouthOpen", lf[0] * MS); set_shape("MouthWide", lf[1] * MS); set_shape("MouthRound", lf[2] * MS)
+    set_shape("Blink", max(blink_v(t), feel_eyes(t)))
+    if LIP is not None and EMO_SMILE > 0:                              # 노래 안 할 때 옅은 미소
+        i_ = int(round((t - LIP_T0) * LIP["fps"])); lf_ = LIP["frames"][i_] if 0 <= i_ < len(LIP["frames"]) else [0.0]
+        set_shape("HB_07_MouthSmile", EMO_SMILE * max(0.0, 1 - lf_[0] * 3))
+    elif LIP is None and EMO_SMILE > 0 and t is not None:              # 연주만(입 다묾): 옅은 미소가 천천히 짙어졌다 옅어짐 (사용자 2026-11-30 '연주만 하는 캐릭터')
+        set_shape("HB_07_MouthSmile", EMO_SMILE * (0.55 + 0.45 * math.sin(2 * math.pi * t / 9.0 + 1.0)))
+# ── 기대는 나무 (사용자 2026-11-30 '나무에 기대어 넓은 들판을 바라보며 기타 연주'): 인물 바로 뒤에 굵은 나무줄기(직접 만듦) — 위로 갈수록 가늘고 굽이짐, 짙은 나무껍질, 밑동은 뿌리로 퍼짐
+if "--나무" in a:
+    _bk = bpy.data.materials.new("기댄나무껍질"); _bk.use_nodes = True; _nt = _bk.node_tree; _bs = _nt.nodes["Principled BSDF"]
+    _tc = _nt.nodes.new("ShaderNodeTexCoord"); _mp = _nt.nodes.new("ShaderNodeMapping"); _mp.inputs["Scale"].default_value = (10, 10, 1.6)
+    _nz = _nt.nodes.new("ShaderNodeTexNoise"); _nz.inputs["Scale"].default_value = 3.0; _nz.inputs["Detail"].default_value = 10.0
+    _cr = _nt.nodes.new("ShaderNodeValToRGB"); _cr.color_ramp.elements[0].color = (0.010, 0.008, 0.006, 1); _cr.color_ramp.elements[1].color = (0.085, 0.065, 0.045, 1)
+    _bp = _nt.nodes.new("ShaderNodeBump"); _bp.inputs["Strength"].default_value = 0.9
+    for o_, i_ in ((_tc.outputs["Object"], _mp.inputs["Vector"]), (_mp.outputs["Vector"], _nz.inputs["Vector"]), (_nz.outputs["Fac"], _cr.inputs["Fac"]),
+                   (_cr.outputs["Color"], _bs.inputs["Base Color"]), (_nz.outputs["Fac"], _bp.inputs["Height"]), (_bp.outputs["Normal"], _bs.inputs["Normal"])): _nt.links.new(o_, i_)
+    _bs.inputs["Roughness"].default_value = 0.9
+    TR = float(opt("--나무굵기", "0.30")); TY = float(BODY[:, 1].max()) + TR + float(opt("--나무틈", "0.02")); TH = 7.0
+    bpy.ops.object.mode_set(mode="OBJECT") if bpy.context.object and bpy.context.object.mode != "OBJECT" else None
+    bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=TR, depth=TH, location=(0.05, TY, TH / 2)); _tr = bpy.context.object; _tr.name = "기댄나무"
+    bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.subdivide(number_cuts=12); bpy.ops.object.mode_set(mode="OBJECT")
+    for v in _tr.data.vertices:
+        z_ = v.co.z + TH / 2; an_ = math.atan2(v.co.y, v.co.x)
+        k_ = (1 - 0.35 * z_ / TH) * (1 + 0.05 * math.sin(6 * an_ + z_ * 1.3) + 0.03 * math.sin(13 * an_)) + 0.5 * max(0, 0.35 - z_) / 0.35
+        v.co.x *= k_; v.co.y *= k_; v.co.x += 0.18 * math.sin(z_ * 0.45)
+    _tr.data.materials.append(_bk); bpy.ops.object.shade_smooth()
+# ── 서서히 움직이는 배경 (사용자 2026-11-29): 360° 사진이 천천히 돌고(--배경돌기 초당 °), 단풍잎이 바람에 흔들리며 떨어짐(--낙엽 개수)
+LEAVES = []
+if "--가을" in a and int(opt("--낙엽", "80")) > 0:
+    import random as _rnd
+    _r = _rnd.Random(7); lcols = [(0.75, 0.32, 0.05), (0.85, 0.55, 0.08), (0.55, 0.12, 0.05), (0.7, 0.45, 0.12), (0.45, 0.25, 0.06)]
+    lmats = []
+    for k_, c_ in enumerate(lcols):
+        m_ = bpy.data.materials.new(f"잎{k_}"); m_.use_nodes = True; b_ = m_.node_tree.nodes["Principled BSDF"]; b_.inputs["Base Color"].default_value = (*c_, 1)
+        b_.inputs["Roughness"].default_value = 0.6; b_.inputs["Subsurface Weight"].default_value = 0.2; lmats.append(m_)
+    import bmesh as _bm2
+    me_l = bpy.data.meshes.new("잎"); bm_l = _bm2.new()
+    pts = [(0.5 * math.cos(2 * math.pi * k / 16), 0.27 * math.sin(2 * math.pi * k / 16) * abs(math.sin(2 * math.pi * k / 16)) ** 0.2 * (1 - 0.25 * math.cos(2 * math.pi * k / 16)), 0) for k in range(16)]   # 끝이 뾰족한 길쭉한 잎 (별 모양은 '분홍·노란 별'처럼 보였음)
+    bm_l.faces.new([bm_l.verts.new(p_) for p_ in pts]); bm_l.to_mesh(me_l); bm_l.free()
+    for k_ in range(int(opt("--낙엽", "80"))):
+        o_ = bpy.data.objects.new(f"낙엽{k_}", me_l.copy()); o_.data.materials.append(lmats[k_ % len(lmats)]); sc.collection.objects.link(o_)
+        sz = _r.uniform(0.035, 0.06); o_.scale = (sz, sz * _r.uniform(0.8, 1.1), sz); o_.visible_shadow = False
+        LEAVES.append((o_, _r.uniform(-3.0, 3.0), _r.uniform(-1.6, 3.5), _r.uniform(0, 12), _r.uniform(6, 10), _r.uniform(0.15, 0.35), _r.uniform(0.6, 1.4), _r.uniform(0, 6.28)))
+def bg(t):
+    if BGMAP is not None: BGMAP.inputs["Rotation"].default_value = (0, 0, BG0 + math.radians(float(opt("--배경돌기", "0.6")) * t))
+    if BGMAP is not None and GPROJ is not None: GPROJ.inputs["Rotation"].default_value = (0, 0, BG0 + math.radians(float(opt("--배경돌기", "0.6")) * t))
+    zt, zb = 3.2, (FLOOR if SIT else 0.0)
+    for o_, x0, y0, ph, dur, amp, fr, rp in LEAVES:
+        u = ((t + ph) % dur) / dur; z = zt + (zb - zt) * u
+        o_.location = (x0 + amp * math.sin(2 * math.pi * fr * t / 2 + rp) + 0.25 * u, y0 + 0.5 * amp * math.cos(2 * math.pi * fr * t / 2 + rp), z)
+        o_.rotation_euler = (1.2 * math.sin(fr * t * 2.1 + rp), 0.9 * math.cos(fr * t * 1.7 + rp), rp + fr * t)
+        o_.hide_render = z < zb + 0.01
+# ── 영화식 카메라 (사용자 2026-11-29 '카메라 무빙도 영화 느낌이 나게, 오르빗만 하니 밋밋해') ──
+#   음악 마디(2박 = 약 2.14초)에 맞춰 장면을 바꿈(바로 자르기), 장면 안에서는 천천히 다가가기·돌기·올라가기(부드러운 가속), 가까운 장면은 얕은 초점(배경 흐림)
+def _ease(u): u = min(1.0, max(0.0, u)); return u * u * (3 - 2 * u)
+CUR_OFF = [V((0, 0, 0))]                                                # 지금 몸이 옮겨 간 양 (body_move 가 채움)
+def _orb(deg, r, h): a_ = math.radians(deg); return V((r * math.sin(a_), -r * math.cos(a_), h))
+def film_cam(t):
+    """t 초 → (카메라 자리, 보는 곳, 렌즈 mm, 조리개 f)"""
+    o_ = CUR_OFF[0]                                                     # 걷기로 옮겨 간 만큼은 빼고(부르는 쪽에서 더함 — 두 번 더해져 손 샷이 빗나갔음)
+    hd, hr, hl = W("Head") - o_ + V((0, -0.03, 0.06)), W("Hand.R") - o_, W("Hand.L") - o_; ch = V((0, 0, 1.15)); body = V((0, 0, 1.0))
+    B = (CODE["길이초"] / 26.6) if CODE else 2.14                      # 장면 한 칸 = 곡 길이의 1/26.6 (위스키다르 57초 = 2.14초) — 박자로 정하면 빠른 곡은 장면이 일찍 끝나 뒤 절반이 물러나기만 했음(샹송 편)
+    shots = [  # (끝 마디, 함수 u→(자리, 보는 곳, 렌즈, f))
+        (4,  lambda u: (_orb(-8, 5.6 - 1.5 * u, 1.7 - 0.35 * u), body, 30, 5.6)),                                 # 넓은 풍경, 다가감
+        (8,  lambda u: (_orb(-35 + 45 * u, 2.6, 1.3), ch, 45, 3.5)),                                               # 상반신, 왼쪽→오른쪽 돎
+        (10, lambda u: (hd + (_orb(12, 1.45 - 0.25 * u, 0) - V((0, 0, 0))) + V((0, 0, 0.02)), hd, 85, 2.0)),       # 얼굴 가까이 (노래 시작)
+        (12, lambda u: (hr + V((-0.30 + 0.12 * u, -0.72, 0.28)), hr + V((0.05, 0, 0)), 55, 2.2)),                   # 오른손
+        (14, lambda u: (_orb(-70 + 18 * u, 2.1, 1.35), ch, 50, 2.8)),                                               # 옆모습
+        (16, lambda u: (_orb(20, 2.2, 0.55 + 0.35 * u), V((0, 0, 1.3)), 35, 4.0)),                                  # 아래에서 올려다봄
+        (18, lambda u: (hd + _orb(-25, 1.3 - 0.15 * u, 0.0) + V((0, 0, 0.03)), hd, 85, 2.0)),                     # 얼굴 (왼쪽에서)
+        (20, lambda u: (hl + V((0.22 - 0.1 * u, -0.62, 0.22)), hl + V((-0.05, 0, 0.02)), 55, 2.2)),                 # 왼손·지판
+        (22, lambda u: (V((-0.75 + 0.3 * u, 1.55, 1.62)), V((0.35, -2.5, 1.15)), 32, 5.6)),                         # 어깨 너머로 위스키다르
+        (24, lambda u: (_orb(5, 2.3 - 0.45 * u, 1.3), ch, 50, 2.8)),                                                # 정면 상반신, 다가감
+        (99, lambda u: (_orb(-5 + 10 * u, 2.4 + 3.0 * u, 1.3 + 1.0 * u), body, 40 - 12 * u, 5.6)),                  # 마무리: 물러나며 올라감
+    ]
+    bar = t / B; prev = 0
+    for k, (end, fn) in enumerate(shots):
+        if bar < end or k == len(shots) - 1:
+            dur = (min(end, (CODE["길이초"] if CODE else 57) / B) - prev); u = _ease((bar - prev) / max(dur, 1e-3))
+            return fn(u)
+        prev = end
+ROLL = [0.0]                                                            # 카메라 옆으로 기울임(라디안, 드론 샷)
+def upper_cam(t):
+    """상체 구도 카메라 (사용자 2026-11-30 '얼굴만 담는 것보다 상체까지만 담는 것으로'): 머리~허리가 늘 화면에 들어오게(세로 약 0.95m),
+       각도·높이·거리를 바꿔 가며 천천히 돌고 다가감. 화면 세로 ≈ 거리 × 20.25 / 렌즈mm 로 거리를 정함 → (자리, 보는 곳, 렌즈, 조리개)"""
+    L = CODE["길이초"] if CODE else 57.0; B = L / 26.6; tg = V((0, 0, 1.17)); FR = float(opt("--상체높이", "0.95"))
+    r_ = lambda lens: FR * lens / 20.25
+    ROLL[0] = 0.0
+    def drone(u):                                                       # FPV 드론처럼 (사용자 2026-11-30 'FPV 드론 샷도 살짝'): 호수 쪽 높은 곳에서 휘어 내려오며 기울었다(뱅크) 바로 서며 인물 앞에 멈춤
+        a0, a1 = -70.0, -6.0; an = a0 + (a1 - a0) * u; rr = 7.5 - (7.5 - r_(40) - 0.4) * u ** 0.8; hh = 3.4 - (3.4 - 1.32) * u ** 0.7
+        ROLL[0] = math.radians(14) * math.sin(math.pi * u) * (1 - u)
+        return (_orb(an, rr, hh), tg.lerp(V((0, 0, 0.9)), (1 - u) * 0.6), 28 + 12 * u, 5.6)
+    END_WIDE = "--끝전신" in a                                          # 마지막에 전신이 보이게 물러나 발밑 그림자까지 (사용자 2026-11-30 '마지막에 그림자가 있어야 공중에 뜬 느낌이 안 들 것 같아')
+    shots = [
+        (4,  (lambda u: drone(u)) if "--드론" in a else (lambda u: (_orb(-6, r_(40) + 0.5 * (1 - u), 1.32), tg, 40, 4.0))),   # 정면, 천천히 다가감 (--드론: 날아 들어옴)
+        (8,  lambda u: (_orb(-35 + 40 * u, r_(50), 1.30), tg, 50, 3.2)),                                 # 왼쪽 앞 → 정면 쪽으로 돎
+        (11, lambda u: (_orb(38, r_(55) + 0.25 * (1 - u), 1.36), tg + V((0, 0, 0.02)), 55, 2.8)),       # 오른쪽 앞 45°, 다가감
+        (14, lambda u: (_orb(-62 + 14 * u, r_(50), 1.28), tg, 50, 3.0)),                                 # 인물 오른쪽 옆
+        (17, lambda u: (_orb(18, r_(45), 0.98 + 0.12 * u), tg + V((0, 0, 0.04)), 45, 3.5)),             # 조금 낮은 데서 올려다봄
+        (20, lambda u: (V((0.45 - 0.9 * u, -r_(55), 1.34)), tg, 55, 2.8)),                              # 정면에서 옆으로 미끄러짐
+        (23, lambda u: (_orb(50 - 18 * u, r_(55), 1.40), tg, 55, 2.8)),                                  # 왼쪽 앞에서 살짝 내려다봄
+        (99, (lambda u: (_orb(-4 + 14 * u, r_(40) + 2.6 * u, 1.32 + 0.45 * u), tg.lerp(V((0, 0, 0.85)), u), 40 - 8 * u, 4.0 + 1.6 * u)) if END_WIDE
+             else (lambda u: (_orb(-4 + 8 * u, r_(40) + 0.6 * u, 1.32 + 0.1 * u), tg, 40, 4.0))),      # 마무리: 천천히 물러남 (--끝전신: 발밑 그림자까지 보이게)
+    ]
+    bar = t / B; prev = 0
+    for k, (end, fn) in enumerate(shots):
+        if bar < end or k == len(shots) - 1:
+            dur = (min(end, L / B) - prev); u = _ease((bar - prev) / max(dur, 1e-3)); return fn(u)
+        prev = end
+def orbit_cam(t):
+    """오르빗 + 드론 (사용자 2026-11-30 '카메라가 주인공을 오르빗으로 높낮이를 서서히 변화시키면서, 드론 촬영 기법 등 자유스러운 연주'):
+       처음 12% = 드론이 높고 먼 왼쪽 앞에서 비스듬히 내려와 다가옴 → 가운데 = 인물 둘레를 크게 오가며(앞쪽 반원 ±75°) 높이(무릎~머리 위)·거리를 천천히 바꿈
+       → 끝 15% = 드론처럼 위로 솟으며 물러나 절벽·바다 전체가 보이게. 렌즈 --렌즈(기본 50), 초점은 얼굴"""
+    L = CODE["길이초"] if CODE else float(opt("--초", "57")); x = t / L; hd = V((0, 0, 1.38)); LN = float(opt("--렌즈", "50"))
+    ROLL[0] = 0.0
+    if x < 0.12:                                                        # 드론 날아 들어옴
+        u = _ease(x / 0.12); ROLL[0] = math.radians(12) * math.sin(math.pi * u) * (1 - u)
+        return (_orb(-32 + 7 * u, 7.0 - 4.2 * u ** 0.8, 2.3 - 0.85 * u ** 0.7), hd.lerp(V((0, 0, 1.0)), 1 - u), 28 + (LN - 28) * u, 4.0)   # 너무 높으면 바닥 그림이 섬처럼 보이고 벽 끝이 드러났음
+    if x > 0.85:                                                        # 드론 솟아오르며 물러남
+        u = _ease((x - 0.85) / 0.15); ROLL[0] = -math.radians(6) * math.sin(math.pi * u)
+        a0 = -30.0
+        return (_orb(a0 - 10 * u, 2.8 + 4.5 * u, 1.45 + 0.8 * u), hd.lerp(V((0, 0, 1.0)), u), LN - (LN - 32) * u, 1.5 + 4.0 * u)
+    u = (x - 0.12) / 0.73                                               # 0~1 오르빗
+    an = -10 + 55 * math.sin(2 * math.pi * u * 1.25)                          # 앞쪽에서 크게 오감 (-65° ~ +45°, 더 돌면 벽 끝이 보였음)
+    hh = 1.15 + 0.55 * (0.5 - 0.5 * math.cos(2 * math.pi * u * 1.7))          # 높이 1.15 ~ 1.7m 천천히
+    rr = 2.8 + 0.5 * math.sin(2 * math.pi * u * 0.9 + 1.0)                    # 거리 2.3 ~ 3.3m
+    ROLL[0] = math.radians(2.5) * math.sin(2 * math.pi * u * 2.3)                 # 손으로 든 듯 살짝 기울기
+    return (_orb(an, rr, hh), hd + V((0, 0, -0.12)), LN, float(opt("--조리개", "1.5")))
+def apply_cam(loc, tgt, lens, fst):
+    cam.location = loc; cam.data.lens = float(opt("--렌즈", str(lens))) if opt("--구도", "") != "오르빗드론" else lens; q_ = (tgt - loc).to_track_quat("-Z", "Y")   # --렌즈 50 = 모든 장면 50mm
+    if ROLL[0]: q_ = q_ @ mathutils.Quaternion(V((0, 0, 1)), ROLL[0])
+    cam.rotation_euler = q_.to_euler()
+    # 초점은 주인공 얼굴, 배경은 흐리게 (사용자 2026-11-30 '배경은 아웃포커싱으로 조금 흐리게, 초점은 주인공 얼굴') — --조리개 로 흐림 세기(작을수록 흐림)
+    cam.data.dof.use_dof = True; cam.data.dof.focus_distance = (W("Head") + V((0, -0.06, 0.08)) - loc).length if "--초점보는곳" not in a else (tgt - loc).length
+    cam.data.dof.aperture_fstop = float(opt("--조리개", str(fst)))
+# ── 걷기·들썩임 (사용자 2026-11-29 샹송 편 '조금씩 부드럽게 걸어가는 장면도 괜찮고 기타를 상하로 조금씩 움직이는 것도 좋을 듯')
+#   --걷기 "5-14,30-40": 그 초 구간에 앞(카메라 정면 쪽)으로 천천히 걸음(1초 동안 천천히 출발·멈춤, --걸음빠르기 m/s, --보폭 m)
+#   발은 디딘 자리에 붙어 있고(미끄러지지 않게) 다른 발이 들려 앞으로 — 다리는 두 마디 IK. 몸·기타·끈·카메라가 같이 옮겨 감
+#   --들썩임 m: 박마다 몸과 기타가 살짝 내려앉았다 올라옴(무릎이 살짝 굽음), --기타끄덕 °: 두 박마다 기타 목이 살짝 오르내림
+WALK = [tuple(float(x) for x in w_.split("-")) for w_ in opt("--걷기", "").split(",") if w_]
+WV, WL = float(opt("--걸음빠르기", "0.25")), float(opt("--보폭", "0.30")); BOB = float(opt("--들썩임", "0.010")); GT = math.radians(float(opt("--기타끄덕", "1.5")))
+WDIR = V((0, -1, 0)); _TS = np.arange(0, 600, 1 / 240.0)
+def _wenv(t): return max([_ease((t - a_) / 1.0) * _ease((b_ - t) / 1.0) for a_, b_ in WALK] or [0.0])
+_SC = np.cumsum([WV * _wenv(x) / 240 for x in _TS]) if WALK else None
+MV = {}
+def leg_to(sd, ank, pole):
+    S = W(f"UpperLeg.{sd}"); l1 = (W(f"LowerLeg.{sd}") - S).length; l2 = (W(f"Foot.{sd}") - W(f"LowerLeg.{sd}")).length
+    d = min((ank - S).length, (l1 + l2) * 0.999); u = (ank - S).normalized(); a_ = (l1 * l1 - l2 * l2 + d * d) / (2 * d); h_ = math.sqrt(max(l1 * l1 - a_ * a_, 0))
+    p = pole - S; p = (p - u * p.dot(u)).normalized(); E = S + u * a_ + p * h_
+    aim(f"UpperLeg.{sd}", f"LowerLeg.{sd}", E - S); aim(f"LowerLeg.{sd}", f"Foot.{sd}", ank - W(f"LowerLeg.{sd}"))
+def body_move(t):
+    """그 초의 몸 옮김(걷기 거리 + 들썩임)을 몸·기타·끈·그림자판에 넣고 옮긴 양을 돌려줌"""
+    if t is None or SIT or not (WALK or BOB > 0 or GT > 0): return V((0, 0, 0))
+    if not MV:
+        MV["G"] = G.matrix_world.copy(); so_ = bpy.data.objects.get("가죽끈"); MV["끈"] = (so_, so_.matrix_world.copy() if so_ else None)
+        sh_ = bpy.data.objects.get("Plane"); MV["판"] = (sh_, sh_.location.copy() if sh_ else None)
+        for n_ in ("Hips", "UpperLeg.L", "UpperLeg.R", "LowerLeg.L", "LowerLeg.R", "Foot.L", "Foot.R"): MV[n_] = PB[n_].matrix_basis.copy()
+        bpy.context.view_layer.update()
+        for sd in "LR": MV["발" + sd] = W(f"Foot.{sd}"); MV["발방향" + sd] = (MW.to_3x3() @ PB[f"Foot.{sd}"].matrix.to_3x3()).to_quaternion()
+        MV["중심"] = G.matrix_world.translation.copy()
+    for n_ in ("Hips", "UpperLeg.L", "UpperLeg.R", "LowerLeg.L", "LowerLeg.R", "Foot.L", "Foot.R"): PB[n_].matrix_basis = MV[n_]
+    bpy.context.view_layer.update()
+    bt = CODE["박초"] if CODE else 0.6
+    s_ = float(np.interp(t, _TS, _SC)) if WALK else 0.0; e_ = _wenv(t) if WALK else 0.0; ph = s_ / (2 * WL)
+    dz = -BOB * (0.5 + 0.5 * math.cos(2 * math.pi * t / bt)) - 0.012 * e_ * (0.5 - 0.5 * math.cos(4 * math.pi * ph))
+    off = WDIR * s_ + V((0, 0, dz))
+    pb = PB["Hips"]; pb.matrix = mathutils.Matrix.Translation(MWi.to_3x3() @ off) @ pb.matrix; bpy.context.view_layer.update()
+    for sd, o_ in (("L", 0.0), ("R", 0.5)):
+        c_ = ph + o_; n_ = math.floor(c_); f_ = c_ - n_
+        if f_ < 0.6: P = (n_ - o_ + 0.3) * 2 * WL; lift = 0.0; tip = 0.0
+        else: uu = (f_ - 0.6) / 0.4; P = (n_ - o_ + 0.3 + _ease(uu)) * 2 * WL; lift = 0.05 * math.sin(math.pi * uu); tip = math.sin(math.pi * uu)
+        ank = MV["발" + sd] + WDIR * (s_ + e_ * (P - s_)) + V((0, 0, lift * e_))
+        leg_to(sd, ank, W(f"LowerLeg.{sd}") + WDIR * 0.6 + V((0, 0, 0.1))); bpy.context.view_layer.update()
+        q0 = MV["발방향" + sd] if tip * e_ < 1e-3 else mathutils.Quaternion(V((1, 0, 0)), math.radians(-12) * tip * e_) @ MV["발방향" + sd]
+        cur = (MW.to_3x3() @ PB[f"Foot.{sd}"].matrix.to_3x3()).to_quaternion(); rot_world(f"Foot.{sd}", q0 @ cur.inverted())
+    c0 = MV["중심"]; nrm = (MV["G"].to_3x3() @ V((0, 0, 1))).normalized(); tl = GT * math.sin(math.pi * t / bt)
+    G.matrix_world = mathutils.Matrix.Translation(off) @ mathutils.Matrix.Translation(c0) @ mathutils.Matrix.Rotation(tl, 4, nrm) @ mathutils.Matrix.Translation(-c0) @ MV["G"]
+    if MV["끈"][0]: MV["끈"][0].matrix_world = mathutils.Matrix.Translation(off) @ MV["끈"][1]
+    if MV["판"][0] and GPROJ is None: MV["판"][0].location = MV["판"][1] + V((off.x, off.y, 0))
+    bpy.context.view_layer.update(); CUR_OFF[0] = off.copy(); return off
+if VIDEO:                                                          # 장마다 손을 다시 맞추고 상반신 구도로 찍음 → f0000.png …
+    FPS = 24; N = int(float(opt("--초", str(CODE["길이초"]) if CODE else "4")) * FPS); i0, i1 = int(opt("--시작장", "0")), int(opt("--끝장", str(N)))
+    ORBIT = opt("--구도", "상반신") == "오르빗"
+    if ORBIT: cam.data.lens = 40
+    if opt("--구도", "상반신") == "손":                               # 두 손 가까이 (사용자 2026-11-29 '손 가까이 찍어서 아르페지오')
+        mid = (W("Hand.R") + W("Hand.L")) / 2 + V((0.0, 0, -0.02)); cam.data.lens = 45
+        cam.location = mid + V((-0.08, -1.05, 0.22)); cam.rotation_euler = (mid - cam.location).to_track_quat("-Z", "Y").to_euler()
+    else:
+        cam.data.lens = 58; cam.location = (0.16, -2.45, 1.2); cam.rotation_euler = (V((0.16, 0, 1.08)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+    bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE"); CAMB = cam.location.copy()
+    for i in ([int(x) for x in opt("--장목록", "").split(",")] if "--장목록" in a else range(i0, min(i1, N))):   # --장목록 12,40,…: 그 장들만 (확인용)
+        off_ = body_move(i / FPS); offc_ = off_ * float(opt("--카메라따라", "0.6")); hands(i / FPS); face(i / FPS); bg(i / FPS); bpy.context.view_layer.update()
+        if opt("--구도", "") == "오르빗드론": l_, t_, ln_, fs_ = orbit_cam(i / FPS); apply_cam(l_ + offc_, t_ + off_, ln_, fs_)
+        if opt("--구도", "") == "상체": l_, t_, ln_, fs_ = upper_cam(i / FPS); apply_cam(l_ + offc_, t_ + off_, ln_, fs_)   # 카메라는 덜 따라가고(걸음이 보이게) 보는 곳은 인물
+        if opt("--구도", "") == "영화": l_, t_, ln_, fs_ = film_cam(i / FPS); fo_ = off_ if (l_ - t_).length < 2.2 else offc_; apply_cam(l_ + fo_, t_ + fo_, ln_, fs_)   # 가까운 샷은 인물을 그대로 따라감(걸어오는 인물에 카메라가 묻혔음), 먼 샷만 덜 따라가 걸음이 보이게
+        if ORBIT:                                                    # 카메라가 인물 둘레를 한 바퀴 (앞에서 시작해 인물 왼쪽으로 돌아감)
+            ARC = float(opt("--오르빗각", "120"))                        # 360 = 한 바퀴. 그보다 작으면 앞쪽에서 ±각/2 만큼 천천히 오감(노래하는 얼굴이 늘 보이게, 사용자 2026-11-29)
+            an = 2 * math.pi * i / N if ARC >= 360 else math.radians(ARC / 2) * math.sin(2 * math.pi * i / N)
+            an += math.radians(float(opt("--오르빗중심", "0")))                 # 가운데 각도 (45 = 인물 왼쪽 앞)
+            cam.location = (3.4 * math.sin(an), -3.4 * math.cos(an), 1.35)
+            cam.rotation_euler = (V((0, 0, 0.98)) - cam.location).to_track_quat("-Z", "Y").to_euler(); cam.location += offc_
+        if not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론"): cam.location = CAMB + offc_
+        if FLOOR_BL[0]:                                                     # 카메라가 높을수록 발밑 풀 조각 자리를 넓힘 (드론 높이에서 비춘 바닥이 소용돌이처럼 보였음)
+            bl_, rn_ = FLOOR_BL[0]; rr_ = rn_ + max(0.0, cam.location.z - 1.6) * 4.5
+            bl_.inputs["From Min"].default_value = rr_ * 0.35; bl_.inputs["From Max"].default_value = rr_ * 1.2
+        for lf_ in LEAVES:                                                  # 카메라 바로 앞(0.9m 안)을 지나는 낙엽은 숨김 — 얼굴 위에 큰 점처럼 보였음 (나눠 찍은 세션 검수 2026-11-30)
+            p_ = V(lf_[0].location); c_ = cam.location; h_ = W("Head") + V((0, 0, 0.05)); d_ = h_ - c_; u_ = max(0.0, min(1.0, (p_ - c_).dot(d_) / d_.length_squared))
+            if (p_ - (c_ + d_ * u_)).length < float(opt("--낙엽거리", "0.3")) or (p_ - c_).length < 0.9: lf_[0].hide_render = True   # 카메라와 얼굴 사이를 지나는 잎도 숨김
+        sc.render.filepath = os.path.join(os.path.abspath(folder), f"f{i:04d}.png"); bpy.ops.render.render(write_still=True)
+        if i % 12 == 0: print("찍음", i, "/", N, flush=True)
+    SHOTS = []
+if "--입장면초" in a:                                               # 정지 샷에서 그 초의 손·입 모양으로 (확인용)
+    bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE"); hands(float(opt("--입장면초", "0"))); face(float(opt("--입장면초", "0"))); bpy.ops.object.mode_set(mode="OBJECT"); bpy.context.view_layer.update()
+bg(float(opt("--입장면초", "0")))
+OFF_ = V((0, 0, 0))
+if "--꼬기단계" in a and not SIT:
+    # 앉은 자세 단계 시험 (사용자 2026-11-29 '서서 다리를 꼬는 것을 먼저 테스트하고 서서히 무릎을 굽히는 자세를 점검'):
+    #   s=0 서서 오른 다리를 왼 다리 앞으로 엇갈려 딛음 → s=1 앉은 높이(엉덩관절이 --앉은높이 m 내려감)에서 오른 무릎이 왼 무릎 위로 올라간 꼰 자세. 사이는 고르게 이음
+    #   두 다리는 발목 목표 + 무릎 방향으로 두 마디 IK, 기타는 숨김(다리만 봄)
+    #   s 에 따라 허벅지가 앞으로 들리고(수직에서 --허벅지각 70°·s) 무릎이 굽음(--무릎각 75°·s, 사용자 '70~80도 정도 꺾이면 맞는 의자에 앉히면 되겠어')
+    #   뼈를 각도로 직접 놓은 뒤 왼발이 땅에 닿게 몸 전체를 내림 → 엉덩이 아래 높이에 둥근 연주용 의자
+    s_ = float(opt("--꼬기단계", "0")); AL = math.radians(float(opt("--허벅지각", "70")) * s_); TK = math.radians(float(opt("--무릎각", "75")) * s_)
+    GUIT = "--기타숨김" not in a
+    for o in sc.objects:
+        if (not GUIT and (o.name in ("기타", "가죽끈") or (o.parent is not None and o.parent.name in ("기타", "헤드축")))) or (GUIT and o.name == "가죽끈"): o.hide_render = True   # 앉으면 끈은 뺌
+    bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE")
+    zL0 = W("Foot.L").z
+    aim("UpperLeg.L", "LowerLeg.L", V((0.06 * math.sin(AL), -math.sin(AL), -math.cos(AL)))); bpy.context.view_layer.update()
+    aim("LowerLeg.L", "Foot.L", V((0.0, -math.sin(AL - TK), -math.cos(AL - TK)))); bpy.context.view_layer.update()
+    # 오른 다리: 서서는 왼발 앞쪽으로 엇갈려 딛고, 앉을수록 오른 무릎이 왼 무릎 위로(--꼬기높이 m) 올라가 감싸듯 넘어감
+    kL = W("LowerLeg.L"); hR = W("UpperLeg.R"); lt = (W("LowerLeg.R") - hR).length
+    STRAIGHT = opt("--앉기모양", "꼬기") == "바로"
+    if STRAIGHT:
+        # 다리 꼬지 않기 (사용자 2026-11-30 '다리를 꼬지 않고 테스트하면 어때?'): 두 무릎을 조금 벌리고, 오른발은 의자 발받침 고리에 올려 오른 허벅지가 살짝 올라감(기타를 받침)
+        ALR = AL + math.radians(float(opt("--오른허벅지더", "8")) * s_); TKR = TK + math.radians(float(opt("--오른무릎더", "25")) * s_)
+        SPR = float(opt("--무릎벌림비", "0.10")); SLT = float(opt("--다리기울기", "0"))       # 다리기울기: 두 다리를 함께 한쪽(+ = 인물 왼쪽)으로 비스듬히 모음 (사용자 2026-11-30 '다리는 다소곳이 모으는 게')
+        aim("UpperLeg.R", "LowerLeg.R", V((-SPR * math.sin(ALR) + SLT, -math.sin(ALR), -math.cos(ALR)))); bpy.context.view_layer.update()
+        aim("LowerLeg.R", "Foot.R", V((-0.02 + 1.6 * SLT, -math.sin(ALR - TKR), -math.cos(ALR - TKR)))); bpy.context.view_layer.update()
+        aim("UpperLeg.L", "LowerLeg.L", V((SPR * math.sin(AL) + SLT, -math.sin(AL), -math.cos(AL)))); bpy.context.view_layer.update()
+        aim("LowerLeg.L", "Foot.L", V((0.02 + 1.6 * SLT, -math.sin(AL - TK), -math.cos(AL - TK)))); bpy.context.view_layer.update()
+    if not STRAIGHT:
+        kR_stand = hR + V((0.06, -0.06, -1.0)).normalized() * lt
+        kR_sit = kL + V((float(opt("--꼬기옆", "0.02")), -0.03, float(opt("--꼬기높이", "0.15"))))
+        kR = kR_stand.lerp(kR_sit, s_); aim("UpperLeg.R", "LowerLeg.R", kR - hR); bpy.context.view_layer.update()
+        sh = V((0.04 + 0.26 * s_, -math.sin(AL - TK) - 0.35 * s_, -math.cos(AL - TK))); aim("LowerLeg.R", "Foot.R", sh); bpy.context.view_layer.update()
+    for sd in "LR":                                                             # 발은 땅과 나란히(앉으면 오른발은 발끝을 살짝 내림)
+        pass
+    drop = W("Foot.L").z - zL0
+    pb = PB["Hips"]; pb.matrix = mathutils.Matrix.Translation(MWi.to_3x3() @ V((0, 0, -drop))) @ pb.matrix; bpy.context.view_layer.update()
+    hipz = (W("UpperLeg.L").z + W("UpperLeg.R").z) / 2
+    print(f"  꼬기 단계 {s_}: 몸 {drop:.2f}m 내림, 엉덩관절 높이 {hipz:.2f}m, 무릎 L {math.degrees((W('LowerLeg.L') - W('UpperLeg.L')).angle(W('Foot.L') - W('LowerLeg.L'))):.0f}° R {math.degrees((W('LowerLeg.R') - W('UpperLeg.R')).angle(W('Foot.R') - W('LowerLeg.R'))):.0f}°")
+    if s_ > 0.3 and opt("--의자", "1") == "통나무":
+        # 낮은 통나무 (사용자 2026-11-30 '낮은 통나무에 앉아 다리는 엇갈리게'): 옆으로 누운 둥근 통나무(나무껍질), 양 끝은 나이테, 윗면 = 엉덩이 아래, 엉덩이 조금 뒤
+        bpy.ops.object.mode_set(mode="OBJECT")
+        SEATZ = hipz - float(opt("--엉덩이두께", "0.08")); RL = float(opt("--통나무반지름", "0.17")); cy = (W("UpperLeg.L").y + W("UpperLeg.R").y) / 2 + float(opt("--통나무뒤", "0.06"))
+        bark = bpy.data.materials.new("나무껍질"); bark.use_nodes = True; nt_b = bark.node_tree; bb = nt_b.nodes["Principled BSDF"]
+        tcb = nt_b.nodes.new("ShaderNodeTexCoord"); mpb = nt_b.nodes.new("ShaderNodeMapping"); mpb.inputs["Scale"].default_value = (2.5, 14, 14)
+        nzb = nt_b.nodes.new("ShaderNodeTexNoise"); nzb.inputs["Scale"].default_value = 3.0; nzb.inputs["Detail"].default_value = 8.0
+        crb = nt_b.nodes.new("ShaderNodeValToRGB"); crb.color_ramp.elements[0].color = (0.012, 0.008, 0.005, 1); crb.color_ramp.elements[1].color = (0.075, 0.048, 0.03, 1)
+        bmp = nt_b.nodes.new("ShaderNodeBump"); bmp.inputs["Strength"].default_value = 0.8
+        for o_, i_ in ((tcb.outputs["Object"], mpb.inputs["Vector"]), (mpb.outputs["Vector"], nzb.inputs["Vector"]), (nzb.outputs["Fac"], crb.inputs["Fac"]),
+                       (crb.outputs["Color"], bb.inputs["Base Color"]), (nzb.outputs["Fac"], bmp.inputs["Height"]), (bmp.outputs["Normal"], bb.inputs["Normal"])): nt_b.links.new(o_, i_)
+        bb.inputs["Roughness"].default_value = 0.85
+        ring = bpy.data.materials.new("나이테"); ring.use_nodes = True; nt_r = ring.node_tree; br = nt_r.nodes["Principled BSDF"]
+        tcr = nt_r.nodes.new("ShaderNodeTexCoord"); sw_ = nt_r.nodes.new("ShaderNodeMapping"); sw_.inputs["Rotation"].default_value = (0, math.pi / 2, 0)
+        wv = nt_r.nodes.new("ShaderNodeTexWave"); wv.wave_type = "RINGS"; wv.inputs["Scale"].default_value = 9.0; wv.inputs["Distortion"].default_value = 3.0; wv.inputs["Detail"].default_value = 4.0
+        crr = nt_r.nodes.new("ShaderNodeValToRGB"); crr.color_ramp.elements[0].color = (0.30, 0.18, 0.09, 1); crr.color_ramp.elements[1].color = (0.55, 0.38, 0.22, 1)
+        for o_, i_ in ((tcr.outputs["Object"], sw_.inputs["Vector"]), (sw_.outputs["Vector"], wv.inputs["Vector"]), (wv.outputs["Fac"], crr.inputs["Fac"]), (crr.outputs["Color"], br.inputs["Base Color"])): nt_r.links.new(o_, i_)
+        br.inputs["Roughness"].default_value = 0.7
+        bpy.ops.mesh.primitive_cylinder_add(vertices=40, radius=RL, depth=float(opt("--통나무길이", "1.5")), location=(0.05, cy, SEATZ - RL), rotation=(0, math.pi / 2, 0)); lg = bpy.context.object; lg.name = "통나무"
+        for v in lg.data.vertices:                                              # 울퉁불퉁하게
+            an_ = math.atan2(v.co.y, v.co.x); k_ = 1 + 0.04 * math.sin(6 * an_ + 0.7 * v.co.z * 8) + 0.03 * math.sin(13 * an_)
+            v.co.x *= k_; v.co.y *= k_
+        lg.data.materials.append(bark); lg.data.materials.append(ring)
+        for pl_ in lg.data.polygons:
+            if abs(pl_.normal.z) > 0.9: pl_.material_index = 1                  # 잘린 양 끝 = 나이테 (눕히기 전 위·아래 면)
+        bpy.ops.object.shade_smooth()
+        print(f"  통나무: 윗면 높이 {SEATZ:.2f}m")
+    if s_ > 0.3 and opt("--의자", "1") == "그루터기":
+        # 나무 그루터기 (사용자 2026-11-30 '나무 그루터기에 걸쳐 앉아 연주하는 장면'): 직접 만든 그루터기 — 울퉁불퉁한 둥근 몸통(나무껍질: 짙은 갈색 + 세로 결 + 굴곡),
+        #   윗면은 잘린 나이테(밝은 나무색 + 동심원), 아래는 땅으로 퍼지는 뿌리 몇 개. 윗면 = 엉덩이 아래, 엉덩이 조금 뒤에
+        bpy.ops.object.mode_set(mode="OBJECT")
+        SEATZ = hipz - float(opt("--엉덩이두께", "0.08")); cy = (W("UpperLeg.L").y + W("UpperLeg.R").y) / 2 + float(opt("--그루터기뒤", "0.17"))   # 엉덩이 조금 뒤 (앞으로 오면 정강이를 가렸음)
+        FZ = 0.0
+        RS = float(opt("--그루터기반지름", "0.22"))
+        bark = bpy.data.materials.new("나무껍질"); bark.use_nodes = True; nt_b = bark.node_tree; bb = nt_b.nodes["Principled BSDF"]
+        tcb = nt_b.nodes.new("ShaderNodeTexCoord"); mpb = nt_b.nodes.new("ShaderNodeMapping"); mpb.inputs["Scale"].default_value = (14, 14, 2.5)
+        nzb = nt_b.nodes.new("ShaderNodeTexNoise"); nzb.inputs["Scale"].default_value = 3.0; nzb.inputs["Detail"].default_value = 8.0
+        crb = nt_b.nodes.new("ShaderNodeValToRGB"); crb.color_ramp.elements[0].color = (0.012, 0.008, 0.005, 1); crb.color_ramp.elements[1].color = (0.07, 0.045, 0.028, 1)
+        bmp = nt_b.nodes.new("ShaderNodeBump"); bmp.inputs["Strength"].default_value = 0.8
+        for o_, i_ in ((tcb.outputs["Object"], mpb.inputs["Vector"]), (mpb.outputs["Vector"], nzb.inputs["Vector"]), (nzb.outputs["Fac"], crb.inputs["Fac"]),
+                       (crb.outputs["Color"], bb.inputs["Base Color"]), (nzb.outputs["Fac"], bmp.inputs["Height"]), (bmp.outputs["Normal"], bb.inputs["Normal"])): nt_b.links.new(o_, i_)
+        bb.inputs["Roughness"].default_value = 0.85
+        ring = bpy.data.materials.new("나이테"); ring.use_nodes = True; nt_r = ring.node_tree; br = nt_r.nodes["Principled BSDF"]
+        tcr = nt_r.nodes.new("ShaderNodeTexCoord"); wv = nt_r.nodes.new("ShaderNodeTexWave"); wv.wave_type = "RINGS"; wv.inputs["Scale"].default_value = 9.0; wv.inputs["Distortion"].default_value = 3.0; wv.inputs["Detail"].default_value = 4.0
+        crr = nt_r.nodes.new("ShaderNodeValToRGB"); crr.color_ramp.elements[0].color = (0.30, 0.18, 0.09, 1); crr.color_ramp.elements[1].color = (0.55, 0.38, 0.22, 1)
+        for o_, i_ in ((tcr.outputs["Object"], wv.inputs["Vector"]), (wv.outputs["Fac"], crr.inputs["Fac"]), (crr.outputs["Color"], br.inputs["Base Color"])): nt_r.links.new(o_, i_)
+        br.inputs["Roughness"].default_value = 0.7
+        bpy.ops.mesh.primitive_cylinder_add(vertices=40, radius=RS, depth=SEATZ - FZ, location=(0, cy, (SEATZ + FZ) / 2)); stp = bpy.context.object; stp.name = "그루터기"
+        import random as _r2; rr_ = _r2.Random(4)
+        for v in stp.data.vertices:                                             # 울퉁불퉁: 둘레를 조금씩 다르게, 아래쪽은 넓게
+            r_ = math.hypot(v.co.x, v.co.y); an_ = math.atan2(v.co.y, v.co.x); zz_ = (v.co.z + (SEATZ - FZ) / 2) / max(SEATZ - FZ, 0.1)
+            k_ = 1 + 0.06 * math.sin(5 * an_ + 1.3) + 0.04 * math.sin(11 * an_) + 0.15 * max(0, 0.2 - zz_) / 0.2
+            if r_ > 1e-6: v.co.x *= k_; v.co.y *= k_
+        stp.data.materials.append(bark); stp.data.materials.append(ring)
+        for pl_ in stp.data.polygons:
+            if pl_.normal.z > 0.9: pl_.material_index = 1                      # 윗면 = 나이테
+        bpy.ops.object.shade_smooth()
+        for k in range(5):                                                      # 뿌리
+            an = k * 2 * math.pi / 5 + 0.4; d_ = V((math.cos(an), math.sin(an), -0.25)).normalized(); top = V((RS * 0.9 * math.cos(an), cy + RS * 0.9 * math.sin(an), FZ + 0.08))
+            bot = top + d_ * 0.32; dd = bot - top
+            bpy.ops.mesh.primitive_cone_add(vertices=12, radius1=0.07, radius2=0.015, depth=dd.length, location=(top + bot) / 2); o_ = bpy.context.object; o_.name = "그루터기뿌리"
+            o_.rotation_euler = dd.to_track_quat("Z", "Y").to_euler(); o_.data.materials.append(bark)
+        print(f"  그루터기: 윗면 높이 {SEATZ:.2f}m")
+    if s_ > 0.5 and opt("--의자", "1") not in ("0", "그루터기", "통나무"):
+        # 둥근 연주용 의자 (직접 만듦): 앉는 판 위 = 엉덩관절 - --엉덩이두께, 엉덩이 아래 조금 뒤, 다리 4개 + 발 받침 고리
+        bpy.ops.object.mode_set(mode="OBJECT")
+        SEATZ = hipz - float(opt("--엉덩이두께", "0.08")); cy = (W("UpperLeg.L").y + W("UpperLeg.R").y) / 2 + 0.07
+        wood = mat("의자나무", (0.20, 0.11, 0.05), rough=0.45, coat=0.3); cush = mat("의자방석", (0.06, 0.035, 0.03), rough=0.7); iron = mat("의자쇠", (0.03, 0.03, 0.03), rough=0.35, metal=1.0)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=0.19, depth=0.045, location=(0, cy, SEATZ - 0.0225)); o_ = bpy.context.object; o_.name = "의자판"; o_.data.materials.append(cush)
+        bpy.ops.object.modifier_add(type="BEVEL"); o_.modifiers[-1].width = 0.012; o_.modifiers[-1].segments = 3
+        bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=0.17, depth=0.03, location=(0, cy, SEATZ - 0.06)); o_ = bpy.context.object; o_.name = "의자틀"; o_.data.materials.append(wood)
+        for k in range(4):                                                      # 다리 4개 (아래로 벌어짐)
+            an = math.pi / 4 + k * math.pi / 2; top = V((0.13 * math.cos(an), cy + 0.13 * math.sin(an), SEATZ - 0.07)); bot = V((0.2 * math.cos(an), cy + 0.2 * math.sin(an), 0.0))
+            d_ = bot - top; bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=0.016, depth=d_.length, location=(top + bot) / 2); o_ = bpy.context.object; o_.name = "의자다리"
+            o_.rotation_euler = d_.to_track_quat("Z", "Y").to_euler(); o_.data.materials.append(wood)
+        rz = SEATZ * 0.35; rr = 0.13 + (0.2 - 0.13) * (1 - rz / max(SEATZ - 0.07, 0.1))
+        bpy.ops.mesh.primitive_torus_add(major_radius=rr, minor_radius=0.008, location=(0, cy, rz)); o_ = bpy.context.object; o_.name = "의자고리"; o_.data.materials.append(iron)
+        print(f"  의자: 앉는 판 높이 {SEATZ:.2f}m")
+    if GUIT:
+        # 기타를 꼰 오른 허벅지 위에 (사용자 2026-11-30 '기타 올려서 해줘'): 몸이 내려간 만큼 내린 뒤, 기타 테두리가 허벅지 윗면(뼈 선 + --허벅지두께)보다
+        #   아래로 들어간 만큼 올려 허리(잘록한 곳)가 허벅지에 얹히게. 그다음 두 손을 기타에 다시 맞춤
+        bpy.ops.object.mode_set(mode="OBJECT")
+        G.matrix_world = mathutils.Matrix.Translation((0, 0, -drop)) @ G.matrix_world; bpy.context.view_layer.update()
+        TT = float(opt("--허벅지두께", "0.065")); lift = -1.0
+        for sd in ("R" if STRAIGHT else "LR"):                                 # 다리를 꼬지 않으면 오른 허벅지에만 얹음 (왼 허벅지까지 보면 기타가 떠 있었음)
+            h_, k_ = W(f"UpperLeg.{sd}"), W(f"LowerLeg.{sd}"); ax_ = k_ - h_
+            for x_, y_ in outline:
+                for zz in (-0.05, 0.0, 0.05):
+                    p_ = G.matrix_world @ V((x_, y_, zz)); u = (p_ - h_).dot(ax_) / ax_.length_squared
+                    if not 0.1 < u < 1.0: continue
+                    c_ = h_ + ax_ * u
+                    if abs(p_.x - c_.x) < 0.07 and abs(p_.y - c_.y) < 0.09: lift = max(lift, c_.z + TT - p_.z)
+        lift = max(lift, 0.0) + float(opt("--기타띄움", "0.004"))
+        G.matrix_world = mathutils.Matrix.Translation((0, 0, lift)) @ G.matrix_world; bpy.context.view_layer.update()
+        bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE"); hands(None); bpy.context.view_layer.update()
+        print(f"  앉아서 기타: {(-drop + lift) * 100:+.1f}cm (몸 따라 {-drop * 100:+.1f}, 허벅지 위로 {lift * 100:+.1f})")
+    bpy.ops.object.mode_set(mode="OBJECT"); bpy.context.view_layer.update()
+if "--입장면초" in a and SHOTS:
+    bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE"); OFF_ = body_move(float(opt("--입장면초", "0"))); hands(float(opt("--입장면초", "0"))); bpy.ops.object.mode_set(mode="OBJECT"); bpy.context.view_layer.update()
+for shot in SHOTS:
+    if shot == "전신": cam.data.lens = 85; cam.location = (0.0, -4.6, 0.95); tgt = V((0.0, 0, 0.84))
+    elif shot == "상반신": cam.data.lens = 58; cam.location = (0.16, -2.45, 1.2); tgt = V((0.16, 0, 1.08))
+    elif shot == "손":                                            # 두 손 가까이 (자세 확인용)
+        mid = (W("Hand.R") + W("Hand.L")) / 2 + V((0.0, 0, -0.02)); cam.data.lens = 45; cam.location = mid + V((-0.08, -1.05, 0.22)); tgt = mid
+    elif shot == "옆":                                            # 인물 왼쪽 앞 45° 에서 (기타·팔이 몸을 뚫는지 확인)
+        cam.data.lens = 50; cam.location = (1.7, -1.7, 1.25); tgt = V((0.0, 0, 1.05))
+    elif shot.startswith("영화"):                                    # 영화식 카메라의 그 초 장면 (확인용)
+        l_, t_, ln_, fs_ = film_cam(float(shot[2:])); apply_cam(l_ + OFF_, t_ + OFF_, ln_, fs_); sc.render.filepath = os.path.join(os.path.abspath(folder), f"기타_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", shot); continue
+    elif shot.startswith("오르빗"):                                   # 오르빗 한 장 (오르빗30 = 30° 돈 자리)
+        an = math.radians(float(shot[3:] or 0)); cam.data.lens = 40; cam.location = (3.4 * math.sin(an), -3.4 * math.cos(an), 1.35); tgt = V((0, 0, 0.98))
+    elif shot in ("앉음", "앉음옆"):                                  # 앉은 전신 (벤치까지) — 앞 / 왼쪽 앞 40°
+        zc = ((FLOOR if SIT else 0.0) + 1.62) / 2; an = math.radians(0 if shot == "앉음" else 40)
+        cam.data.lens = 40; cam.location = (3.3 * math.sin(an), -3.3 * math.cos(an), zc + 0.2); tgt = V((0.0, -0.1, zc))
+    elif shot in ("치마", "치마오른", "치마왼"):                         # 치마·허벅지 가까이 (앉은 자세 확인)
+        kc = (W("UpperLeg.L") + W("LowerLeg.L") + W("UpperLeg.R") + W("LowerLeg.R")) / 4
+        cam.data.lens = 50; cam.location = kc + {"치마": V((0, -1.1, 0.25)), "치마오른": V((-0.9, -0.7, 0.25)), "치마왼": V((0.9, -0.7, 0.25))}[shot]; tgt = kc
+    elif shot in ("오른손목", "오른손목위"):                              # 기타 치는 오른손 손목 가까이 (블라우스 띠 확인)
+        hw = W("Hand.R"); cam.data.lens = 70; cam.location = hw + {"오른손목": V((-0.35, -0.55, 0.15)), "오른손목위": V((0.05, -0.35, 0.45))}[shot]; tgt = hw + V((0.03, 0, 0))
+    elif shot in ("발", "발안"):                                         # 발 가까이 (구두 확인): 발 = 왼쪽 앞에서, 발안 = 오른발 안쪽(왼쪽 옆)에서
+        fc = (W("Foot.L") + W("Foot.R")) / 2; cam.data.lens = 60; cam.location = fc + ({"발": V((0.5, -0.8, 0.15)), "발안": V((0.9, -0.15, 0.1))}[shot]); tgt = fc + V((0, 0, -0.03))
+    elif shot in ("다리", "다리옆", "다리위"):                           # 꼰 다리 가까이 (겹쳐 파고드는지 확인)
+        kc = (W("LowerLeg.L") + W("LowerLeg.R")) / 2; off = {"다리": V((0.15, -1.3, 0.05)), "다리옆": V((1.2, -0.5, 0.1)), "다리위": V((-0.9, -0.6, 0.6))}[shot]
+        cam.data.lens = 40; cam.location = kc + off; tgt = kc + V((0, 0, -0.12))
+    elif shot == "얼굴":
+        cam.data.lens = 85; cam.location = (0.0, -1.6, 1.52); tgt = V((0.0, 0, 1.47))
+    elif shot == "뒤":
+        cam.data.lens = 50; cam.location = (-0.9, 2.6, 1.35); tgt = V((0.0, 0, 1.05))
+    elif shot == "오른옆":
+        cam.data.lens = 50; cam.location = (-1.7, -1.7, 1.25); tgt = V((0.0, 0, 1.05))
+    elif shot == "왼손뒤":                                       # 확인용: 왼손을 뒤(몸 쪽) 위에서 가까이
+        hl = MW @ PB["Hand.L"].head; cam.data.lens = 50; cam.location = hl + V((0.25, 0.45, 0.25)); tgt = hl + V((0.0, 0.0, 0.03))
+    else: continue
+    cam.location = V(cam.location) + OFF_; tgt = tgt + OFF_
+    cam.rotation_euler = (tgt - cam.location).to_track_quat("-Z", "Y").to_euler()
+    if "--렌즈" in a:                                                   # 같은 크기로 보이게 거리를 렌즈에 맞춰 조정 후 렌즈 바꿈
+        L0 = cam.data.lens; L1 = float(opt("--렌즈", "50")); d_ = cam.location - tgt; tgt = tgt + V((0, 0, 0.12)); cam.location = tgt + d_ * max(L1 / L0, 1.0); cam.data.lens = L1
+        cam.rotation_euler = (tgt - cam.location).to_track_quat("-Z", "Y").to_euler()   # 머리가 잘리지 않게 조금 위를 봄
+    if "--조리개" in a:                                                 # 정지 샷도 얼굴에 초점, 배경 흐림
+        cam.data.dof.use_dof = True; cam.data.dof.focus_distance = (W("Head") + V((0, -0.06, 0.08)) - cam.location).length; cam.data.dof.aperture_fstop = float(opt("--조리개", "2.8"))
+    sc.render.filepath = os.path.join(os.path.abspath(folder), f"기타_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", sc.render.filepath)
