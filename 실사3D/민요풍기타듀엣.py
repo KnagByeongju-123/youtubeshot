@@ -2,7 +2,8 @@
    가락(SCORE)은 아리랑처럼 세마치 9/8·바장조 다섯 음(파솔라도레)·'길게 끌고 짧게 꺾는' 흐름으로 새로 지음 (A-A'-B-A'' 16마디). 표기는 전통악기/아리랑.py 의 parse 와 같음
    --아리랑 을 붙이면 원래 아리랑 가락. 줄 튕김 소리는 기타연주곡.py 와 같은 카플러스-스트롱. --가락쪽 오른쪽|왼쪽 = 가락 기타 소리 위치
    마디(9칸 = 8분음표 9개)마다 가락 음과 잘 맞는 코드(F·Bb·C7·Dm·Gm)를 고르고, 반주는 베이스-화음 8분음표 아르페지오 (2절은 첫 박에 화음을 함께 긁어 조금 더 꽉 차게)
-   사용: python 실사3D/민요풍기타듀엣.py <결과.wav> [--칸 0.22] [--절 2] [--코드기록 <폴더>]  → <폴더>/코드_가락.json·코드_반주.json (기타샷.py --코드표)"""
+   --곡 홀로풍 = 홀로아리랑 느낌으로 새로 지은 곡(레 중심, 후렴에서 솟아오름, 끝은 Dm)
+   사용: python 실사3D/민요풍기타듀엣.py <결과.wav> [--곡 민요풍|홀로풍] [--칸 0.22] [--절 2] [--코드기록 <폴더>]  → <폴더>/코드_가락.json·코드_반주.json (기타샷.py --코드표)"""
 import sys, os, json, importlib.util
 import numpy as np, soundfile as sf
 a = sys.argv[1:]; out = a[0]
@@ -16,6 +17,14 @@ a4. ~ a4 g8 f4 g8 | a4. c4 d8 f4 d8 | c4. a4 g8 f4 g8 | f4. ~ f4. r4. |
 d'4. ~ d4 f8 d4 c8 | c4. a4 c8 d4. | f4. ~ f4 d8 c4 a8 | g4. ~ g4. r4. |
 a4. ~ a4 g8 f4 g8 | a4. c4 a8 g4 f8 | d4. f4 g8 f4 d8 | f4. ~ f4. r4.
 """
+HOLO = """
+d4. f4 g8 a4. | c4 a8 g4 f8 g4. | a4. ~ a4 g8 f4 d8 | d4. ~ d4. r4. |
+d4. f4 g8 a4. | c4 d8 c4 a8 g4. | f4. g4 a8 g4 f8 | g4. ~ g4. r4. |
+d'4. ~ d4 c8 a4 c8 | d4. f4 d8 c4. | a4. c4 a8 g4 f8 | g4. ~ g4. r4. |
+a4. ~ a4 c8 d4 c8 | a4. g4 f8 g4. | f4 g8 a4 g8 f4 d8 | d4. ~ d4. r4.
+"""   # 홀로풍(사용자 2026-11-30 '홀로아리랑 느낌의 민요풍 연주곡, 기타 듀엣용' — 원곡(한돌)은 저작권이 있어 쓰지 않고 새로 지음): 레 중심 다섯 음(레파솔라도), 낮고 그리운 앞부분 → 높이 솟는 후렴
+SONG = "홀로풍" if opt("--곡", "") == "홀로풍" else "민요풍"
+if SONG == "홀로풍": SCORE = HOLO
 MEL = AR.parse(AR.SCORE if "--아리랑" in a else SCORE)         # [(MIDI|None, 칸)] — 한 절 16마디 (9칸씩)
 assert abs(sum(d for _, d in MEL) - 16 * 9) < 1e-6, sum(d for _, d in MEL)
 rng = np.random.default_rng(7)
@@ -44,15 +53,18 @@ for v in range(VERSES):
 # ── 코드 고르기 (바장조) ──
 CH = {"F": [53, 57, 60], "Bb": [46, 50, 53, 58], "C7": [48, 52, 55, 58], "Dm": [50, 53, 57], "Gm": [43, 50, 55, 58]}
 PREF = {"F": 0.5, "C7": 0.3, "Bb": 0.2, "Dm": 0.1, "Gm": 0.1}
+if SONG == "홀로풍":
+    CH["A7"] = [45, 49, 52, 55]; PREF = {"Dm": 0.6, "Gm": 0.25, "F": 0.25, "C7": 0.2, "Bb": 0.15, "A7": 0.0}
 chord_of = {}
 for b in range(16):
     pcs = bars_notes.get(b, [])
     chord_of[b] = max(CH, key=lambda c: sum(p in [x % 12 for x in CH[c]] for p in pcs) + PREF[c])
-chord_of[15] = "F"; chord_of[14] = chord_of.get(14, "C7")
-LOG = [{"시작초": 0.0, "코드": "F"}, {"시작초": round(BAR, 3), "코드": "C7"}]
+HOME = "Dm" if SONG == "홀로풍" else "F"; DOM = "A7" if SONG == "홀로풍" else "C7"
+chord_of[15] = HOME; chord_of[3] = HOME if SONG == "홀로풍" else chord_of[3]; chord_of[14] = DOM if SONG == "홀로풍" else chord_of.get(14, "C7")
+LOG = [{"시작초": 0.0, "코드": HOME}, {"시작초": round(BAR, 3), "코드": DOM}]
 for v in range(VERSES):
     for b in range(16): LOG.append({"시작초": round((INTRO + v * 16 + b) * BAR, 3), "코드": chord_of[b]})
-LOG.append({"시작초": round((INTRO + VERSES * 16) * BAR, 3), "코드": "F"})
+LOG.append({"시작초": round((INTRO + VERSES * 16) * BAR, 3), "코드": HOME})
 # ── 반주(오른쪽 기타): 세마치 9칸 = 3박(점4분) — 박마다 베이스·화음·화음 ──
 for e in LOG:
     t0 = e["시작초"]; tones = CH[e["코드"]]; bass = tones[0] - 12 if tones[0] >= 48 else tones[0]
