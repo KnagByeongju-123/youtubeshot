@@ -2,7 +2,7 @@
    뼈마다 관절→다음 관절 방향을 영상 사람의 같은 관절 방향으로 맞춤: 골반(엉덩이 선·몸 위쪽), 등·가슴(어깨 선 비틀림), 목·머리(귀 가운데·코 방향 — 고개 돌림·끄덕임),
    위팔·아래팔·손(검지·새끼 뿌리로 손바닥 돌림), 허벅지·정강이·발. 낮은 발이 늘 바닥에 닿게 높이를 맞추고, 좌우 이동은 영상 속 골반 자리로.
    사용: .bpy_venv/bin/python -I 실사3D/춤_따라하기.py <인물.glb> <자세.json> <프레임폴더> [--크기 360x640] [--샘플 6] [--시작장 0] [--끝장 -1] [--키 1.62]
-         [--장소 kloofendal_48d_partly_cloudy_puresky] [--거리 3.6] [--미리보기 <장>] [--부드럽게 5]
+         [--장소 kloofendal_48d_partly_cloudy_puresky] [--거리 3.6] [--미리보기 <장>] [--부드럽게 5] [--카메라각 0(90=옆)]
    → ffmpeg -framerate 24 -i <폴더>/f%04d.png -c:v libx264 -pix_fmt yuv420p 결과.mp4"""
 import bpy, sys, os, json, math, mathutils, numpy as np
 a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
@@ -166,7 +166,8 @@ def pose(i):
         for sd, (h, k, an) in (("L", (23, 25, 27)), ("R", (24, 26, 28))):
             print("DBG", sd, "목표", tuple(round(v, 2) for v in limb_dir(i, h, k).normalized()), tuple(round(v, 2) for v in limb_dir(i, k, an).normalized()),
                   "실제", tuple(round(v, 2) for v in (Wh(f"LowerLeg.{sd}") - Wh(f"UpperLeg.{sd}")).normalized()), tuple(round(v, 2) for v in (Wh(f"Foot.{sd}") - Wh(f"LowerLeg.{sd}")).normalized()))
-    cam.location = (dx * 0.5, -DIST, 0.95); cam.rotation_euler = (mathutils.Vector((dx * 0.5, 0, 0.88)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+    _ca = math.radians(float(opt("--카메라각", "0")))     # 옆에서 보기(90 = 인물 왼쪽에서)
+    cam.location = (dx * 0.5 + DIST * math.sin(_ca), -DIST * math.cos(_ca), 0.95); cam.rotation_euler = (mathutils.Vector((dx * 0.5, 0, 0.88)) - cam.location).to_track_quat("-Z", "Y").to_euler()
 os.makedirs(folder, exist_ok=True)
 frames = [int(x) for x in opt("--장들", "").split(",")] if "--장들" in a else [int(opt("--미리보기", 0))] if "--미리보기" in a else range(int(opt("--시작장", "0")), N if int(opt("--끝장", "-1")) < 0 else int(opt("--끝장", "-1")))
 for i in frames:
