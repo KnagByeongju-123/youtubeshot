@@ -1170,6 +1170,7 @@ if MIC:
     _guitar_hands = hands
     def hands(t=None):                                                                                                                 # 기타 치는 손 그대로 + 노래하는 얼굴
         _guitar_hands(t)
+        if LIP is not None and t is not None: return                                                                                  # 립싱크 영상이면 입은 face() 가 노래에 맞춤
         for o_ in objs:
             if o_.type == "MESH" and o_.data.shape_keys:
                 kb_ = o_.data.shape_keys.key_blocks
