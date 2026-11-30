@@ -704,6 +704,13 @@ def sway(t):
     nod = max(0.0, math.cos(2 * math.pi * t / bt)) ** 3
     pb_ = (t / bt) % 8; lift = math.sin(math.pi * min(1, max(0, (pb_ - 6) / 2))) if pb_ > 6 else 0.0
     rot_world("Head", mathutils.Quaternion(V((1, 0, 0)), math.radians(2.6 * EMO) * nod - math.radians(4.0 * EMO) * lift))
+    if "--쳐다보기" in a:                     # 두 사람 합주: 정한 때(초 구간)에 고개를 돌려 서로 쳐다봄 (사용자 2026-11-30 '가끔씩 서로를 쳐다보는 장면')
+        LW = 0.0                               #   --쳐다보기 "0.5-3.5,18-21,…" --쳐다볼쪽 1(화면 오른쪽) | -1(왼쪽), --쳐다볼각 30
+        for seg_ in opt("--쳐다보기", "").split(","):
+            t0_, t1_ = (float(x_) for x_ in seg_.split("-")); r_ = min(1.0, max(0.0, (t - t0_) / 0.6), max(0.0, (t1_ - t) / 0.6)); LW = max(LW, r_ * r_ * (3 - 2 * r_))
+        if LW > 0:
+            ang_ = math.radians(float(opt("--쳐다볼각", "30"))) * float(opt("--쳐다볼쪽", "1")) * LW
+            rot_world("Neck", mathutils.Quaternion(V((0, 0, 1)), ang_ * 0.45)); rot_world("Head", mathutils.Quaternion(V((0, 0, 1)), ang_ * 0.55))
 def hands(t=None):
     """t=None: 정지 샷. t(초): 오른손은 위아래로 줄을 긁고(초당 STRUM 번 왕복), 왼손은 1초마다 코드를 바꿈"""
     if t is None: sy, sz, ch0, ch1, u = 0.0, 0.0, CHORDS[0], CHORDS[0], 1.0
