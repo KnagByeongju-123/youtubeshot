@@ -3,7 +3,7 @@
    2) 받을 모델에서 목 중간(--자름, 목→머리 뼈 길이의 비율) 위의 머리 살(머리·턱·얼굴 뼈가 가장 센 점)을 지움 — 모든 재질 조각에서
    3) 줄 모델 머리 살(머리 뼈 쪽이 가장 센 점: 얼굴·머리카락, 자름보다 --겹침 m 아래부터)을 겉면 그림째 'Head_Graft' 부품으로 붙임.
       뼈는 같은 이름(Head·Neck·Jaw), 없으면 Head. 그림 색은 받을 모델 목 살색에 맞춤
-   사용: python 애니3D/glb_머리이식.py <줄 모델.glb> <받을 모델.glb> <결과.glb> [--자름 0.35] [--겹침 0.012] [--크기 1.0(키 비율에 곱함)] [--목 0.02(목 줄이기 m)] [--얼굴색 0.88,0.82,0.78(그림 색 배율, 없으면 자동)] [--아랫입술 0.3(얇게)] [--광대 0.06(광대뼈 폭 좁게)] [--목맞춤 0.04(목 두께를 받을 모델에 맞추는 높이 m, 0 = 안 함)]
+   사용: python 애니3D/glb_머리이식.py <줄 모델.glb> <받을 모델.glb> <결과.glb> [--자름 0.35] [--겹침 0.012] [--크기 1.0(키 비율에 곱함)] [--목 0.02(목 줄이기 m)] [--얼굴색 0.88,0.82,0.78(그림 색 배율, 없으면 자동)] [--아랫입술 0.3(얇게)] [--광대 0.06(광대뼈 폭 좁게)] [--입다물기 0.5(쉴 때 입술 누르기)] [--목맞춤 0.04(목 두께를 받을 모델에 맞추는 높이 m, 0 = 안 함)]
    입 모양 키(립싱크)·입속 부품(Mouth_Inside)도 함께 옮김"""
 import sys, os, io; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from glbio import *
 from PIL import Image
@@ -11,7 +11,8 @@ a = sys.argv[1:]
 def opt(k, d):
     if k in a: i = a.index(k); x = a[i + 1]; del a[i:i + 2]; return float(x)
     return d
-FACEC = None; LIP = 0.0; NECKFIT = 0.04; CHEEK = 0.0
+FACEC = None; LIP = 0.0; NECKFIT = 0.04; CHEEK = 0.0; PRESS = 0.0
+if "--입다물기" in a: i_ = a.index("--입다물기"); PRESS = float(a[i_ + 1]); del a[i_:i_ + 2]
 if "--광대" in a: i_ = a.index("--광대"); CHEEK = float(a[i_ + 1]); del a[i_:i_ + 2]
 if "--목맞춤" in a: i_ = a.index("--목맞춤"); NECKFIT = float(a[i_ + 1]); del a[i_:i_ + 2]
 if "--아랫입술" in a: i_ = a.index("--아랫입술"); LIP = float(a[i_ + 1]); del a[i_:i_ + 2]
@@ -89,7 +90,7 @@ if LIP > 0 and MI is not None:
     wx = np.clip(1 - (np.abs(x_) / HW) ** 2, 0, 1) * (z_ > zf - 0.012)
     dy = np.where((y_ <= ym) & (y_ >= ym - LH), (ym - y_) * LIP, np.where((y_ < ym - LH) & (y_ > ym - LH - TP), LH * LIP * (y_ - (ym - LH - TP)) / TP, 0.0))
     bump = np.where((y_ <= ym) & (y_ >= ym - LH), np.sin(np.pi * (ym - y_) / LH), 0.0)
-    d["P"][:, 1] += dy * wx; d["P"][:, 2] -= 0.0012 * LIP / 0.3 * bump * wx
+    d["P"][:, 1] += dy * wx   # 앞으로 나온 곳을 뒤로 넣는 것은 뺌 — 아랫입술 가운데가 오목하게 파여 터진 것처럼 보였음 (사용자 2026-11-30)
     print(f"  아랫입술 얇게: {int(((dy * wx) > 1e-5).sum())}점 (입술선 y {ym:.3f}, 최대 {LH * LIP * 1000:.1f}mm 위로)")
 if CHEEK > 0 and MI is not None:
     # 광대뼈 폭 좁게 (사용자 2026-11-30 '광대뼈 폭을 조금 좁게'): 눈 높이(Blink 모양 키가 가장 크게 움직이는 곳)와 입술선 사이 60% 높이를 가운데로,
@@ -208,5 +209,10 @@ if MI is not None:                                     # 입속(이·혀·입안
     if body in par: N[par[body]]["children"].append(len(N) - 1)
     else: Bj["scenes"][0]["nodes"].append(len(N) - 1)
     print(f"  입속 부품 {len(Q)}점, 모양 키 {len(TNm)}개")
+if PRESS > 0:   # 쉴 때 입술을 살짝 다묾 (사용자 2026-11-30 '아랫입술이 터진 것같이 보임' — 입술 사이 틈과 입속이 비쳐 얇게 만든 아랫입술이 갈라져 보였음)
+    for m_ in Bj["meshes"]:
+        tn_ = (m_.get("extras") or {}).get("targetNames", [])
+        if m_["name"] in ("Head_Graft", "Mouth_Inside_Graft") and "AU_24_LipPressor" in tn_: m_["weights"][tn_.index("AU_24_LipPressor")] = PRESS
+    print(f"  입술 다물기 기본 {PRESS}")
 print(f"  붙인 머리 모양 키 {len(TN) if pr.get('targets') else 0}개")
 save(Bj, Bv, outf); print("→", outf)
