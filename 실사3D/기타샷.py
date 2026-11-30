@@ -977,9 +977,9 @@ if "--꼬기단계" in a and not SIT:
     if STRAIGHT:
         # 다리 꼬지 않기 (사용자 2026-11-30 '다리를 꼬지 않고 테스트하면 어때?'): 두 무릎을 조금 벌리고, 오른발은 의자 발받침 고리에 올려 오른 허벅지가 살짝 올라감(기타를 받침)
         ALR = AL + math.radians(float(opt("--오른허벅지더", "8")) * s_); TKR = TK + math.radians(float(opt("--오른무릎더", "25")) * s_)
-        aim("UpperLeg.R", "LowerLeg.R", V((-0.10 * math.sin(ALR), -math.sin(ALR), -math.cos(ALR)))); bpy.context.view_layer.update()
+        SPR = float(opt("--무릎벌림비", "0.10")); aim("UpperLeg.R", "LowerLeg.R", V((-SPR * math.sin(ALR), -math.sin(ALR), -math.cos(ALR)))); bpy.context.view_layer.update()
         aim("LowerLeg.R", "Foot.R", V((-0.02, -math.sin(ALR - TKR), -math.cos(ALR - TKR)))); bpy.context.view_layer.update()
-        aim("UpperLeg.L", "LowerLeg.L", V((0.10 * math.sin(AL), -math.sin(AL), -math.cos(AL)))); bpy.context.view_layer.update()
+        aim("UpperLeg.L", "LowerLeg.L", V((SPR * math.sin(AL), -math.sin(AL), -math.cos(AL)))); bpy.context.view_layer.update()
         aim("LowerLeg.L", "Foot.L", V((0.02, -math.sin(AL - TK), -math.cos(AL - TK)))); bpy.context.view_layer.update()
     if not STRAIGHT:
         kR_stand = hR + V((0.06, -0.06, -1.0)).normalized() * lt
@@ -992,6 +992,33 @@ if "--꼬기단계" in a and not SIT:
     pb = PB["Hips"]; pb.matrix = mathutils.Matrix.Translation(MWi.to_3x3() @ V((0, 0, -drop))) @ pb.matrix; bpy.context.view_layer.update()
     hipz = (W("UpperLeg.L").z + W("UpperLeg.R").z) / 2
     print(f"  꼬기 단계 {s_}: 몸 {drop:.2f}m 내림, 엉덩관절 높이 {hipz:.2f}m, 무릎 L {math.degrees((W('LowerLeg.L') - W('UpperLeg.L')).angle(W('Foot.L') - W('LowerLeg.L'))):.0f}° R {math.degrees((W('LowerLeg.R') - W('UpperLeg.R')).angle(W('Foot.R') - W('LowerLeg.R'))):.0f}°")
+    if s_ > 0.3 and opt("--의자", "1") == "통나무":
+        # 낮은 통나무 (사용자 2026-11-30 '낮은 통나무에 앉아 다리는 엇갈리게'): 옆으로 누운 둥근 통나무(나무껍질), 양 끝은 나이테, 윗면 = 엉덩이 아래, 엉덩이 조금 뒤
+        bpy.ops.object.mode_set(mode="OBJECT")
+        SEATZ = hipz - float(opt("--엉덩이두께", "0.08")); RL = float(opt("--통나무반지름", "0.17")); cy = (W("UpperLeg.L").y + W("UpperLeg.R").y) / 2 + float(opt("--통나무뒤", "0.06"))
+        bark = bpy.data.materials.new("나무껍질"); bark.use_nodes = True; nt_b = bark.node_tree; bb = nt_b.nodes["Principled BSDF"]
+        tcb = nt_b.nodes.new("ShaderNodeTexCoord"); mpb = nt_b.nodes.new("ShaderNodeMapping"); mpb.inputs["Scale"].default_value = (2.5, 14, 14)
+        nzb = nt_b.nodes.new("ShaderNodeTexNoise"); nzb.inputs["Scale"].default_value = 3.0; nzb.inputs["Detail"].default_value = 8.0
+        crb = nt_b.nodes.new("ShaderNodeValToRGB"); crb.color_ramp.elements[0].color = (0.012, 0.008, 0.005, 1); crb.color_ramp.elements[1].color = (0.075, 0.048, 0.03, 1)
+        bmp = nt_b.nodes.new("ShaderNodeBump"); bmp.inputs["Strength"].default_value = 0.8
+        for o_, i_ in ((tcb.outputs["Object"], mpb.inputs["Vector"]), (mpb.outputs["Vector"], nzb.inputs["Vector"]), (nzb.outputs["Fac"], crb.inputs["Fac"]),
+                       (crb.outputs["Color"], bb.inputs["Base Color"]), (nzb.outputs["Fac"], bmp.inputs["Height"]), (bmp.outputs["Normal"], bb.inputs["Normal"])): nt_b.links.new(o_, i_)
+        bb.inputs["Roughness"].default_value = 0.85
+        ring = bpy.data.materials.new("나이테"); ring.use_nodes = True; nt_r = ring.node_tree; br = nt_r.nodes["Principled BSDF"]
+        tcr = nt_r.nodes.new("ShaderNodeTexCoord"); sw_ = nt_r.nodes.new("ShaderNodeMapping"); sw_.inputs["Rotation"].default_value = (0, math.pi / 2, 0)
+        wv = nt_r.nodes.new("ShaderNodeTexWave"); wv.wave_type = "RINGS"; wv.inputs["Scale"].default_value = 9.0; wv.inputs["Distortion"].default_value = 3.0; wv.inputs["Detail"].default_value = 4.0
+        crr = nt_r.nodes.new("ShaderNodeValToRGB"); crr.color_ramp.elements[0].color = (0.30, 0.18, 0.09, 1); crr.color_ramp.elements[1].color = (0.55, 0.38, 0.22, 1)
+        for o_, i_ in ((tcr.outputs["Object"], sw_.inputs["Vector"]), (sw_.outputs["Vector"], wv.inputs["Vector"]), (wv.outputs["Fac"], crr.inputs["Fac"]), (crr.outputs["Color"], br.inputs["Base Color"])): nt_r.links.new(o_, i_)
+        br.inputs["Roughness"].default_value = 0.7
+        bpy.ops.mesh.primitive_cylinder_add(vertices=40, radius=RL, depth=float(opt("--통나무길이", "1.5")), location=(0.05, cy, SEATZ - RL), rotation=(0, math.pi / 2, 0)); lg = bpy.context.object; lg.name = "통나무"
+        for v in lg.data.vertices:                                              # 울퉁불퉁하게
+            an_ = math.atan2(v.co.y, v.co.x); k_ = 1 + 0.04 * math.sin(6 * an_ + 0.7 * v.co.z * 8) + 0.03 * math.sin(13 * an_)
+            v.co.x *= k_; v.co.y *= k_
+        lg.data.materials.append(bark); lg.data.materials.append(ring)
+        for pl_ in lg.data.polygons:
+            if abs(pl_.normal.z) > 0.9: pl_.material_index = 1                  # 잘린 양 끝 = 나이테 (눕히기 전 위·아래 면)
+        bpy.ops.object.shade_smooth()
+        print(f"  통나무: 윗면 높이 {SEATZ:.2f}m")
     if s_ > 0.3 and opt("--의자", "1") == "그루터기":
         # 나무 그루터기 (사용자 2026-11-30 '나무 그루터기에 걸쳐 앉아 연주하는 장면'): 직접 만든 그루터기 — 울퉁불퉁한 둥근 몸통(나무껍질: 짙은 갈색 + 세로 결 + 굴곡),
         #   윗면은 잘린 나이테(밝은 나무색 + 동심원), 아래는 땅으로 퍼지는 뿌리 몇 개. 윗면 = 엉덩이 아래, 엉덩이 조금 뒤에
@@ -1028,7 +1055,7 @@ if "--꼬기단계" in a and not SIT:
             bpy.ops.mesh.primitive_cone_add(vertices=12, radius1=0.07, radius2=0.015, depth=dd.length, location=(top + bot) / 2); o_ = bpy.context.object; o_.name = "그루터기뿌리"
             o_.rotation_euler = dd.to_track_quat("Z", "Y").to_euler(); o_.data.materials.append(bark)
         print(f"  그루터기: 윗면 높이 {SEATZ:.2f}m")
-    if s_ > 0.5 and opt("--의자", "1") not in ("0", "그루터기"):
+    if s_ > 0.5 and opt("--의자", "1") not in ("0", "그루터기", "통나무"):
         # 둥근 연주용 의자 (직접 만듦): 앉는 판 위 = 엉덩관절 - --엉덩이두께, 엉덩이 아래 조금 뒤, 다리 4개 + 발 받침 고리
         bpy.ops.object.mode_set(mode="OBJECT")
         SEATZ = hipz - float(opt("--엉덩이두께", "0.08")); cy = (W("UpperLeg.L").y + W("UpperLeg.R").y) / 2 + 0.07
@@ -1049,7 +1076,7 @@ if "--꼬기단계" in a and not SIT:
         bpy.ops.object.mode_set(mode="OBJECT")
         G.matrix_world = mathutils.Matrix.Translation((0, 0, -drop)) @ G.matrix_world; bpy.context.view_layer.update()
         TT = float(opt("--허벅지두께", "0.065")); lift = -1.0
-        for sd in "LR":
+        for sd in ("R" if STRAIGHT else "LR"):                                 # 다리를 꼬지 않으면 오른 허벅지에만 얹음 (왼 허벅지까지 보면 기타가 떠 있었음)
             h_, k_ = W(f"UpperLeg.{sd}"), W(f"LowerLeg.{sd}"); ax_ = k_ - h_
             for x_, y_ in outline:
                 for zz in (-0.05, 0.0, 0.05):
