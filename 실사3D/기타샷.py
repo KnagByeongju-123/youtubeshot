@@ -3,7 +3,7 @@
    팔은 손목 목표점 + 팔꿈치 방향으로 두 마디 IK(직접 계산), 손은 손가락 방향·손바닥 방향을 맞추고 손가락 굽힘
    사용: .bpy_venv/bin/python -I 실사3D/기타샷.py <인물.glb> <결과폴더> [--크기 1080x1440] [--샘플 48] [--키 1.62] [--샷 전신,상반신] [--의상 3(아이보리 트위드)] [--손목꺾임 30]
          두 사람 합주: --영상 ... --카메라옆 ±0.8 --카메라뒤 5 --렌즈 50 --카메라봄 0.98 (사람마다 따로 찍어 합침)
-         영상: --영상 [--초 4] [--시작장 0 --끝장 96] [--오른손 스트로크|아르페지오] [--긁기 2.0(초당 왕복)] [--음 5(아르페지오 초당 음)] → 폴더/f0000.png …"""
+         영상: --영상 [--초 4] [--시작장 0 --끝장 96] [--오른손 스트로크|아르페지오] [--기타색 나무|선버스트|블랙] [--긁기 2.0(초당 왕복)] [--음 5(아르페지오 초당 음)] → 폴더/f0000.png …"""
 import bpy, sys, os, math, mathutils
 V = mathutils.Vector
 a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
@@ -381,6 +381,21 @@ def mat(name, col, rough=0.4, metal=0.0, coat=0.0, wood=None):
 M_TOP = mat("가문비앞판", (0.40, 0.19, 0.055), 0.6, coat=0.08, wood=((0.30, 0.13, 0.035), 40.0))
 M_TOP.node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = 0.15     # 앞판을 위로 눕히면 조명이 하얗게 비쳐 나뭇결이 바랬음
 M_SIDE = mat("로즈우드옆판", (0.07, 0.022, 0.008), 0.3, coat=0.6, wood=((0.035, 0.011, 0.004), 25.0))
+GCOL = opt("--기타색", "나무")          # 기타 색 (사용자 2026-11-30 '기타 색상도 느낌 있는 색상으로' → 선버스트·블랙)
+if GCOL == "블랙":                         # 무광에 가까운 검정(살짝 윤기), 옆판도 검정
+    M_TOP = mat("블랙앞판", (0.010, 0.010, 0.011), 0.42, coat=0.25); M_SIDE = mat("블랙옆판", (0.010, 0.010, 0.011), 0.38, coat=0.3)
+elif GCOL == "선버스트":                    # 빈티지 선버스트: 울림구멍 둘레는 호박색, 가장자리로 갈수록 붉은 갈색 → 거의 검은 갈색 (나뭇결은 살짝)
+    M_TOP = mat("선버스트앞판", (0.5, 0.25, 0.06), 0.45, coat=0.5); nt = M_TOP.node_tree; b_ = nt.nodes["Principled BSDF"]
+    tc = nt.nodes.new("ShaderNodeTexCoord"); mp = nt.nodes.new("ShaderNodeMapping"); mp.inputs["Location"].default_value = (-0.03, 0, 0); mp.inputs["Scale"].default_value = (1 / 0.27, 1 / 0.205, 1)
+    gr = nt.nodes.new("ShaderNodeTexGradient"); gr.gradient_type = "SPHERICAL"; cr = nt.nodes.new("ShaderNodeValToRGB"); el = cr.color_ramp.elements
+    el[0].position = 0.0; el[0].color = (0.018, 0.007, 0.003, 1); el[1].position = 0.62; el[1].color = (0.62, 0.33, 0.07, 1)
+    e2 = el.new(0.16); e2.color = (0.09, 0.025, 0.008, 1); e3 = el.new(0.36); e3.color = (0.36, 0.11, 0.025, 1)
+    wv = nt.nodes.new("ShaderNodeTexWave"); wv.wave_type = "BANDS"; wv.bands_direction = "Y"; wv.inputs["Scale"].default_value = 3.0; wv.inputs["Distortion"].default_value = 6.0
+    mp2 = nt.nodes.new("ShaderNodeMapping"); mp2.inputs["Scale"].default_value = (1.0, 40.0, 40.0); mx = nt.nodes.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.blend_type = "MULTIPLY"; mx.inputs["Factor"].default_value = 0.18
+    nt.links.new(tc.outputs["Object"], mp.inputs["Vector"]); nt.links.new(mp.outputs["Vector"], gr.inputs["Vector"]); nt.links.new(gr.outputs["Fac"], cr.inputs["Fac"])
+    nt.links.new(tc.outputs["Object"], mp2.inputs["Vector"]); nt.links.new(mp2.outputs["Vector"], wv.inputs["Vector"])
+    nt.links.new(cr.outputs["Color"], mx.inputs[6]); nt.links.new(wv.outputs["Color"], mx.inputs[7]); nt.links.new(mx.outputs[2], b_.inputs["Base Color"])
+    b_.inputs["Specular IOR Level"].default_value = 0.25
 M_NECK = mat("마호가니목", (0.15, 0.05, 0.016), 0.35, coat=0.4, wood=((0.10, 0.032, 0.01), 30.0))
 M_FB = mat("흑단지판", (0.012, 0.007, 0.005), 0.6)
 M_BLACK = mat("울림구멍", (0.004, 0.003, 0.003), 0.9); M_CREAM = mat("상아", (0.80, 0.74, 0.60), 0.35); M_ROS = mat("로제트", (0.04, 0.018, 0.008), 0.4)
