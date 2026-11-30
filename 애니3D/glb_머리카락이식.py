@@ -3,7 +3,7 @@
    2) 줄 모델에서 머리카락 점 = 그림 색이 어둡고(밝기 < --어둠) 남색 옷이 아닌(파란 기 + 채도 큰 것 뺌) 점, 높이는 가슴 뼈 − --아래 m 위
       그 점만으로 된 면을 'Hair_Graft' 부품(그림째, 뼈 무게는 같은 이름 뼈로)으로 붙임. 머리 가운데에서 --부풀림 배로 살짝 키워 받을 모델 머리(그려진 머리)를 덮음
    3) 받을 모델의 머리카락 조각(재질 이름에 opacity·hair)은 지움 (--원래머리 남김 이면 그대로)
-   사용: python 애니3D/glb_머리카락이식.py <줄 모델.glb> <받을 모델.glb> <결과.glb> [--크기 0.949] [--목 0.02] [--부풀림 1.03] [--어둠 0.22] [--아래 0.25] [--색맞춤 함|안함] [--앞머리밝게 1.5] [--뒤어둡게 0]"""
+   사용: python 애니3D/glb_머리카락이식.py <줄 모델.glb> <받을 모델.glb> <결과.glb> [--크기 0.949] [--목 0.02] [--부풀림 1.03] [--어둠 0.22] [--아래 0.25] [--색맞춤 함|안함] [--앞머리밝게 1.5] [--골드 0.3(연한 금빛 섞는 정도)] [--뒤어둡게 0]"""
 import sys, os, io; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from glbio import *
 from PIL import Image
 a = sys.argv[1:]
@@ -11,7 +11,7 @@ def opt(k, d):
     if k in a: i = a.index(k); x = a[i + 1]; del a[i:i + 2]; return x
     return d
 SIZE, NECK, INF = float(opt("--크기", "0.949")), float(opt("--목", "0.02")), float(opt("--부풀림", "1.03"))
-DARK, LOW = float(opt("--어둠", "0.22")), float(opt("--아래", "0.25")); KEEP = opt("--원래머리", "지움"); LIGHT = float(opt("--앞머리밝게", "1.5")); BACKD = float(opt("--뒤어둡게", "0")); CMATCH = opt("--색맞춤", "함")
+DARK, LOW = float(opt("--어둠", "0.22")), float(opt("--아래", "0.25")); KEEP = opt("--원래머리", "지움"); LIGHT = float(opt("--앞머리밝게", "1.5")); GOLD = float(opt("--골드", "0")); BACKD = float(opt("--뒤어둡게", "0")); CMATCH = opt("--색맞춤", "함")
 srcf, dstf, outf = a
 def skin_info(j, v):
     sk = j["skins"][0]; names = [j["nodes"][q]["name"] for q in sk["joints"]]
@@ -77,7 +77,7 @@ if CMATCH == "함":
             HEADMAT = mt_; im_ = Bj["images"][Bj["textures"][mt_["pbrMetallicRoughness"]["baseColorTexture"]["index"]]["source"]]
             HX = np.asarray(Image.open(io.BytesIO(Bv[im_["bufferView"]])).convert("RGB")).astype(np.float32) / 255; hh, ww = HX.shape[:2]
             hm_ = hairmask(HX, True); hm_[int(hh * 0.62):, : int(ww * 0.42)] = False            # 그림 왼쪽 아래(눈알·입속)는 뺌
-            rc = np.median(HX[hm_], 0); tc = np.clip(rc * LIGHT, 0, 1)
+            rc = np.median(HX[hm_], 0); tc = np.clip(rc * LIGHT, 0, 1); tc = tc * (1 - GOLD) + np.array([0.80, 0.63, 0.36]) * GOLD   # 연한 금빛 섞기 (사용자 2026-11-30 '앞머리 연한 골드 조금 추가해서 뒷머리와 색상 맞춰 줘')
             HX = paint(HX, hm_, tc); b_ = io.BytesIO(); Image.fromarray((HX * 255).astype(np.uint8)).save(b_, "JPEG", quality=92)
             Bv.append(b_.getvalue()); Bj["bufferViews"].append({"buffer": 0, "byteLength": len(Bv[-1])})
             Bj["images"].append({"name": "Head_HairColor", "mimeType": "image/jpeg", "bufferView": len(Bj["bufferViews"]) - 1})
