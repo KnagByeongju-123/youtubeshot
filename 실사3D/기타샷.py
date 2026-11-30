@@ -948,7 +948,9 @@ def apply_cam(loc, tgt, lens, fst):
     cam.location = loc; cam.data.lens = lens; q_ = (tgt - loc).to_track_quat("-Z", "Y")
     if ROLL[0]: q_ = q_ @ mathutils.Quaternion(V((0, 0, 1)), ROLL[0])
     cam.rotation_euler = q_.to_euler()
-    cam.data.dof.use_dof = True; cam.data.dof.focus_distance = (tgt - loc).length; cam.data.dof.aperture_fstop = fst
+    # 초점은 주인공 얼굴, 배경은 흐리게 (사용자 2026-11-30 '배경은 아웃포커싱으로 조금 흐리게, 초점은 주인공 얼굴') — --조리개 로 흐림 세기(작을수록 흐림)
+    cam.data.dof.use_dof = True; cam.data.dof.focus_distance = (W("Head") + V((0, -0.06, 0.08)) - loc).length if "--초점보는곳" not in a else (tgt - loc).length
+    cam.data.dof.aperture_fstop = float(opt("--조리개", str(fst)))
 # ── 걷기·들썩임 (사용자 2026-11-29 샹송 편 '조금씩 부드럽게 걸어가는 장면도 괜찮고 기타를 상하로 조금씩 움직이는 것도 좋을 듯')
 #   --걷기 "5-14,30-40": 그 초 구간에 앞(카메라 정면 쪽)으로 천천히 걸음(1초 동안 천천히 출발·멈춤, --걸음빠르기 m/s, --보폭 m)
 #   발은 디딘 자리에 붙어 있고(미끄러지지 않게) 다른 발이 들려 앞으로 — 다리는 두 마디 IK. 몸·기타·끈·카메라가 같이 옮겨 감
@@ -1195,4 +1197,6 @@ for shot in SHOTS:
     else: continue
     cam.location = V(cam.location) + OFF_; tgt = tgt + OFF_
     cam.rotation_euler = (tgt - cam.location).to_track_quat("-Z", "Y").to_euler()
+    if "--조리개" in a:                                                 # 정지 샷도 얼굴에 초점, 배경 흐림
+        cam.data.dof.use_dof = True; cam.data.dof.focus_distance = (W("Head") + V((0, -0.06, 0.08)) - cam.location).length; cam.data.dof.aperture_fstop = float(opt("--조리개", "2.8"))
     sc.render.filepath = os.path.join(os.path.abspath(folder), f"기타_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", sc.render.filepath)
