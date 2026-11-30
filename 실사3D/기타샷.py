@@ -219,11 +219,11 @@ if SKIN != 1.0:
         img.pixels.foreach_set(px.reshape(-1)); img.update(); print(f"  피부 {img.name}: {skin.mean() * 100:.0f}% 를 {SKIN} 배로")
 sc.view_settings.exposure = float(opt("--노출", "-0.3"))
 roots = [o for o in objs if o.parent is None]; bpy.context.view_layer.update()
-zs = [(o.matrix_world @ V(c)).z for o in objs if o.type == "MESH" for c in o.bound_box]
+zs = [(o.matrix_world @ V(c)).z for o in objs if o.type == "MESH" and not o.name.startswith("Icosphere") for c in o.bound_box]   # 숨은 공(Icosphere)은 빼고 — 여자아나운서2 는 공이 사람보다 커서 키가 잘못 맞춰졌음
 s_ = HEIGHT / (max(zs) - min(zs))
 for r in roots: r.scale = r.scale * s_; r.location = r.location * s_
 bpy.context.view_layer.update()
-zs = [(o.matrix_world @ V(c)).z for o in objs if o.type == "MESH" for c in o.bound_box]
+zs = [(o.matrix_world @ V(c)).z for o in objs if o.type == "MESH" and not o.name.startswith("Icosphere") for c in o.bound_box]   # 숨은 공(Icosphere)은 빼고 — 여자아나운서2 는 공이 사람보다 커서 키가 잘못 맞춰졌음
 for r in roots: r.location.z -= min(zs)
 bpy.context.view_layer.update()
 def area(name, loc, power, size, aim=(0, 0, 1.1), color=(1, 1, 1)):
@@ -351,7 +351,7 @@ else:
 import numpy as np
 dg = bpy.context.evaluated_depsgraph_get(); BODY = []; FLOOR0 = 9.0
 for o in objs:
-    if o.type != "MESH": continue
+    if o.type != "MESH" or o.name.startswith("Icosphere"): continue
     me = o.evaluated_get(dg).to_mesh(); mw = np.array(o.matrix_world); co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", co)
     co = co.reshape(-1, 3) @ mw[:3, :3].T + mw[:3, 3]; FLOOR0 = min(FLOOR0, float(co[:, 2].min())); BODY.append(co[(co[:, 2] > 0.6) & (co[:, 2] < 1.6) & (np.abs(co[:, 0]) < 0.35)])
     o.evaluated_get(dg).to_mesh_clear()
