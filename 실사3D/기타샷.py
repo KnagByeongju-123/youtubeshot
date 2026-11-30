@@ -247,12 +247,31 @@ if opt("--조명", "렘브란트") == "무대":
     area("무대보조", (1.9, -2.2, 1.3), SPW * 0.012, 2.0, aim=(0, 0, 1.3), color=(0.9, 0.94, 1.0))
     bpy.ops.mesh.primitive_plane_add(size=16, location=(0, 0, 0)); fl_ = bpy.context.object; fm_ = bpy.data.materials.new("무대바닥"); fm_.use_nodes = True
     fb_ = fm_.node_tree.nodes["Principled BSDF"]; fb_.inputs["Base Color"].default_value = (0.035, 0.03, 0.028, 1); fb_.inputs["Roughness"].default_value = float(opt("--바닥거칠기", "0.35"))   # 배경벽 앞에선 0.85 (반짝이는 바닥에 벽 그림이 비쳐 소용돌이 얼룩처럼 보였음); fl_.data.materials.append(fm_)
+    if opt("--무대바닥", "") == "마루":                               # 한옥 마루처럼 짙은 나무 널판 (사용자 2026-11-30 '고급스럽게', 한옥마을 배경)
+        nt_f = fm_.node_tree; tcf = nt_f.nodes.new("ShaderNodeTexCoord"); mpf = nt_f.nodes.new("ShaderNodeMapping"); mpf.inputs["Scale"].default_value = (0.8, 6.0, 1.0)
+        bk = nt_f.nodes.new("ShaderNodeTexBrick"); bk.inputs["Color1"].default_value = (0.16, 0.075, 0.03, 1); bk.inputs["Color2"].default_value = (0.11, 0.05, 0.02, 1)
+        bk.inputs["Mortar"].default_value = (0.02, 0.01, 0.005, 1); bk.inputs["Mortar Size"].default_value = 0.008; bk.inputs["Brick Width"].default_value = 1.6; bk.inputs["Row Height"].default_value = 0.5; bk.offset = 0.37
+        wvf = nt_f.nodes.new("ShaderNodeTexWave"); wvf.wave_type = "BANDS"; wvf.bands_direction = "X"; wvf.inputs["Scale"].default_value = 2.0; wvf.inputs["Distortion"].default_value = 8.0
+        mxf = nt_f.nodes.new("ShaderNodeMix"); mxf.data_type = "RGBA"; mxf.blend_type = "MULTIPLY"; mxf.inputs["Factor"].default_value = 0.25
+        nt_f.links.new(tcf.outputs["Object"], mpf.inputs["Vector"]); nt_f.links.new(mpf.outputs["Vector"], bk.inputs["Vector"]); nt_f.links.new(mpf.outputs["Vector"], wvf.inputs["Vector"])
+        nt_f.links.new(bk.outputs["Color"], mxf.inputs[6]); nt_f.links.new(wvf.outputs["Color"], mxf.inputs[7]); nt_f.links.new(mxf.outputs[2], fb_.inputs["Base Color"])
+        fb_.inputs["Roughness"].default_value = float(opt("--바닥거칠기", "0.8")); fb_.inputs["Specular IOR Level"].default_value = 0.2   # 반질하면 밝은 배경이 거울처럼 비쳤음
+    if "--카메라옆" in a: fl_.location.x += float(opt("--카메라옆", "0"))   # 바닥 무늬도 카메라와 같이 (합친 이음매 막기)
     if opt("--안개", "0.012") != "0":
         bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 2.5)); fog = bpy.context.object; fog.scale = (9, 9, 5); fog.name = "안개"
         vm = bpy.data.materials.new("안개"); vm.use_nodes = True; nt_ = vm.node_tree; nt_.nodes.remove(nt_.nodes["Principled BSDF"])
         pv = nt_.nodes.new("ShaderNodeVolumePrincipled"); pv.inputs["Density"].default_value = float(opt("--안개", "0.012")); pv.inputs["Anisotropy"].default_value = 0.45
         nt_.links.new(pv.outputs[0], nt_.nodes["Material Output"].inputs["Volume"]); fog.data.materials.append(vm)
         sc.cycles.volume_step_rate = 4.0; sc.cycles.volume_max_steps = 64
+if "--무대배경" in a:
+    # 무대 뒤에 세운 평평한 배경막 (사용자 2026-11-30 '가을 배경이 낫겠어, 무대 배경처럼 세워줘'): 마루 무대 끝(--막거리 m 뒤)에 그림 한 장을 똑바로 세움,
+    #   너비 --막너비 m(높이는 그림 비율), 바닥에 붙여 세움. 스스로 은은히 빛나고(--막빛) 조명도 받음. --카메라옆 만큼 함께 옮김(사람마다 따로 찍어 합쳐도 같은 자리)
+    _bi = bpy.data.images.load(os.path.abspath(opt("--무대배경", ""))); BW_ = float(opt("--막너비", "6.6")); BH_ = BW_ * _bi.size[1] / _bi.size[0]; BY_ = float(opt("--막거리", "2.5"))
+    bpy.ops.mesh.primitive_plane_add(size=1, location=(float(opt("--카메라옆", "0")), BY_, BH_ / 2 + float(opt("--막높이", "0")))); bd_ = bpy.context.object; bd_.name = "배경막"
+    bd_.rotation_euler = (math.pi / 2, 0, 0); bd_.scale = (BW_, BH_, 1); bd_.visible_shadow = False
+    bm_m = bpy.data.materials.new("배경막"); bm_m.use_nodes = True; nb = bm_m.node_tree; pb_ = nb.nodes["Principled BSDF"]; ti_b = nb.nodes.new("ShaderNodeTexImage"); ti_b.image = _bi; ti_b.extension = "EXTEND"
+    nb.links.new(ti_b.outputs["Color"], pb_.inputs["Base Color"]); nb.links.new(ti_b.outputs["Color"], pb_.inputs["Emission Color"]); pb_.inputs["Emission Strength"].default_value = float(opt("--막빛", "0.9")); pb_.inputs["Roughness"].default_value = 0.9
+    bd_.data.materials.append(bm_m)
 if "--배경벽" in a:
     # 주인공을 빙 둘러싼 반투명 그림 벽 (사용자 2026-11-29 '위스키다르 가는 길처럼 주인공 주변에 벽으로 반투명 그림이 둘러 있는')
     #   둥근 벽(반지름 --벽반지름 2.4m, 높이 3m)에 그림을 --벽반복 3 번 이어 붙임, 어둠 속에서 은은하게 빛나고(--벽빛) 반쯤 비침(--벽불투명 0.45)
@@ -296,7 +315,7 @@ if "--배경벽" in a:
     for o_, i_ in ((ti.outputs["Color"], em.inputs["Color"]), (ti.outputs["Color"], df.inputs["Color"]), (em.outputs[0], ad.inputs[0]), (df.outputs[0], ad.inputs[1]),
                    (tr.outputs[0], mx.inputs[1]), (ad.outputs[0], mx.inputs[2]), (mx.outputs[0], nt_.nodes["Material Output"].inputs["Surface"])): nt_.links.new(o_, i_)
     wall.data.materials.append(wm_); wall.visible_shadow = False
-    if ARCW:
+    if ARCW and opt("--벽바닥", "그림") != "없음":                       # --벽바닥 없음: 비춘 그림 바닥 대신 무대 바닥(--무대바닥 마루) — 두 사람 합주에서 바닥 그림 조각이 얼룩·이음매로 보였음
         # 바닥 = 벽 그림을 눈 위치에서 비춘 것 (벽 아래 그림 속 풀밭이 발밑까지 이어짐, 그림자도 받음) — 그림자만 받는 판은 벽을 가려 바닥이 검게 나왔음
         EYE = float(opt("--눈높이", "1.35"))
         bpy.ops.mesh.primitive_circle_add(vertices=96, radius=WR * 0.995, fill_type="NGON", location=(0, 0, 0)); fd = bpy.context.object; fd.name = "Plane"

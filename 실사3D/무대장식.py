@@ -21,7 +21,7 @@ def _lantern_mat():
     mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs["From Min"].default_value = -0.13; mr.inputs["From Max"].default_value = 0.13
     wv = nt.nodes.new("ShaderNodeTexWave"); wv.inputs["Scale"].default_value = 14.0; wv.bands_direction = "Z"; wv.inputs["Distortion"].default_value = 0.6
     mx = nt.nodes.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.blend_type = "MULTIPLY"; mx.inputs["Factor"].default_value = 0.22
-    em = nt.nodes.new("ShaderNodeEmission"); em.inputs["Strength"].default_value = 1.8
+    em = nt.nodes.new("ShaderNodeEmission"); em.inputs["Strength"].default_value = 1.6
     df = nt.nodes.new("ShaderNodeBsdfDiffuse"); ad = nt.nodes.new("ShaderNodeAddShader")
     nt.links.new(tc.outputs["Object"], sep.inputs[0]); nt.links.new(sep.outputs["Z"], mr.inputs["Value"]); nt.links.new(mr.outputs["Result"], cr.inputs["Fac"])
     nt.links.new(tc.outputs["Object"], wv.inputs["Vector"]); nt.links.new(cr.outputs["Color"], mx.inputs[6]); nt.links.new(wv.outputs["Color"], mx.inputs[7])
@@ -81,8 +81,9 @@ def _holo_mat(img_path, strength=1.6):
     return m
 def setup(sc, dx=0.0, n_lantern=12, n_holo=6, folder="/tmp", seed=5):
     rng = np.random.default_rng(seed)
-    mats = {"비단": _lantern_mat(), "테": bpy.data.materials.new("초롱테"), "술": _emis_mat("초롱술", (0.8, 0.05, 0.05), 0.6)}
-    mats["테"].use_nodes = True; mats["테"].node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.02, 0.012, 0.008, 1)
+    mats = {"비단": _lantern_mat(), "테": bpy.data.materials.new("초롱테"), "술": _emis_mat("초롱술", (0.7, 0.04, 0.04), 0.4)}
+    mats["테"].use_nodes = True; _b = mats["테"].node_tree.nodes["Principled BSDF"]   # 금빛 테 (사용자 2026-11-30 '고급스럽게')
+    _b.inputs["Base Color"].default_value = (0.83, 0.62, 0.28, 1); _b.inputs["Metallic"].default_value = 1.0; _b.inputs["Roughness"].default_value = 0.3
     # 자리: (x, y(+ 뒤), z) — 사람 자리 x ±0.8, 얼굴 높이 1.3~1.6 은 사람 근처(|x∓0.8|<0.45, y<0.6)에 두지 않음
     spots = []
     tries = 0
