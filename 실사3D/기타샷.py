@@ -977,10 +977,11 @@ if "--꼬기단계" in a and not SIT:
     if STRAIGHT:
         # 다리 꼬지 않기 (사용자 2026-11-30 '다리를 꼬지 않고 테스트하면 어때?'): 두 무릎을 조금 벌리고, 오른발은 의자 발받침 고리에 올려 오른 허벅지가 살짝 올라감(기타를 받침)
         ALR = AL + math.radians(float(opt("--오른허벅지더", "8")) * s_); TKR = TK + math.radians(float(opt("--오른무릎더", "25")) * s_)
-        SPR = float(opt("--무릎벌림비", "0.10")); aim("UpperLeg.R", "LowerLeg.R", V((-SPR * math.sin(ALR), -math.sin(ALR), -math.cos(ALR)))); bpy.context.view_layer.update()
-        aim("LowerLeg.R", "Foot.R", V((-0.02, -math.sin(ALR - TKR), -math.cos(ALR - TKR)))); bpy.context.view_layer.update()
-        aim("UpperLeg.L", "LowerLeg.L", V((SPR * math.sin(AL), -math.sin(AL), -math.cos(AL)))); bpy.context.view_layer.update()
-        aim("LowerLeg.L", "Foot.L", V((0.02, -math.sin(AL - TK), -math.cos(AL - TK)))); bpy.context.view_layer.update()
+        SPR = float(opt("--무릎벌림비", "0.10")); SLT = float(opt("--다리기울기", "0"))       # 다리기울기: 두 다리를 함께 한쪽(+ = 인물 왼쪽)으로 비스듬히 모음 (사용자 2026-11-30 '다리는 다소곳이 모으는 게')
+        aim("UpperLeg.R", "LowerLeg.R", V((-SPR * math.sin(ALR) + SLT, -math.sin(ALR), -math.cos(ALR)))); bpy.context.view_layer.update()
+        aim("LowerLeg.R", "Foot.R", V((-0.02 + 1.6 * SLT, -math.sin(ALR - TKR), -math.cos(ALR - TKR)))); bpy.context.view_layer.update()
+        aim("UpperLeg.L", "LowerLeg.L", V((SPR * math.sin(AL) + SLT, -math.sin(AL), -math.cos(AL)))); bpy.context.view_layer.update()
+        aim("LowerLeg.L", "Foot.L", V((0.02 + 1.6 * SLT, -math.sin(AL - TK), -math.cos(AL - TK)))); bpy.context.view_layer.update()
     if not STRAIGHT:
         kR_stand = hR + V((0.06, -0.06, -1.0)).normalized() * lt
         kR_sit = kL + V((float(opt("--꼬기옆", "0.02")), -0.03, float(opt("--꼬기높이", "0.15"))))
