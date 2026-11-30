@@ -272,7 +272,9 @@ if "--무대배경" in a:
     bm_m = bpy.data.materials.new("배경막"); bm_m.use_nodes = True; nb = bm_m.node_tree; pb_ = nb.nodes["Principled BSDF"]; ti_b = nb.nodes.new("ShaderNodeTexImage"); ti_b.image = _bi; ti_b.extension = "EXTEND"
     hs_b = nb.nodes.new("ShaderNodeHueSaturation"); hs_b.inputs["Saturation"].default_value = float(opt("--막채도", "0.7")); hs_b.inputs["Value"].default_value = float(opt("--막밝기", "0.85"))   # 배경이 너무 진했음 (사용자 2026-11-30)
     nb.links.new(ti_b.outputs["Color"], hs_b.inputs["Color"])
-    nb.links.new(hs_b.outputs["Color"], pb_.inputs["Base Color"]); nb.links.new(hs_b.outputs["Color"], pb_.inputs["Emission Color"]); pb_.inputs["Emission Strength"].default_value = float(opt("--막빛", "0.6")); pb_.inputs["Roughness"].default_value = 0.9
+    fd_b = nb.nodes.new("ShaderNodeMix"); fd_b.data_type = "RGBA"; fd_b.inputs["Factor"].default_value = float(opt("--막바램", "0"))   # 빛바랜 느낌: 옅은 미색을 섞음 (사용자 2026-11-30 '빛바랜 느낌, 연한 색')
+    fd_b.inputs[7].default_value = (0.80, 0.76, 0.70, 1); nb.links.new(hs_b.outputs["Color"], fd_b.inputs[6])
+    nb.links.new(fd_b.outputs[2], pb_.inputs["Base Color"]); nb.links.new(fd_b.outputs[2], pb_.inputs["Emission Color"]); pb_.inputs["Emission Strength"].default_value = float(opt("--막빛", "0.6")); pb_.inputs["Roughness"].default_value = 0.9
     if float(opt("--막불투명", "1")) < 1:                            # 반쯤 비치게 (사용자 2026-11-30 '불투명도를 조절해서') — 뒤의 어두운 무대와 섞임
         tr_b = nb.nodes.new("ShaderNodeBsdfTransparent"); mx_b = nb.nodes.new("ShaderNodeMixShader"); mx_b.inputs["Fac"].default_value = float(opt("--막불투명", "1"))
         out_b = nb.nodes["Material Output"]; nb.links.new(tr_b.outputs[0], mx_b.inputs[1]); nb.links.new(pb_.outputs[0], mx_b.inputs[2]); nb.links.new(mx_b.outputs[0], out_b.inputs["Surface"])
