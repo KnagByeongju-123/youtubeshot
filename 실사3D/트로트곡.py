@@ -34,10 +34,11 @@ def guitar(m, dur, vol, bright=0.5, vib=0.0):
         r = 2 ** (vib * np.clip((t - 0.2) / 0.3, 0, 1) * np.sin(2 * np.pi * 5.5 * t) / 12); pos = np.clip(np.cumsum(r) - r[0], 0, len(y) - 1); y = np.interp(pos, np.arange(len(y)), y)
     return y * env(t, dur + 0.05, 0.002, 0.06) * vol
 def bassg(m, dur, vol):
-    """베이스기타: 굵은 줄 튕김(카플러스-스트롱, 어둡게·오래) + 낮은 사인으로 몸통 — 손가락으로 뜯는 소리"""
-    y = ks(hz(m), dur + 0.08, 0.25, 0.9985); t = np.arange(len(y)) / SR
-    body = np.sin(2 * np.pi * hz(m) * t) * np.exp(-t / 0.6)
-    return (0.55 * y + 0.75 * body) * env(t, dur + 0.08, 0.004, 0.07) * vol
+    """부드러운 베이스기타 (사용자 2026-11-30 '베이스 기타 잡음이 좀 들림 — 부드러운 베이스 음'): 줄 튕김 잡음(카플러스-스트롱)을 빼고
+       맑은 바탕음 + 약한 2·3배음(배음은 더 빨리 잦아듦), 시작 12ms 를 부드럽게, 손가락으로 둥글게 뜯은 소리"""
+    n = int((dur + 0.1) * SR); t = np.arange(n) / SR; ph = 2 * np.pi * hz(m) * t
+    y = np.sin(ph) * np.exp(-t / 0.9) + 0.28 * np.sin(2 * ph) * np.exp(-t / 0.35) + 0.08 * np.sin(3 * ph) * np.exp(-t / 0.2)
+    return y * env(t, dur + 0.1, 0.012, 0.09) * vol
 def kick(vol):
     t = np.arange(int(0.25 * SR)) / SR; return np.sin(2 * np.pi * (55 + 90 * np.exp(-t / 0.03)) * t) * np.exp(-t / 0.12) * vol
 def snare(vol):
