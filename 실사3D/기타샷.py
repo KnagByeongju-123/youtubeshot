@@ -944,10 +944,19 @@ if "--꼬기단계" in a and not SIT:
     aim("LowerLeg.L", "Foot.L", V((0.0, -math.sin(AL - TK), -math.cos(AL - TK)))); bpy.context.view_layer.update()
     # 오른 다리: 서서는 왼발 앞쪽으로 엇갈려 딛고, 앉을수록 오른 무릎이 왼 무릎 위로(--꼬기높이 m) 올라가 감싸듯 넘어감
     kL = W("LowerLeg.L"); hR = W("UpperLeg.R"); lt = (W("LowerLeg.R") - hR).length
-    kR_stand = hR + V((0.06, -0.06, -1.0)).normalized() * lt
-    kR_sit = kL + V((float(opt("--꼬기옆", "0.02")), -0.03, float(opt("--꼬기높이", "0.15"))))
-    kR = kR_stand.lerp(kR_sit, s_); aim("UpperLeg.R", "LowerLeg.R", kR - hR); bpy.context.view_layer.update()
-    sh = V((0.04 + 0.26 * s_, -math.sin(AL - TK) - 0.35 * s_, -math.cos(AL - TK))); aim("LowerLeg.R", "Foot.R", sh); bpy.context.view_layer.update()
+    STRAIGHT = opt("--앉기모양", "꼬기") == "바로"
+    if STRAIGHT:
+        # 다리 꼬지 않기 (사용자 2026-11-30 '다리를 꼬지 않고 테스트하면 어때?'): 두 무릎을 조금 벌리고, 오른발은 의자 발받침 고리에 올려 오른 허벅지가 살짝 올라감(기타를 받침)
+        ALR = AL + math.radians(float(opt("--오른허벅지더", "8")) * s_); TKR = TK + math.radians(float(opt("--오른무릎더", "25")) * s_)
+        aim("UpperLeg.R", "LowerLeg.R", V((-0.10 * math.sin(ALR), -math.sin(ALR), -math.cos(ALR)))); bpy.context.view_layer.update()
+        aim("LowerLeg.R", "Foot.R", V((-0.02, -math.sin(ALR - TKR), -math.cos(ALR - TKR)))); bpy.context.view_layer.update()
+        aim("UpperLeg.L", "LowerLeg.L", V((0.10 * math.sin(AL), -math.sin(AL), -math.cos(AL)))); bpy.context.view_layer.update()
+        aim("LowerLeg.L", "Foot.L", V((0.02, -math.sin(AL - TK), -math.cos(AL - TK)))); bpy.context.view_layer.update()
+    if not STRAIGHT:
+        kR_stand = hR + V((0.06, -0.06, -1.0)).normalized() * lt
+        kR_sit = kL + V((float(opt("--꼬기옆", "0.02")), -0.03, float(opt("--꼬기높이", "0.15"))))
+        kR = kR_stand.lerp(kR_sit, s_); aim("UpperLeg.R", "LowerLeg.R", kR - hR); bpy.context.view_layer.update()
+        sh = V((0.04 + 0.26 * s_, -math.sin(AL - TK) - 0.35 * s_, -math.cos(AL - TK))); aim("LowerLeg.R", "Foot.R", sh); bpy.context.view_layer.update()
     for sd in "LR":                                                             # 발은 땅과 나란히(앉으면 오른발은 발끝을 살짝 내림)
         pass
     drop = W("Foot.L").z - zL0
