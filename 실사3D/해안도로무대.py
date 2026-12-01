@@ -193,7 +193,7 @@ def build(sc, opt, bg_rot=0.0, hdr=None):
     if hdr and os.path.exists(hdr):
         d = sun_from_hdr(hdr, bg_rot)
         sl = bpy.data.objects.new("해", bpy.data.lights.new("해", "SUN")); sc.collection.objects.link(sl)
-        sl.data.energy = float(opt("--해세기", "3.0")); sl.data.angle = math.radians(1.2); sl.data.color = (1.0, 0.78, 0.55)
+        EVN = float(opt("--저녁", "0")); sl.data.energy = float(opt("--해세기", "3.0")) * (1 + 0.6 * EVN); sl.data.angle = math.radians(1.2); sl.data.color = (1.0, 0.78 - 0.33 * EVN, 0.55 - 0.4 * EVN)   # 노을(--저녁)이면 해가 붉고 세게
         sl.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
         print(f"  무대 해 방향 {tuple(round(c, 2) for c in d)} (높이 {math.degrees(math.asin(d.z)):.1f}°)")
     print("  무대: 해안도로 (도로 900m, 절벽·덤불, 바다 쪽 낭떠러지, 장애물)")
