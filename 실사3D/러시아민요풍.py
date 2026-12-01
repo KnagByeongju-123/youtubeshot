@@ -1,4 +1,5 @@
 """러시아 민요풍 연주곡 (직접 지은 오리지널, 사용자 2026-12-01 '러시아 민요풍 연주곡 먼저 mp3로')
+   기본 편성 = 기타 + 아코디언(사용자 2026-12-01 '악기를 기타와 아코디언으로 다시 편성' — 4번 기타·1번 아코디언 영상용), --편성 발랄라이카 = 첫 판
    발랄라이카(세모 몸통 세 줄 악기: 가늘고 밝은 줄 소리, 긴 음은 빠르게 떨어 치는 트레몰로) + 바얀(러시아 버튼 아코디언: 리드가 덜 어긋난 맑은 소리) + 콘트라베이스 발랄라이카
    짜임: 전주(바얀 화음, 느리게) 2 → 노래(가 단조 4/4, 72 BPM, 발랄라이카 트레몰로 가락 + 바얀 화음) 8 →
          춤(2/4, 쿵-짝) 16마디를 세 번, 점점 빨라짐(104 → 132 → 168 BPM, 마지막엔 바얀이 가락을 겹침) → 끝 '쾅-쾅'
@@ -37,6 +38,9 @@ def bayan(m, dur, vol, bright=0.62):
         ph = 2 * np.pi * np.cumsum(hz(m) * (1 + det) * np.ones(n)) / SR
         for k in range(1, 7): s = s + np.sin(k * ph) * (bright ** (k - 1)) / k
     return s * (0.85 + 0.15 * np.sin(np.pi * np.clip(t / max(dur, 1e-3), 0, 1))) * env(t, dur, 0.04, 0.08) * vol / 2
+def guitar(m, dur, vol, bright=0.45):                                       # 통기타 (줄 튕김)
+    y = ks(hz(m), dur + 0.05, bright, 0.996); t = np.arange(len(y)) / SR; return y * env(t, dur + 0.05, 0.014 if m < 57 else 0.005, 0.09) * vol
+GA = "--편성" not in a or a[a.index("--편성") + 1] != "발랄라이카"                # 기본 = 기타 + 아코디언 (사용자 2026-12-01 '악기를 기타와 아코디언으로 다시 편성'), --편성 발랄라이카 = 첫 판
 def cbass(m, dur, vol):                                                     # 콘트라베이스 발랄라이카(낮고 둥근 튕김)
     y = ks(hz(m), dur + 0.05, 0.3, 0.997); t = np.arange(len(y)) / SR; return y * env(t, dur + 0.05, 0.012, 0.1) * vol
 CH = {"Am": [45, 57, 60, 64], "Dm": [38, 57, 62, 65], "E7": [40, 56, 59, 62], "C": [48, 55, 60, 64], "F": [41, 57, 60, 65], "G7": [43, 53, 59, 62]}
@@ -59,7 +63,38 @@ def put(sig, t, pan=0.0):
     i = int(t * SR)
     if i >= N or i < 0: return
     n = min(len(sig), N - i); L[i:i + n] += sig[:n] * (1 - pan); R[i:i + n] += sig[:n] * (1 + pan)
+def play_ga(b, cn, mel, kind, bpm, beats, t0):
+    """기타 + 아코디언 편성: 노래 = 아코디언이 가락(숨 쉬듯 부풂), 기타는 손가락 아르페지오 / 춤 = 기타가 쿵(베이스)-짝(화음 긁기), 아코디언이 가락,
+       마지막 판은 기타도 가락을 한 옥타브 위로 겹침 / 끝 = 둘이 함께 '쾅-쾅'"""
+    BT = 60 / bpm; E = BT / 2; ch = CH[cn]; hum = lambda: 0.005 * rng.random(); low = ch[0] + (12 if ch[0] < 40 else 0)
+    gch = [low] + [m - 12 if m > 62 else m for m in ch[1:]] + [ch[-1]]
+    if kind == "intro":
+        for j, m in enumerate(ch): put(bayan(m + (12 if j == 0 else 0), beats * BT * 1.05, 0.2 if j else 0.16), t0 + j * 0.03, -0.25)
+        for k, ix in enumerate([0, 1, 2, 3, 4, 3, 2, 1]): put(guitar(gch[ix], E * 3, 0.26 if ix == 0 else 0.15), t0 + k * E + hum(), 0.3)
+    elif kind == "song":
+        for k, ix in enumerate([0, 2, 3, 4, 1, 2, 3, 4]): put(guitar(gch[ix], E * 3, 0.28 if ix <= 1 else 0.15), t0 + k * E + hum(), 0.3)
+    elif kind.startswith("dance"):
+        lvl = int(kind[-1])
+        put(guitar(low, BT * 0.9, 0.34), t0 + hum(), 0.25); put(guitar(low + (7 if low < 50 else -5), BT * 0.9, 0.30), t0 + BT + hum(), 0.25)
+        for bt in (0.5, 1.5):
+            for j, m in enumerate(gch[1:]): put(guitar(m, BT * 0.35, 0.10 + 0.02 * lvl, 0.55), t0 + bt * BT + j * 0.007, 0.3)
+            for m in ch[1:]: put(bayan(m - 12, BT * 0.3, 0.05 + 0.015 * lvl), t0 + bt * BT, -0.25)
+    else:
+        last = b == len(BARS) - 1
+        for j, m in enumerate(gch): put(guitar(m, 1.8 if last else 0.3, 0.24, 0.55), t0 + j * 0.01, 0.3)
+        for m in ch: put(bayan(m + 12, 1.8 if last else 0.3, 0.18), t0, -0.25)
+    t = t0
+    for m, d in mel:
+        dd = d * E
+        if m is not None:
+            if kind == "song": put(bayan(m, dd * 1.02, 0.34), t, -0.2)
+            elif kind.startswith("dance"):
+                lvl = int(kind[-1]); put(bayan(m, dd * 0.92, 0.30 + 0.03 * lvl), t, -0.2)
+                if lvl == 2: put(guitar(m + 12 if m < 76 else m, dd * 1.2, 0.26, 0.6), t + 0.003, 0.3)
+            elif kind == "end": put(bayan(m, 0.4, 0.34), t, -0.2)
+        t += dd
 for b, ((cn, mel, kind, bpm, beats), t0) in enumerate(zip(BARS, starts)):
+    if GA: play_ga(b, cn, mel, kind, bpm, beats, t0); continue
     BT = 60 / bpm; E = BT / 2; ch = CH[cn]; hum = lambda: 0.005 * rng.random()
     if kind == "intro":                                                     # 바얀 화음을 길게 (바람통을 천천히 미는 소리)
         for j, m in enumerate(ch): put(bayan(m + (12 if j == 0 else 0), beats * BT * 1.05, 0.22 if j else 0.18), t0 + j * 0.03, -0.1)
