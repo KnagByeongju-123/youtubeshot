@@ -332,6 +332,12 @@ if opt("--조명", "렘브란트") == "무대":
         nt_f.links.new(tcf.outputs["Object"], mpf.inputs["Vector"]); nt_f.links.new(mpf.outputs["Vector"], bk.inputs["Vector"]); nt_f.links.new(mpf.outputs["Vector"], wvf.inputs["Vector"])
         nt_f.links.new(bk.outputs["Color"], mxf.inputs[6]); nt_f.links.new(wvf.outputs["Color"], mxf.inputs[7]); nt_f.links.new(mxf.outputs[2], fb_.inputs["Base Color"])
         fb_.inputs["Roughness"].default_value = float(opt("--바닥거칠기", "0.8")); fb_.inputs["Specular IOR Level"].default_value = 0.2   # 반질하면 밝은 배경이 거울처럼 비쳤음
+    if opt("--무대바닥", "") == "돌":                                 # 성당 돌바닥 (사용자 2026-12-01 성당 연주): 따뜻한 베이지 큰 돌판, 줄눈, 살짝 윤기(빛줄기가 맺힘)
+        nt_f = fm_.node_tree; tcf = nt_f.nodes.new("ShaderNodeTexCoord"); mpf = nt_f.nodes.new("ShaderNodeMapping"); mpf.inputs["Scale"].default_value = (1.4, 1.4, 1.0)
+        bk = nt_f.nodes.new("ShaderNodeTexBrick"); bk.inputs["Color1"].default_value = (0.42, 0.33, 0.24, 1); bk.inputs["Color2"].default_value = (0.34, 0.27, 0.20, 1)
+        bk.inputs["Mortar"].default_value = (0.12, 0.09, 0.07, 1); bk.inputs["Mortar Size"].default_value = 0.006; bk.inputs["Brick Width"].default_value = 0.9; bk.inputs["Row Height"].default_value = 0.6; bk.offset = 0.5
+        nt_f.links.new(tcf.outputs["Object"], mpf.inputs["Vector"]); nt_f.links.new(mpf.outputs["Vector"], bk.inputs["Vector"]); nt_f.links.new(bk.outputs["Color"], fb_.inputs["Base Color"])
+        fb_.inputs["Roughness"].default_value = float(opt("--바닥거칠기", "0.55")); fb_.inputs["Specular IOR Level"].default_value = 0.3
     if opt("--무대바닥", "") == "흙길":                               # 꽃밭 사이 흙길·풀 (사용자 2026-11-30 꽃밭 배경 3중주): 흙색과 풀색을 얼룩 무늬로 섞음, 무광
         nt_f = fm_.node_tree; tcf = nt_f.nodes.new("ShaderNodeTexCoord"); nz = nt_f.nodes.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 1.6; nz.inputs["Detail"].default_value = 8.0
         crf = nt_f.nodes.new("ShaderNodeValToRGB"); el_ = crf.color_ramp.elements; el_[0].position = 0.42; el_[0].color = (0.42, 0.33, 0.25, 1); el_[1].position = 0.6; el_[1].color = (0.30, 0.38, 0.22, 1)
@@ -347,6 +353,14 @@ if opt("--조명", "렘브란트") == "무대":
         pv = nt_.nodes.new("ShaderNodeVolumePrincipled"); pv.inputs["Density"].default_value = float(opt("--안개", "0.012")); pv.inputs["Anisotropy"].default_value = 0.45
         nt_.links.new(pv.outputs[0], nt_.nodes["Material Output"].inputs["Volume"]); fog.data.materials.append(vm)
         sc.cycles.volume_step_rate = 4.0; sc.cycles.volume_max_steps = 64
+    if "--빛갈래" in a:
+        # 빛의 갈래 (사용자 2026-12-01 '드라마틱한 영상, 빛의 갈래도 잘 보이게' — 성당 스테인드글라스): 뒤쪽 높은 창에서 비스듬히 내려오는 좁은 빛줄기 몇 개,
+        #   안개 속에서 줄기가 보임. 창 색처럼 금빛·장밋빛·푸른빛. --빛갈래 세기(기본 1.0), 안개는 --안개 0.03 쯤 함께
+        GR = float(opt("--빛갈래", "1.0"))
+        #   왼쪽 뒤 높은 창 → 오른쪽 앞 바닥으로 비스듬히 (수직이면 흐린 기둥처럼만 보였음): 좁은 빛(4°)·가장자리 또렷하게
+        for k_, (x_, y_, z_, ax_, col_) in enumerate(((-3.6, 3.0, 4.9, (-0.2, -0.4, 0.0), (1.0, 0.80, 0.50)), (-3.9, 1.9, 4.9, (-0.5, -1.0, 0.0), (1.0, 0.62, 0.52)),
+                                                     (-3.3, 4.1, 4.9, (0.35, 0.6, 0.0), (0.62, 0.74, 1.0)), (-4.2, 0.8, 4.9, (0.4, -1.4, 0.0), (1.0, 0.86, 0.6)))):
+            L_ = spot(f"빛갈래{k_}", (x_, y_, z_), 9000 * GR, float(opt("--빛갈래폭", "4.5")), ax_, color=col_, blend=0.06); L_.data.shadow_soft_size = 0.03
 if "--무대배경" in a:
     # 무대 뒤에 세운 평평한 배경막 (사용자 2026-11-30 '가을 배경이 낫겠어, 무대 배경처럼 세워줘'): 마루 무대 끝(--막거리 m 뒤)에 그림 한 장을 똑바로 세움,
     #   너비 --막너비 m(높이는 그림 비율), 바닥에 붙여 세움. 스스로 은은히 빛나고(--막빛) 조명도 받음. --카메라옆 만큼 함께 옮김(사람마다 따로 찍어 합쳐도 같은 자리)
