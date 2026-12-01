@@ -309,6 +309,10 @@ for r in roots: r.scale = r.scale * s_; r.location = r.location * s_
 bpy.context.view_layer.update()
 zs = [(o.matrix_world @ V(c)).z for o in objs if o.type == "MESH" and not o.name.startswith("Icosphere") for c in o.bound_box]   # 숨은 공(Icosphere)은 빼고 — 여자아나운서2 는 공이 사람보다 커서 키가 잘못 맞춰졌음
 for r in roots: r.location.z -= min(zs)
+if opt("--무대", "") == "절벽오솔길":   # 바닷가 절벽 오솔길 (사용자 2026-12-01 참고 사진) — 하늘을 돌려 해가 앞쪽에 오게
+    _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "절벽오솔길무대.py"); _st = {"__file__": _sp}; exec(open(_sp, encoding="utf-8").read(), _st)
+    _r = _st["build"](sc, opt, BG0 if "--가을" in a else 0.0, os.path.join(_hd, f"{PL}_1k.hdr") if "--가을" in a else None)
+    if BGMAP is not None and _r is not None: BG0 = _r; BGMAP.inputs["Rotation"].default_value = (0, 0, BG0)
 if opt("--무대", "") == "해안도로":   # 블렌더로 만든 노을 절벽 해안도로 (사용자 2026-12-01) — 인물 크기를 맞춘 뒤에 만듦(먼저 만들면 무대까지 인물로 여겨 크기를 맞췄음)
     _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "해안도로무대.py"); _st = {"__file__": _sp}; exec(open(_sp, encoding="utf-8").read(), _st)
     _st["build"](sc, opt, BG0 if "--가을" in a else 0.0, os.path.join(_hd, f"{PL}_1k.hdr") if "--가을" in a else None)
@@ -1973,6 +1977,8 @@ for shot in SHOTS:
         sc.render.use_motion_blur = False; cam.rotation_mode = "XYZ"; bpy.context.view_layer.update(); continue
     elif shot == "무대위":                                         # 무대 확인용: 바다 쪽 높은 곳에서 절벽·도로·바다를 내려다봄
         cam.data.lens = 24; cam.location = (-25, 30, 22); tgt = V((15, -2, 0))
+    elif shot == "뒤에서":                                         # 뒤에서 따라가며 가는 쪽(앞)을 봄 — 참고 사진처럼 길·바다·해가 앞에
+        cam.data.lens = float(opt("--뒤렌즈", "24")); cam.location = (-2.8, -0.35, 1.45); tgt = V((9.0, 0.6, 0.6))
     elif shot in ("무대", "무대앞"):                                # 무대 확인용: 뒤쪽 위에서 가는 쪽(+X)을 넓게 / 앞쪽 위에서 뒤를
         cam.data.lens = 24; cam.location = (-14, 1.0, 7) if shot == "무대" else (30, 1.0, 8); tgt = V((20, -1.0, 2)) if shot == "무대" else V((-5, -1.0, 2))
     elif shot in ("보드", "보드옆"):                                  # 스케이트보드: 가는 쪽 앞에서 낮게 올려다봄(역동적) / 정면 낮게
