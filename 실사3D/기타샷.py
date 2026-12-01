@@ -1141,6 +1141,220 @@ if ACC:
                    V((xs_ * 1.25, (body_front(xs_, AZ + 0.05, True) or ua.y + 0.1) + OFF * 0.5, AZ + 0.05)),
                    AW(xs, AD / 2 - 0.01, -AH / 2 + 0.03)]
             strap(pts, f"어깨끈{sd}")
+VIO = opt("--악기", "기타") == "바이올린"
+if VIO:
+    # ── 바이올린 (사용자 2026-12-01 '모델 1번 바이올린 연주모습' — 어두운 무대) ──
+    #   블렌더로 직접 만든 바이올린(오리지널): 볼록한 앞판·뒤판(그물로 둥글게), 옆판, f자 울림구멍, 브리지, 흑단 지판·줄걸이·턱받침, 목·줄감개집·소용돌이 머리·줄감개 4개, 줄 4개
+    #   활: 휜 활대(갈색 나무) + 흰 활털 + 흑단 프로그(자개 눈). 로컬: x = 꼬리→머리(소용돌이), y = G줄 쪽(+)·E줄 쪽(-), z = 앞판 쪽
+    #   잡는 법: 꼬리 쪽이 왼쪽 목·쇄골 위, 머리는 인물 왼쪽 앞(--바이올린방향 45°)으로 조금 위(--바이올린들기 8°), 앞판은 활 쪽(인물 오른쪽)으로 --바이올린기울기 30° 기움,
+    #   턱은 턱받침에(고개를 왼쪽으로 돌려 숙임), 왼손은 1번 자리에서 줄을 짚고, 오른손은 활을 쥐고 D·A 줄 사이를 브리지와 지판 끝 사이에서 켬
+    import bmesh
+    for o_ in parts: o_.hide_render = True; o_.hide_viewport = True
+    VI = bpy.data.objects.new("바이올린", None); sc.collection.objects.link(VI); VPARTS = []
+    M_VAR = mat("바이올린바니시", (0.30, 0.085, 0.018), 0.3, coat=0.85, wood=((0.20, 0.05, 0.01), 35.0))
+    M_VBK = mat("바이올린뒤판", (0.26, 0.075, 0.016), 0.3, coat=0.85, wood=((0.42, 0.15, 0.04), 6.0))   # 단풍나무 불꽃무늬 느낌
+    M_EB = mat("흑단", (0.010, 0.008, 0.007), 0.35, coat=0.3); M_VHOLE = mat("f구멍", (0.003, 0.002, 0.002), 0.9)
+    M_BRG = mat("브리지단풍", (0.62, 0.45, 0.26), 0.55); M_VSTR = mat("바이올린줄", (0.72, 0.70, 0.66), 0.3, 1.0)
+    M_BOWW = mat("활대", (0.10, 0.03, 0.012), 0.3, coat=0.6); M_HAIR = mat("활털", (0.86, 0.84, 0.78), 0.6); M_PEARL = mat("자개", (0.8, 0.82, 0.85), 0.2, 0.4, coat=0.8)
+    M_SILV = mat("활은장식", (0.8, 0.8, 0.82), 0.25, 1.0)
+    def vlink(o, m=None, par=None):
+        if m is not None: o.data.materials.clear(); o.data.materials.append(m)
+        o.parent = par or VI; VPARTS.append(o); return o
+    def vmesh(nm, verts, faces, m, par=None, smooth=True):
+        me_ = bpy.data.meshes.new(nm); me_.from_pydata([tuple(v) for v in verts], [], faces); me_.update()
+        o = bpy.data.objects.new(nm, me_); sc.collection.objects.link(o)
+        if smooth:
+            for p_ in me_.polygons: p_.use_smooth = True
+        return vlink(o, m, par)
+    def vcyl(nm, r, p0, p1, m, par=None, verts=16, r1=None):
+        d = V(p1) - V(p0); bpy.ops.mesh.primitive_cone_add(radius1=r, radius2=(r if r1 is None else r1), depth=d.length, location=(V(p0) + V(p1)) / 2, vertices=verts)
+        o = bpy.context.object; o.name = nm; o.rotation_euler = d.to_track_quat("Z", "Y").to_euler(); bpy.ops.object.shade_smooth(); return vlink(o, m, par)
+    def vbox(nm, c, s, m, par=None, bev=0.0015):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=c); o = bpy.context.object; o.name = nm; o.scale = s
+        if bev: b_ = o.modifiers.new("b", "BEVEL"); b_.width = bev; b_.segments = 2
+        return vlink(o, m, par)
+    # 몸통 윤곽 (반쪽 폭, 진짜 바이올린 비율: 몸 길이 35.6cm, 아래 폭 20.6, 허리 11, 위 폭 16.8)
+    HALF = [(-0.178, 0.0), (-0.174, 0.045), (-0.160, 0.078), (-0.135, 0.097), (-0.100, 0.103), (-0.062, 0.097), (-0.040, 0.086), (-0.028, 0.068),
+            (-0.012, 0.057), (0.006, 0.056), (0.024, 0.062), (0.036, 0.074), (0.055, 0.082), (0.090, 0.084), (0.125, 0.080), (0.152, 0.066), (0.170, 0.042), (0.178, 0.0)]
+    hx = np.array([p_[0] for p_ in HALF]); hw = np.array([p_[1] for p_ in HALF])
+    def halfw(x): return float(np.interp(x, hx, hw))
+    RIB = 0.0155; ARCH_T, ARCH_B = 0.0155, 0.013                         # 옆판 반 높이, 앞판·뒤판 볼록 높이
+    def arch(x, v, A):                                                    # v = -1..1 (폭 방향), 가장자리는 살짝 오목(파인 홈)
+        s_ = 1 - abs(v); xs = max(0.0, 1 - (abs(x) / 0.178) ** 4)
+        return A * xs * (math.sin(math.pi / 2 * min(1.0, s_ / 0.45)) ** 1.6 if s_ < 0.45 else 1.0) * (0.55 + 0.45 * (1 - v * v))
+    NX, NV = 72, 22
+    xs_ = [-0.178 + 0.356 * (0.5 - 0.5 * math.cos(math.pi * i / (NX - 1))) for i in range(NX)]
+    vs_ = [-1 + 2 * j / (NV - 1) for j in range(NV)]
+    verts, faces = [], []
+    def surf(sgn, A):
+        base = len(verts)
+        for x in xs_:
+            w = max(halfw(x), 0.0015)
+            for v in vs_: verts.append((x, v * w, sgn * (RIB + arch(x, v, A))))
+        for i in range(NX - 1):
+            for j in range(NV - 1):
+                a0 = base + i * NV + j; f = (a0, a0 + NV, a0 + NV + 1, a0 + 1); faces.append(f if sgn > 0 else f[::-1])
+        return base
+    tb = surf(1, ARCH_T); bb = surf(-1, ARCH_B)
+    ring = [(i, 0) for i in range(NX)] + [(NX - 1, j) for j in range(1, NV)] + [(i, NV - 1) for i in range(NX - 2, -1, -1)] + [(0, j) for j in range(NV - 2, 0, -1)]
+    for k in range(len(ring)):                                            # 옆판: 앞판 가장자리와 뒤판 가장자리를 이음
+        (i0, j0), (i1, j1) = ring[k], ring[(k + 1) % len(ring)]
+        faces.append((bb + i0 * NV + j0, bb + i1 * NV + j1, tb + i1 * NV + j1, tb + i0 * NV + j0))
+    vb = vmesh("바이올린몸통", verts, faces, M_VAR); vb.data.materials.append(M_VBK)
+    for p_ in vb.data.polygons:
+        if p_.center.z < -RIB * 0.9: p_.material_index = 1
+    def top_z(x, y): w = max(halfw(x), 1e-4); return RIB + arch(x, max(-1, min(1, y / w)), ARCH_T)
+    # f자 울림구멍: 가는 S 곡선 + 위아래 동그란 눈 (앞판 위에 얇게)
+    for sy in (-1, 1):
+        pts = []
+        for k in range(15):
+            u = k / 14; x = -0.070 + 0.075 * u; y = sy * (0.040 + 0.010 * math.sin(math.pi * (u - 0.5)) * -1 + 0.004 * (u - 0.5))
+            pts.append((x, y))
+        vv, ff = [], []
+        for k, (x, y) in enumerate(pts):
+            w_ = 0.0018 * (1 - 0.55 * abs(math.sin(math.pi * k / 14)))
+            for s_ in (-1, 1): vv.append((x, y + s_ * w_, top_z(x, y) + 0.0004))
+        for k in range(len(pts) - 1): ff.append((2 * k, 2 * k + 2, 2 * k + 3, 2 * k + 1))
+        vmesh("f구멍", vv, ff, M_VHOLE, smooth=False)
+        for (x, y) in (pts[0], pts[-1]):
+            bpy.ops.mesh.primitive_cylinder_add(radius=0.0035, depth=0.0006, location=(x, y, top_z(x, y) + 0.0004), vertices=16); vlink(bpy.context.object, M_VHOLE)
+    # 브리지 (f구멍 가운데 노치 높이), 줄걸이, 턱받침, 꼬리 단추
+    XB = -0.033; ZB = top_z(XB, 0) + 0.033
+    vbox("브리지", (XB, 0, (top_z(XB, 0) + ZB) / 2), (0.004, 0.042, ZB - top_z(XB, 0)), M_BRG, bev=0.001)
+    TPv = [(-0.172, -0.0115), (-0.172, 0.0115), (-0.065, 0.022), (-0.065, -0.022)]
+    tz0 = top_z(-0.12, 0) + 0.010
+    vv = [(x, y, tz0 + (0.004 if x > -0.1 else 0.0)) for x, y in TPv] + [(x, y, tz0 - 0.006) for x, y in TPv]
+    vmesh("줄걸이", vv, [(0, 1, 2, 3), (4, 7, 6, 5), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)], M_EB, smooth=False)
+    CR = (-0.150, 0.042)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.034, location=(CR[0], CR[1], top_z(*CR) + 0.016), segments=24, ring_count=12); cro = bpy.context.object; cro.scale = (0.85, 1.05, 0.32)
+    bpy.ops.object.shade_smooth(); vlink(cro, M_EB)
+    vcyl("꼬리단추", 0.004, (-0.178, 0, 0), (-0.186, 0, 0), M_EB)
+    # 지판·목·줄감개집·소용돌이
+    XN = 0.178 + 0.130; XFE = XN - 0.270                                   # 너트, 지판 끝
+    def fb_top(x): return 0.056 + (0.045 - 0.056) * (x - XFE) / (XN - XFE)
+    def fb_w(x): return 0.042 + (0.024 - 0.042) * (x - XFE) / (XN - XFE)
+    vv = []
+    for x in (XFE, XN):
+        for z in (fb_top(x), fb_top(x) - 0.006):
+            for sy in (-1, 1): vv.append((x, sy * fb_w(x) / 2, z))
+    BOXF = [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)]
+    vmesh("지판", vv, BOXF, M_EB, smooth=False)
+    vv = []
+    for x, zt_, zb_, w_ in ((0.170, fb_top(0.170) - 0.006, RIB - 0.004, 0.030), (XN, fb_top(XN) - 0.006, fb_top(XN) - 0.026, 0.022)):
+        for z in (zt_, zb_):
+            for sy in (-1, 1): vv.append((x, sy * w_ / 2, z))
+    nko = vmesh("바이올린목", vv, BOXF, M_VAR, smooth=False); bvn = nko.modifiers.new("b", "BEVEL"); bvn.width = 0.006; bvn.segments = 4
+    vbox("너트", (XN + 0.002, 0, fb_top(XN) + 0.001), (0.004, 0.024, 0.004), M_EB, bev=0.0005)
+    PBX = bpy.data.objects.new("줄감개집축", None); sc.collection.objects.link(PBX); PBX.parent = VI; PBX.location = (XN + 0.004, 0, fb_top(XN) - 0.012); PBX.rotation_euler = (0, math.radians(12), 0)
+    vbox("줄감개집", (0.036, 0, 0.0), (0.072, 0.022, 0.026), M_VAR, par=PBX, bev=0.004)
+    vbox("줄감개집속", (0.034, 0, 0.012), (0.056, 0.012, 0.004), M_VHOLE, par=PBX, bev=0)
+    for k, (xx, sy) in enumerate(((0.012, 1), (0.030, -1), (0.046, 1), (0.062, -1))):          # 줄감개: 양옆으로 번갈아
+        vcyl(f"줄감개{k}", 0.0035, (xx, sy * 0.008, 0.002), (xx, sy * 0.036, 0.002), M_EB, par=PBX, verts=12)
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.011, location=(xx, sy * 0.040, 0.002), segments=16, ring_count=8); pg_ = bpy.context.object; pg_.scale = (0.9, 0.35, 0.8)
+        bpy.ops.object.shade_smooth(); vlink(pg_, M_EB, PBX)
+    for k_, (r_, w_, dx) in enumerate(((0.019, 0.024, 0.0), (0.012, 0.028, 0.004), (0.006, 0.030, 0.006))):   # 소용돌이 머리(바깥 큰 고리 → 안쪽 작은 눈)
+        bpy.ops.mesh.primitive_cylinder_add(radius=r_, depth=w_ - k_ * 0.004, location=(0.084 + dx, 0, 0.004 + k_ * 0.002), rotation=(math.pi / 2, 0, 0), vertices=32)
+        so_ = bpy.context.object; b2 = so_.modifiers.new("b", "BEVEL"); b2.width = 0.003; b2.segments = 3; bpy.ops.object.shade_smooth(); vlink(so_, M_VAR, PBX)
+    # 줄 4개: 줄걸이 → 브리지 → 너트 (G 가 +y)
+    NUTZ = fb_top(XN) + 0.0012
+    for k in range(4):
+        yb = (1.5 - k) * 0.0115; yn = (1.5 - k) * 0.0055; yt = (1.5 - k) * 0.0068; r_ = (0.00045, 0.00038, 0.00032, 0.00026)[k]
+        p_t, p_b, p_n = V((-0.072, yt, tz0 + 0.0045)), V((XB, yb, ZB + 0.0004 - 0.0015 * abs(1.5 - k))), V((XN, yn, NUTZ))
+        vcyl(f"바이올린줄{k}a", r_, p_t, p_b, M_VSTR, verts=8); vcyl(f"바이올린줄{k}b", r_, p_b, p_n, M_VSTR, verts=8)
+    def str_z(x, y): return (ZB - 0.0015 * 0.5) + (NUTZ - ZB) * (x - XB) / (XN - XB)
+    # ── 놓기 ──
+    YAWV = math.radians(float(opt("--바이올린방향", "40"))); LIFT = math.radians(float(opt("--바이올린들기", "8"))); ROLL = math.radians(float(opt("--바이올린기울기", "30")))
+    xv = V((math.sin(YAWV) * math.cos(LIFT), -math.cos(YAWV) * math.cos(LIFT), math.sin(LIFT))).normalized()   # 머리 쪽: 인물 왼쪽(+X) 앞(-Y)
+    up_ = V((0, 0, 1)); zv0 = (up_ - xv * up_.dot(xv)).normalized(); yv0 = zv0.cross(xv)                     # yv0 = 인물 쪽(뒤·왼쪽) → G 줄 쪽
+    zv = (zv0 * math.cos(ROLL) - yv0 * math.sin(ROLL)).normalized(); yv = zv.cross(xv)                       # 앞판을 활 쪽(E 줄 쪽 = -yv)으로 기울임
+    MV = mathutils.Matrix((xv, yv, zv)).transposed()
+    NK = W("Neck"); HDp = W("Head")
+    # 왼팔이 1번 자리에 닿게(모델 팔: 어깨→손목 0.45m) 바이올린은 몸 가까이, 크기는 --바이올린크기 (처음엔 멀어서 왼팔이 쭉 뻗었음)
+    VS = float(opt("--바이올린크기", "0.94"))
+    TAIL = NK + V((float(opt("--꼬리x", "0.06")), float(opt("--꼬리y", "-0.06")), float(opt("--꼬리높이", "-0.06"))))    # 꼬리 단추 = 왼쪽 목 앞·쇄골 위
+    VC = TAIL + xv * 0.182 * VS
+    MVS = MV.to_4x4() @ mathutils.Matrix.Scale(VS, 4)
+    VI.matrix_world = mathutils.Matrix.Translation(VC) @ MVS; bpy.context.view_layer.update()
+    # 몸(어깨·쇄골)을 뚫지 않게: 뒤판 아래 점들이 몸 겉보다 안에 있으면 앞판 쪽(zv)으로 들어 올림
+    up_n = 0.0
+    for x_ in np.linspace(-0.17, 0.0, 9):
+        for v_ in (-0.8, -0.4, 0.0, 0.4, 0.8):
+            p_ = VI.matrix_world @ V((x_, v_ * halfw(x_), -RIB - ARCH_B * 0.6))
+            m_ = (np.abs(BODY[:, 0] - p_.x) < 0.02) & (np.abs(BODY[:, 1] - p_.y) < 0.02) & (np.abs(BODY[:, 2] - p_.z) < 0.06)
+            if m_.any():
+                top_ = float(BODY[m_, 2].max()) + 0.006
+                if top_ > p_.z: up_n = max(up_n, (top_ - p_.z) / max(zv.z, 0.3))
+    VC = VC + zv * up_n; VI.matrix_world = mathutils.Matrix.Translation(VC) @ MVS; bpy.context.view_layer.update()
+    print(f"  바이올린: 꼬리 {tuple(round(c_, 3) for c_ in TAIL)}, 몸에서 {up_n * 100:.1f}cm 들어 올림, 방향 {math.degrees(YAWV):.0f}° 들기 {math.degrees(LIFT):.0f}° 기울기 {math.degrees(ROLL):.0f}°")
+    def VW(x, y, z): return VI.matrix_world @ V((x, y, z))
+    print(f"  왼어깨→1번 자리 {(VW(XN - 0.04, 0, 0.05) - W('UpperArm.L')).length:.3f}m, 턱받침 {tuple(round(c_, 3) for c_ in VW(-0.150, 0.042, 0.03))}")
+    # 고개: 왼쪽으로 돌리고(바이올린 쪽) 왼쪽으로 기울여 턱을 턱받침에, 살짝 숙임
+    rot_world("Neck", mathutils.Quaternion(V((0, 0, 1)), math.radians(float(opt("--고개돌림", "30")) * 0.4)))
+    rot_world("Head", mathutils.Quaternion(V((0, 0, 1)), math.radians(float(opt("--고개돌림", "30")) * 0.6)))
+    rot_world("Head", mathutils.Quaternion(V((0, 1, 0)), math.radians(float(opt("--고개기울기", "14")))))
+    rot_world("Head", mathutils.Quaternion(V((1, 0, 0)), math.radians(float(opt("--고개숙임", "20")))))
+    # 왼어깨를 앞으로 조금 내밂 (바이올린 연주자처럼) — 왼손이 1번 자리에 닿게 (처음엔 팔이 쭉 뻗고도 4.7cm 모자랐음)
+    if "Shoulder.L" in PB: rot_world("Shoulder.L", mathutils.Quaternion(V((0, 0, 1)), -math.radians(float(opt("--왼어깨내밂", "14")))))
+    # ── 활 (로컬: x = 프로그→끝, z = 활대 쪽, 털은 z=0) ──
+    BOW = bpy.data.objects.new("활", None); sc.collection.objects.link(BOW); BL = 0.73
+    for k in range(24):                                                    # 활대: 가운데가 털 쪽으로 살짝 휨(캠버), 끝으로 갈수록 가늘게
+        u0, u1 = k / 24, (k + 1) / 24
+        zf = lambda u: 0.019 - 0.010 * math.sin(math.pi * u) + 0.006 * u
+        vcyl("활대", 0.0042 - 0.0018 * u0, (0.02 + u0 * (BL - 0.03), 0, zf(u0)), (0.02 + u1 * (BL - 0.03), 0, zf(u1)), M_BOWW, par=BOW, verts=10, r1=0.0042 - 0.0018 * u1)
+    vbox("활끝머리", (BL - 0.004, 0, 0.012), (0.012, 0.007, 0.024), M_BOWW, par=BOW, bev=0.002)
+    vbox("활털", (0.04 + (BL - 0.05) / 2, 0, 0.0), (BL - 0.05, 0.010, 0.0008), M_HAIR, par=BOW, bev=0)
+    vbox("프로그", (0.035, 0, 0.011), (0.045, 0.012, 0.022), M_EB, par=BOW, bev=0.002)
+    vcyl("프로그눈", 0.0035, (0.035, -0.0062, 0.011), (0.035, -0.0066, 0.011), M_PEARL, par=BOW, verts=16)
+    vcyl("나사", 0.0045, (0.0, 0, 0.019), (0.012, 0, 0.019), M_SILV, par=BOW, verts=12)
+    VPARTS = [o_ for o_ in VPARTS if o_.parent != BOW]
+    UC = float(opt("--활자리", "0.32"))                                    # 활털이 줄에 닿는 자리 (프로그에서 몇 m)
+    def place_bow(uc=UC, xs_=None, yc=0.0):
+        xs_ = XB + 0.030 if xs_ is None else xs_                           # 브리지와 지판 끝 사이
+        cp = VW(xs_, yc, str_z(xs_, yc) + 0.0012)
+        bx = yv.copy(); bz = zv.copy(); by = bz.cross(bx)                   # 활 = 줄과 직각, 끝은 G 줄 쪽 너머(인물 왼쪽 뒤)
+        MB = mathutils.Matrix((bx, by, bz)).transposed()
+        BOW.matrix_world = mathutils.Matrix.Translation(cp - bx * uc) @ MB.to_4x4(); bpy.context.view_layer.update()
+        return cp - bx * uc, bx, by, bz
+    def hands(t=None):
+        sway(t)
+        # 왼손 (사용자 2026-12-01 '넥을 아래에서 위로 잡아야, 코드를 잡게'): 손바닥이 넥 아래에서 받치고, 검지 뿌리는 E 줄 쪽 옆면,
+        #   엄지는 G 줄 쪽 옆면, 손가락은 E 줄 쪽에서 지판 위로 감아 올라와 손끝으로 줄을 누름 (처음엔 손이 위에서 덮어 눌렀음)
+        xf = XN - float(opt("--왼손자리", "0.045"))
+        # 손가락이 넥·지판을 뚫지 않게 (사용자 2026-12-01 '손가락이 바이올린 목을 뚫음'): 손끝 목표는 손가락 두께(뼈선에서 살 겉까지 ~8mm)만큼 지판 위,
+        #   맞춘 뒤 손가락 마디 선이 넥 단면(지판 폭 + 9mm, 넥 밑 ~ 지판 위 4mm) 안에 들어가면 손목을 넥에서 E 줄 쪽 아래로 물리고 다시 맞춤
+        dy, dz = -0.032, -0.060; lift = 0.0085
+        VIi = VI.matrix_world.inverted()
+        def neck_hits():
+            hits = 0; deep = 0.0
+            for fn in ("Thumb", "Index", "Middle", "Ring", "Little"):
+                for k in (1, 2, 3):
+                    nm = f"{fn}{k}.L"
+                    if nm not in PB: continue
+                    p0 = W(nm); p1 = W(f"{fn}{k + 1}.L") if k < 3 and f"{fn}{k + 1}.L" in PB else p0 + (p0 - W(f"{fn}{k - 1}.L") if k > 1 else V((0, 0, 0))) * 0.8
+                    for u in (0.0, 0.5, 1.0):
+                        q = VIi @ (p0 + (p1 - p0) * u)
+                        if not (XFE - 0.01 < q.x < XN + 0.01): continue
+                        half = fb_w(q.x) / 2 + 0.009 / VS; ztop = fb_top(q.x) + (0.004 if fn != "Thumb" else 0.006) / VS; zbot = fb_top(q.x) - 0.034 / VS
+                        if abs(q.y) < half and zbot < q.z < ztop:
+                            hits += 1; deep = max(deep, min(half - abs(q.y), ztop - q.z, q.z - zbot))
+            return hits, deep
+        for it in range(8):
+            tipL = VW(xf, 0.002, fb_top(xf) + lift / VS)
+            wrL = VW(xf - 0.035, dy, fb_top(xf) + dz)
+            poleL = VW(xf - 0.25, -0.14, -0.30)
+            fit_hand("L", tipL, wrL, poleL, (zv * 0.75 + yv * 0.45 + xv * 0.10), (yv * 0.75 + zv * 0.35), 0.8, 0.25,
+                     per={"Index": 0.95, "Middle": 1.05, "Ring": 1.0, "Little": 0.95})
+            h_, d_ = neck_hits()
+            if not VIDEO: print(f"  왼손가락 넥 뚫림 {h_}곳 (깊이 {d_ * VS * 1000:.1f}mm)")
+            if h_ == 0: break
+            dy -= 0.006; dz -= 0.004; lift += 0.0015
+        # 오른손: 프로그를 쥠 — 손끝은 활대 아래(털 쪽)로 감고, 손바닥은 활대를 내려다봄, 팔꿈치는 오른쪽 아래
+        fr_, bx, by, bz = place_bow()
+        tipR = fr_ + bx * 0.045 + bz * 0.004 - by * 0.012
+        wrR = fr_ - bx * 0.01 + bz * 0.065 - by * 0.03
+        poleR = fr_ + V((-0.35, 0.05, -0.25))
+        fit_hand("R", tipR, wrR, poleR, (bx * 0.35 - bz * 0.7 - by * 0.2), -bz * 0.85 + bx * 0.15, 0.55, 0.5,
+                 per={"Index": 0.55, "Middle": 0.6, "Ring": 0.6, "Little": 0.25})
 BIKE = opt("--악기", "기타") == "자전거"
 if BIKE:
     # ── 자전거 (사용자 2026-11-30 '자전거 타는 여자아나운서1 샷') ──
@@ -1276,7 +1490,7 @@ if MIC:
 hands(None)
 if ACC: shoulder_straps()
 _e = G.matrix_world.inverted() @ W("ForeArm.R"); print(f"  오른 팔꿈치 (기타 기준) 길이 {_e.x:.3f} 위아래 {_e.y:+.3f} 앞뒤 {_e.z - ZT:+.3f} — 위쪽 가장자리는 위아래 +0.15~0.20, 앞판 0")
-if opt("--끈", "있음") == "있음" and not ACC and not BIKE:                                  # 가죽 끈 — 어깨에 걸쳐 등으로 (사용자 2026-11-29 '없애고' → '어깨에 걸치도록 다시')
+if opt("--끈", "있음") == "있음" and not ACC and not BIKE and not VIO:                                  # 가죽 끈 — 어깨에 걸쳐 등으로 (사용자 2026-11-29 '없애고' → '어깨에 걸치도록 다시')
     # 가죽 끈: 뒤꿈치 → 왼쪽 가슴 앞 → 왼쪽 어깨 위 → 등
     ua = W("UpperArm.L"); nk_ = W("Neck")
     OFF = 0.012                                                          # 끈은 몸 겉에서 1.2cm (사용자 2026-11-29 확인: 등 뒤 끈이 허공에 떠 있었음)
