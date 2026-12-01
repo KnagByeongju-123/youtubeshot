@@ -83,8 +83,8 @@ bpy.ops.import_scene.gltf(filepath=glb)
 objs = [o for o in sc.objects if o.name != "Plane"]; arm = next(o for o in objs if o.type == "ARMATURE")
 for o in objs:
     if o.name.startswith("Icosphere"): o.hide_render = True
-# 피부 실감(사용자 2026-12-01): 1·4번 모델만 자동 (피부실감.py 의 AUTO_MODELS) — 피부결·살구색 피부톤·볼과 코끝 혈색
-if "--피부실감끔" not in a:
+# 피부 실감: 여자아나운서1·4 는 항상 적용(사용자 결정 2026-12-01 '메인에 피부실감 아나운서1,4 에 항상 적용', 끄는 옵션 없음) — 다른 모델은 피부실감.py 의 AUTO_MODELS 밖이라 원래 피부 — 실사3D/피부실감.py
+if True:
     _ns = {}; exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "피부실감.py"), encoding="utf-8").read().split("# ---- " + "시험 촬영")[0], _ns)
     _ns["apply_all"](os.path.abspath(glb), mats={m for o in objs if o.type == "MESH" for m in o.data.materials if m})
 # 손목 블라우스 띠(Cuff)가 재킷 소매를 뚫고 나왔음 (사용자 2026-11-30 '손목 블라우스 띠가 외투를 뚫고 나오지 않게 조금 줄여줘')

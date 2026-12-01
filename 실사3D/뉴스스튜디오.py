@@ -137,6 +137,9 @@ if opt["--인물"]:
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=os.path.abspath(opt["--인물"]))
     objs = [o for o in bpy.data.objects if o not in before]
+    # 피부 실감: 여자아나운서1·4 는 항상 적용(사용자 결정 2026-12-01 '메인에 피부실감 아나운서1,4 에 항상 적용', 끄는 옵션 없음) — 다른 모델은 피부실감.py 의 AUTO_MODELS 밖이라 원래 피부 — 실사3D/피부실감.py
+    _ns = {}; exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "피부실감.py"), encoding="utf-8").read().split("# ---- " + "시험 촬영")[0], _ns)
+    _ns["apply_all"](os.path.abspath(opt["--인물"]), mats={m for o in objs if o.type == "MESH" for m in o.data.materials if m})
     roots = [o for o in objs if o.parent is None]
     bpy.context.view_layer.update()
     pts = []
