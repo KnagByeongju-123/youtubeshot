@@ -7,8 +7,9 @@ AI 메시 모델은 피부·옷이 한 장의 그림(재질 하나)이라, 그�
   ⑤ 혈색(사용자 2026-12-01 '(가) 혈색 넣어줘'): 볼·코끝·턱끝·입꼬리에 붉은 기, 눈 밑은 살짝 어둡게.
      자리는 <인물>.혈색.json (모델 쉼 자세의 점 좌표·반지름·세기) → 점마다 '혈색'·'눈밑' 값을 꼭짓점에 저장(자세를 바꿔도 따라감)
      json 만들기: 시험 촬영의 얼굴 사진(800×800)에서 고른 화면 자리로 광선을 쏴 얼굴 위 점을 찾음 (--점찍기, 여자아나운서1 은 만들어 둠)
-다른 촬영 도구에서: import 실사3D.피부실감 대신 `exec(open('실사3D/피부실감.py').read().split('# ---- 시험 촬영 ----')[0])` 뒤 apply_skin(세기)
-시험 사진: .bpy_venv/bin/python -I 실사3D/피부실감.py <인물.glb> <결과폴더> [--세기 1.0] [--혈색 1.0|--혈색없음] [--점찍기] [--샘플 64] [--크기 1024x1024]
+기본값(사용자 결정 2026-12-01): 피부결 보통(1.0) + (나) 살구색 피부톤(1.0) + 혈색 보통(1.0) — 기타샷·야외_오르빗이 GLB 를 불러온 뒤 자동으로 씀(`--피부실감끔` 으로 끔)
+다른 촬영 도구에서: `ns = {}; exec(open('실사3D/피부실감.py', encoding='utf-8').read().split('# ---- ' + '시험 촬영')[0], ns); ns['apply_all'](glb, mats)`
+시험 사진: .bpy_venv/bin/python -I 실사3D/피부실감.py <인물.glb> <결과폴더> [--세기 1.0] [--피부톤 1.0(0=원래 색)] [--혈색 1.0|--혈색없음] [--점찍기] [--샘플 64] [--크기 1024x1024]
   → 전_얼굴.png·후_얼굴.png·전_상반신.png·후_상반신.png
 """
 import bpy, sys, os
@@ -34,8 +35,11 @@ def _skin_mask_nodes(nt, col_out):
     return m("MULTIPLY", m("MULTIPLY", m("MULTIPLY", c1, c2), m("MULTIPLY", c3, c4)), c5)
 
 
-def apply_skin(strength=1.0, mats=None):
-    """그림을 쓰는 Principled 재질마다 피부 칸에 실감 효과를 덧붙임. strength 0~1.5"""
+TONE_COLOR = (0.96, 0.86, 0.79)   # (나) 피부색: 하얀 도자기 색 → 자연스러운 살구색 (곱하기, 사용자 2026-12-01)
+
+
+def apply_skin(strength=1.0, mats=None, tone=1.0):
+    """그림을 쓰는 Principled 재질마다 피부 칸에 실감 효과를 덧붙임. strength 0~1.5, tone 0(원래 피부색)~1(살구색)"""
     done = 0
     for mat in (mats or bpy.data.materials):
         if not mat.use_nodes: continue
@@ -58,7 +62,12 @@ def apply_skin(strength=1.0, mats=None):
         mul = N.new("ShaderNodeMix"); mul.data_type = "RGBA"; mul.blend_type = "MULTIPLY"
         fac = N.new("ShaderNodeMath"); fac.operation = "MULTIPLY"; L.new(mask, fac.inputs[0]); fac.inputs[1].default_value = 0.6 * strength
         L.new(fac.outputs[0], mul.inputs["Factor"]); L.new(col_out, mul.inputs[6]); L.new(ramp.outputs["Color"], mul.inputs[7])
-        L.new(mul.outputs[2], bs.inputs["Base Color"])
+        out_col = mul.outputs[2]
+        if tone > 0:   # 피부색 살구색으로 (피부 마스크 칸만)
+            tm = N.new("ShaderNodeMix"); tm.data_type = "RGBA"; tm.blend_type = "MULTIPLY"; tm.name = "피부톤"
+            tf = N.new("ShaderNodeMath"); tf.operation = "MULTIPLY"; L.new(mask, tf.inputs[0]); tf.inputs[1].default_value = tone
+            L.new(tf.outputs[0], tm.inputs["Factor"]); L.new(out_col, tm.inputs[6]); tm.inputs[7].default_value = (*TONE_COLOR, 1); out_col = tm.outputs[2]
+        L.new(out_col, bs.inputs["Base Color"])
         # ① 속살 빛 번짐
         sw = N.new("ShaderNodeMath"); sw.operation = "MULTIPLY"; L.new(mask, sw.inputs[0]); sw.inputs[1].default_value = min(1.0, 0.35 * strength)
         L.new(sw.outputs[0], bs.inputs["Subsurface Weight"])
@@ -89,7 +98,7 @@ def apply_skin(strength=1.0, mats=None):
         if bs.inputs["Normal"].is_linked: L.new(bs.inputs["Normal"].links[0].from_socket, bump.inputs["Normal"])
         L.new(bump.outputs["Normal"], bs.inputs["Normal"])
         done += 1
-    print(f"  피부 실감: 재질 {done}개 (세기 {strength})")
+    print(f"  피부 실감: 재질 {done}개 (세기 {strength}, 피부톤 {tone})")
     return done
 
 
@@ -166,11 +175,24 @@ def pick_blush_points(cam, sc, picks, W, H, out_json):
     print("  저장", out_json)
 
 
-# 여자아나운서1 시험 얼굴 사진(800×800, 시험 촬영 '얼굴' 카메라)에서 고른 자리: 이름, 종류, x, y, 반지름(m), 세기
-PICKS_800 = [("왼볼", "혈색", 272, 515, 0.024, 0.8), ("오른볼", "혈색", 503, 515, 0.024, 0.8),
+# 시험 얼굴 사진(800×800, 시험 촬영 '얼굴' 카메라)에서 고른 자리: 이름, 종류, x, y, 반지름(모델 단위, 두 모델 모두 키 1.903), 세기
+PICKS_800 = {}
+PICKS_800["여자아나운서1"] = [("왼볼", "혈색", 272, 515, 0.024, 0.8), ("오른볼", "혈색", 503, 515, 0.024, 0.8),
              ("코끝", "혈색", 383, 568, 0.010, 0.5), ("턱끝", "혈색", 385, 700, 0.015, 0.22),
              ("왼입꼬리", "혈색", 318, 625, 0.007, 0.25), ("오른입꼬리", "혈색", 462, 622, 0.007, 0.25),
              ("왼눈밑", "눈밑", 290, 465, 0.010, 0.55), ("오른눈밑", "눈밑", 495, 465, 0.010, 0.55)]
+PICKS_800["여자아나운서4"] = [("왼볼", "혈색", 285, 500, 0.024, 0.8), ("오른볼", "혈색", 515, 500, 0.024, 0.8),
+             ("코끝", "혈색", 400, 548, 0.010, 0.5), ("턱끝", "혈색", 400, 705, 0.015, 0.22),
+             ("왼입꼬리", "혈색", 318, 600, 0.007, 0.25), ("오른입꼬리", "혈색", 487, 600, 0.007, 0.25),
+             ("왼눈밑", "눈밑", 295, 440, 0.010, 0.55), ("오른눈밑", "눈밑", 500, 440, 0.010, 0.55)]
+
+
+def apply_all(glb, mats=None, strength=1.0, tone=1.0, blush=1.0):
+    """촬영 도구용 한 번에: 피부결 + 피부톤 + 혈색(<인물>.혈색.json 이 있으면). mats = 인물 재질만 (배경 사진 재질이 피부로 잘못 잡히지 않게)"""
+    apply_skin(strength, mats=mats, tone=tone)
+    bj = blush_json_path(glb)
+    if blush > 0 and os.path.exists(bj): apply_blush(blush, bj, mats=mats)
+    elif blush > 0: print("  혈색 자리 없음(", os.path.basename(bj), ") — 피부결·피부톤만")
 
 
 # ---- 시험 촬영 ----
@@ -205,9 +227,9 @@ if __name__ == "__main__":
     if "--점찍기" in a:
         p, t, lens = shots["얼굴"]; cam.location = p; cam.data.lens = lens
         cam.rotation_euler = (mathutils.Vector(t) - mathutils.Vector(p)).to_track_quat("-Z", "Y").to_euler(); bpy.context.view_layer.update()
-        pick_blush_points(cam, sc, PICKS_800, 800, 800, blush_json_path(glb))
+        pick_blush_points(cam, sc, PICKS_800[os.path.splitext(os.path.basename(glb))[0]], 800, 800, blush_json_path(glb))
     if "--후만" not in a: render("전")
-    apply_skin(S)
+    apply_skin(S, tone=float(opt("--피부톤", "1.0")))
     BJ = blush_json_path(glb)
     if "--혈색없음" not in a and os.path.exists(BJ): apply_blush(float(opt("--혈색", "1.0")), BJ)
     render("후")
