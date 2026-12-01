@@ -882,7 +882,11 @@ THUMB_ANG = math.radians(float(opt("--엄지쓸기", "18"))); THUMB_SIGN = float
 def thumb_sweep(sd, s):
     """엄지 쓸기: s = -1(바깥: 손가락에서 벌어짐) … +1(안쪽: 검지 쪽) — 손바닥 면 안에서 돌림(굽힘 아님)"""
     if f"Thumb1.{sd}" not in PB: return
-    rot_world(f"Thumb1.{sd}", mathutils.Quaternion(palm_now(sd), THUMB_SIGN * THUMB_ANG * s))
+    # 엄지 뿌리(Thumb1)만 크게 돌리면 엄지·검지 사이 살이 찢어지고 덧살이 생겼음 (사용자 2026-12-01 '손 덧살, 깨짐 수정') →
+    #   뿌리는 조금(--엄지뿌리 0.25), 나머지는 가운데 마디(Thumb2)에서 돌림
+    k1 = float(opt("--엄지뿌리", "0.25")); pn = palm_now(sd)
+    rot_world(f"Thumb1.{sd}", mathutils.Quaternion(pn, THUMB_SIGN * THUMB_ANG * s * k1))
+    if f"Thumb2.{sd}" in PB: rot_world(f"Thumb2.{sd}", mathutils.Quaternion(pn, THUMB_SIGN * THUMB_ANG * s * (1 - k1)))
 def hands(t=None):
     """t=None: 정지 샷. t(초): 오른손은 위아래로 줄을 긁고(초당 STRUM 번 왕복), 왼손은 1초마다 코드를 바꿈"""
     ch0_name = ch1_name = ""
