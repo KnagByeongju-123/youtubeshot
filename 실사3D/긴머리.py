@@ -126,6 +126,8 @@ def add_long_hair(glb, objs, arm, cfg=None, seed=3):
         dn_[ok_] /= np.linalg.norm(dn_[ok_], axis=1, keepdims=True)
         keep_ = ~isb & ok_ & (np.cos(ph) > -0.2)                                  # 옆·뒤 뿌리만 (앞쪽까지 하니 얼굴 위로 흘러내렸음)
         D[keep_] = dn_[keep_] * 0.9 + hor[keep_] * 0.1; D /= np.linalg.norm(D, axis=1, keepdims=True)
+        kb_ = isb & ok_                                                    # 앞머리도 이마 곡선을 따라 눕혀 출발 (위로 솟았다 내려오며 둔덕이 져 빛을 받아 주황 띠로 보였음)
+        D[kb_] = dn_[kb_] * 0.85 + D[kb_] * 0.15; D /= np.linalg.norm(D, axis=1, keepdims=True)
     side_start = 0.5 * rx                                                  # 앞쪽 뿌리 가닥은 옆으로 이만큼 간 뒤에야 아래로
     # 끝 높이 (원래 키 기준 → 지금 크기)
     eb, es = cfg.get("뒤끝", 1.40), cfg.get("옆끝", 1.43)
@@ -136,7 +138,7 @@ def add_long_hair(glb, objs, arm, cfg=None, seed=3):
         dev = np.clip((dev - cfg.get("앞머리눈폭", 0.55)) / (1 - cfg.get("앞머리눈폭", 0.55)), 0, 1)   # 눈 폭까지는 짧게, 그 바깥부터 길어짐 (안쪽부터 길어지니 눈을 가렸음)
         zend[isb] = cz + (cfg.get("앞머리끝", 0.036) - cfg.get("앞머리이음", 0.09) * dev ** 1.6) * s + rng.normal(0, 0.0025, nb) * s
         sgo = np.where(np.sin(ph[isb]) >= 0, 1.0, -1.0); out_ = np.stack([sgo, np.zeros(nb), np.zeros(nb)], 1)
-        D[isb] = D[isb] + out_ * (0.5 * dev ** 1.2)[:, None]; D /= np.linalg.norm(D, axis=1, keepdims=True)   # 바깥 가닥은 옆으로 흘러 옆머리 쪽으로
+        D[isb] = D[isb] + out_ * (0.25 * dev ** 1.2)[:, None]; D /= np.linalg.norm(D, axis=1, keepdims=True)   # 바깥 가닥은 옆으로 흘러 옆머리 쪽으로
     if cfg.get("앞머리방식") == "옆으로":                                 # 앞머리 없이 가르마에서 양옆으로 넘김 (5번: 이마 위 두피 덮개를 가리고 얼굴 옆을 감싸 볼 높이까지)
         sg = np.where(np.sin(ph[isb]) >= 0, 1.0, -1.0)
         mid_ = np.abs(np.sin(ph[isb])) < 0.25                              # 가르마 가운데 뿌리: 반은 반대쪽으로 건너가 틈을 덮음 (가운데 두피가 비쳤음)
@@ -214,9 +216,13 @@ def add_long_hair(glb, objs, arm, cfg=None, seed=3):
     if cfg.get("앞머리방식") == "옆으로":                                 # 마지막으로 한 번 더 얼굴 비키기 (덩어리 모으기·다듬기·웨이브가 가닥을 다시 눈 위로 끌어왔음)
         fz_ = isb[:, None] & (out[..., 2] < cz + 0.07 * s) & (np.abs(out[..., 0] - cx) < 0.86 * rx) & (out[..., 1] < cy - 0.3 * ry)
         sgx = np.where(out[..., 0] >= cx, 1.0, -1.0); out[..., 0] = np.where(fz_, cx + sgx * 0.86 * rx, out[..., 0])
+    SQ = cfg.get("정수리누름", 0.0)
+    if SQ > 0:                                                             # 정수리 가닥을 아래로 눌러 낮게 (위로 갈수록 더, 최대 SQ m)
+        top_ = out[..., 2].max(); z0_ = top_ - 0.06 * s
+        out[..., 2] -= np.clip((out[..., 2] - z0_) / (top_ - z0_), 0, 1) * SQ * s
     MAXOFF = cfg.get("최대띄움", 0.0)
     if MAXOFF > 0:                                                         # 정수리~귀 높이 가닥을 머리 면에서 최대 MAXOFF 안으로 끌어붙임 (사용자 '여기도 붙여서 뜨지 않게' — 3cm 까지 떠 있었음)
-        ztop_ = out[..., 2].max(); flat = out.reshape(-1, 3); upz = ~np.repeat(isb, out.shape[1]); mv_ = 0   # 높이 제한 없이 — 대신 아래로 갈수록 허용 거리가 서서히 커짐 (높이에서 뚝 끊으니 뒷머리에 층이 졌음)   # 앞머리는 빼고 (붙이면 관자놀이에 틈이 났음)   # 앞머리는 빼고 (납작해지고 덮개가 비쳤음)
+        ztop_ = out[..., 2].max(); flat = out.reshape(-1, 3); upz = ~np.repeat(isb, out.shape[1]) | (flat[:, 2] < cz + 0.03 * s); mv_ = 0   # 앞머리도 눈썹 아래로 내려간 부분(옆으로 흐른 커튼)은 붙임 — 옆에서 날개처럼 떠 있었음   # 높이 제한 없이 — 대신 아래로 갈수록 허용 거리가 서서히 커짐 (높이에서 뚝 끊으니 뒷머리에 층이 졌음)   # 앞머리는 빼고 (붙이면 관자놀이에 틈이 났음)   # 앞머리는 빼고 (납작해지고 덮개가 비쳤음)
         for k in np.where(upz)[0]:
             loc, nor, _, dist = bvh.find_nearest(Vector(flat[k]), 0.2 * s)
             lim_ = MAXOFF * s + max(0.0, (cz + 0.01 * s) - flat[k][2]) * 1.0       # 뒤통수 아래로 내려갈수록 1cm 당 1cm 씩 더 허용 (목 쪽으로 끌어당기니 그림자 띠가 졌음)
