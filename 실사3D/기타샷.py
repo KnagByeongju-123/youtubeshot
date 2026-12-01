@@ -304,6 +304,10 @@ for r in roots: r.scale = r.scale * s_; r.location = r.location * s_
 bpy.context.view_layer.update()
 zs = [(o.matrix_world @ V(c)).z for o in objs if o.type == "MESH" and not o.name.startswith("Icosphere") for c in o.bound_box]   # 숨은 공(Icosphere)은 빼고 — 여자아나운서2 는 공이 사람보다 커서 키가 잘못 맞춰졌음
 for r in roots: r.location.z -= min(zs)
+# 가닥 머리(사용자 2026-12-01 '2번은 머리카락을 덧붙여 어깨까지'): <인물>.긴머리.json 이 있는 GLB 만 — 실사3D/긴머리.py
+if "--긴머리끔" not in a:
+    _hs = {}; exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "긴머리.py"), encoding="utf-8").read(), _hs)
+    _hs["add_long_hair"](os.path.abspath(glb), [o for o in objs if o.type == "MESH" and not o.name.startswith("Icosphere")], arm)
 bpy.context.view_layer.update()
 def area(name, loc, power, size, aim=(0, 0, 1.1), color=(1, 1, 1)):
     L = bpy.data.objects.new(name, bpy.data.lights.new(name, "AREA")); L.data.energy = power; L.data.size = size; L.data.color = color; sc.collection.objects.link(L)
