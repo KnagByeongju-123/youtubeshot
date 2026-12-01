@@ -99,6 +99,14 @@ def add_long_hair(glb, objs, arm, cfg=None, seed=3):
     lay[isb] = rng.uniform(0.002, 0.006, nb) * s * cfg.get("앞머리두께", 1.0)        # 작을수록 두피에 붙어 납작(누움)
     Rl = R[None, :] + lay[:, None]
     P = C + U * Rl
+    if cfg.get("뿌리면붙이기", cfg.get("전체면따라", False)):           # 뿌리를 실제 머리 면 위(+층)에 심음 (사용자 2026-12-01 '여기도 붙여서 뜨지 않게' — 타원 위 뿌리가 정수리 양옆에서 떠 있었음)
+        Uw = U * R[None, :]; Uw /= np.linalg.norm(Uw, axis=1, keepdims=True)
+        for i in range(n):
+            o_ = Vector(C + Uw[i] * 0.3 * s); hit, loc, nor, _ = bvh.ray_cast(o_, Vector(-Uw[i]), 0.3 * s)   # 바깥에서 가운데로 쏴 가장 바깥 머리 면을 찾음
+            if hit is None or th[i] > np.radians(85): continue                   # 정수리~옆 위쪽만 (아래쪽은 어깨에 맞았음)
+            q_ = np.array(loc) + Uw[i] * (lay[i] * 0.6 + 0.0015 * s)
+            d0 = np.linalg.norm(P[i] - C); d1 = np.linalg.norm(q_ - C)
+            if d0 - 0.025 * s < d1 < d0: P[i] = q_                              # 안쪽으로만, 2.5cm 이내 (다른 곳에 맞으면 그대로)
     # 처음 방향: 아래로 흐르는 쪽 (정수리 근처는 바깥 수평 + 아래)
     hor = np.stack([np.sin(ph), np.cos(ph), np.zeros(n)], 1)
     fr = (np.cos(ph) < 0) & (th < np.radians(max(30, cfg.get("앞쪽뿌리", 22) + 4))) & ~isb                                                   # 앞쪽 뿌리: 옆으로만 (가르마에서 양옆으로)
@@ -106,6 +114,13 @@ def add_long_hair(glb, objs, arm, cfg=None, seed=3):
     hor /= np.linalg.norm(hor, axis=1, keepdims=True)
     D = hor * 0.8 + np.array([0, 0, -1.0]) * 0.2
     D[isb] = hor[isb] * 0.7 + np.array([0, 0, -1.0]) * 0.3; D /= np.linalg.norm(D, axis=1, keepdims=True)
+    if cfg.get("눕혀출발", cfg.get("전체면따라", False)):                 # 가닥이 머리 곡선을 따라 아래로 눕게 출발 (수평으로 바깥을 향해 출발하니 정수리 양옆이 후드처럼 부풀었음)
+        nrm_ = (P - C) / (R[None, :] ** 2); nrm_ /= np.linalg.norm(nrm_, axis=1, keepdims=True)
+        dn_ = np.array([0, 0, -1.0])[None, :] - nrm_ * (nrm_ @ np.array([0, 0, -1.0]))[:, None]
+        ok_ = np.linalg.norm(dn_, axis=1) > 0.15                                   # 정수리 꼭대기는 원래 방향대로
+        dn_[ok_] /= np.linalg.norm(dn_[ok_], axis=1, keepdims=True)
+        keep_ = ~isb & ok_ & (np.cos(ph) > -0.2)                                  # 옆·뒤 뿌리만 (앞쪽까지 하니 얼굴 위로 흘러내렸음)
+        D[keep_] = dn_[keep_] * 0.9 + hor[keep_] * 0.1; D /= np.linalg.norm(D, axis=1, keepdims=True)
     side_start = 0.5 * rx                                                  # 앞쪽 뿌리 가닥은 옆으로 이만큼 간 뒤에야 아래로
     # 끝 높이 (원래 키 기준 → 지금 크기)
     eb, es = cfg.get("뒤끝", 1.40), cfg.get("옆끝", 1.43)
@@ -194,6 +209,16 @@ def add_long_hair(glb, objs, arm, cfg=None, seed=3):
     if cfg.get("앞머리방식") == "옆으로":                                 # 마지막으로 한 번 더 얼굴 비키기 (덩어리 모으기·다듬기·웨이브가 가닥을 다시 눈 위로 끌어왔음)
         fz_ = isb[:, None] & (out[..., 2] < cz + 0.07 * s) & (np.abs(out[..., 0] - cx) < 0.86 * rx) & (out[..., 1] < cy - 0.3 * ry)
         sgx = np.where(out[..., 0] >= cx, 1.0, -1.0); out[..., 0] = np.where(fz_, cx + sgx * 0.86 * rx, out[..., 0])
+    MAXOFF = cfg.get("최대띄움", 0.0)
+    if MAXOFF > 0:                                                         # 정수리~귀 높이 가닥을 머리 면에서 최대 MAXOFF 안으로 끌어붙임 (사용자 '여기도 붙여서 뜨지 않게' — 3cm 까지 떠 있었음)
+        ztop_ = out[..., 2].max(); flat = out.reshape(-1, 3); upz = (flat[:, 2] > cz - 0.05 * s) & ~np.repeat(isb, out.shape[1]); mv_ = 0   # 앞머리는 빼고 (납작해지고 덮개가 비쳤음)
+        for k in np.where(upz)[0]:
+            loc, nor, _, dist = bvh.find_nearest(Vector(flat[k]), 0.08 * s)
+            if loc is not None and dist > MAXOFF * s:
+                dv = flat[k] - np.array(loc); flat[k] = np.array(loc) + dv / max(dist, 1e-9) * MAXOFF * s; mv_ += 1
+        out = flat.reshape(out.shape)
+        for _ in range(2): out[:, 1:-1] = out[:, 1:-1] * 0.5 + (out[:, :-2] + out[:, 2:]) * 0.25    # 끌어붙인 뒤 꺾임 펴기
+        print(f"  긴머리: 들뜬 점 {mv_}개를 머리 면 {MAXOFF * 1000:.0f}mm 안으로")
     # ③ 머리카락 곡선 만들기
     hc = bpy.data.hair_curves.new("LongHair"); hc.add_curves([NP] * n)
     hc.position_data.foreach_set("vector", out.reshape(-1).astype(np.float32))
