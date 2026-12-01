@@ -14,13 +14,16 @@ def env(t, dur, att, rel):
     return (0.5 - 0.5 * np.cos(np.pi * np.clip(t / att, 0, 1))) * (0.5 - 0.5 * np.cos(np.pi * np.clip((dur - t) / rel, 0, 1)))
 def ks(f, dur, bright=0.5, damp=0.996):
     n = int(dur * SR); N = max(2, int(SR / f)); exc = np.zeros(n); b = rng.uniform(-1, 1, N); k = max(1, int(round((1 - bright) * 6)))
-    exc[:N] = np.convolve(b, np.ones(k) / k, "same"); aa = np.zeros(N + 2); aa[0], aa[N], aa[N + 1] = 1, -0.5 * damp, -0.5 * damp
+    exc[:N] = np.convolve(b, np.ones(k) / k, "same")
+    if f < 330:                                                           # 낮은 음: 튕김 소음을 부드럽게 걸러 '틱틱' 소리 없앰 (사용자 2026-12-01 '저음 전주 때 부딪히는 틱틱 소리')
+        pole = 0.55 + 0.35 * (1 - f / 330); exc[:N] = lfilter([1 - pole], [1, -pole], lfilter([1 - pole], [1, -pole], exc[:N])); exc[:N] /= np.abs(exc[:N]).max() + 1e-9
+    aa = np.zeros(N + 2); aa[0], aa[N], aa[N + 1] = 1, -0.5 * damp, -0.5 * damp
     y = lfilter([1.0], aa, exc); return y / (np.abs(y).max() + 1e-9)
 def guitar(m, dur, vol, bright=0.45, vib=0.0, damp=0.997):
     y = ks(hz(m), dur + 0.05, bright, damp); t = np.arange(len(y)) / SR
     if vib:
         r = 2 ** (vib * np.clip((t - 0.35) / 0.5, 0, 1) * np.sin(2 * np.pi * 4.6 * t) / 12); pos = np.clip(np.cumsum(r) - r[0], 0, len(y) - 1); y = np.interp(pos, np.arange(len(y)), y)
-    return y * env(t, dur + 0.05, 0.002, 0.12) * vol
+    return y * env(t, dur + 0.05, 0.014 if m < 57 else 0.005, 0.12) * vol
 CH = {"C": [48, 55, 60, 64, 67], "F": [41, 48, 53, 57, 60], "G7": [43, 50, 55, 59, 65], "Am": [45, 52, 57, 60, 64],
       "Dm": [38, 50, 57, 62, 65], "E7": [40, 47, 52, 56, 62]}
 # 가락: (음, 길이: 8분음표 단위, 한 마디 = 8) — 찬송가처럼 4분·2분음표 위주, 차례로 오르내림
@@ -51,8 +54,13 @@ for b, (cn, mel, kind) in enumerate(SONG):
         dd = (d * E + 3.5) if last else d * E + 0.08
         put(guitar(m, dd, 0.42 if kind != "hymn" else 0.46, 0.6, vib=0.18 if d >= 4 else 0.0), t + 0.004, 0.15); t += d * E
 mix = np.stack([L, R], 1); rev = np.zeros_like(mix)
-for dl, g in ((0.031, 0.26), (0.057, 0.22), (0.089, 0.19), (0.137, 0.16), (0.211, 0.13), (0.32, 0.10), (0.47, 0.08), (0.66, 0.06), (0.9, 0.045), (1.2, 0.03)):   # 성당 같은 긴 울림
-    k = int(dl * SR); rev[k:] += mix[:-k] * g
+# 울림: 또렷한 메아리 몇 개를 겹치면 튕기는 순간이 '틱틱' 되풀이되어 들렸음 (2026-12-01) → 울림에 보낼 소리는 높은 소리를 걸러(부드럽게) 촘촘하고 고르지 않은 메아리 여러 개로
+from scipy.signal import butter as _bt
+_b, _a = _bt(2, 2500 / (SR / 2)); wet = lfilter(_b, _a, mix, axis=0); _r = np.random.default_rng(7)
+RV = 1.2 if "찬송" in __file__ else 0.6
+for k_ in range(28):
+    dl = 0.02 + (RV - 0.02) * (k_ / 27) ** 1.6 + _r.uniform(-0.004, 0.004); g = 0.22 * np.exp(-3.2 * dl / RV)
+    k = int(dl * SR); rev[k:, 0] += wet[:-k, 0] * g; k2 = int((dl + _r.uniform(0.001, 0.006)) * SR); rev[k2:, 1] += wet[:-k2, 1] * g
 mix = mix + rev; mix[:int(0.02 * SR)] *= np.linspace(0, 1, int(0.02 * SR))[:, None]; fo = int(3.5 * SR); mix[-fo:] *= np.linspace(1, 0, fo)[:, None]
 mix /= np.abs(mix).max() / 0.88; wp = out[:-4] + ".wav"
 with wave.open(wp, "wb") as w:
