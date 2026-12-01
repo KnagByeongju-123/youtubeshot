@@ -219,12 +219,18 @@ PICKS_800["여자아나운서3"] = [("왼볼", "혈색", 300, 275, 0.024, 0.6), 
              ("왼눈밑", "눈밑", 320, 212, 0.010, 0.55), ("오른눈밑", "눈밑", 482, 212, 0.010, 0.55)]
 
 
+AUTO_MODELS = {"여자아나운서1", "여자아나운서4"}   # 촬영 도구가 자동으로 피부 실감을 입히는 모델 (사용자 2026-12-01 '피부 자동 적용은 1, 4 모델만') — 다른 모델은 원래 피부
+
+
 def apply_all(glb, mats=None, strength=1.0, tone=1.0, blush=1.0):
     """촬영 도구용 한 번에: 피부결 + 피부톤 + 혈색(<인물>.혈색.json 이 있으면). mats = 인물 재질만 (배경 사진 재질이 피부로 잘못 잡히지 않게)"""
+    if os.path.splitext(os.path.basename(glb))[0] not in AUTO_MODELS:
+        print("  피부 실감: 원래 피부 그대로 (", os.path.basename(glb), ")"); return
     apply_skin(strength, mats=mats, tone=tone)
     bj = blush_json_path(glb)
     if blush > 0 and os.path.exists(bj): apply_blush(blush, bj, mats=mats)
     elif blush > 0: print("  혈색 자리 없음(", os.path.basename(bj), ") — 피부결·피부톤만")
+
 
 
 # ---- 시험 촬영 ----
