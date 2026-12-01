@@ -58,11 +58,16 @@ tgt = np.where((yy >= yline)[..., None], CU[None, None, :], CL[None, None, :]) *
 # 아랫입술 가운데 은은한 윤기
 gl = np.exp(-((xx / 0.012) ** 2 + ((yy - (yline - HL * 0.45)) / 0.003) ** 2)) * inL
 tgt = tgt * (1 + 0.18 * gl[..., None])
-T2 = T * (1 - mask[..., None]) + tgt * mask[..., None]                            # (0.85 로 섞으면 원래 옅은 입술과 거의 같았음)
+FILL = float(opt("--채움", "1.0")); EDGE = float(opt("--경계선", "0"))              # 채움 0 = 원래 입술 색 그대로, 경계선 = 윗·아랫입술 윤곽에 옅은 선 (사용자 '경계를 약하게 선으로')
+T2 = T * (1 - mask[..., None] * FILL) + tgt * mask[..., None] * FILL
+if EDGE > 0:
+    eu = np.exp(-((yy - yu) / 0.0007) ** 2) * inU * np.clip(q * 3, 0, 1); el_ = np.exp(-((yy - yl) / 0.0008) ** 2) * inL * np.clip(q * 3, 0, 1)
+    eg = np.clip(eu + el_ * 0.85, 0, 1)[..., None] * ok[..., None]
+    T2 = T2 * (1 - eg * EDGE * np.array([0.55, 0.75, 0.75]))
 # 윗입술 경계 바로 위 살짝 밝게(입술산 테), 입술선 짙게
-rim = ok & (yy > yu) & (yy < yu + 0.0012) & (q > 0.05); T2[rim] = np.clip(T2[rim] * 1.06, 0, 1)
+rim = ok & (yy > yu) & (yy < yu + 0.0012) & (q > 0.05); T2[rim] = np.clip(T2[rim] * (1 + 0.06 * max(FILL, EDGE)), 0, 1)
 lw_ = np.exp(-((yy - yline) / 0.0009) ** 2) * np.clip(q * 4, 0, 1) * ok        # 입술선: 가늘고 부드럽게 (딱 끊으면 그림 칸이 커서 톱니처럼 보였음)
-T2 = T2 * (1 - lw_[..., None] * np.array([0.3, 0.38, 0.38])); ln = lw_ > 0.5
+T2 = T2 * (1 - lw_[..., None] * np.array([0.3, 0.38, 0.38]) * float(opt("--입술선", "1.0"))); ln = lw_ > 0.5
 buf = io.BytesIO(); Image.fromarray((np.clip(T2, 0, 1) * 255).astype(np.uint8)).save(buf, "PNG")
 v.append(buf.getvalue()); j["bufferViews"].append({"buffer": 0, "byteLength": len(v[-1])}); im["bufferView"] = len(j["bufferViews"]) - 1; im["mimeType"] = "image/png"
 print(f"  입술 칠: {int((mask > 0.5).sum())}화소, 입술선 {int(ln.sum())}화소")

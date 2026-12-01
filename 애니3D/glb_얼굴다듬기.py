@@ -32,7 +32,10 @@ if len(pk_) >= 2:
 else:
     yM = yN - 0.035; yU, yL = yM + 0.006, yM - 0.008
 print(f"  입술: 윗입술 {yU:.3f}, 입술선 {yM:.3f}, 아랫입술 {yL:.3f}")
-LIP = float(opt("--입술", "1.0"))
+LIP = float(opt("--입술", "0.0"))
+EYEIN = float(opt("--눈모으기", "0"))
+_eh = HP[(HP[:, 1] > yN + 0.015) & (HP[:, 1] < yN + 0.06) & (HP[:, 2] > nose[2] - 0.05) & (np.abs(HP[:, 0]) > 0.02) & (np.abs(HP[:, 0]) < 0.05)]
+EYEY = float(opt("--눈높이", str(yN + 0.032))); EYEX = float(opt("--눈x", "0.031"))
 print(f"  코끝 높이 {yN:.3f}, 턱 끝 {yC:.3f} (코~턱 {L * 100:.1f}cm)")
 def warp(P):
     P = P.copy(); y, x, z = P[:, 1], P[:, 0], P[:, 2]
@@ -47,6 +50,10 @@ def warp(P):
     cw = np.clip(1 - np.hypot(x / 0.03, (y - yC) / 0.025), 0, 1) * wz              # 턱 끝 둘레
     P[:, 2] = z - CH * np.clip(z - (zC - 0.015), 0, None) * cw
     P[:, 1] = y + dy
+    if EYEIN > 0:                                                                  # 눈 모으기: 두 눈(눈알·눈꺼풀·눈 둘레 살) 을 가운데로 (격자 분석: 눈 사이가 눈 하나 폭보다 넓었음)
+        for ex_ in (EYEX, -EYEX):
+            r_ = np.sqrt(((x - ex_) / 0.026) ** 2 + ((y - EYEY) / 0.02) ** 2); ew = np.clip(1 - r_, 0, 1) ** 1.2 * wz
+            P[:, 0] -= np.sign(ex_) * EYEIN * ew
     if LIP > 0:                                                                    # 입술 도톰하게: 아랫입술은 앞·아래로, 윗입술은 앞·위로 조금 (입술선 둘레 타원 안)
         lw = np.clip(1 - np.hypot(x / 0.028, (y - yM) / np.where(y < yM, 0.016, 0.011)), 0, 1) ** 1.5 * wz
         low_ = y < yM
