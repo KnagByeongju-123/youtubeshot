@@ -885,19 +885,20 @@ def thumb_sweep(sd, s):
     rot_world(f"Thumb1.{sd}", mathutils.Quaternion(palm_now(sd), THUMB_SIGN * THUMB_ANG * s))
 def hands(t=None):
     """t=None: 정지 샷. t(초): 오른손은 위아래로 줄을 긁고(초당 STRUM 번 왕복), 왼손은 1초마다 코드를 바꿈"""
+    ch0_name = ch1_name = ""
     if t is None: sy, sz, ch0, ch1, u = 0.0, 0.0, CHORDS[0], CHORDS[0], 1.0
     else:
         ph = 2 * math.pi * STRUM * t; sy = 0.032 * math.sin(ph); sz = 0.008 * (1 - math.cos(ph)) / 2     # 줄을 가로질러 위아래, 올라갈 때 살짝 뜸
         if CODE:                                                         # 음악의 코드 기록에 맞춤: 마디가 끝나기 0.25초 전부터 다음 코드로 옮김
             ts = [c["시작초"] for c in CODE["코드"]]; k = max(0, sum(1 for x in ts if x <= t) - 1)
             nxt = ts[k + 1] if k + 1 < len(ts) else ts[k] + 2 * CODE["박초"]
-            ch0 = CHORD_SHAPES[CODE["코드"][k]["코드"]]; ch1 = CHORD_SHAPES[CODE["코드"][min(k + 1, len(ts) - 1)]["코드"]]
+            ch0_name = CODE["코드"][k]["코드"]; ch1_name = CODE["코드"][min(k + 1, len(ts) - 1)]["코드"]; ch0 = CHORD_SHAPES[ch0_name]; ch1 = CHORD_SHAPES[ch1_name]
             u = min(1.0, max(0.0, (t - (nxt - 0.25)) / 0.25))
         else:
             k = int(t // 1.0); f_ = t - k; ch0, ch1 = CHORDS[k % len(CHORDS)], CHORDS[(k + 1) % len(CHORDS)]
             u = 0.0 if f_ < 0.8 else (f_ - 0.8) / 0.2
         u = u * u * (3 - 2 * u)
-        if u >= 1.0: ch0 = ch1; u = 0.0
+        if u >= 1.0: ch0 = ch1; ch0_name = ch1_name; u = 0.0
     sway(t)
     if t is not None and RMODE == "아르페지오":
         # 아르페지오: 손목은 울림구멍 위에 거의 그대로, 손가락을 줄에 걸치고 엄지-검지-중지-약지-중지-검지 차례로 한 줄씩 튕김 (초당 NOTE 번)
@@ -925,16 +926,32 @@ def hands(t=None):
                      GD(0.15, -0.90, -0.40), GD(0.0, 0.40, -0.90), float(opt("--오른손굽힘", "0.08")), 0.10)
     # 왼손: 손목은 목 아래, 손가락은 목을 감아 손끝이 지판의 줄 바로 위에 (줄을 파고들지 않게)
     fr = ch0[0] + (ch1[0] - ch0[0]) * u; lift = 0.012 * math.sin(math.pi * u)
-    per = {k_: ch0[1][k_] + (ch1[1][k_] - ch0[1][k_]) * u for k_ in ch0[1]}; yo = ch0[2] + (ch1[2] - ch0[2]) * u
+    per = {k_: (ch0[1][k_] + (ch1[1][k_] - ch0[1][k_]) * u) * float(opt("--왼손말기", "1.2")) for k_ in ch0[1]}; yo = ch0[2] + (ch1[2] - ch0[2]) * u
     xf = fret_x(fr)
     fit_hand("L", GW(xf, 0.008 + yo, ZFB + 0.011 + lift), GW(xf - 0.01, -0.05, ZT - 0.04), GW(xf - 0.25, -0.35, -0.30),
              GD(0.10, 0.62, 0.78), GD(0.0, 0.78, -0.62), float(opt("--왼손굽힘", "0.80")), 0.25, per=per)
+    # 손가락마다 다른 자리 (사용자 2026-12-01 '왼손 코드도 손가락이 조금 변화가, 지금은 플랫(바레)을 누르는 것처럼 보임'):
+    #   네 손가락이 한 칸에 나란히 눕지 않게 — 지판 길이 방향으로 부채꼴로 벌려(검지는 머리 쪽, 약지·새끼는 몸통 쪽 칸) 서로 다른 칸·줄을 짚음,
+    #   코드마다 벌림·들린 손가락이 달라짐 (--손가락벌림 1.0, 0 = 예전)
+    SPR = float(opt("--손가락벌림", "1.0"))
+    if SPR:
+        sp0 = CHORD_SPREAD.get(ch0_name, DEF_SPREAD); sp1 = CHORD_SPREAD.get(ch1_name, DEF_SPREAD)
+        pn = palm_now("L")
+        for fn_ in ("Index", "Middle", "Ring", "Little"):
+            ang_ = math.radians(SPR * FAN_SIGN * (sp0[fn_] + (sp1[fn_] - sp0[fn_]) * u))
+            if f"{fn_}1.L" in PB and ang_: rot_world(f"{fn_}1.L", mathutils.Quaternion(pn, ang_))
     # 왼손 엄지: 기타 목 뒤쪽에 걸침 (사용자 '왼손 엄지는 기타 목 뒤쪽으로 걸치고')
     TH = GW(xf - 0.012, -0.006, ZT - 0.031)
     for k_ in (1, 2):
         for _ in range(3): aim(f"Thumb{k_}.L", f"Thumb{k_ + 1}.L", TH - W(f"Thumb{k_}.L"))
 ELBOW_R = tuple(float(v) for v in opt("--오른팔꿈치", "-0.13,0.20,0.06").split(","))   # 오른 팔꿈치 쪽 기준점(기타 기준: 길이·위아래·앞뒤) — 기타 위쪽 가장자리 위, 팔뚝이 기타에 얹히게 (사용자 2026-11-29)
 # 코드별 왼손 모양 (누르는 칸, 손가락별 굽힘, 손끝 위아래) — 음악 코드 기록(기타연주곡.py --코드기록)에 맞춰 바꿈
+# 코드별 손가락 벌림(도, 지판 길이 방향: + = 머리 쪽) — 실제 코드처럼 손가락이 서로 다른 칸에 (2026-12-01)
+FAN_SIGN = float(opt("--벌림방향", "1"))
+DEF_SPREAD = {"Index": 7, "Middle": 1, "Ring": -5, "Little": -10}
+CHORD_SPREAD = {"Am": {"Index": 9, "Middle": -1, "Ring": -4, "Little": -12}, "C": {"Index": 10, "Middle": 0, "Ring": -9, "Little": -14},
+                "Dm": {"Index": 8, "Middle": -2, "Ring": -10, "Little": -6}, "E7": {"Index": 9, "Middle": 0, "Ring": -3, "Little": -12},
+                "F": {"Index": 3, "Middle": 0, "Ring": -8, "Little": -12}, "G7": {"Index": 9, "Middle": 2, "Ring": -6, "Little": -13}}
 CHORD_SHAPES = {"Gm": (3.0, {"Index": 0.80, "Middle": 0.85, "Ring": 0.75, "Little": 0.55}, 0.008),
                 "D7": (2.0, {"Index": 0.70, "Middle": 0.90, "Ring": 0.95, "Little": 0.70}, 0.000),
                 "Cm": (3.5, {"Index": 0.90, "Middle": 0.80, "Ring": 0.70, "Little": 0.50}, 0.004),
@@ -1781,6 +1798,8 @@ for shot in SHOTS:
         cam.data.lens = 50; cam.location = (-0.9, 2.6, 1.35); tgt = V((0.0, 0, 1.05))
     elif shot == "오른옆":
         cam.data.lens = 50; cam.location = (-1.7, -1.7, 1.25); tgt = V((0.0, 0, 1.05))
+    elif shot == "왼손앞":                                       # 확인용: 코드 짚는 왼손을 앞에서 가까이 (손가락 자리 확인)
+        hl = MW @ PB["Hand.L"].head; cam.data.lens = 60; cam.location = hl + V((-0.05, -0.55, 0.12)); tgt = hl + V((-0.02, 0.0, 0.0))
     elif shot == "왼손뒤":                                       # 확인용: 왼손을 뒤(몸 쪽) 위에서 가까이
         hl = MW @ PB["Hand.L"].head; cam.data.lens = 50; cam.location = hl + V((0.25, 0.45, 0.25)); tgt = hl + V((0.0, 0.0, 0.03))
     else: continue
