@@ -1789,6 +1789,8 @@ if LBV:
         w1 = smooth((t - 6.25) / 1.5); w2 = smooth((t - 13.25) / 1.5)
         mix = lambda a_, b_, w: a_ * (1 - w) + b_ * w
         out = [mix(mix(A[k], B[k], w1), C[k], w2) for k in range(4)]
+        # 옮겨 가는 동안 인물을 뚫고 지나가지 않게 산 쪽·위로 크게 돌아감 (미리보기 7.1초에 몸을 통과했음)
+        out[0] = out[0] - sd * 1.3 * math.sin(math.pi * w1) + up * 0.35 * math.sin(math.pi * w1) - sd * 0.6 * math.sin(math.pi * w2) + up * 0.3 * math.sin(math.pi * w2)
         return out
     wheels_ = [o_ for o_ in SBP if o_.name.startswith("바퀴")]
     gulls_ = [(o_, o_.location.copy(), o_.rotation_euler.copy(), o_.scale.copy(), (k_ * 0.6180339) % 1.0) for k_, o_ in enumerate(sorted((o_ for o_ in sc.objects if o_.name.startswith("갈매기")), key=lambda o_: o_.name))]   # 세션마다 같게 (hash 는 실행마다 달라짐)
@@ -1814,7 +1816,7 @@ if LBV:
         for f_ in (i - 1, i, i + 1): place(f_ / FPS, key=f_)            # 앞뒤 장까지 움직임을 적어 둠 → 모션 블러가 바르게
         sc.frame_set(i); bpy.context.view_layer.update()
         if HAIR is not None:
-            _hd0 = ride(i / FPS)[1]; _hs["blow"](HAIR, V((-math.cos(_hd0), -math.sin(_hd0), 0.0)) * float(opt("--머리바람", "0.05")) * V0, t=i / FPS, lift=float(opt("--머리들림", "0.3")))
+            _hd0 = ride(i / FPS)[1]; _hs["blow"](HAIR, V((-math.cos(_hd0), -math.sin(_hd0), 0.0)) * float(opt("--머리바람", "0.05")) * V0, t=i / FPS, lift=float(opt("--머리들림", "0.08")))   # 뒤에서 보면 많이 들린 머리가 모자 챙처럼 보였음
         for f_ in (i - 1, i + 1, i):                                    # 머플러 뼈 자세를 앞뒤 장까지 적어 둠 (모션 블러)
             sc.frame_set(f_); _hd0 = ride(f_ / FPS)[1]; scarf_wind(f_ / FPS, V((-math.cos(_hd0), -math.sin(_hd0), 0.0)) * V0, key=f_ if SCARF is not None else None)
         sc.render.filepath = os.path.join(os.path.abspath(folder), f"f{i:04d}.png"); bpy.ops.render.render(write_still=True)
