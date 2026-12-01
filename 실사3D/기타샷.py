@@ -51,7 +51,7 @@ if "--가을" in a:
     nt_w.links.new(lp_.outputs["Is Camera Ray"], mx_.inputs["Fac"]); nt_w.links.new(bl.outputs[0], mx_.inputs[1]); nt_w.links.new(bc.outputs[0], mx_.inputs[2]); nt_w.links.new(mx_.outputs[0], out_.inputs["Surface"])
     sc.view_settings.look = "AgX - Base Contrast"
     GPROJ = None
-    if opt("--바닥투영", "1.7") != "0":
+    if opt("--바닥투영", "1.7") != "0" and "--무대" not in a:   # 블렌더 무대(--무대)를 쓰면 사진 바닥·그림자 판 없음
         # 바닥에 사진 투영 (2026-11-29 나눠 찍던 세션: '인물이 자물쇠 난간 위에 떠 보임' — 360° 사진은 무한히 먼 벽이라 발밑 바닥이 맞지 않았음)
         #   넓은 둥근 바닥(반지름 30m)에 '사진을 찍은 높이(--바닥투영 m)에서 그 점을 본 방향'의 사진 색을 입힘 → 발이 사진 속 바닥(타일)에 닿음, 그림자도 받음
         HC = float(opt("--바닥투영", "1.7"))
@@ -77,7 +77,7 @@ if "--가을" in a:
         for o_, i_ in ((geo_.outputs["Position"], xy_.inputs[0]), (xy_.outputs["Vector"], ln_.inputs[0]), (ln_.outputs["Value"], mr_.inputs["Value"]), (mr_.outputs["Result"], mxm.inputs["Fac"]),
                        (add_.outputs[0], mxm.inputs[1]), (trn.outputs[0], mxm.inputs[2]), (mxm.outputs[0], outm.inputs["Surface"])): gn.links.new(o_, i_)
         gd.data.materials.append(gm)
-    else:
+    elif "--무대" not in a:
         bpy.ops.mesh.primitive_circle_add(vertices=48, radius=1.3, fill_type="NGON", location=(0, 0, 0)); bpy.context.object.name = "Plane"; bpy.context.object.is_shadow_catcher = True   # 발밑 그림자만 받는 둥근 판 (큰 판은 화면 아래 절반을 어둡게 했음)
 bpy.ops.import_scene.gltf(filepath=glb)
 objs = [o for o in sc.objects if o.name != "Plane"]; arm = next(o for o in objs if o.type == "ARMATURE")
@@ -307,6 +307,9 @@ for r in roots: r.scale = r.scale * s_; r.location = r.location * s_
 bpy.context.view_layer.update()
 zs = [(o.matrix_world @ V(c)).z for o in objs if o.type == "MESH" and not o.name.startswith("Icosphere") for c in o.bound_box]   # 숨은 공(Icosphere)은 빼고 — 여자아나운서2 는 공이 사람보다 커서 키가 잘못 맞춰졌음
 for r in roots: r.location.z -= min(zs)
+if opt("--무대", "") == "해안도로":   # 블렌더로 만든 노을 절벽 해안도로 (사용자 2026-12-01) — 인물 크기를 맞춘 뒤에 만듦(먼저 만들면 무대까지 인물로 여겨 크기를 맞췄음)
+    _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "해안도로무대.py"); _st = {"__file__": _sp}; exec(open(_sp, encoding="utf-8").read(), _st)
+    _st["build"](sc, opt, BG0 if "--가을" in a else 0.0, os.path.join(_hd, f"{PL}_1k.hdr") if "--가을" in a else None)
 # 가닥 머리(사용자 2026-12-01 '2번은 머리카락을 덧붙여 어깨까지'): <인물>.긴머리.json 이 있는 GLB 만 — 실사3D/긴머리.py
 if "--긴머리끔" not in a:
     _hs = {}; exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "긴머리.py"), encoding="utf-8").read(), _hs)
@@ -1934,24 +1937,39 @@ for shot in SHOTS:
     elif shot in ("다리", "다리옆", "다리위"):                           # 꼰 다리 가까이 (겹쳐 파고드는지 확인)
         kc = (W("LowerLeg.L") + W("LowerLeg.R")) / 2; off = {"다리": V((0.15, -1.3, 0.05)), "다리옆": V((1.2, -0.5, 0.1)), "다리위": V((-0.9, -0.6, 0.6))}[shot]
         cam.data.lens = 40; cam.location = kc + off; tgt = kc + V((0, 0, -0.12))
-    elif shot == "FPV":                                              # FPV 드론 정지샷 (사용자 2026-12-01 '역동적인 촬영, fpv드론샷', 50mm 아님 → 액션캠 광각 16mm)
-        #   카메라: 가는 쪽(+X) 앞 옆에서 무릎 높이로 가깝게, 화면 --기울기° 기울임(뱅크). 인물·보드·카메라가 함께 --속도 m/s 로 달리는 순간 → 바닥·바퀴만 흐름(모션 블러)
+    elif shot in ("FPV", "다리사이"):                                # FPV 드론 정지샷 (사용자 2026-12-01 '역동적인 촬영, fpv드론샷', 50mm 아님 → 액션캠 광각 16mm)
+        #   FPV: 가는 쪽(+X) 앞 옆에서 무릎 높이로 가깝게, 화면 --기울기° 기울임(뱅크). 인물·보드·카메라가 함께 --속도 m/s 로 달리는 순간 → 바닥·바퀴만 흐름(모션 블러)
+        #   다리사이 (사용자 '주인공 다리 사이도 빠져나가는 역동적인 샷'): 드론이 앞(-Y)에서 두 다리 사이로 바다 쪽(+Y)을 향해 빠져나가는 순간 — 14mm, 반대로 기울임
         spd = float(opt("--속도", "3.0")) / 24.0; d_ = V((spd, 0, 0))
         movers = [o_ for o_ in roots] + ([SB] if SKATE else [])
-        loc0 = V(tuple(float(v_) for v_ in opt("--fpv자리", "1.25,-1.05,0.36").split(","))); tgt0 = V(tuple(float(v_) for v_ in opt("--fpv봄", "0.0,0.0,0.6").split(",")))
-        q_ = (tgt0 - loc0).to_track_quat("-Z", "Y") @ mathutils.Quaternion(V((0, 0, 1)), math.radians(float(opt("--기울기", "14"))))
-        cam.data.lens = float(opt("--fpv렌즈", "16")); cam.rotation_mode = "QUATERNION"; cam.rotation_quaternion = q_
+        if shot == "FPV":
+            loc0 = V(tuple(float(v_) for v_ in opt("--fpv자리", "1.25,-1.05,0.36").split(","))); tgt0 = V(tuple(float(v_) for v_ in opt("--fpv봄", "0.0,0.0,0.6").split(",")))
+            roll_, lens_, dc_ = float(opt("--기울기", "14")), float(opt("--fpv렌즈", "16")), d_
+        else:
+            cx_ = (W("Foot.L").x + W("Foot.R").x) / 2
+            loc0 = V((cx_, -0.42, 0.34)); tgt0 = V((cx_, 3.0, 0.5)); roll_, lens_ = -float(opt("--기울기", "14")) * 0.8, 14.0
+            dc_ = d_ + V((0, float(opt("--드론속도", "4.0")) / 24.0, 0))             # 드론은 인물보다 빠르게 다리 사이로 빠져나감
+        q_ = (tgt0 - loc0).to_track_quat("-Z", "Y") @ mathutils.Quaternion(V((0, 0, 1)), math.radians(roll_))
+        cam.data.lens = lens_; cam.rotation_mode = "QUATERNION"; cam.rotation_quaternion = q_
+        base_ = {o_.name: o_.location.copy() for o_ in movers}
         for o_ in movers + [cam]:
-            b_ = o_.location.copy() if o_ is not cam else loc0
-            for f_ in (-1, 0, 1): o_.location = b_ + d_ * f_; o_.keyframe_insert("location", frame=f_)
+            b_ = o_.location.copy() if o_ is not cam else loc0; dd_ = dc_ if o_ is cam else d_
+            for f_ in (-1, 0, 1): o_.location = b_ + dd_ * f_; o_.keyframe_insert("location", frame=f_)
             o_.location = b_
-        if SKATE:
-            for o_ in SBP:
-                if o_.name.startswith("바퀴"):
-                    for f_ in (-1, 0, 1): o_.delta_rotation_euler = (0, 0, f_ * spd / 0.028); o_.keyframe_insert("delta_rotation_euler", frame=f_)
-        sc.frame_set(0); sc.render.use_motion_blur = True; sc.render.motion_blur_shutter = float(opt("--셔터", "0.5"))
+        wheels_ = [o_ for o_ in (SBP if SKATE else []) if o_.name.startswith("바퀴")]
+        for o_ in wheels_:
+            for f_ in (-1, 0, 1): o_.delta_rotation_euler = (0, 0, f_ * spd / 0.028); o_.keyframe_insert("delta_rotation_euler", frame=f_)
+        sc.frame_set(0); sc.render.use_motion_blur = True; sc.render.motion_blur_shutter = float(opt("--셔터", "0.5" if shot == "FPV" else "0.15"))   # 다리사이는 흐림을 줄임 (0.5 면 다리가 뭉개졌음)
         sc.render.filepath = os.path.join(os.path.abspath(folder), f"{OUTP}_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", sc.render.filepath)
-        sc.render.use_motion_blur = False; cam.rotation_mode = "XYZ"; continue
+        # 움직임을 지움 (남겨 두면 다음 샷의 카메라가 이 자리로 되돌아갔음)
+        for o_ in movers + [cam] + wheels_: o_.animation_data_clear()
+        for o_ in movers: o_.location = base_[o_.name]
+        for o_ in wheels_: o_.delta_rotation_euler = (0, 0, 0)
+        sc.render.use_motion_blur = False; cam.rotation_mode = "XYZ"; bpy.context.view_layer.update(); continue
+    elif shot == "무대위":                                         # 무대 확인용: 바다 쪽 높은 곳에서 절벽·도로·바다를 내려다봄
+        cam.data.lens = 24; cam.location = (-25, 30, 22); tgt = V((15, -2, 0))
+    elif shot in ("무대", "무대앞"):                                # 무대 확인용: 뒤쪽 위에서 가는 쪽(+X)을 넓게 / 앞쪽 위에서 뒤를
+        cam.data.lens = 24; cam.location = (-14, 1.0, 7) if shot == "무대" else (30, 1.0, 8); tgt = V((20, -1.0, 2)) if shot == "무대" else V((-5, -1.0, 2))
     elif shot in ("보드", "보드옆"):                                  # 스케이트보드: 가는 쪽 앞에서 낮게 올려다봄(역동적) / 정면 낮게
         cam.data.lens = 35 if shot == "보드" else 45; cam.location = (2.7, -1.35, 0.45) if shot == "보드" else (0.15, -3.3, 0.45); tgt = V((0.0, 0, 0.8))
     elif shot == "얼굴":
