@@ -362,7 +362,7 @@ if "--무대배경" in a:
     nb.links.new(ti_b.outputs["Color"], hs_b.inputs["Color"])
     fd_b = nb.nodes.new("ShaderNodeMix"); fd_b.data_type = "RGBA"; fd_b.inputs["Factor"].default_value = float(opt("--막바램", "0"))   # 빛바랜 느낌: 옅은 미색을 섞음 (사용자 2026-11-30 '빛바랜 느낌, 연한 색')
     fd_b.inputs[7].default_value = (0.80, 0.76, 0.70, 1); nb.links.new(hs_b.outputs["Color"], fd_b.inputs[6])
-    if "--밤" in a:                                                   # 밤 (사용자 2026-11-30 '전체적으로 밤 분위기'): 배경막을 어둡고 푸른 밤빛으로
+    if "--밤" in a and opt("--막밤", "1") != "0":                    # 밤 (사용자 2026-11-30 '전체적으로 밤 분위기'): 배경막을 어둡고 푸른 밤빛으로 (--막밤 0: 이미 밤인 그림은 색 그대로)
         nt_n = nb.nodes.new("ShaderNodeMix"); nt_n.data_type = "RGBA"; nt_n.blend_type = "MULTIPLY"; nt_n.inputs["Factor"].default_value = 1.0
         nt_n.inputs[7].default_value = (0.30, 0.36, 0.62, 1); nb.links.new(fd_b.outputs[2], nt_n.inputs[6]); fd_b = nt_n
     nb.links.new(fd_b.outputs[2], pb_.inputs["Base Color"]); nb.links.new(fd_b.outputs[2], pb_.inputs["Emission Color"]); pb_.inputs["Emission Strength"].default_value = float(opt("--막빛", "0.6")); pb_.inputs["Roughness"].default_value = 0.9
@@ -904,8 +904,15 @@ def hands(t=None):
             else: curl("R", 0.0, only=(fn,), per={fn: PLUCK * pl})
     else:
         # 스트로크: 손가락을 거의 펴서 줄 위에 살짝 얹고 위아래로 긁음 — 사용자 '오므리지 말고 줄에 살짝 얹은 느낌, 자연스럽게 펴'
-        fit_hand("R", GW(0.09, -0.025 + sy, ZFB + 0.016 + sz), GW(0.08, 0.09, ZT + 0.08), GW(*ELBOW_R),
-                 GD(0.15, -0.90, -0.40), GD(0.0, 0.40, -0.90), float(opt("--오른손굽힘", "0.08")), 0.10)
+        #   기본 = 손 모음 (사용자 2026-12-01 '스트로크는 손을 모아야 됨, 손바닥으로 스트로크는 아닌 듯'): 피크를 쥔 듯 검지를 굽히고 엄지를 그 위에 얹고,
+        #   나머지 손가락도 가볍게 말아 모음 → 손톱·검지 마디 쪽이 줄을 스침.  --스트로크손 펴기 = 예전(손가락을 펴서 줄에 얹음)
+        if opt("--스트로크손", "모음") == "모음":
+            gp = {"Index": 1.00, "Middle": 0.80, "Ring": 0.88, "Little": 0.95}; gp = {k_: v_ * float(opt("--모음세기", "1.0")) for k_, v_ in gp.items()}
+            fit_hand("R", GW(0.09, -0.025 + sy, ZFB + 0.010 + sz), GW(0.08, 0.09, ZT + 0.08), GW(*ELBOW_R),
+                     GD(0.15, -0.90, -0.40), GD(0.0, 0.40, -0.90), 0.85, float(opt("--엄지모음", "0.55")), per=gp)
+        else:
+            fit_hand("R", GW(0.09, -0.025 + sy, ZFB + 0.016 + sz), GW(0.08, 0.09, ZT + 0.08), GW(*ELBOW_R),
+                     GD(0.15, -0.90, -0.40), GD(0.0, 0.40, -0.90), float(opt("--오른손굽힘", "0.08")), 0.10)
     # 왼손: 손목은 목 아래, 손가락은 목을 감아 손끝이 지판의 줄 바로 위에 (줄을 파고들지 않게)
     fr = ch0[0] + (ch1[0] - ch0[0]) * u; lift = 0.012 * math.sin(math.pi * u)
     per = {k_: ch0[1][k_] + (ch1[1][k_] - ch0[1][k_]) * u for k_ in ch0[1]}; yo = ch0[2] + (ch1[2] - ch0[2]) * u
@@ -1401,7 +1408,7 @@ def film_cam(t):
         (24, lambda u: (_orb(5, 2.3 - 0.45 * u, 1.3), ch, 50, 2.8)),                                                # 정면 상반신, 다가감
         (99, lambda u: (_orb(-5 + 10 * u, 2.4 + 3.0 * u, 1.3 + 1.0 * u), body, 40 - 12 * u, 5.6)),                  # 마무리: 물러나며 올라감
     ]
-    TOT = CODE["길이초"] if CODE else (len(LIP["frames"]) / LIP["fps"] if LIP else 57)
+    TOT = float(opt("--곡길이", str(CODE["길이초"] if CODE else (len(LIP["frames"]) / LIP["fps"] if LIP else 57))))   # --곡길이: 노래 일부만 영상으로 만들 때 그 끝 초 (마지막 8초에 물러남)
     if TOT > 70:                                                        # 긴 곡(노래 4분 등, 사용자 2026-11-30): 장면 한 칸 2.4초, 중간 장면(4~24칸)을 되풀이, 마지막 8초는 물러나며 끝
         B = float(opt("--장면칸", "2.4"))
         if t >= TOT - 8: return shots[-1][1](_ease((t - (TOT - 8)) / 8))
