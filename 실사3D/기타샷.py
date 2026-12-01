@@ -1028,8 +1028,8 @@ if ACC:
     for k in range(NW):
         zc = -AH / 2 + 0.015 + KW * (k + 0.5)
         cube(f"흰건반{k}", (-0.002, -0.008, zc), (0.082, 0.012, KW - 0.0012), M_WK, par=KB, bev=0.0012)
-        if k % 7 not in (2, 6) and k < NW - 1:                           # 검은 건반 (흰 건반 사이, 더 짧고 높게)
-            cube(f"검은건반{k}", (-0.020, -0.017, zc + KW / 2), (0.044, 0.009, KW * 0.42), M_BK, par=KB, bev=0.001)
+        if k % 7 not in (2, 6) and k < NW - 1:                           # 검은 건반 (흰 건반 사이, 더 짧고 높게) — 바람통 쪽(안쪽)에: 피아노 아코디언 건반은 바람통 쪽을 향해 놓이고 손은 바깥에서 짚음(사용자 2026-12-01 검은 건반 위치 지적, 예전엔 바깥쪽에 있었음)
+            cube(f"검은건반{k}", (float(opt("--검은건반x", "0.020")), -0.017, zc + KW / 2), (0.044, 0.009, KW * 0.42), M_BK, par=KB, bev=0.001)
     # 바람통: 주름(접힌 곳 안쪽 1.2cm), 접힌 곳마다 검은 쇠 모서리
     BEL = bpy.data.objects.new("바람통축", None); sc.collection.objects.link(BEL); BEL.parent = A; BEL.location = (XT1, 0, 0)
     NF = 16; LB = XB0 - XT1; me_ = bpy.data.meshes.new("바람통"); bm = bmesh.new(); rings = []
