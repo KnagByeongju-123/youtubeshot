@@ -1256,11 +1256,15 @@ if SKATE:
         if m is not None: o.data.materials.clear(); o.data.materials.append(m)
         o.parent = SB; SBP.append(o); return o
     WR_, WW_ = 0.028, 0.034; TX = 0.205; AXZ = WR_; DB = AXZ + 0.040; DT = 0.012          # 바퀴 반지름·폭, 트럭 자리, 축 높이, 데크 밑 높이, 데크 두께
-    HL, HW, KT = 0.40, 0.104, 0.27; KICK = math.radians(17)
+    HL, HW, KT = 0.40, 0.104, 0.27; KICK = math.radians(17); AXH = 0.105
+    LONG = opt("--보드", "") == "롱보드"
+    if LONG:   # 롱보드 (사용자 2026-12-01 '부드럽게 S자를 그리면서 보드를 타는것. 롱보드도 좋을듯'): 길이 약 1m, 끝이 갸름한 핀테일, 거의 평평(끝만 살짝), 넓은 트럭·크고 무른 바퀴
+        WR_, WW_ = 0.035, 0.050; TX = 0.33; AXZ = WR_; DB = AXZ + 0.048; DT = 0.013; HL, HW, KT = 0.49, 0.118, 0.40; KICK = math.radians(6); AXH = 0.125
     me_ = bpy.data.meshes.new("데크"); bm = bmesh.new(); NXs, NYs = 64, 9; grid = []
     for i in range(NXs):
         x = -HL + 2 * HL * i / (NXs - 1); ax = abs(x)
-        w = HW if ax < HL - HW else HW * math.sqrt(max(0.0, 1 - ((ax - (HL - HW)) / HW) ** 2)) + 0.002
+        if LONG: w = HW * max(0.0, 1 - (ax / HL) ** 2.2) ** 0.55 + 0.012          # 핀테일: 가운데 넓고 양끝으로 갸름하게
+        else: w = HW if ax < HL - HW else HW * math.sqrt(max(0.0, 1 - ((ax - (HL - HW)) / HW) ** 2)) + 0.002
         row = []
         for jj in range(NYs):
             y = -w + 2 * w * jj / (NYs - 1); z = DB + DT + 0.005 * (y / HW) ** 2 + (math.tan(KICK) * (ax - KT) if ax > KT else 0.0)
@@ -1279,9 +1283,9 @@ if SKATE:
     for sx in (-1, 1):
         bpy.ops.mesh.primitive_cube_add(size=1, location=(sx * TX, 0, DB - 0.006)); o = bpy.context.object; o.scale = (0.085, 0.064, 0.012); sl(o, M_TRK)          # 받침판
         bpy.ops.mesh.primitive_cube_add(size=1, location=(sx * TX - sx * 0.012, 0, (AXZ + DB) / 2)); o = bpy.context.object; o.scale = (0.045, 0.05, DB - AXZ - 0.004); o.rotation_euler = (0, sx * 0.35, 0); sl(o, M_TRK)   # 트럭 몸
-        scyl("축", 0.006, (sx * TX, -0.105, AXZ), (sx * TX, 0.105, AXZ), M_TRK, 12)
-        scyl("행어", 0.013, (sx * TX, -0.07, AXZ + 0.004), (sx * TX, 0.07, AXZ + 0.004), M_TRK, 16)
-        for sy in (-1, 1): scyl("바퀴", WR_, (sx * TX, sy * (0.105 - WW_), AXZ), (sx * TX, sy * 0.105, AXZ), M_WHL, 32)
+        scyl("축", 0.006, (sx * TX, -AXH, AXZ), (sx * TX, AXH, AXZ), M_TRK, 12)
+        scyl("행어", 0.013, (sx * TX, -AXH + 0.035, AXZ + 0.004), (sx * TX, AXH - 0.035, AXZ + 0.004), M_TRK, 16)
+        for sy in (-1, 1): scyl("바퀴", WR_, (sx * TX, sy * (AXH - WW_), AXZ), (sx * TX, sy * AXH, AXZ), M_WHL, 32)
     # 놓기: 인물 발밑, 길이 방향 = X
     hipL, hipR = W("UpperLeg.L"), W("UpperLeg.R"); BX = (hipL.x + hipR.x) / 2 + float(opt("--보드x", "0.0")); BY = (hipL.y + hipR.y) / 2 + float(opt("--보드y", "0.02"))
     SB.location = (BX, BY, 0.0); bpy.context.view_layer.update()
@@ -1301,7 +1305,7 @@ if SKATE:
         ft = (W(f"Toes.{sd}") - W(f"Foot.{sd}")); tgt = V((toe_dir.x, toe_dir.y, 0)).normalized() * ft.length; tgt.z = -(W(f"Foot.{sd}").z - (DECKZ + 0.025))   # 발가락 뿌리 = 데크 위 2.5cm
         aim(f"Foot.{sd}", f"Toes.{sd}", tgt)
         return (W(f"Foot.{sd}") - ank).length
-    STANCE = float(opt("--발간격", "0.40"))
+    STANCE = float(opt("--발간격", "0.52" if LONG else "0.40"))
     def hands(t=None):
         sway(t)
         # 상체: 가는 쪽(+X)으로 조금 돌리고 살짝 숙임, 고개는 가는 쪽
@@ -1370,6 +1374,19 @@ if MIC:
                 for nm_, v_ in (("MouthOpen", float(opt("--입벌림", "0.5"))), ("AA_VI_13_O", 0.25), ("Blink", float(opt("--눈감음", "0.35")))):
                     if nm_ in kb_: kb_[nm_].value = v_
 hands(None)
+CARVE = None
+if SKATE and float(opt("--카빙", "0")) != 0:
+    # 카빙 (S자로 부드럽게 도는 순간): 사람·데크를 데크 밑 높이에서 보드 길이 방향(X) 둘레로 --카빙° 기울임 — + = 뒤꿈치 쪽(+Y, 바다 쪽), - = 발끝 쪽(카메라·산 쪽)
+    #   트럭·바퀴는 기울지 않고 땅에 붙어 있음(진짜 롱보드처럼 — 다 같이 기울이면 바퀴 한 줄이 떴음), 전체는 가는 쪽으로 --카빙방향° 틀어짐. 머리카락은 머리 뼈에 붙어 따라감
+    CARVE = bpy.data.objects.new("카빙", None); sc.collection.objects.link(CARVE); CARVE.location = (BX, BY, 0.0)
+    TILT = bpy.data.objects.new("카빙기울임", None); sc.collection.objects.link(TILT); TILT.parent = CARVE; TILT.location = (0.0, 0.0, DB)
+    bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="OBJECT"); bpy.context.view_layer.update()
+    for o_ in roots + [SB] + SBP:
+        mw_ = o_.matrix_world.copy(); o_.parent = TILT if (o_ in roots or o_ is dk) else CARVE; o_.matrix_world = mw_
+    bpy.context.view_layer.update()
+    TILT.rotation_euler = (-math.radians(float(opt("--카빙", "0"))), 0.0, 0.0); CARVE.rotation_euler = (0.0, 0.0, math.radians(float(opt("--카빙방향", "0"))))
+    bpy.context.view_layer.update(); print(f"  카빙: {opt('--카빙', '0')}° 기울임, {opt('--카빙방향', '0')}° 틀어짐")
+    bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE")
 if ACC: shoulder_straps()
 _e = G.matrix_world.inverted() @ W("ForeArm.R"); print(f"  오른 팔꿈치 (기타 기준) 길이 {_e.x:.3f} 위아래 {_e.y:+.3f} 앞뒤 {_e.z - ZT:+.3f} — 위쪽 가장자리는 위아래 +0.15~0.20, 앞판 0")
 if opt("--끈", "있음") == "있음" and not ACC and not BIKE and not SKATE:                                  # 가죽 끈 — 어깨에 걸쳐 등으로 (사용자 2026-11-29 '없애고' → '어깨에 걸치도록 다시')
@@ -1948,7 +1965,7 @@ for shot in SHOTS:
         #   FPV: 가는 쪽(+X) 앞 옆에서 무릎 높이로 가깝게, 화면 --기울기° 기울임(뱅크). 인물·보드·카메라가 함께 --속도 m/s 로 달리는 순간 → 바닥·바퀴만 흐름(모션 블러)
         #   다리사이 (사용자 '주인공 다리 사이도 빠져나가는 역동적인 샷'): 드론이 앞(-Y)에서 두 다리 사이로 바다 쪽(+Y)을 향해 빠져나가는 순간 — 14mm, 반대로 기울임
         spd = float(opt("--속도", "3.0")) / 24.0; d_ = V((spd, 0, 0))
-        movers = [o_ for o_ in roots] + ([SB] if SKATE else [])
+        movers = [CARVE] if CARVE is not None else [o_ for o_ in roots] + ([SB] if SKATE else [])
         if shot == "FPV":
             loc0 = V(tuple(float(v_) for v_ in opt("--fpv자리", "1.25,-1.05,0.36").split(","))); tgt0 = V(tuple(float(v_) for v_ in opt("--fpv봄", "0.0,0.0,0.6").split(",")))
             roll_, lens_, dc_ = float(opt("--기울기", "14")), float(opt("--fpv렌즈", "16")), d_
