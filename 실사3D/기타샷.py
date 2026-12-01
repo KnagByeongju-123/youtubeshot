@@ -721,7 +721,9 @@ def GD(x, y, z): return (Mg @ V((x, y, z))).normalized()     # 방향 (크기 �
 bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE")
 MW = arm.matrix_world; MWi = MW.inverted(); PB = arm.pose.bones
 for b in PB: b.rotation_mode = "QUATERNION"
-def W(n): return MW @ PB[n].head
+def W(n):
+    if n not in PB and n.startswith("Toes.") and f"Foot.{n[5:]}" in PB: return MW @ PB[f"Foot.{n[5:]}"].tail   # 발가락 뼈가 없는 인물(여자아나운서4): 발 뼈 끝을 발가락 자리로
+    return MW @ PB[n].head
 def rot_world(name, q):
     pb = PB[name]; R = (MWi.to_3x3() @ q.to_matrix() @ MW.to_3x3()).to_4x4()
     pb.matrix = mathutils.Matrix.Translation(pb.head) @ R @ mathutils.Matrix.Translation(-pb.head) @ pb.matrix; bpy.context.view_layer.update()
@@ -1292,6 +1294,7 @@ if SKATE:
     DECKZ = DB + DT                                                         # 데크 윗면 (가운데)
     # 몸을 데크 높이만큼 올리고, 무릎 굽힌 만큼(--무릎굽힘) 내림
     ANK0 = (W("Foot.L").z + W("Foot.R").z) / 2                             # 서 있을 때 발목 높이(바닥 0 기준)
+    FOOT0 = {sd: ((MW @ PB[f"Foot.{sd}"].matrix).to_3x3(), (MW @ PB[f"Foot.{sd}"].tail) - W(f"Foot.{sd}")) for sd in "LR"}   # 서 있을 때 발 방향 (발가락 뼈 없는 인물용)
     RISE = DECKZ - float(opt("--무릎굽힘", "0.18"))        # 무릎을 굽혀 낮게 (0.075 면 꼿꼿이 서 보였음)
     for r_ in roots: r_.location.z += RISE
     bpy.context.view_layer.update(); bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE")
@@ -1301,6 +1304,12 @@ if SKATE:
         d = min((ank - S).length, (l1 + l2) * 0.999); u = (ank - S).normalized(); a_ = (l1 * l1 - l2 * l2 + d * d) / (2 * d); h_ = math.sqrt(max(l1 * l1 - a_ * a_, 0))
         p = pole - S; p = (p - u * p.dot(u)).normalized(); E = S + u * a_ + p * h_
         aim(f"UpperLeg.{sd}", f"LowerLeg.{sd}", E - S); aim(f"LowerLeg.{sd}", f"Foot.{sd}", ank - W(f"LowerLeg.{sd}"))
+        if f"Toes.{sd}" not in PB:
+            # 발가락 뼈가 없는 인물(여자아나운서4, 굽 있는 구두): 서 있을 때의 발 기울기(굽 포함) 그대로, 발끝만 toe_dir 로 돌림
+            #   (발을 눕히면 굽·밑창이 데크에서 15cm 떠 다리가 사라진 듯 보였음, 사용자 2026-12-01 '다리부분이 사라진듯')
+            R0_, td0_ = FOOT0[sd]; q_ = V((td0_.x, td0_.y, 0)).normalized().rotation_difference(V((toe_dir.x, toe_dir.y, 0)).normalized())
+            M_ = (q_.to_matrix() @ R0_).to_4x4(); M_.translation = W(f"Foot.{sd}"); PB[f"Foot.{sd}"].matrix = MWi @ M_; bpy.context.view_layer.update()
+            return (W(f"Foot.{sd}") - ank).length
         # 발: 발가락 쪽이 toe_dir, 발바닥은 데크에 평평하게 (발등→발가락 방향을 데크 면에 눕힘)
         ft = (W(f"Toes.{sd}") - W(f"Foot.{sd}")); tgt = V((toe_dir.x, toe_dir.y, 0)).normalized() * ft.length; tgt.z = -(W(f"Foot.{sd}").z - (DECKZ + 0.025))   # 발가락 뿌리 = 데크 위 2.5cm
         aim(f"Foot.{sd}", f"Toes.{sd}", tgt)
@@ -1374,6 +1383,23 @@ if MIC:
                 for nm_, v_ in (("MouthOpen", float(opt("--입벌림", "0.5"))), ("AA_VI_13_O", 0.25), ("Blink", float(opt("--눈감음", "0.35")))):
                     if nm_ in kb_: kb_[nm_].value = v_
 hands(None)
+if "--디버그발" in a:
+    bpy.context.view_layer.update(); _dg = bpy.context.evaluated_depsgraph_get()
+    for o_ in objs:
+        if o_.type != "MESH": continue
+        e_ = o_.evaluated_get(_dg); m_ = e_.to_mesh(); zz_ = [ (o_.matrix_world @ v_.co).z for v_ in m_.vertices ]; e_.to_mesh_clear()
+        print("  [발] 메시", o_.name, len(zz_), "최저", round(min(zz_), 3), "최고", round(max(zz_), 3), "부모", o_.parent.name if o_.parent else None, o_.parent_type, [md.type for md in o_.modifiers])
+    for n_ in ("UpperLeg.L", "LowerLeg.L", "Foot.L", "Toes.L", "Head"): print("  [발] 뼈", n_, tuple(round(c, 3) for c in W(n_)))
+    print("  [발] arm", arm.name, tuple(arm.scale), arm.parent)
+SCARF = None
+if "--머플러" in a:                                                    # 목 머플러 + 바람에 날리는 끝자락 (사용자 2026-12-01, 실사3D/머플러.py)
+    _mf = {"__file__": os.path.join(os.path.dirname(os.path.abspath(__file__)), "머플러.py")}; exec(open(_mf["__file__"], encoding="utf-8").read(), _mf)
+    bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="OBJECT")
+    _body = max((o for o in objs if o.type == "MESH" and "Scalp" not in o.name), key=lambda o: len(o.data.vertices))
+    SCARF = _mf["make"](sc, arm, _body, tuple(float(x) / 255 for x in opt("--머플러색", "92,16,22").split(",")), length=float(opt("--머플러길이", "0.75")))
+    bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE")
+def scarf_wind(t, wind, key=None):
+    if SCARF is not None: _mf["update"](SCARF, t, wind, key)
 CARVE = None
 LBV = SKATE and "--롱보드영상" in a
 if SKATE and (float(opt("--카빙", "0")) != 0 or LBV):
@@ -1788,7 +1814,9 @@ if LBV:
         for f_ in (i - 1, i, i + 1): place(f_ / FPS, key=f_)            # 앞뒤 장까지 움직임을 적어 둠 → 모션 블러가 바르게
         sc.frame_set(i); bpy.context.view_layer.update()
         if HAIR is not None:
-            _, hd_, _, _ = ride(i / FPS); _hs["blow"](HAIR, V((-math.cos(hd_), -math.sin(hd_), 0.0)) * float(opt("--머리바람", "0.05")) * V0, t=i / FPS, lift=float(opt("--머리들림", "0.3")))
+            _hd0 = ride(i / FPS)[1]; _hs["blow"](HAIR, V((-math.cos(_hd0), -math.sin(_hd0), 0.0)) * float(opt("--머리바람", "0.05")) * V0, t=i / FPS, lift=float(opt("--머리들림", "0.3")))
+        for f_ in (i - 1, i + 1, i):                                    # 머플러 뼈 자세를 앞뒤 장까지 적어 둠 (모션 블러)
+            sc.frame_set(f_); _hd0 = ride(f_ / FPS)[1]; scarf_wind(f_ / FPS, V((-math.cos(_hd0), -math.sin(_hd0), 0.0)) * V0, key=f_ if SCARF is not None else None)
         sc.render.filepath = os.path.join(os.path.abspath(folder), f"f{i:04d}.png"); bpy.ops.render.render(write_still=True)
         if i % 12 == 0: print("찍음", i, "/", NF, flush=True)
     SHOTS = []
@@ -2039,7 +2067,7 @@ for shot in SHOTS:
         wheels_ = [o_ for o_ in (SBP if SKATE else []) if o_.name.startswith("바퀴")]
         for o_ in wheels_:
             for f_ in (-1, 0, 1): o_.delta_rotation_euler = (0, 0, f_ * spd / 0.028); o_.keyframe_insert("delta_rotation_euler", frame=f_)
-        sc.frame_set(0); sc.render.use_motion_blur = True; sc.render.motion_blur_shutter = float(opt("--셔터", "0.5" if shot == "FPV" else "0.15"))   # 다리사이는 흐림을 줄임 (0.5 면 다리가 뭉개졌음)
+        sc.frame_set(0); scarf_wind(float(opt("--머리시각", "0.3")), V((-float(opt("--속도", "3.0")), 0, 0))); sc.render.use_motion_blur = True; sc.render.motion_blur_shutter = float(opt("--셔터", "0.5" if shot == "FPV" else "0.15"))   # 다리사이는 흐림을 줄임 (0.5 면 다리가 뭉개졌음)
         sc.render.filepath = os.path.join(os.path.abspath(folder), f"{OUTP}_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", sc.render.filepath)
         # 움직임을 지움 (남겨 두면 다음 샷의 카메라가 이 자리로 되돌아갔음)
         for o_ in movers + [cam] + wheels_: o_.animation_data_clear()
@@ -2072,4 +2100,5 @@ for shot in SHOTS:
         cam.rotation_euler = (tgt - cam.location).to_track_quat("-Z", "Y").to_euler()   # 머리가 잘리지 않게 조금 위를 봄
     if "--조리개" in a:                                                 # 정지 샷도 얼굴에 초점, 배경 흐림
         cam.data.dof.use_dof = True; cam.data.dof.focus_distance = (W("Head") + V((0, -0.06, 0.08)) - cam.location).length; cam.data.dof.aperture_fstop = float(opt("--조리개", "2.8"))
+    if SKATE: scarf_wind(float(opt("--머리시각", "0.3")), V((-float(opt("--속도", "3.0")), 0, 0)))
     sc.render.filepath = os.path.join(os.path.abspath(folder), f"{OUTP}_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", sc.render.filepath)
