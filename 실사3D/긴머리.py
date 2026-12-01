@@ -90,13 +90,13 @@ def add_long_hair(glb, objs, arm, cfg=None, seed=3):
     #   앞으로 흘러 이마를 따라 내려와 눈썹 바로 위에서 거의 일자로 끝남 (그림 앞머리를 덮음)
     nb = int(cfg.get("앞머리가닥", 4500)) if cfg.get("앞머리") else 0
     # 앞머리 뿌리: 정수리 6° ~ 머리선 (5번 58°: 이마 위 들쭉날쭉한 머리선을 덮음)
-    thb = np.radians(np.sqrt(rng.uniform(6 ** 2, cfg.get("앞머리뿌리끝", 48) ** 2, nb))); phb = (np.pi + np.radians(rng.uniform(-55, 55, nb)) + np.pi) % (2 * np.pi) - np.pi
+    thb = np.radians(np.sqrt(rng.uniform(6 ** 2, cfg.get("앞머리뿌리끝", 48) ** 2, nb))); phb = (np.pi + np.radians(rng.uniform(-55, 55, nb) * (np.where(rng.random(nb) < cfg.get("가르마덮기", 0.0), 0.25, 1.0))) + np.pi) % (2 * np.pi) - np.pi   # 가르마덮기: 그만큼은 가운데(±14°)에 몰아 심음
     isb = np.r_[np.zeros(len(th), bool), np.ones(nb, bool)]
     th = np.r_[th, thb]; ph = np.r_[ph, phb]
     n = len(th)
     U = np.stack([np.sin(th) * np.sin(ph), np.sin(th) * np.cos(ph), np.cos(th)], 1)      # 단위 방향 (x, y=뒤, z=위)
-    lay = rng.uniform(0.004, 0.014, n) * s * np.where(th < np.radians(40), 0.3, 1.0)   # 가닥마다 두피에서 떨어진 층, 정수리는 얇게 (이마 위로 두건 테두리처럼 보였음)
-    lay[isb] = rng.uniform(0.002, 0.006, nb) * s
+    lay = rng.uniform(0.004, 0.014, n) * s * np.where(th < np.radians(40), 0.3, 1.0) * cfg.get("두께", 1.0)   # 두께: 작을수록 머리가 두피에 붙음(부피 작게)   # 가닥마다 두피에서 떨어진 층, 정수리는 얇게 (이마 위로 두건 테두리처럼 보였음)
+    lay[isb] = rng.uniform(0.002, 0.006, nb) * s * cfg.get("앞머리두께", 1.0)        # 작을수록 두피에 붙어 납작(누움)
     Rl = R[None, :] + lay[:, None]
     P = C + U * Rl
     # 처음 방향: 아래로 흐르는 쪽 (정수리 근처는 바깥 수평 + 아래)
@@ -113,6 +113,8 @@ def add_long_hair(glb, objs, arm, cfg=None, seed=3):
     zend[isb] = cz + cfg.get("앞머리끝", 0.036) * s + rng.normal(0, 0.0025, nb) * s           # 눈썹 바로 위
     if cfg.get("앞머리방식") == "옆으로":                                 # 앞머리 없이 가르마에서 양옆으로 넘김 (5번: 이마 위 두피 덮개를 가리고 얼굴 옆을 감싸 볼 높이까지)
         sg = np.where(np.sin(ph[isb]) >= 0, 1.0, -1.0)
+        mid_ = np.abs(np.sin(ph[isb])) < 0.25                              # 가르마 가운데 뿌리: 반은 반대쪽으로 건너가 틈을 덮음 (가운데 두피가 비쳤음)
+        sg[mid_] = np.where(rng.random(mid_.sum()) < 0.5, 1.0, -1.0)
         hb_ = np.stack([sg, np.full(nb, cfg.get("앞머리뒤로", 0.15)), np.zeros(nb)], 1); hb_ /= np.linalg.norm(hb_, axis=1, keepdims=True)
         D[isb] = hb_ * 0.9 + np.array([0, 0, -1.0]) * 0.1; D /= np.linalg.norm(D, axis=1, keepdims=True)
         fr = fr | isb                                                      # 관자놀이를 지날 때까지는 옆으로 (얼굴 위로 흘러내리지 않게)
@@ -121,7 +123,7 @@ def add_long_hair(glb, objs, arm, cfg=None, seed=3):
     path = np.zeros((NS + 1, n, 3)); path[0] = P; alive = np.ones(n, bool)
     g = np.array([0, 0, -1.0])
     for t in range(NS):
-        gw = np.where(fr & (np.abs(P[:, 0] - cx) < side_start + rx * 0.5), 0.10, 0.25)[:, None]   # 앞쪽 가닥은 옆으로 충분히 간 뒤 떨어짐
+        gw = np.where(fr & (np.abs(P[:, 0] - cx) < side_start + rx * 0.5), np.where(isb, cfg.get("앞머리내려앉음", 0.10), 0.10), 0.25)[:, None]   # 앞쪽 가닥은 옆으로 충분히 간 뒤 떨어짐
         D = D * (1 - gw) + g * gw; D /= np.linalg.norm(D, axis=1, keepdims=True)
         Pn = P + D * ds * alive[:, None]
         # 부푼 두개골 밖으로
@@ -129,8 +131,8 @@ def add_long_hair(glb, objs, arm, cfg=None, seed=3):
         ins = (rho < 1.0) & ~(isb & (cfg.get("앞머리방식") == "옆으로"))   # 옆으로 넘기는 앞쪽 가닥은 타원 대신 실제 얼굴 면(아래 BVH)을 따라 — 타원을 따르면 옆에서 이마 앞으로 부풀었음
         Pn[ins] = C + (q[ins] / rho[ins, None]) * Rl[ins]
         # 몸(목·깃·어깨·얼굴) 밖으로 — 두개골 가운데보다 아래에서만
-        low = np.where(alive & ((Pn[:, 2] < cz - 0.06 * s) | isb))[0]       # 앞머리는 이마를 따라 처음부터           # 목 높이부터 (위에서 밀면 뒤통수 위로 고리처럼 솟았음)
-        off = 0.008 * s
+        low = np.where(alive & ((Pn[:, 2] < cz - 0.06 * s) | isb | bool(cfg.get("전체면따라", False))))[0]   # 전체면따라: 머리 위쪽도 실제 머리 면 위에 얹음 (바짝 붙이니 덮개 속으로 들어가 덮개가 드러났음)       # 앞머리는 이마를 따라 처음부터           # 목 높이부터 (위에서 밀면 뒤통수 위로 고리처럼 솟았음)
+        off = cfg.get("몸띄움", 0.008) * s                                   # 몸·얼굴에서 띄우는 거리 (작을수록 붙음)
         offb = cfg.get("앞쪽띄움", 0.008) * s                               # 앞쪽 가닥은 두피에 더 붙게 (5번: 옆에서 앞쪽이 부풀었음)
         for i in low:
             loc, nor, _, dist = bvh.find_nearest(Vector(Pn[i]), 0.05 * s)
@@ -142,8 +144,8 @@ def add_long_hair(glb, objs, arm, cfg=None, seed=3):
                 Pn[i] = np.array(loc) + nn * (o_ + lay[i] * 0.5)
                 if nn[2] > 0.55 and abs(Pn[i][0] - cx) > rx * 0.9: alive[i] = False        # 옆: 어깨 위에 얹힘 → 멈춤
         if cfg.get("앞머리방식") == "옆으로":                             # 얼굴 앞(눈썹 아래·얼굴 폭 안·앞쪽)으로 흘러내리는 가닥은 얼굴 옆으로 비켜 감 (5번: 눈을 가렸음)
-            fz_ = isb & (Pn[:, 2] < cz + 0.045 * s) & (np.abs(Pn[:, 0] - cx) < 0.8 * rx) & (Pn[:, 1] < cy - 0.35 * ry)
-            sgx = np.where(Pn[:, 0] >= cx, 1.0, -1.0); Pn[fz_, 0] = cx + sgx[fz_] * 0.8 * rx
+            fz_ = isb & (Pn[:, 2] < cz + 0.07 * s) & (np.abs(Pn[:, 0] - cx) < 0.86 * rx) & (Pn[:, 1] < cy - 0.3 * ry)   # 눈썹 위 2.5cm 부터 (앞머리를 눕히니 눈 위로 흘러내렸음)
+            sgx = np.where(Pn[:, 0] >= cx, 1.0, -1.0); Pn[fz_, 0] = cx + sgx[fz_] * 0.86 * rx
         Pn[:, 2] = np.minimum(Pn[:, 2], P[:, 2] + (0.003 if t < 8 else 0.0005) * s)   # 머리카락은 위로 솟지 않음 (덮개에 밀려 뿔처럼 솟구쳤음) — 처음 몇 걸음만 넘어갈 만큼
         D = np.where(alive[:, None], (Pn - P) / np.maximum(np.linalg.norm(Pn - P, axis=1, keepdims=True), 1e-9), D)
         alive &= Pn[:, 2] > zend
@@ -183,6 +185,9 @@ def add_long_hair(glb, objs, arm, cfg=None, seed=3):
         ww = np.linspace(0, 1, NP)[None, :]; amp = WAVE * 0.009 * s * ww ** 0.8
         arg = 2 * np.pi * fq[:, None] * ww + phs[:, None]
         out += (np.sin(arg) * amp)[..., None] * n1[:, None, :] + (np.cos(arg) * amp * 0.6)[..., None] * n2[:, None, :]
+    if cfg.get("앞머리방식") == "옆으로":                                 # 마지막으로 한 번 더 얼굴 비키기 (덩어리 모으기·다듬기·웨이브가 가닥을 다시 눈 위로 끌어왔음)
+        fz_ = isb[:, None] & (out[..., 2] < cz + 0.07 * s) & (np.abs(out[..., 0] - cx) < 0.86 * rx) & (out[..., 1] < cy - 0.3 * ry)
+        sgx = np.where(out[..., 0] >= cx, 1.0, -1.0); out[..., 0] = np.where(fz_, cx + sgx * 0.86 * rx, out[..., 0])
     # ③ 머리카락 곡선 만들기
     hc = bpy.data.hair_curves.new("LongHair"); hc.add_curves([NP] * n)
     hc.position_data.foreach_set("vector", out.reshape(-1).astype(np.float32))

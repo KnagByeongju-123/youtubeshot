@@ -72,7 +72,9 @@ if "--조각지우기" in a:                                                    
     for L_ in np.unique(plab):
         ms = plab == L_; c_ = C[ms].mean(0); col = pxc[ms].mean(0)
         if ms.sum() < 120 and abs(c_[0]) > 0.055 and c_[1] < EAR + 0.04 and not (col[2] > col[0] + 0.05): drop |= ms
-        if ms.sum() < 20: drop |= ms                                                  # 1~19면짜리 부스러기는 자리와 상관없이
+    rest = np.where(~drop)[0]; plab2 = islands(np.round(P, 4), I[rest])            # 남은 면끼리 다시 섬을 셈 — 늘어진 조각을 지운 뒤에야 떨어지는 부스러기(턱 옆 조각이 다시 나왔음)
+    u2, inv2 = np.unique(plab2, return_inverse=True); cnt2 = np.bincount(inv2)
+    drop[rest[cnt2[inv2] < 20]] = True                                                # 1~19면짜리 부스러기는 자리와 상관없이
 set_indices(ph, I[~drop]); print(f"  머리 껍데기: 머리 섬 {len(hair_isl)}개, 늘어진 부분·조각 {int(drop.sum())}면 지움, 두피 덮개 {int((inhair & ~drop).sum())}면 남김")
 if "--챙누르기" in a:                                                               # ⑥ 앞쪽 덮개를 두개골 타원체 위로
     keepI = I[~drop]; used = np.zeros(len(P), bool); used[np.unique(keepI)] = True
