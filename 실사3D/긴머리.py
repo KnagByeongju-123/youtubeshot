@@ -39,7 +39,7 @@ def add_long_hair(glb, objs, arm, cfg=None, seed=3):
         cfg = json.load(open(jp, encoding="utf-8"))
     rng = np.random.default_rng(seed)
     dg = bpy.context.evaluated_depsgraph_get()
-    body = max((o for o in objs if o.type == "MESH"), key=lambda o: len(o.data.vertices))
+    body = max((o for o in objs if o.type == "MESH" and not o.name.startswith("Scalp")), key=lambda o: len(o.data.vertices))   # 새 두피는 빼고 (점이 더 많아 몸으로 잘못 골랐음)
     if cfg.get("판머리지우기"):
         # 원래 판 머리(반투명 재질 *_opacity)를 지우고 속눈썹만 남김 (사용자 2026-12-01 '머리카락이 날리지 않으면 효과가 떨어지는데' → 가닥 머리로)
         #   속눈썹 = 얼굴 앞, 눈 높이(정수리에서 --속눈썹높이 아래 ±1.5cm) 안쪽 작은 조각. 자리는 지금 보이는(뼈대가 옮긴) 모양으로 재고 같은 번호의 면을 지움
@@ -64,9 +64,14 @@ def add_long_hair(glb, objs, arm, cfg=None, seed=3):
     V = np.array([mw @ v.co for v in me.vertices]); polys = [tuple(p.vertices) for p in me.polygons]
     mats = [m.name if m else "" for m in body.data.materials]
     head_vi = sorted({i for p in me.polygons if mats[p.material_index].endswith("_head") for i in p.vertices})
+    scalp = next((o for o in objs if o.type == "MESH" and o.name.startswith("Scalp")), None)
+    if scalp is not None:                                                  # 새 두피(애니3D/glb_머리지우기.py --새두피)도 머리 면으로 — 가닥 뿌리가 그 위에
+        evs = scalp.evaluated_get(dg); ms_ = evs.to_mesh(); Vs = np.array([scalp.matrix_world @ v_.co for v_ in ms_.vertices])
+        polys = polys + [tuple(int(q) + len(V) for q in p_.vertices) for p_ in ms_.polygons]; evs.to_mesh_clear()
+        V = np.r_[V, Vs]
     bvh = BVHTree.FromPolygons([Vector(x) for x in V], polys); ev.to_mesh_clear()
     zmin = V[:, 2].min(); Hgt = V[:, 2].max() - zmin; s = Hgt / cfg.get("원래키", 1.727)
-    Hd = V[head_vi]
+    Hd = V[head_vi] if scalp is None else np.r_[V[head_vi], Vs]
     zt = Hd[:, 2].max()
     band = Hd[(Hd[:, 2] > zt - 0.12 * s) & (Hd[:, 2] < zt - 0.05 * s)]
     cx = (band[:, 0].min() + band[:, 0].max()) / 2; rx = (band[:, 0].max() - band[:, 0].min()) / 2

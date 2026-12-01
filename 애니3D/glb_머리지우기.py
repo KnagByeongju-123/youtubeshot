@@ -5,7 +5,7 @@
   ④ (--조각지우기) 볼 옆에 늘어진 머리 조각·떨어진 작은 조각 지움(귀걸이·눈은 남김)
   ⑤ (--이마피부 높이) 얼굴 섬의 머리카락 그림 중 그 높이 아래(이마에 그려진 들쭉날쭉한 머리선)는 두피 색 대신 이마 피부색으로
   ⑥ (--챙누르기) 이마 위로 챙처럼 튀어나온 두개골 덮개 앞쪽을, 이마·관자놀이 피부로 맞춘 두개골 타원체 바로 위(--챙여유 m)로 누름 (지우면 구멍)
-사용: python 애니3D/glb_머리지우기.py <입력.glb> <출력.glb> --뿌리색 60,32,20 [--귀높이 1.60] [--머리선 1.68] [--머리색 갈색|금발] [--조각지우기] [--이마피부 1.70] [--챙누르기 --챙여유 0.006] [--정수리칠 1.71] [--챙전체] [--정수리낮춤 0.1]
+사용: python 애니3D/glb_머리지우기.py <입력.glb> <출력.glb> --뿌리색 60,32,20 [--귀높이 1.60] [--머리선 1.68] [--머리색 갈색|금발] [--조각지우기] [--이마피부 1.70] [--챙누르기 --챙여유 0.006] [--정수리칠 1.71] [--챙전체] [--정수리낮춤 0.1] [--새두피 --두피안쪽 0.006 --두피낮춤 0 --두피범위 9]
 """
 import sys, os, io
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from glbio import *
@@ -115,4 +115,54 @@ if "--이마피부" in a:                                                       
 buf = io.BytesIO(); Image.fromarray((T2 * 255).astype(np.uint8)).save(buf, "PNG")
 v.append(buf.getvalue()); j["bufferViews"].append({"buffer": 0, "byteLength": len(v[-1])}); im["bufferView"] = len(j["bufferViews"]) - 1; im["mimeType"] = "image/png"
 print(f"  머리 그림: {int(paint.sum())}화소를 두피·뿌리 색으로")
+if "--새두피" in a:
+    # ⑦ 새 두피 (사용자 2026-12-01 '덧씌운 거 삭제해야 되는 거 아냐?' → '제대로 해줘'): 남은 머리 껍데기(덮개)를 모두 지우고,
+    #   덮개 모양에 맞춘 타원체를 --두피안쪽 m 만큼 안으로 줄인 매끈한 두피(뿌리 색)를 'Scalp' 부품으로 새로 만듦 (머리뼈에 붙음)
+    #   덮개는 밑에 두피가 없어 지우면 구멍이 났고, 남겨 두면 각진 면·솟은 정수리·비침이 생겼음
+    cov = inhair & ~drop
+    Q = P[np.unique(I[cov])]
+    # 크기는 덮개에서 직접 잼 (일반 이차곡면 맞춤은 위가 납작한 모자가 됐음): 폭·앞뒤는 귀 높이 단면, 높이는 정수리까지
+    ear_ = float(opt("--귀높이", "1.60")); cs_ = Q[np.abs(Q[:, 1] - (ear_ + 0.03)) < 0.02]
+    cen = np.array([(Q[:, 0].min() + Q[:, 0].max()) / 2, ear_ + 0.03, (cs_[:, 2].min() + cs_[:, 2].max()) / 2])
+    rad_ = np.array([(cs_[:, 0].max() - cs_[:, 0].min()) / 2, Q[:, 1].max() - cen[1], (cs_[:, 2].max() - cs_[:, 2].min()) / 2])
+    rad_ = rad_ - float(opt("--두피안쪽", "0.006")); rad_[1] *= 1 - float(opt("--두피낮춤", "0.0"))
+    print(f"  새 두피: 덮개에 맞춘 타원체 가운데 {cen.round(3)} 반지름 {rad_.round(3)}")
+    # 덮개가 덮던 방향만 (가까운 덮개 방향 10° 안) — 위 반구 격자
+    dq = (Q - cen) / rad_; dq /= np.linalg.norm(dq, axis=1, keepdims=True)
+    NT, NPH = 48, 128; verts, keepv = [], []
+    for it in range(NT + 1):
+        t_ = np.pi * 0.75 * it / NT
+        for ip in range(NPH):
+            f_ = 2 * np.pi * ip / NPH; d_ = np.array([np.sin(t_) * np.cos(f_), np.cos(t_), np.sin(t_) * np.sin(f_)])
+            verts.append(cen + rad_ * d_); keepv.append(bool((dq @ d_).max() > np.cos(np.radians(float(opt("--두피범위", "16"))))) or bool(d_[2] < -0.1))   # 덮개 방향 16° 안 + 뒤쪽(-z)은 모두 (뒤통수에 구멍이 났음)
+    verts = np.array(verts); keepv = np.array(keepv); fidx = []
+    for it in range(NT):
+        for ip in range(NPH):
+            a0 = it * NPH + ip; b0 = it * NPH + (ip + 1) % NPH; c0_ = a0 + NPH; d0 = b0 + NPH
+            if keepv[[a0, b0, c0_, d0]].all(): fidx += [a0, c0_, b0, b0, c0_, d0]
+    used_ = np.unique(fidx); remap = -np.ones(len(verts), int); remap[used_] = np.arange(len(used_))
+    pos = verts[used_].astype(np.float32); fidx = remap[np.array(fidx)].astype(np.uint32)
+    nrm = (pos - cen) / rad_ ** 2; nrm /= np.linalg.norm(nrm, axis=1, keepdims=True)
+    F3 = fidx.reshape(-1, 3); fn_ = np.cross(pos[F3[:, 1]] - pos[F3[:, 0]], pos[F3[:, 2]] - pos[F3[:, 0]])
+    if (fn_ * (pos[F3].mean(1) - cen)).sum(1).mean() < 0: F3 = F3[:, ::-1].copy(); fidx = F3.reshape(-1).astype(np.uint32)   # 면이 바깥을 보게 (안을 보면 가닥이 두피 속으로 밀려 들어갔음)
+    names_ = [j["nodes"][q]["name"] for q in j["skins"][0]["joints"]]; JH = names_.index("Head")
+    jn = np.zeros((len(pos), 4), np.uint16); jn[:, 0] = JH; wt = np.zeros((len(pos), 4), np.float32); wt[:, 0] = 1
+    col = [float(c_) for c_ in (ROOT * float(opt("--두피밝기", "1.6"))).clip(0, 1) ** 2.2] + [1.0]   # sRGB → 선형 (그대로면 거의 검게 보였음)
+    j["materials"].append({"name": "Scalp", "doubleSided": True, "pbrMetallicRoughness": {"baseColorFactor": col, "metallicFactor": 0.0, "roughnessFactor": 0.85}})
+    prim = {"attributes": {"POSITION": add(j, v, pos, 5126, "VEC3", 34962, True), "NORMAL": add(j, v, nrm.astype(np.float32), 5126, "VEC3", 34962),
+                           "JOINTS_0": add(j, v, jn, 5123, "VEC4", 34962), "WEIGHTS_0": add(j, v, wt, 5126, "VEC4", 34962)},
+            "indices": add(j, v, fidx, 5125, "SCALAR", 34963), "material": len(j["materials"]) - 1}
+    j["meshes"].append({"name": "Scalp", "primitives": [prim]})
+    body_node = next(i for i, n in enumerate(j["nodes"]) if n.get("mesh") == 0)
+    nd = {"name": "Scalp", "mesh": len(j["meshes"]) - 1, "skin": j["nodes"][body_node].get("skin", 0)}
+    for k_ in ("matrix", "translation", "rotation", "scale"):
+        if k_ in j["nodes"][body_node]: nd[k_] = j["nodes"][body_node][k_]
+    j["nodes"].append(nd); ni = len(j["nodes"]) - 1
+    par = next((i for i, n in enumerate(j["nodes"]) if body_node in n.get("children", [])), None)
+    if par is not None: j["nodes"][par]["children"].append(ni)
+    else: j["scenes"][j.get("scene", 0)]["nodes"].append(ni)
+    keepI = I[~drop & ~inhair]
+    il_ = islands(np.round(P, 3), keepI); u_, inv_ = np.unique(il_, return_inverse=True); cnt_ = np.bincount(inv_)
+    keepI = keepI[cnt_[inv_] >= 20]                                                    # 덮개를 지운 뒤 떨어져 남은 부스러기
+    set_indices(ph, keepI); print(f"  덮개 {int(cov.sum())}면 모두 지우고 새 두피 {len(fidx) // 3}면")
 save(j, v, dst); print("저장", dst)
