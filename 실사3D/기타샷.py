@@ -741,12 +741,12 @@ def hand_to(sd, fdir, pdir):
     aim(f"Hand.{sd}", f"Middle1.{sd}", fdir); f = (W(f"Middle1.{sd}") - W(f"Hand.{sd}")).normalized()
     c = palm_now(sd); c = (c - f * c.dot(f)).normalized(); t = (pdir - f * pdir.dot(f)).normalized()
     rot_world(f"Hand.{sd}", mathutils.Quaternion(f, math.atan2(f.dot(c.cross(t)), c.dot(t))))
-def curl(sd, amt, thumb=None, only=None, per=None, jw=None):
+def curl(sd, amt, thumb=None, only=None, per=None):
     for fn in (only or ("Index", "Middle", "Ring", "Little", "Thumb")):
         th0 = (thumb if thumb is not None else amt * 0.5) if fn == "Thumb" else (per or {}).get(fn, amt)
         fm = {"Index": 0.92, "Middle": 1.0, "Ring": 1.05, "Little": 1.1, "Thumb": 1.0}[fn]
         for k in (1, 2, 3):
-            th = th0 * fm * ((jw or (0.85, 1.2, 0.8)) if fn != "Thumb" else (0.5, 1.0, 1.0))[k - 1]; nm = f"{fn}{k}.{sd}"   # jw = 마디별 굽힘 비율(뿌리·가운데·끝)
+            th = th0 * fm * ((0.85, 1.2, 0.8) if fn != "Thumb" else (0.5, 1.0, 1.0))[k - 1]; nm = f"{fn}{k}.{sd}"
             if nm not in PB: continue
             cur = (W(f"{fn}{k + 1}.{sd}") - W(nm)).normalized() if k < 3 else (W(nm) - W(f"{fn}{k - 1}.{sd}")).normalized()
             ax = cur.cross(palm_now(sd))
@@ -1270,8 +1270,8 @@ if VIO:
     MV = mathutils.Matrix((xv, yv, zv)).transposed()
     NK = W("Neck"); HDp = W("Head")
     # 왼팔이 1번 자리에 닿게(모델 팔: 어깨→손목 0.45m) 바이올린은 몸 가까이, 크기는 --바이올린크기 (처음엔 멀어서 왼팔이 쭉 뻗었음)
-    VS = float(opt("--바이올린크기", "0.85"))   # 이 모델은 키에 비해 팔이 짧아(어깨→손목 0.45m, 보통 0.55) 팔 길이 비율로 줄임 — 0.94 면 왼팔꿈치가 160° 로 펴졌음
-    TAIL = NK + V((float(opt("--꼬리x", "0.02")), float(opt("--꼬리y", "-0.04")), float(opt("--꼬리높이", "-0.06"))))    # 꼬리 단추 = 왼쪽 목 앞·쇄골 위
+    VS = float(opt("--바이올린크기", "0.94"))
+    TAIL = NK + V((float(opt("--꼬리x", "0.06")), float(opt("--꼬리y", "-0.06")), float(opt("--꼬리높이", "-0.06"))))    # 꼬리 단추 = 왼쪽 목 앞·쇄골 위
     VC = TAIL + xv * 0.182 * VS
     MVS = MV.to_4x4() @ mathutils.Matrix.Scale(VS, 4)
     VI.matrix_world = mathutils.Matrix.Translation(VC) @ MVS; bpy.context.view_layer.update()
@@ -1289,32 +1289,12 @@ if VIO:
     def VW(x, y, z): return VI.matrix_world @ V((x, y, z))
     print(f"  왼어깨→1번 자리 {(VW(XN - 0.04, 0, 0.05) - W('UpperArm.L')).length:.3f}m, 턱받침 {tuple(round(c_, 3) for c_ in VW(-0.150, 0.042, 0.03))}")
     # 고개: 왼쪽으로 돌리고(바이올린 쪽) 왼쪽으로 기울여 턱을 턱받침에, 살짝 숙임
-    HEAD_R0 = (MW.to_3x3() @ PB["Head"].matrix.to_3x3()).copy()
     rot_world("Neck", mathutils.Quaternion(V((0, 0, 1)), math.radians(float(opt("--고개돌림", "30")) * 0.4)))
     rot_world("Head", mathutils.Quaternion(V((0, 0, 1)), math.radians(float(opt("--고개돌림", "30")) * 0.6)))
-    rot_world("Head", mathutils.Quaternion(V((0, 1, 0)), math.radians(float(opt("--고개기울기", "18")))))
-    rot_world("Head", mathutils.Quaternion(V((1, 0, 0)), math.radians(float(opt("--고개숙임", "14")))))
-    # 턱받침에 턱이 닿게: 턱받침 윗면과 얼굴(턱) 사이를 재서 바이올린을 앞판 쪽(zv)으로 그만큼 올림 (점검에서 2cm 떠 있었음)
-    def chin_gap():
-        bpy.context.view_layer.update(); dg_ = bpy.context.evaluated_depsgraph_get(); cc = VI.matrix_world @ V((CR[0], CR[1], top_z(*CR) + 0.026)); best = 9.0
-        for o_ in objs:
-            if o_.type != "MESH" or o_.name.startswith("Icosphere") or o_.name == "Cuff": continue
-            me_ = o_.evaluated_get(dg_).to_mesh(); mw_ = o_.matrix_world
-            co_ = np.empty(len(me_.vertices) * 3, np.float32); me_.vertices.foreach_get("co", co_); co_ = co_.reshape(-1, 3) @ np.array(mw_)[:3, :3].T + np.array(mw_)[:3, 3]
-            co_ = co_[co_[:, 2] > cc.z - 0.03]
-            if len(co_):
-                d_ = np.linalg.norm(co_ - np.array(cc), axis=1); i_ = int(d_.argmin())
-                if d_[i_] < best: best = float(d_[i_]); globals()["CHIN_P"] = V(co_[i_].tolist())
-            o_.evaluated_get(dg_).to_mesh_clear()
-        return best
-    for _ in range(3):                                                   # 가장 가까운 얼굴 점 쪽으로 턱받침을 옮김 (앞판 쪽으로만 올리면 옆으로 비껴 있어 안 닿았음)
-        gap0 = chin_gap(); cc_ = VI.matrix_world @ V((CR[0], CR[1], top_z(*CR) + 0.026)); dv_ = CHIN_P - cc_
-        if gap0 < 0.005: break
-        mvv = dv_.normalized() * max(0.0, min(0.03, gap0 - 0.003))
-        VC = VC + mvv; VI.matrix_world = mathutils.Matrix.Translation(VC) @ MVS; bpy.context.view_layer.update()
-    print(f"  턱받침-턱 {chin_gap() * 100:.1f}cm")
+    rot_world("Head", mathutils.Quaternion(V((0, 1, 0)), math.radians(float(opt("--고개기울기", "14")))))
+    rot_world("Head", mathutils.Quaternion(V((1, 0, 0)), math.radians(float(opt("--고개숙임", "20")))))
     # 왼어깨를 앞으로 조금 내밂 (바이올린 연주자처럼) — 왼손이 1번 자리에 닿게 (처음엔 팔이 쭉 뻗고도 4.7cm 모자랐음)
-    if "Shoulder.L" in PB: rot_world("Shoulder.L", mathutils.Quaternion(V((0, 0, 1)), -math.radians(float(opt("--왼어깨내밂", "30")))))
+    if "Shoulder.L" in PB: rot_world("Shoulder.L", mathutils.Quaternion(V((0, 0, 1)), -math.radians(float(opt("--왼어깨내밂", "18")))))
     # ── 활 (로컬: x = 프로그→끝, z = 활대 쪽, 털은 z=0) ──
     BOW = bpy.data.objects.new("활", None); sc.collection.objects.link(BOW); BL = 0.73
     for k in range(24):                                                    # 활대: 가운데가 털 쪽으로 살짝 휨(캠버), 끝으로 갈수록 가늘게
@@ -1331,8 +1311,7 @@ if VIO:
     def place_bow(uc=UC, xs_=None, yc=0.0):
         xs_ = XB + 0.030 if xs_ is None else xs_                           # 브리지와 지판 끝 사이
         cp = VW(xs_, yc, str_z(xs_, yc) + 0.0012)
-        bx = yv.copy(); tb_ = math.radians(float(opt("--활대기울기", "20")))   # 활 = 줄과 직각, 끝은 G 줄 쪽 너머(인물 왼쪽 뒤)
-        bz = (zv * math.cos(tb_) + xv * math.sin(tb_)).normalized(); by = bz.cross(bx)   # 활대는 지판 쪽으로 기울임(털 바깥 가장자리가 줄에 닿음)
+        bx = yv.copy(); bz = zv.copy(); by = bz.cross(bx)                   # 활 = 줄과 직각, 끝은 G 줄 쪽 너머(인물 왼쪽 뒤)
         MB = mathutils.Matrix((bx, by, bz)).transposed()
         BOW.matrix_world = mathutils.Matrix.Translation(cp - bx * uc) @ MB.to_4x4(); bpy.context.view_layer.update()
         return cp - bx * uc, bx, by, bz
@@ -1343,11 +1322,11 @@ if VIO:
         xf = XN - float(opt("--왼손자리", "0.060"))
         # 손가락이 넥·지판을 뚫지 않게 (사용자 2026-12-01 '손가락이 바이올린 목을 뚫음'): 손끝 목표는 손가락 두께(뼈선에서 살 겉까지 ~8mm)만큼 지판 위,
         #   맞춘 뒤 손가락 마디 선이 넥 단면(지판 폭 + 9mm, 넥 밑 ~ 지판 위 4mm) 안에 들어가면 손목을 넥에서 E 줄 쪽 아래로 물리고 다시 맞춤
-        dy, dz = -0.028, -0.070; lift = 0.0085; LCURL = float(opt("--왼손굽힘", "0.5"))      # 손목은 E 줄 쪽 바깥 아래 (넥 밑 가운데에 두면 손가락이 넥을 가로질러 뚫었음)
+        dy, dz = -0.052, -0.050; lift = 0.0085      # 손목은 E 줄 쪽 바깥 아래 (넥 밑 가운데에 두면 손가락이 넥을 가로질러 뚫었음)
         VIi = VI.matrix_world.inverted()
-        def neck_hits(fingers=("Thumb", "Index", "Middle", "Ring", "Little")):
+        def neck_hits():
             hits = 0; deep = 0.0
-            for fn in fingers:
+            for fn in ("Thumb", "Index", "Middle", "Ring", "Little"):
                 for k in (1, 2, 3):
                     nm = f"{fn}{k}.L"
                     if nm not in PB: continue
@@ -1355,96 +1334,28 @@ if VIO:
                     for u in (0.0, 0.5, 1.0):
                         q = VIi @ (p0 + (p1 - p0) * u)
                         if not (XFE - 0.01 < q.x < XN + 0.01): continue
-                        half = fb_w(q.x) / 2 + (0.009 if fn != "Thumb" else 0.002) / VS; ztop = fb_top(q.x) + (0.004 if fn != "Thumb" else 0.006) / VS; zbot = fb_top(q.x) - (0.034 if fn != "Thumb" else 0.027) / VS
+                        half = fb_w(q.x) / 2 + 0.009 / VS; ztop = fb_top(q.x) + (0.004 if fn != "Thumb" else 0.006) / VS; zbot = fb_top(q.x) - 0.034 / VS
                         if abs(q.y) < half and zbot < q.z < ztop:
                             hits += 1; deep = max(deep, min(half - abs(q.y), ztop - q.z, q.z - zbot))
-                            if os.environ.get("DBG_NECK"): print("    뚫림", nm, u, tuple(round(c_ * VS * 100, 1) for c_ in (q.x, q.y, q.z - fb_top(q.x))))
             return hits, deep
-        globals()["NECK_HITS"] = neck_hits
-        # 맞추는 법 (점검 결과 반영): ① 검지 뿌리 관절을 넥 E 줄 쪽 옆면(지판 높이)에 붙이도록 손목을 옮기고 ② 손가락 굽힘으로 손끝 높이를
-        #   지판 위(손가락 두께만큼)에 맞춤 — 손끝 자리에만 맞추면 손가락을 편 채 손이 넥에서 6cm 멀어졌음
-        namesL = [k for k in PB.keys() if k.endswith(".L") and k[:-2].rstrip("123") in ("Shoulder", "UpperArm", "ForeArm", "Hand", "Thumb", "Index", "Middle", "Ring", "Little")]
-        for k in namesL: BASE.setdefault(k, PB[k].matrix_basis.copy())
-        KN = VW(xf + 0.004, -(fb_w(xf) / 2 + 0.0075), fb_top(xf) - 0.004)     # 검지 뿌리 목표
-        wr_ = VW(xf - 0.035, dy, fb_top(xf) + dz); poleL = VW(xf - 0.25, -0.14, -0.30); cur = LCURL
-        def tipsL():
-            t_ = [VIi @ (W(f"{fn}3.L") + (W(f"{fn}3.L") - W(f"{fn}2.L")) * 0.8) for fn in ("Index", "Middle")]; return (t_[0] + t_[1]) / 2
-        kz = 0.0                                                              # 검지 뿌리 높이 조정 (손끝 높이 맞춤용)
-        LCMAX = float(opt("--왼손굽힘최대", "1.6")); KZMAX = float(opt("--검지뿌리최대", "0.03"))    # 이 모델 손가락 길이로는 검지 뿌리가 지판 위 ~2.5cm 여야 손끝이 줄 위에 (1.2cm 로 묶으면 손끝이 지판 속 1cm)
-        LJW = (0.45, 1.5, 0.9)      # 바이올린 손가락 아치: 뿌리 조금·가운데 마디 많이·끝마디 적당히 (고른 비율로 많이 굽히면 갈고리처럼 지판을 뚫었음)
-        for outer in range(10):
-            for it in range(5):
-                for k in namesL: PB[k].matrix_basis = BASE[k]
-                bpy.context.view_layer.update()
-                arm_to("L", wr_, poleL); hand_to("L", (zv * 0.8 + xv * 0.3 + yv * 0.05), yv)
-                curl("L", cur, thumb=0.25, per={"Index": cur, "Middle": cur * 1.08, "Ring": cur * 1.04, "Little": cur * 0.95}, jw=LJW)
-                wr_ = wr_ + (KN + zv * kz - W("Index1.L"))
-            tq = tipsL(); dzt = tq.z - (fb_top(tq.x) + lift / VS); dyt = tq.y - 0.004   # 손끝: 지판 위 목표보다 높은 만큼 / 가운데(D·A 줄)보다 G 쪽으로 넘어간 만큼
-            if abs(dzt) < 0.002 and abs(dyt) < 0.003: break
-            cur = max(0.2, min(LCMAX, cur + max(-0.2, min(0.2, dyt * 10))))              # 많이 넘어가면 더 굽힘 (점검: 덜 굽혀 손끝이 지판 너머 4cm)
-            kz = max(-0.012, min(KZMAX, kz - dzt * 0.8))
-        TT = VW(xf - 0.012, 0.004, fb_top(xf) - 0.046)   # 엄지: 넥 밑(G 줄 쪽으로 조금)
-        aim("Thumb1.L", "Thumb2.L", TT - W("Thumb1.L")); aim("Thumb2.L", "Thumb3.L", TT - W("Thumb2.L"))
-        h_, d_ = neck_hits(("Index", "Middle", "Ring", "Little"))
-        if not VIDEO: print(f"  왼손: 굽힘 {cur:.2f}, 검지 뿌리 높이 {kz * VS * 100:+.1f}cm, 손끝 높이 오차 {dzt * VS * 100:+.1f}cm·옆 {dyt * VS * 100:+.1f}cm, 넥 뚫림 {h_}곳 (깊이 {d_ * VS * 1000:.1f}mm), 엄지 {neck_hits(('Thumb',))[0]}곳")
+        for it in range(8):
+            tipL = VW(xf, 0.002, fb_top(xf) + lift / VS)
+            wrL = VW(xf - 0.035, dy, fb_top(xf) + dz)
+            poleL = VW(xf - 0.25, -0.14, -0.30)
+            # 손가락은 E 줄 쪽 옆면을 따라 위로 세우고(fdir ≈ zv), 손바닥은 넥 쪽(+yv) → 굽히면 지판 위로 넘어와 손끝이 줄을 누름
+            fit_hand("L", tipL, wrL, poleL, (zv * 0.92 + yv * 0.05 + xv * 0.12), (yv * 0.9 - zv * 0.1), 0.95, 0.25,
+                     per={"Index": 1.0, "Middle": 1.1, "Ring": 1.05, "Little": 1.0})
+            h_, d_ = neck_hits()
+            if not VIDEO: print(f"  왼손가락 넥 뚫림 {h_}곳 (깊이 {d_ * VS * 1000:.1f}mm)")
+            if h_ == 0: break
+            dy -= 0.005; dz -= 0.003; lift += 0.001
         # 오른손: 프로그를 쥠 — 손끝은 활대 아래(털 쪽)로 감고, 손바닥은 활대를 내려다봄, 팔꿈치는 오른쪽 아래
         fr_, bx, by, bz = place_bow()
-        # 활 잡기(점검 기준): 엄지 끝은 프로그 앞 끝(활 길이 5.5cm) 활대 아래 몸 쪽, 가운데·약손가락은 엄지 맞은편으로 감고,
-        #   검지는 엄지보다 활 끝 쪽(7~8cm)에서 활대 위, 새끼손가락은 굽혀 활대 위에 세움 (처음엔 검지가 엄지 뒤, 새끼가 활 밖)
-        tipR = fr_ + bx * 0.066 + bz * 0.004 - by * 0.012
+        tipR = fr_ + bx * 0.045 + bz * 0.004 - by * 0.012
         wrR = fr_ - bx * 0.01 + bz * 0.065 - by * 0.03
         poleR = fr_ + V((-0.35, 0.05, -0.25))
         fit_hand("R", tipR, wrR, poleR, (bx * 0.35 - bz * 0.7 - by * 0.2), -bz * 0.85 + bx * 0.15, 0.55, 0.5,
-                 per={"Index": 0.5, "Middle": 0.65, "Ring": 0.65, "Little": 0.15})
-        TR = fr_ + bx * 0.055 + by * 0.008 + bz * 0.006
-        aim("Thumb1.R", "Thumb2.R", TR - W("Thumb1.R")); aim("Thumb2.R", "Thumb3.R", TR - W("Thumb2.R"))
-    def vio_report():
-        """자세 점검 (사진 없이 숫자로) — 바이올린 연주 자세 기준과 비교"""
-        bpy.context.view_layer.update(); Mi = VI.matrix_world.inverted()
-        def L_(p_): q = Mi @ p_; return V((q.x * VS, q.y * VS, q.z * VS))          # 바이올린 기준 좌표(m): x 머리 쪽, y G 줄 쪽(+), z 앞판 쪽(+)
-        def ang(a_, b_): return math.degrees(a_.angle(b_)) if a_.length > 1e-9 and b_.length > 1e-9 else 0.0
-        out = {}
-        # 1 바이올린 방향·높이
-        scroll = VW(XN + 0.09, 0, 0); chin_c = VW(CR[0], CR[1], top_z(*CR) + 0.026)
-        out["바이올린 들기(°)"] = math.degrees(math.asin(max(-1, min(1, xv.z)))); out["소용돌이-턱받침 높이차(cm)"] = (scroll.z - chin_c.z) * 100
-        # 2 턱받침과 턱 사이
-        dg_ = bpy.context.evaluated_depsgraph_get(); best = 9.0
-        for o_ in objs:
-            if o_.type != "MESH" or o_.name.startswith("Icosphere") or o_.name in ("Cuff",): continue
-            me_ = o_.evaluated_get(dg_).to_mesh(); mw_ = o_.matrix_world
-            for v_ in me_.vertices:
-                p_ = mw_ @ v_.co
-                if (p_ - chin_c).length < best and p_.z > chin_c.z - 0.03: best = (p_ - chin_c).length
-            o_.evaluated_get(dg_).to_mesh_clear()
-        out["턱받침-얼굴 최소거리(cm)"] = best * 100
-        # 3 고개: 얼굴 앞 방향과 바이올린 방향(수평) 사이
-        R_ = (MW.to_3x3() @ PB["Head"].matrix.to_3x3()) @ HEAD_R0.inverted(); fwd = R_ @ V((0, -1, 0))
-        out["고개 돌림(°)"] = math.degrees(math.atan2(fwd.x, -fwd.y)); out["고개 숙임(°)"] = -math.degrees(math.asin(max(-1, min(1, fwd.z))))
-        out["바이올린 방향(°)"] = math.degrees(math.atan2(xv.x, -xv.y))
-        # 4 왼팔
-        el = L_(W("ForeArm.L")); out["왼팔꿈치 (바이올린 기준 x·y·z cm)"] = tuple(round(c_ * 100, 1) for c_ in el)
-        fa = W("Hand.L") - W("ForeArm.L"); hd = W("Middle1.L") - W("Hand.L"); out["왼손목 꺾임(°)"] = ang(fa, hd)
-        out["왼팔꿈치 각(°)"] = ang(W("UpperArm.L") - W("ForeArm.L"), W("Hand.L") - W("ForeArm.L")); out["왼손목-팔꿈치 높이차(cm)"] = (W("Hand.L").z - W("ForeArm.L").z) * 100
-        out["왼팔꿈치 x(cm, 몸 가운데 0·왼쪽 +)"] = W("ForeArm.L").x * 100
-        palm_c = W("Hand.L") + hd * 0.55; q = L_(palm_c); out["왼손바닥-넥 중심(cm, 옆·아래)"] = (round(q.y * 100, 1), round((q.z - fb_top(q.x / VS) * VS) * 100, 1))
-        th = L_(W("Thumb3.L") + (W("Thumb3.L") - W("Thumb2.L")) * 0.8); out["왼엄지 끝 (x·y·지판위 cm, 넥 반폭 %.1f)" % (fb_w(th.x / VS) * VS * 50)] = (round(th.x * 100, 1), round(th.y * 100, 1), round((th.z - fb_top(th.x / VS) * VS) * 100, 1))
-        ix = L_(W("Index1.L")); out["왼검지 뿌리 (x·y·지판위 cm)"] = (round(ix.x * 100, 1), round(ix.y * 100, 1), round((ix.z - fb_top(ix.x / VS) * VS) * 100, 1))
-        for fn in ("Index", "Middle", "Ring", "Little"):
-            t_ = L_(W(f"{fn}3.L") + (W(f"{fn}3.L") - W(f"{fn}2.L")) * 0.8); out[f"왼{fn} 끝 (x·y·지판위 cm)"] = (round(t_.x * 100, 1), round(t_.y * 100, 1), round((t_.z - fb_top(t_.x / VS) * VS) * 100, 1))
-        out["왼손 넥 뚫림"] = NECK_HITS()[0]
-        # 5 활·오른팔
-        fr_, bx, by, bz = place_bow()
-        out["활-줄 각(°)"] = ang(bx, xv); out["활대 기울기(°, 지판 쪽 +)"] = math.degrees(math.asin(max(-1, min(1, bz.dot(xv)))))
-        out["닿는 자리: 브리지에서(cm)"] = 0.030 * VS * 100
-        fa = W("Hand.R") - W("ForeArm.R"); hd = W("Middle1.R") - W("Hand.R"); out["오른손목 꺾임(°)"] = ang(fa, hd)
-        out["오른팔꿈치-손목 높이차(cm)"] = (W("ForeArm.R").z - W("Hand.R").z) * 100
-        out["오른팔꿈치 각(°)"] = ang(W("UpperArm.R") - W("ForeArm.R"), W("Hand.R") - W("ForeArm.R"))
-        BWi = BOW.matrix_world.inverted()
-        for fn in ("Thumb", "Index", "Middle", "Ring", "Little"):
-            t_ = BWi @ (W(f"{fn}3.R") + (W(f"{fn}3.R") - W(f"{fn}2.R")) * 0.8); out[f"오른{fn} 끝 (활 기준 길이·옆·위 cm)"] = tuple(round(c_ * 100, 1) for c_ in t_)
-        out["어깨 높이 오른-왼(cm)"] = (W("UpperArm.R").z - W("UpperArm.L").z) * 100
-        print("  ── 바이올린 자세 점검 ──")
-        for k_, v_ in out.items(): print(f"    {k_}: {round(v_, 1) if isinstance(v_, float) else v_}")
+                 per={"Index": 0.55, "Middle": 0.6, "Ring": 0.6, "Little": 0.25})
 BIKE = opt("--악기", "기타") == "자전거"
 if BIKE:
     # ── 자전거 (사용자 2026-11-30 '자전거 타는 여자아나운서1 샷') ──
@@ -1578,7 +1489,6 @@ if MIC:
                 for nm_, v_ in (("MouthOpen", float(opt("--입벌림", "0.5"))), ("AA_VI_13_O", 0.25), ("Blink", float(opt("--눈감음", "0.35")))):
                     if nm_ in kb_: kb_[nm_].value = v_
 hands(None)
-if VIO: vio_report()
 if ACC: shoulder_straps()
 _e = G.matrix_world.inverted() @ W("ForeArm.R"); print(f"  오른 팔꿈치 (기타 기준) 길이 {_e.x:.3f} 위아래 {_e.y:+.3f} 앞뒤 {_e.z - ZT:+.3f} — 위쪽 가장자리는 위아래 +0.15~0.20, 앞판 0")
 if opt("--끈", "있음") == "있음" and not ACC and not BIKE and not VIO:                                  # 가죽 끈 — 어깨에 걸쳐 등으로 (사용자 2026-11-29 '없애고' → '어깨에 걸치도록 다시')
