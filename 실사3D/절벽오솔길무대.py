@@ -135,15 +135,47 @@ def build(sc, opt, bg_rot=0.0, hdr=None):
         print("  풀 자료를 못 불러옴:", e_)
     # 갈매기 (앞쪽 하늘에 흩어져 날아감)
     m_gull = flat_mat("갈매기", (0.85, 0.85, 0.83), 0.6); m_gull_t = flat_mat("갈매기끝", (0.12, 0.12, 0.13), 0.6)
-    for k in range(int(opt("--갈매기", "28"))):
-        x = float(rng.uniform(4, 70)); y = float(yc(x)) + float(rng.uniform(-6, 25)); z = float(rng.uniform(2.5, 18)); sp = float(rng.uniform(0.9, 1.3)); fl = float(rng.uniform(-0.5, 0.5))
+    for k in range(int(opt("--갈매기", "70"))):                              # 앞쪽(+X)과 뒤쪽(-X) 하늘 모두, 가까운 것은 크게 보이게
+        x = float(rng.uniform(3, 60)) * (1 if rng.random() < 0.65 else -1); y = float(yc(x)) + float(rng.uniform(-5, 22)); z = float(rng.uniform(2.0, 14)); sp = float(rng.uniform(0.9, 1.3)); fl = float(rng.uniform(-0.6, 0.6))
         vs = [(0.0, -0.16, 0.0), (0.0, 0.14, 0.0), (0.42 * sp, -0.02, 0.06 + 0.1 * fl), (-0.42 * sp, -0.02, 0.06 + 0.1 * fl), (0.85 * sp, 0.06, -0.05 + 0.2 * fl), (-0.85 * sp, 0.06, -0.05 + 0.2 * fl)]
         fs = [(0, 2, 1), (0, 1, 3), (2, 4, 1), (3, 1, 5)]
         g = mesh_obj("갈매기", vs, fs, m_gull, sc, smooth=False); g.data.materials.append(m_gull_t)
         for p in g.data.polygons:
             if 4 in p.vertices or 5 in p.vertices: p.material_index = 1
         g.location = (x, y, z); g.rotation_euler = (float(rng.normal(0, 0.15)), float(rng.normal(0, 0.2)), float(rng.uniform(-0.6, 0.6)) + math.pi / 2)
-        g.scale = (0.55,) * 3
+        g.scale = (float(opt("--갈매기크기", "0.75")),) * 3
+    # 하늘 사진 속 건물·가로등 지우기: 뭍 쪽(-Y)·뒤쪽은 수평선 위 --하늘가림° 아래를 그 높이의 하늘색으로 (바다 쪽 노을·해는 그대로)
+    wd = sc.world
+    if wd is not None and wd.use_nodes:
+        nt = wd.node_tree; N_, L_ = nt.nodes, nt.links
+        mp = next((n for n in N_ if n.type == "MAPPING"), None); tcw = next((n for n in N_ if n.type == "TEX_COORD"), None)
+        if mp is not None and tcw is not None:
+            sep = N_.new("ShaderNodeSeparateXYZ"); L_.new(tcw.outputs["Generated"], sep.inputs[0])
+            def mth(op, x_, y_=None, clamp=False):
+                n = N_.new("ShaderNodeMath"); n.operation = op; n.use_clamp = clamp
+                for i_, v_ in enumerate((x_, y_)):
+                    if v_ is None: continue
+                    if isinstance(v_, float): n.inputs[i_].default_value = v_
+                    else: L_.new(v_, n.inputs[i_])
+                return n.outputs[0]
+            zc_ = math.sin(math.radians(float(opt("--하늘가림", "14"))))
+            land = mth("MULTIPLY", mth("SUBTRACT", 0.15, sep.outputs["Y"]), 4.0, True)          # -Y(뭍)일수록 1, 바다 쪽 0
+            back = mth("MULTIPLY", mth("SUBTRACT", -0.3, sep.outputs["X"]), 3.0, True)          # 뒤쪽(-X)도
+            w_ = mth("MAXIMUM", land, back)
+            # 가림 = w × (z 가 zc 아래일수록 1) → 그 자리는 사진의 'zc 바로 위 하늘' 평균색 (사진을 늘이면 세로 줄무늬가 생겼음)
+            zl = mth("DIVIDE", mth("SUBTRACT", zc_ + 0.02, sep.outputs["Z"]), 0.05, True)
+            fac = mth("MULTIPLY", w_, zl)
+            el0 = math.asin(zc_)
+            for env in [n for n in N_ if n.type == "TEX_ENVIRONMENT" and n.image is not None]:
+                im_ = env.image; W_, H_ = im_.size; px = np.empty(W_ * H_ * 4, np.float32); im_.pixels.foreach_get(px); px = px.reshape(H_, W_, 4)
+                r0 = int((0.5 + (el0 + math.radians(2)) / math.pi) * H_); r1 = int((0.5 + (el0 + math.radians(7)) / math.pi) * H_)
+                cm = px[r0:max(r1, r0 + 1), :, :3].reshape(-1, 3).mean(0)
+                for lk in [l for l in L_ if l.from_node == env and l.from_socket.name == "Color"]:
+                    to_ = lk.to_socket; L_.remove(lk)
+                    mx = N_.new("ShaderNodeMix"); mx.data_type = "RGBA"; L_.new(fac, mx.inputs["Factor"]); L_.new(env.outputs["Color"], mx.inputs[6]); mx.inputs[7].default_value = (*[float(c) for c in cm], 1)
+                    L_.new(mx.outputs[2], to_)
+                print(f"  하늘 가림색 ({env.image.name}): {np.round(cm, 3)}")
+            print("  하늘 사진: 뭍 쪽·뒤쪽 수평선 아래 지움")
     # 하늘을 돌려 해가 앞쪽(가는 쪽 +X, 바다 쪽으로 --해방향°)에 오게 → 그 각도로 해 빛
     new_rot = bg_rot
     if hdr and os.path.exists(hdr):
