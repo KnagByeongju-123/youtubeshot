@@ -15,7 +15,7 @@ AI 메시 모델은 피부·옷이 한 장의 그림(재질 하나)이라, 그�
 import bpy, sys, os
 
 
-def _skin_mask_nodes(nt, col_out):
+def _skin_mask_nodes(nt, col_out, rb_min=0.04):
     """그림 색(RGB) → 피부일수록 1 (살구색: R 밝고, R>G>B, 붉은 기 알맞음). 남색 옷·검은 머리·흰 셔츠는 0"""
     N, L = nt.nodes, nt.links
     sep = N.new("ShaderNodeSeparateColor"); sep.name = "피부색나눔"; L.new(col_out, sep.inputs[0])
@@ -27,12 +27,24 @@ def _skin_mask_nodes(nt, col_out):
         return n.outputs[0]
     R, G, B = sep.outputs[0], sep.outputs[1], sep.outputs[2]
     rb = m("SUBTRACT", R, B)                                   # 붉은 기 (선형 색 공간)
-    c1 = m("MULTIPLY", m("SUBTRACT", rb, 0.04), 12.0, True)    # R-B 가 충분 (흰 셔츠·회색 빠짐)
+    c1 = m("MULTIPLY", m("SUBTRACT", rb, rb_min), 12.0, True)    # R-B 가 충분 (흰 셔츠·회색 빠짐)
     c2 = m("MULTIPLY", m("SUBTRACT", 0.72, rb), 6.0, True)     # 너무 새빨간 것(입술 안쪽 등)은 약하게
     c3 = m("MULTIPLY", m("SUBTRACT", R, 0.12), 8.0, True)      # 밝기 (갈색 머리·남색 옷 빠짐)
     c4 = m("MULTIPLY", m("SUBTRACT", G, m("MULTIPLY", B, 1.05)), 25.0, True)   # G>B (남색·보라 빠짐)
     c5 = m("MULTIPLY", m("SUBTRACT", m("DIVIDE", G, m("MAXIMUM", R, 0.001)), 0.30), 8.0, True)  # 머리카락(갈색, G/R 낮음) 빠짐
     return m("MULTIPLY", m("MULTIPLY", m("MULTIPLY", c1, c2), m("MULTIPLY", c3, c4)), c5)
+
+
+def unit_k(o):
+    """모델 단위 크기: 1번·4번(키 1.903 단위)을 1 로. Rocketbox 2·3번은 센티미터 단위라 약 91"""
+    sc_ = o.scale; d = o.dimensions
+    h = max(d[i] / abs(sc_[i]) if sc_[i] else 0 for i in range(3))
+    return h / 1.903
+
+
+def _mat_k(mat):
+    obs = [o for o in bpy.data.objects if o.type == "MESH" and mat.name in [m.name for m in o.data.materials if m]]
+    return max((unit_k(o) for o in obs), default=1.0)
 
 
 TONE_COLOR = (0.96, 0.86, 0.79)   # (나) 피부색: 하얀 도자기 색 → 자연스러운 살구색 (곱하기, 사용자 2026-12-01)
@@ -48,13 +60,17 @@ def apply_skin(strength=1.0, mats=None, tone=1.0):
         if bs is None or not bs.inputs["Base Color"].is_linked: continue
         col_out = bs.inputs["Base Color"].links[0].from_socket
         if "피부마스크" in N: continue
-        sk = _skin_mask_nodes(nt, col_out)
+        K = _mat_k(mat)          # 모공·얼룩 노이즈는 모델 자기 좌표라 단위에 맞춤
+        # Rocketbox(2·3번): 거칠기가 그림 없이 한 숫자(0.86, 무광)·반사 2배 → 1·4번처럼 광택(0.40~0.56)을 주면 각진 얼굴면마다
+        #   번들거리는 얼룩이 생겼음(사용자 2026-12-01 2·3번 적용 때) → 무광 그대로 둘레로, 피부 칸도 조금 넓게(이마 옅은 곳이 남아 얼룩)
+        flat = (not bs.inputs["Roughness"].is_linked) and bs.inputs["Roughness"].default_value > 0.7
+        sk = _skin_mask_nodes(nt, col_out, 0.015 if flat else 0.04)
         mk = N.new("ShaderNodeMath"); mk.name = "피부마스크"; mk.operation = "MULTIPLY"; mk.use_clamp = True
         L.new(sk, mk.inputs[0]); mk.inputs[1].default_value = 1.0
         mask = mk.outputs[0]
         tc = N.new("ShaderNodeTexCoord")
         # ④ 옅은 색 얼룩: 큰 노이즈로 붉은 기·노란 기를 조금씩
-        nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 18.0; nz.inputs["Detail"].default_value = 3.0
+        nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 18.0 / K; nz.inputs["Detail"].default_value = 3.0
         L.new(tc.outputs["Object"], nz.inputs["Vector"])
         ramp = N.new("ShaderNodeValToRGB"); L.new(nz.outputs["Fac"], ramp.inputs[0])
         ramp.color_ramp.elements[0].position = 0.35; ramp.color_ramp.elements[0].color = (1.0, 0.93, 0.90, 1)   # 붉은 기
@@ -76,20 +92,20 @@ def apply_skin(strength=1.0, mats=None, tone=1.0):
         bs.inputs["Subsurface Scale"].default_value = 0.006     # 미터 단위 (살 속 6mm 쯤)
         if "Subsurface IOR" in bs.inputs: bs.inputs["Subsurface IOR"].default_value = 1.4
         # ③ 피부 결 광택: 원래 거칠기(그림)와 피부 거칠기를 마스크로 섞음
-        nr = N.new("ShaderNodeTexNoise"); nr.inputs["Scale"].default_value = 60.0; nr.inputs["Detail"].default_value = 2.0
+        nr = N.new("ShaderNodeTexNoise"); nr.inputs["Scale"].default_value = 60.0 / K; nr.inputs["Detail"].default_value = 2.0
         L.new(tc.outputs["Object"], nr.inputs["Vector"])
-        rr = N.new("ShaderNodeMapRange"); L.new(nr.outputs["Fac"], rr.inputs[0]); rr.inputs[3].default_value = 0.40; rr.inputs[4].default_value = 0.56
+        rr = N.new("ShaderNodeMapRange"); L.new(nr.outputs["Fac"], rr.inputs[0]); rr.inputs[3].default_value = 0.72 if flat else 0.40; rr.inputs[4].default_value = 0.84 if flat else 0.56
         rmix = N.new("ShaderNodeMix"); rmix.data_type = "FLOAT"; L.new(mask, rmix.inputs["Factor"])
         if bs.inputs["Roughness"].is_linked: L.new(bs.inputs["Roughness"].links[0].from_socket, rmix.inputs[2])
         else: rmix.inputs[2].default_value = bs.inputs["Roughness"].default_value
         L.new(rr.outputs[0], rmix.inputs[3]); L.new(rmix.outputs[0], bs.inputs["Roughness"])
         if "Specular IOR Level" in bs.inputs:
             sp = N.new("ShaderNodeMix"); sp.data_type = "FLOAT"; L.new(mask, sp.inputs["Factor"])
-            sp.inputs[2].default_value = bs.inputs["Specular IOR Level"].default_value; sp.inputs[3].default_value = 0.42
+            sp.inputs[2].default_value = bs.inputs["Specular IOR Level"].default_value; sp.inputs[3].default_value = 0.25 if flat else 0.42
             L.new(sp.outputs[0], bs.inputs["Specular IOR Level"])
         # ② 모공·잔결: 아주 작은 노이즈 두 겹을 범프로 (원래 노멀 그림 위에)
-        p1 = N.new("ShaderNodeTexNoise"); p1.inputs["Scale"].default_value = 2200.0; p1.inputs["Detail"].default_value = 1.0
-        p2 = N.new("ShaderNodeTexVoronoi"); p2.inputs["Scale"].default_value = 1400.0
+        p1 = N.new("ShaderNodeTexNoise"); p1.inputs["Scale"].default_value = 2200.0 / K; p1.inputs["Detail"].default_value = 1.0
+        p2 = N.new("ShaderNodeTexVoronoi"); p2.inputs["Scale"].default_value = 1400.0 / K
         for p in (p1, p2): L.new(tc.outputs["Object"], p.inputs["Vector"])
         pm = N.new("ShaderNodeMath"); pm.operation = "ADD"; L.new(p1.outputs["Fac"], pm.inputs[0]); L.new(p2.outputs["Distance"], pm.inputs[1])
         bump = N.new("ShaderNodeBump"); bump.inputs["Distance"].default_value = 0.00025
@@ -168,13 +184,21 @@ def pick_blush_points(cam, sc, picks, W, H, out_json):
         tgt = TL + (TR - TL) * (px / W) + (BL - TL) * (py / H)
         hit, loc, nor, idx, ob, mw = sc.ray_cast(dg, cam.location, (tgt - cam.location).normalized())
         if not hit: print("  못 찾음", name); continue
-        lp = ob.matrix_world.inverted() @ loc
-        res.append({"이름": name, "종류": kind, "메시": ob.name, "xyz": [round(v, 5) for v in lp], "반지름": r, "세기": s})
+        # 맞은 면의 꼭짓점 중 가장 가까운 것의 '원래(쉼 자세 데이터)' 좌표로 저장 — Rocketbox(2·3번)는 뼈대가 메시를 옮겨 놓아
+        #   화면 위치를 그대로 거꾸로 바꾸면 데이터 좌표와 어긋났음(혈색 0)
+        ev = ob.evaluated_get(dg); em = ev.to_mesh(); poly = em.polygons[idx]
+        vi = min(poly.vertices, key=lambda i: (ev.matrix_world @ em.vertices[i].co - loc).length)
+        lp = ob.data.vertices[vi].co.copy(); ev.to_mesh_clear()
+        import numpy as np
+        dco = np.empty(len(ob.data.vertices) * 3, np.float32); ob.data.vertices.foreach_get("co", dco); dco = dco.reshape(-1, 3)
+        k_ = float((dco.max(0) - dco.min(0)).max()) / 1.903      # 데이터 좌표 기준 모델 단위
+        res.append({"이름": name, "종류": kind, "메시": ob.name, "xyz": [round(v, 5) for v in lp], "반지름": round(r * k_, 5), "세기": s})
         print(f"  {name}: {ob.name} {tuple(round(v, 3) for v in loc)}")
     json.dump({"설명": "피부실감.py 혈색 자리 (메시 쉼 자세 좌표, 미터)", "점": res}, open(out_json, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print("  저장", out_json)
 
 
+# 2·3번(Rocketbox)은 볼을 0.6 으로: 꼭짓점이 성겨(5천 개) 같은 값이면 볼이 더 넓고 진하게 보였음
 # 시험 얼굴 사진(800×800, 시험 촬영 '얼굴' 카메라)에서 고른 자리: 이름, 종류, x, y, 반지름(모델 단위, 두 모델 모두 키 1.903), 세기
 PICKS_800 = {}
 PICKS_800["여자아나운서1"] = [("왼볼", "혈색", 272, 515, 0.024, 0.8), ("오른볼", "혈색", 503, 515, 0.024, 0.8),
@@ -185,6 +209,14 @@ PICKS_800["여자아나운서4"] = [("왼볼", "혈색", 285, 500, 0.024, 0.8), 
              ("코끝", "혈색", 400, 548, 0.010, 0.5), ("턱끝", "혈색", 400, 705, 0.015, 0.22),
              ("왼입꼬리", "혈색", 318, 600, 0.007, 0.25), ("오른입꼬리", "혈색", 487, 600, 0.007, 0.25),
              ("왼눈밑", "눈밑", 295, 440, 0.010, 0.55), ("오른눈밑", "눈밑", 500, 440, 0.010, 0.55)]
+PICKS_800["여자아나운서2"] = [("왼볼", "혈색", 300, 250, 0.024, 0.6), ("오른볼", "혈색", 500, 250, 0.024, 0.6),
+             ("코끝", "혈색", 400, 245, 0.010, 0.5), ("턱끝", "혈색", 400, 405, 0.015, 0.22),
+             ("왼입꼬리", "혈색", 345, 320, 0.007, 0.25), ("오른입꼬리", "혈색", 460, 320, 0.007, 0.25),
+             ("왼눈밑", "눈밑", 320, 195, 0.010, 0.55), ("오른눈밑", "눈밑", 483, 195, 0.010, 0.55)]
+PICKS_800["여자아나운서3"] = [("왼볼", "혈색", 300, 275, 0.024, 0.6), ("오른볼", "혈색", 500, 275, 0.024, 0.6),
+             ("코끝", "혈색", 400, 272, 0.010, 0.5), ("턱끝", "혈색", 400, 430, 0.015, 0.22),
+             ("왼입꼬리", "혈색", 345, 345, 0.007, 0.25), ("오른입꼬리", "혈색", 462, 345, 0.007, 0.25),
+             ("왼눈밑", "눈밑", 320, 212, 0.010, 0.55), ("오른눈밑", "눈밑", 482, 212, 0.010, 0.55)]
 
 
 def apply_all(glb, mats=None, strength=1.0, tone=1.0, blush=1.0):
