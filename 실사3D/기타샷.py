@@ -1375,7 +1375,8 @@ if MIC:
                     if nm_ in kb_: kb_[nm_].value = v_
 hands(None)
 CARVE = None
-if SKATE and float(opt("--카빙", "0")) != 0:
+LBV = SKATE and "--롱보드영상" in a
+if SKATE and (float(opt("--카빙", "0")) != 0 or LBV):
     # 카빙 (S자로 부드럽게 도는 순간): 사람·데크를 데크 밑 높이에서 보드 길이 방향(X) 둘레로 --카빙° 기울임 — + = 뒤꿈치 쪽(+Y, 바다 쪽), - = 발끝 쪽(카메라·산 쪽)
     #   트럭·바퀴는 기울지 않고 땅에 붙어 있음(진짜 롱보드처럼 — 다 같이 기울이면 바퀴 한 줄이 떴음), 전체는 가는 쪽으로 --카빙방향° 틀어짐. 머리카락은 머리 뼈에 붙어 따라감
     CARVE = bpy.data.objects.new("카빙", None); sc.collection.objects.link(CARVE); CARVE.location = (BX, BY, 0.0)
@@ -1738,6 +1739,59 @@ if "--청사초롱" in a or "--홀로그램" in a:                         # 무
     import importlib.util as _iu
     _sp = _iu.spec_from_file_location("무대장식", os.path.join(os.path.dirname(os.path.abspath(__file__)), "무대장식.py")); DECO = _iu.module_from_spec(_sp); _sp.loader.exec_module(DECO)
     DECO.setup(sc, float(opt("--카메라옆", "0")), int(opt("--청사초롱", "12")), int(opt("--홀로그램", "6")), os.path.abspath(folder))
+if LBV:
+    # ── 롱보드 S자 카빙 영상 (사용자 2026-12-01 '은은한 음악과 부드럽게 s자를 그리면서 보드를 타는것. 롱보드도 좋을듯') → 폴더/f0000.png …
+    #   길(무대의 S자 길 yc)을 따라 --속도 m/s 로 가며, 길 안에서 ±--카빙폭 m 로 S자를 그림 (한 번 왼쪽·오른쪽 = --카빙주기 초, 음악 두 마디 6.15초에 맞춤)
+    #   도는 쪽 안으로 몸·데크가 기울고(--카빙 최대°, 바퀴는 땅에), 보드 머리가 가는 쪽을 향함. 바퀴가 구르고, 머리카락이 날리고, 갈매기가 날갯짓하며 날아감
+    #   카메라(드론): 0~7초 뒤에서 낮게 따라감 → 7~14초 산 쪽 앞옆으로 돌아 FPV(기울임) → 14~20초 앞에서 뒤로 물러나며 올라가 바다·노을을 보여 줌 (사이는 1.5초 부드럽게)
+    #   나눠 찍기: --시작장 --끝장 (24fps). 모든 움직임은 시각으로만 정해져 어느 세션이 어느 장을 찍어도 같은 영상
+    FPS = 24; NF = int(float(opt("--초", "20")) * FPS); i0, i1 = int(opt("--시작장", "0")), min(int(opt("--끝장", str(NF))), NF)
+    yc_ = _st["yc"]; V0 = float(opt("--속도", "4.0")); AMP = float(opt("--카빙폭", "0.7")); TC = float(opt("--카빙주기", "6.15")); LMAX = float(opt("--카빙", "13") if float(opt("--카빙", "0")) != 0 else "13")
+    OM = 2 * math.pi / TC; X0_, Y0_ = CARVE.location.x, CARVE.location.y; Y0r = float(yc_(X0_))
+    def ride(t):
+        x = X0_ + V0 * t; y = Y0_ + float(yc_(x)) - Y0r + AMP * math.sin(OM * t)
+        dydx = (float(yc_(x + 0.05)) - float(yc_(x - 0.05))) / 0.1
+        heading = math.atan2(dydx * V0 + AMP * OM * math.cos(OM * t), V0)
+        lean = LMAX * -math.sin(OM * t)                                     # 옆으로 쏠리는 힘(-sin) 쪽으로 기울임 (+ = +Y 쪽)
+        return V((x, y, 0.0)), heading, lean, math.atan2(dydx, 1.0)
+    def smooth(u): u = min(1.0, max(0.0, u)); return u * u * (3 - 2 * u)
+    def camera(t):
+        P, _, _, rh = ride(t); f = V((math.cos(rh), math.sin(rh), 0)); sd = V((-math.sin(rh), math.cos(rh), 0)); up = V((0, 0, 1))
+        A = (P - f * 3.0 - sd * 0.35 + up * 1.35, P + f * 6.0 + up * 0.55, 24.0, 0.0)                                  # 뒤에서
+        B = (P + f * 1.35 - sd * 1.15 + up * 0.38, P + up * 0.62 + f * 0.1, 17.0, 10.0)                                 # 앞옆 FPV (산 쪽, 기울임)
+        u = max(0.0, t - 14.0); C = (P + f * (2.6 + 0.55 * u) + sd * 0.4 + up * (0.55 + 0.32 * u), P + up * 0.85 + sd * 0.3 * min(1, u / 6), 26.0, 0.0)   # 앞에서 물러나며 올라감
+        w1 = smooth((t - 6.25) / 1.5); w2 = smooth((t - 13.25) / 1.5)
+        mix = lambda a_, b_, w: a_ * (1 - w) + b_ * w
+        out = [mix(mix(A[k], B[k], w1), C[k], w2) for k in range(4)]
+        return out
+    wheels_ = [o_ for o_ in SBP if o_.name.startswith("바퀴")]
+    gulls_ = [(o_, o_.location.copy(), o_.rotation_euler.copy(), o_.scale.copy(), (k_ * 0.6180339) % 1.0) for k_, o_ in enumerate(sorted((o_ for o_ in sc.objects if o_.name.startswith("갈매기")), key=lambda o_: o_.name))]   # 세션마다 같게 (hash 는 실행마다 달라짐)
+    cam.rotation_mode = "QUATERNION"
+    def place(t, key=None):
+        P, hd, ln, _ = ride(t); CARVE.location = P; CARVE.rotation_euler = (0, 0, hd); TILT.rotation_euler = (-math.radians(ln), 0, 0)
+        for o_ in wheels_: o_.delta_rotation_euler = (0, 0, (V0 * t) / WR_)
+        l_, t_, ln_, rl_ = camera(t); cam.location = l_; cam.data.lens = ln_
+        cam.rotation_quaternion = (t_ - l_).to_track_quat("-Z", "Y") @ mathutils.Quaternion(V((0, 0, 1)), math.radians(rl_))
+        for g_, l0_, r0_, s0_, ph_ in gulls_:                               # 갈매기: 머리 쪽(-Y 지역축)으로 초속 5~8m, 날갯짓(날개 끝이 오르내림), 살짝 오르내림
+            fw_ = g_.matrix_world.to_3x3() @ V((0, -1, 0)); fw_.z = 0; fw_ = fw_.normalized() if fw_.length > 1e-6 else V((1, 0, 0))
+            g_.location = l0_ + fw_ * (5 + 3 * ph_) * t + V((0, 0, 0.3 * math.sin(1.3 * t + 6 * ph_)))
+            g_.scale = (s0_.x, s0_.y, s0_.z * (0.35 + 0.65 * math.cos(2 * math.pi * (2.2 + ph_) * t + 6 * ph_)))
+        if key is not None:
+            for o_, dp_ in ((CARVE, ("location", "rotation_euler")), (TILT, ("rotation_euler",)), (cam, ("location", "rotation_quaternion"))):
+                for d_ in dp_: o_.keyframe_insert(d_, frame=key)
+            for o_ in wheels_: o_.keyframe_insert("delta_rotation_euler", frame=key)
+            for g_, *_ in gulls_: g_.keyframe_insert("location", frame=key); g_.keyframe_insert("scale", frame=key)
+    bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="OBJECT")
+    frames_ = [int(x) for x in opt("--장목록", "").split(",")] if "--장목록" in a else list(range(i0, i1))
+    sc.render.use_motion_blur = "--흐림없음" not in a; sc.render.motion_blur_shutter = float(opt("--셔터", "0.4"))
+    for i in frames_:
+        for f_ in (i - 1, i, i + 1): place(f_ / FPS, key=f_)            # 앞뒤 장까지 움직임을 적어 둠 → 모션 블러가 바르게
+        sc.frame_set(i); bpy.context.view_layer.update()
+        if HAIR is not None:
+            _, hd_, _, _ = ride(i / FPS); _hs["blow"](HAIR, V((-math.cos(hd_), -math.sin(hd_), 0.0)) * float(opt("--머리바람", "0.05")) * V0, t=i / FPS, lift=float(opt("--머리들림", "0.3")))
+        sc.render.filepath = os.path.join(os.path.abspath(folder), f"f{i:04d}.png"); bpy.ops.render.render(write_still=True)
+        if i % 12 == 0: print("찍음", i, "/", NF, flush=True)
+    SHOTS = []
 if VIDEO:                                                          # 장마다 손을 다시 맞추고 상반신 구도로 찍음 → f0000.png …
     FPS = 24; N = int(float(opt("--초", str(CODE["길이초"]) if CODE else "4")) * FPS); i0, i1 = int(opt("--시작장", "0")), int(opt("--끝장", str(N)))
     ORBIT = opt("--구도", "상반신") == "오르빗"
