@@ -1065,11 +1065,22 @@ if ACC:
     OPEN = [0.0]
     def acc_open(t):                                                        # 바람통 펴짐 (m): 4박 동안 펴고 4박 동안 접음
         if t is None: return 0.035
-        bt = (CODE["박초"] if CODE else 0.5); BA = float(opt("--바람통", "0.03"))   # 펴짐 폭(m) — 크면 왼팔이 더 크게 밀고 당김
+        bt = (CODE["박초"] if CODE else 0.5); BA = float(opt("--바람통", "0.04"))   # 펴짐 폭(m) — 크면 왼팔이 더 크게 밀고 당김
         return 0.035 + BA * (1 + math.sin(2 * math.pi * t / (8 * bt) - math.pi / 2))
+    BEL_KIDS = [(c, c.location.copy()) for c in bpy.data.objects if c.parent == BEL]
+    BEL_CO = np.array([v.co[:] for v in me_.vertices])
+    def fan(op, th):
+        """바람통을 부채꼴로 (사용자 2026-12-01 '바람 넣고 뺄 때 위쪽을 기울이며, 반대로 할 땐 위쪽을 반대로'): 펼 때는 위쪽이 먼저 더 벌어지고,
+           접을 때는 위쪽이 먼저 닫힘(아래가 더 벌어짐) — 베이스 상자를 바람통 끝 가운데를 축으로 th 만큼 돌리고, 주름은 높이에 따라 벌어진 만큼 늘림"""
+        tn = math.tan(th); co = BEL_CO.copy(); f_ = co[:, 0] / LB; co[:, 0] = f_ * (LB + op + co[:, 2] * tn)
+        me_.vertices.foreach_set("co", co.reshape(-1).astype(np.float32)); me_.update(); BEL.scale = (1, 1, 1)
+        for c, l0 in BEL_KIDS:
+            f2 = l0.x / LB; c.location = (f2 * (LB + op + l0.z * tn), l0.y, l0.z); c.rotation_euler = (0, th * f2, 0)
+        R = mathutils.Matrix.Rotation(th, 3, "Y"); cpv = V((XB0, 0, 0)); BB.rotation_euler = (0, th, 0); BB.location = V((op, 0, 0)) + cpv - R @ cpv
     def hands(t=None):
         sway(t); op = acc_open(t)
-        BEL.scale = ((LB + op) / LB, 1, 1); BB.location = (op, 0, 0); bpy.context.view_layer.update()
+        bt_ = (CODE["박초"] if CODE else 0.5); th = -math.radians(float(opt("--바람통기울기", "8"))) * (math.sin(2 * math.pi * t / (8 * bt_)) if t is not None else 0.0)
+        fan(op, th); bpy.context.view_layer.update()
         # 오른손: 손바닥이 건반(뒤쪽)을 보고 손가락은 안쪽(인물 왼쪽)·아래로, 손끝이 건반 위 — 영상에선 손가락이 차례로 건반을 누름
         kz = 0.05 + (0.025 * math.sin(2 * math.pi * t / 2.0) if t is not None else 0.0)
         per = {"Index": 0.55, "Middle": 0.55, "Ring": 0.5, "Little": 0.45}
