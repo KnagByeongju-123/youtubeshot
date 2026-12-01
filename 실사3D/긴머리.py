@@ -111,6 +111,12 @@ def add_long_hair(glb, objs, arm, cfg=None, seed=3):
     eb, es = cfg.get("뒤끝", 1.40), cfg.get("옆끝", 1.43)
     zend = zmin + (eb * (1 - np.abs(np.sin(ph))) + es * np.abs(np.sin(ph))) * s + rng.normal(0, 0.012 * cfg.get("끝고르기", 1.0), n) * s
     zend[isb] = cz + cfg.get("앞머리끝", 0.036) * s + rng.normal(0, 0.0025, nb) * s           # 눈썹 바로 위
+    if cfg.get("앞머리이음"):                                             # 앞머리와 옆머리 잇기 (사용자 2026-12-01 '앞머리와 옆머리 어울리게'): 가운데는 짧게, 바깥으로 갈수록 길어져 관자놀이에서 옆머리와 이어짐(커튼 앞머리)
+        dev = np.abs(np.angle(np.exp(1j * (ph[isb] - np.pi)))) / np.radians(55)             # 0 = 가운데, 1 = 앞머리 바깥 끝
+        dev = np.clip((dev - cfg.get("앞머리눈폭", 0.55)) / (1 - cfg.get("앞머리눈폭", 0.55)), 0, 1)   # 눈 폭까지는 짧게, 그 바깥부터 길어짐 (안쪽부터 길어지니 눈을 가렸음)
+        zend[isb] = cz + (cfg.get("앞머리끝", 0.036) - cfg.get("앞머리이음", 0.09) * dev ** 1.6) * s + rng.normal(0, 0.0025, nb) * s
+        sgo = np.where(np.sin(ph[isb]) >= 0, 1.0, -1.0); out_ = np.stack([sgo, np.zeros(nb), np.zeros(nb)], 1)
+        D[isb] = D[isb] + out_ * (0.5 * dev ** 1.2)[:, None]; D /= np.linalg.norm(D, axis=1, keepdims=True)   # 바깥 가닥은 옆으로 흘러 옆머리 쪽으로
     if cfg.get("앞머리방식") == "옆으로":                                 # 앞머리 없이 가르마에서 양옆으로 넘김 (5번: 이마 위 두피 덮개를 가리고 얼굴 옆을 감싸 볼 높이까지)
         sg = np.where(np.sin(ph[isb]) >= 0, 1.0, -1.0)
         mid_ = np.abs(np.sin(ph[isb])) < 0.25                              # 가르마 가운데 뿌리: 반은 반대쪽으로 건너가 틈을 덮음 (가운데 두피가 비쳤음)
