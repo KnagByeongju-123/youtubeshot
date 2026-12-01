@@ -1,0 +1,82 @@
+"""Rocketbox GLB 인물의 원래 머리(판 머리·머리 껍데기·두피에 그린 머리)를 모두 지움 — 가닥 머리(실사3D/긴머리.py)를 심기 전 (사용자 2026-12-01 '머리를 덧씌우면 어색하니 기존 머리를 다 지워야 해')
+  ① 반투명 재질(*_opacity): 속눈썹(눈 높이 얼굴 앞의 작은 조각)만 남기고 모두 지움
+  ② 얼굴 재질(*_head) 중 머리 그림 조각(UV 섬 — 얼굴 섬 말고 머리카락 색 섬): 귀 높이(--귀높이) 아래로 늘어진 껍데기는 지우고, 두개골을 덮는 윗부분은 남김(구멍 막기)
+  ③ 남은 머리 그림을 두피·뿌리 색(--뿌리색 R,G,B)으로 칠함: 머리 조각 전체 + 얼굴 섬 안의 머리카락 색 화소(눈썹·눈 둘레는 빼고)
+사용: python 애니3D/glb_머리지우기.py <입력.glb> <출력.glb> --뿌리색 60,32,20 [--귀높이 1.60] [--머리선 1.68] [--머리색 갈색|금발]
+"""
+import sys, os, io
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from glbio import *
+from PIL import Image, ImageDraw
+
+a = sys.argv[1:]; src, dst = a[0], a[1]
+def opt(k, d): return a[a.index(k) + 1] if k in a else d
+ROOT = np.array([float(x) for x in opt("--뿌리색", "60,32,20").split(",")]) / 255.0
+EAR = float(opt("--귀높이", "1.60")); HAIRLINE = float(opt("--머리선", "1.68")); KIND = opt("--머리색", "갈색")
+j, v = load(src); mesh = j["meshes"][0]; prims = mesh["primitives"]
+pmat = [j["materials"][p["material"]]["name"] for p in prims]
+
+def islands(P, I, key_uv=None):
+    """삼각형 연결 섬 번호 (key_uv 가 있으면 UV 로 연결 = UV 섬)"""
+    K = key_uv if key_uv is not None else P
+    key = {}; rep = np.array([key.setdefault(tuple(np.round(K[k], 5)), k) for k in range(len(K))])
+    par = np.arange(len(K))
+    def f(x):
+        while par[x] != x: par[x] = par[par[x]]; x = par[x]
+        return x
+    for t in rep[I]:
+        r0 = f(t[0])
+        for q in t[1:]: par[f(q)] = r0
+    vlab = np.array([f(rep[k]) for k in range(len(K))])
+    return vlab[I[:, 0]]
+
+def set_indices(pr, I2):
+    pr["indices"] = add(j, v, I2.reshape(-1).astype(np.uint32), 5125, "SCALAR", 34963)
+
+# ① 반투명: 속눈썹만
+io_ = next(i for i, n in enumerate(pmat) if n.endswith("_opacity"))
+P = get(j, v, prims[io_]["attributes"]["POSITION"]); I = get(j, v, prims[io_]["indices"]).reshape(-1, 3)
+lab = islands(P, I); keep = np.zeros(len(I), bool)
+for L_ in np.unique(lab):
+    q = P[np.unique(I[lab == L_])]; ext = q.max(0) - q.min(0)
+    if ext[1] < 0.03 and ext[0] < 0.05 and q[:, 2].min() > 0.025: keep[lab == L_] = True     # 작고 얼굴 앞 = 속눈썹·쌍꺼풀 선
+set_indices(prims[io_], I[keep]); print(f"  반투명 머리 판: {int((~keep).sum())}면 지움, 속눈썹 {int(keep.sum())}면 남김")
+
+# ② 얼굴 재질: UV 섬
+ih = next(i for i, n in enumerate(pmat) if n.endswith("_head")); ph = prims[ih]
+P = get(j, v, ph["attributes"]["POSITION"]).astype(float); UV = get(j, v, ph["attributes"]["TEXCOORD_0"]).astype(float); I = get(j, v, ph["indices"]).reshape(-1, 3)
+m = j["materials"][ph["material"]]; ti = m["pbrMetallicRoughness"]["baseColorTexture"]["index"]; img_i = j["textures"][ti]["source"]; im = j["images"][img_i]
+T = np.asarray(Image.open(io.BytesIO(v[im["bufferView"]])).convert("RGB")).astype(float) / 255; H, W = T.shape[:2]
+C = P[I].mean(1); ulab = islands(P, I, key_uv=UV)
+nose = int(np.argmax(np.where(np.abs(C[:, 0]) < 0.02, C[:, 2], -9)))                # 코끝 쪽 면 = 얼굴 섬
+FACE = ulab[nose]
+def hairlike(px):
+    r, g, b = px[..., 0], px[..., 1], px[..., 2]
+    if KIND == "금발": return (r > 0.35) & (g / (r + 1e-3) > 0.66) & (r - b > 0.12) & (b < 0.6)
+    return (r < 0.45) & (r > g * 1.02) & (r + g + b < 1.05) & (r - b > 0.03)
+uvc = UV[I].mean(1); pxc = T[np.clip((uvc[:, 1] * H).astype(int), 0, H - 1), np.clip((uvc[:, 0] * W).astype(int), 0, W - 1)]
+hair_isl = set()
+for L_ in np.unique(ulab):
+    if L_ == FACE: continue
+    msk = ulab == L_
+    if msk.sum() < 20: continue
+    if hairlike(pxc[msk]).mean() > 0.5 and C[msk][:, 1].max() > EAR: hair_isl.add(L_)
+inhair = np.isin(ulab, list(hair_isl))
+drop = inhair & (C[:, 1] < EAR)                                                     # 귀 높이 아래로 늘어진 껍데기
+set_indices(ph, I[~drop]); print(f"  머리 껍데기: 머리 섬 {len(hair_isl)}개, 늘어진 부분 {int(drop.sum())}면 지움, 두피 덮개 {int((inhair & ~drop).sum())}면 남김")
+
+# ③ 그림 칠하기: 면 번호 지도(UV 에 면을 그림)로 화소마다 어느 면인지 알아 냄
+fid = Image.new("I", (W, H), 0); dr = ImageDraw.Draw(fid)
+for k, t in enumerate(I):
+    dr.polygon([(UV[q, 0] * W, UV[q, 1] * H) for q in t], fill=k + 1)
+fid = np.asarray(fid).astype(np.int64) - 1; has = fid >= 0; fk = np.where(has, fid, 0)
+Cy, Cz = C[fk, 1], C[fk, 2]
+front = C[np.abs(C[:, 1] - 1.61) < 0.03][:, 2].max()
+brow = (Cy > 1.575) & (Cy < 1.665) & (Cz > front - 0.045)                          # 눈썹·눈 둘레는 그대로
+paint = has & (np.isin(ulab[fk], list(hair_isl)) | ((ulab[fk] == FACE) & hairlike(T) & (Cy > HAIRLINE - 0.03) & ~brow))
+rng = np.random.default_rng(3); noise = rng.normal(0, 0.035, (H, W, 1))
+lum = T.mean(2, keepdims=True); shade = 0.75 + 0.5 * (lum - lum[paint].mean() if paint.any() else 0)    # 원래 밝고 어두움을 조금 남김(평평하게 칠하면 플라스틱 같음)
+T2 = T.copy(); T2[paint] = np.clip(ROOT[None, :] * shade[paint] + noise[paint], 0, 1)
+buf = io.BytesIO(); Image.fromarray((T2 * 255).astype(np.uint8)).save(buf, "PNG")
+v.append(buf.getvalue()); j["bufferViews"].append({"buffer": 0, "byteLength": len(v[-1])}); im["bufferView"] = len(j["bufferViews"]) - 1; im["mimeType"] = "image/png"
+print(f"  머리 그림: {int(paint.sum())}화소를 두피·뿌리 색으로")
+save(j, v, dst); print("저장", dst)

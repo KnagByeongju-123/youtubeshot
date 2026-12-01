@@ -310,10 +310,11 @@ for r in roots: r.location.z -= min(zs)
 if opt("--무대", "") == "해안도로":   # 블렌더로 만든 노을 절벽 해안도로 (사용자 2026-12-01) — 인물 크기를 맞춘 뒤에 만듦(먼저 만들면 무대까지 인물로 여겨 크기를 맞췄음)
     _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "해안도로무대.py"); _st = {"__file__": _sp}; exec(open(_sp, encoding="utf-8").read(), _st)
     _st["build"](sc, opt, BG0 if "--가을" in a else 0.0, os.path.join(_hd, f"{PL}_1k.hdr") if "--가을" in a else None)
-# 가닥 머리(사용자 2026-12-01 '2번은 머리카락을 덧붙여 어깨까지'): <인물>.긴머리.json 이 있는 GLB 만 — 실사3D/긴머리.py
+# 가닥 머리(사용자 2026-12-01): <인물>.긴머리.json 이 있는 GLB 만 (지금은 여자아나운서5) — 실사3D/긴머리.py, 바람은 FPV 샷에서 blow()
+HAIR = None; _hs = {}
 if "--긴머리끔" not in a:
-    _hs = {}; exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "긴머리.py"), encoding="utf-8").read(), _hs)
-    _hs["add_long_hair"](os.path.abspath(glb), [o for o in objs if o.type == "MESH" and not o.name.startswith("Icosphere")], arm)
+    _hp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "긴머리.py"); _hs = {"__file__": _hp}; exec(open(_hp, encoding="utf-8").read(), _hs)
+    HAIR = _hs["add_long_hair"](os.path.abspath(glb), [o for o in objs if o.type == "MESH" and not o.name.startswith("Icosphere")], arm)
 bpy.context.view_layer.update()
 def area(name, loc, power, size, aim=(0, 0, 1.1), color=(1, 1, 1)):
     L = bpy.data.objects.new(name, bpy.data.lights.new(name, "AREA")); L.data.energy = power; L.data.size = size; L.data.color = color; sc.collection.objects.link(L)
@@ -1949,6 +1950,8 @@ for shot in SHOTS:
             cx_ = (W("Foot.L").x + W("Foot.R").x) / 2
             loc0 = V((cx_, -0.42, 0.34)); tgt0 = V((cx_, 3.0, 0.5)); roll_, lens_ = -float(opt("--기울기", "14")) * 0.8, 14.0
             dc_ = d_ + V((0, float(opt("--드론속도", "4.0")) / 24.0, 0))             # 드론은 인물보다 빠르게 다리 사이로 빠져나감
+        if HAIR is not None:                                          # 달리는 바람에 머리가 뒤(가는 반대쪽)로 날림 — 초속에 비례
+            _hs["blow"](HAIR, V((-float(opt("--머리바람", "0.045")) * float(opt("--속도", "3.0")), 0.0, 0.0)), t=float(opt("--머리시각", "0.3")), lift=float(opt("--머리들림", "0.35")))
         q_ = (tgt0 - loc0).to_track_quat("-Z", "Y") @ mathutils.Quaternion(V((0, 0, 1)), math.radians(roll_))
         cam.data.lens = lens_; cam.rotation_mode = "QUATERNION"; cam.rotation_quaternion = q_
         base_ = {o_.name: o_.location.copy() for o_ in movers}
