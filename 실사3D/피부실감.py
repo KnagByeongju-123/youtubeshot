@@ -1,0 +1,267 @@
+"""GLB 사람 모델의 피부를 실제 사람처럼 (블렌더 Cycles 재질만 바꿈, 모델 파일은 그대로) — 사용자 2026-12-01 여자아나운서1 '피부를 더 사람답게'
+AI 메시 모델은 피부·옷이 한 장의 그림(재질 하나)이라, 그림 색으로 피부 칸만 골라(살구색) 그 부분에만:
+  ① 속살 빛 번짐(서브서피스) — 빛이 살 속으로 조금 들어갔다 나와 붉은 기가 돌고 부드러워짐 (플라스틱·인형 느낌을 없애는 핵심)
+  ② 모공·잔결(아주 작은 울퉁불퉁) — 3D 공간 노이즈라 조각난 그림 이음매와 상관없이 고르게
+  ③ 피부 결 광택 — 매끈한 고른 반사 대신 0.4~0.55 사이로 얼룩진 거칠기 (코·이마는 살짝 번들)
+  ④ 아주 옅은 색 얼룩(붉은 기·노란 기) — 한 가지 색으로 칠한 듯한 느낌을 깸
+  ⑤ 혈색(사용자 2026-12-01 '(가) 혈색 넣어줘'): 볼·코끝·턱끝·입꼬리에 붉은 기, 눈 밑은 살짝 어둡게.
+     자리는 <인물>.혈색.json (모델 쉼 자세의 점 좌표·반지름·세기) → 점마다 '혈색'·'눈밑' 값을 꼭짓점에 저장(자세를 바꿔도 따라감)
+     json 만들기: 시험 촬영의 얼굴 사진(800×800)에서 고른 화면 자리로 광선을 쏴 얼굴 위 점을 찾음 (--점찍기, 여자아나운서1 은 만들어 둠)
+기본값(사용자 결정 2026-12-01): 피부결 보통(1.0) + (나) 살구색 피부톤(1.0) + 혈색 보통(1.0) — 기타샷·야외_오르빗이 GLB 를 불러온 뒤 자동으로 씀(`--피부실감끔` 으로 끔)
+다른 촬영 도구에서: `ns = {}; exec(open('실사3D/피부실감.py', encoding='utf-8').read().split('# ---- ' + '시험 촬영')[0], ns); ns['apply_all'](glb, mats)`
+시험 사진: .bpy_venv/bin/python -I 실사3D/피부실감.py <인물.glb> <결과폴더> [--세기 1.0] [--피부톤 1.0(0=원래 색)] [--혈색 1.0|--혈색없음] [--점찍기] [--샘플 64] [--크기 1024x1024]
+  → 전_얼굴.png·후_얼굴.png·전_상반신.png·후_상반신.png
+"""
+import bpy, sys, os
+
+
+def _skin_mask_nodes(nt, col_out, rb_min=0.04):
+    """그림 색(RGB) → 피부일수록 1 (살구색: R 밝고, R>G>B, 붉은 기 알맞음). 남색 옷·검은 머리·흰 셔츠는 0"""
+    N, L = nt.nodes, nt.links
+    sep = N.new("ShaderNodeSeparateColor"); sep.name = "피부색나눔"; L.new(col_out, sep.inputs[0])
+    def m(op, a, b, clamp=False):
+        n = N.new("ShaderNodeMath"); n.operation = op; n.use_clamp = clamp
+        for i, v in enumerate((a, b)):
+            if isinstance(v, float): n.inputs[i].default_value = v
+            else: L.new(v, n.inputs[i])
+        return n.outputs[0]
+    R, G, B = sep.outputs[0], sep.outputs[1], sep.outputs[2]
+    rb = m("SUBTRACT", R, B)                                   # 붉은 기 (선형 색 공간)
+    c1 = m("MULTIPLY", m("SUBTRACT", rb, rb_min), 12.0, True)    # R-B 가 충분 (흰 셔츠·회색 빠짐)
+    c2 = m("MULTIPLY", m("SUBTRACT", 0.72, rb), 6.0, True)     # 너무 새빨간 것(입술 안쪽 등)은 약하게
+    c3 = m("MULTIPLY", m("SUBTRACT", R, 0.12), 8.0, True)      # 밝기 (갈색 머리·남색 옷 빠짐)
+    c4 = m("MULTIPLY", m("SUBTRACT", G, m("MULTIPLY", B, 1.05)), 25.0, True)   # G>B (남색·보라 빠짐)
+    c5 = m("MULTIPLY", m("SUBTRACT", m("DIVIDE", G, m("MAXIMUM", R, 0.001)), 0.30), 8.0, True)  # 머리카락(갈색, G/R 낮음) 빠짐
+    return m("MULTIPLY", m("MULTIPLY", m("MULTIPLY", c1, c2), m("MULTIPLY", c3, c4)), c5)
+
+
+def unit_k(o):
+    """모델 단위 크기: 1번·4번(키 1.903 단위)을 1 로. Rocketbox 2·3번은 센티미터 단위라 약 91"""
+    sc_ = o.scale; d = o.dimensions
+    h = max(d[i] / abs(sc_[i]) if sc_[i] else 0 for i in range(3))
+    return h / 1.903
+
+
+def _mat_k(mat):
+    obs = [o for o in bpy.data.objects if o.type == "MESH" and mat.name in [m.name for m in o.data.materials if m]]
+    return max((unit_k(o) for o in obs), default=1.0)
+
+
+TONE_COLOR = (0.96, 0.86, 0.79)   # (나) 피부색: 하얀 도자기 색 → 자연스러운 살구색 (곱하기, 사용자 2026-12-01)
+
+
+def apply_skin(strength=1.0, mats=None, tone=1.0):
+    """그림을 쓰는 Principled 재질마다 피부 칸에 실감 효과를 덧붙임. strength 0~1.5, tone 0(원래 피부색)~1(살구색)"""
+    done = 0
+    for mat in (mats or bpy.data.materials):
+        if not mat.use_nodes: continue
+        nt = mat.node_tree; N, L = nt.nodes, nt.links
+        bs = next((n for n in N if n.type == "BSDF_PRINCIPLED"), None)
+        if bs is None or not bs.inputs["Base Color"].is_linked: continue
+        col_out = bs.inputs["Base Color"].links[0].from_socket
+        if "피부마스크" in N: continue
+        K = _mat_k(mat)          # 모공·얼룩 노이즈는 모델 자기 좌표라 단위에 맞춤
+        # Rocketbox(2·3번): 거칠기가 그림 없이 한 숫자(0.86, 무광)·반사 2배 → 1·4번처럼 광택(0.40~0.56)을 주면 각진 얼굴면마다
+        #   번들거리는 얼룩이 생겼음(사용자 2026-12-01 2·3번 적용 때) → 무광 그대로 둘레로, 피부 칸도 조금 넓게(이마 옅은 곳이 남아 얼룩)
+        flat = (not bs.inputs["Roughness"].is_linked) and bs.inputs["Roughness"].default_value > 0.7
+        sk = _skin_mask_nodes(nt, col_out, 0.015 if flat else 0.04)
+        mk = N.new("ShaderNodeMath"); mk.name = "피부마스크"; mk.operation = "MULTIPLY"; mk.use_clamp = True
+        L.new(sk, mk.inputs[0]); mk.inputs[1].default_value = 1.0
+        mask = mk.outputs[0]
+        tc = N.new("ShaderNodeTexCoord")
+        # ④ 옅은 색 얼룩: 큰 노이즈로 붉은 기·노란 기를 조금씩
+        nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 18.0 / K; nz.inputs["Detail"].default_value = 3.0
+        L.new(tc.outputs["Object"], nz.inputs["Vector"])
+        ramp = N.new("ShaderNodeValToRGB"); L.new(nz.outputs["Fac"], ramp.inputs[0])
+        ramp.color_ramp.elements[0].position = 0.35; ramp.color_ramp.elements[0].color = (1.0, 0.93, 0.90, 1)   # 붉은 기
+        ramp.color_ramp.elements[1].position = 0.65; ramp.color_ramp.elements[1].color = (1.0, 0.99, 0.95, 1)   # 노란 기
+        mul = N.new("ShaderNodeMix"); mul.data_type = "RGBA"; mul.blend_type = "MULTIPLY"
+        fac = N.new("ShaderNodeMath"); fac.operation = "MULTIPLY"; L.new(mask, fac.inputs[0]); fac.inputs[1].default_value = 0.6 * strength
+        L.new(fac.outputs[0], mul.inputs["Factor"]); L.new(col_out, mul.inputs[6]); L.new(ramp.outputs["Color"], mul.inputs[7])
+        out_col = mul.outputs[2]
+        if tone > 0:   # 피부색 살구색으로 (피부 마스크 칸만)
+            tm = N.new("ShaderNodeMix"); tm.data_type = "RGBA"; tm.blend_type = "MULTIPLY"; tm.name = "피부톤"
+            tf = N.new("ShaderNodeMath"); tf.operation = "MULTIPLY"; L.new(mask, tf.inputs[0]); tf.inputs[1].default_value = tone
+            L.new(tf.outputs[0], tm.inputs["Factor"]); L.new(out_col, tm.inputs[6]); tm.inputs[7].default_value = (*TONE_COLOR, 1); out_col = tm.outputs[2]
+        L.new(out_col, bs.inputs["Base Color"])
+        # ① 속살 빛 번짐
+        sw = N.new("ShaderNodeMath"); sw.operation = "MULTIPLY"; L.new(mask, sw.inputs[0]); sw.inputs[1].default_value = min(1.0, 0.35 * strength)
+        L.new(sw.outputs[0], bs.inputs["Subsurface Weight"])
+        bs.subsurface_method = "RANDOM_WALK_SKIN"
+        bs.inputs["Subsurface Radius"].default_value = (1.0, 0.35, 0.20)
+        bs.inputs["Subsurface Scale"].default_value = 0.006     # 미터 단위 (살 속 6mm 쯤)
+        if "Subsurface IOR" in bs.inputs: bs.inputs["Subsurface IOR"].default_value = 1.4
+        # ③ 피부 결 광택: 원래 거칠기(그림)와 피부 거칠기를 마스크로 섞음
+        nr = N.new("ShaderNodeTexNoise"); nr.inputs["Scale"].default_value = 60.0 / K; nr.inputs["Detail"].default_value = 2.0
+        L.new(tc.outputs["Object"], nr.inputs["Vector"])
+        rr = N.new("ShaderNodeMapRange"); L.new(nr.outputs["Fac"], rr.inputs[0]); rr.inputs[3].default_value = 0.72 if flat else 0.40; rr.inputs[4].default_value = 0.84 if flat else 0.56
+        rmix = N.new("ShaderNodeMix"); rmix.data_type = "FLOAT"; L.new(mask, rmix.inputs["Factor"])
+        if bs.inputs["Roughness"].is_linked: L.new(bs.inputs["Roughness"].links[0].from_socket, rmix.inputs[2])
+        else: rmix.inputs[2].default_value = bs.inputs["Roughness"].default_value
+        L.new(rr.outputs[0], rmix.inputs[3]); L.new(rmix.outputs[0], bs.inputs["Roughness"])
+        if "Specular IOR Level" in bs.inputs:
+            sp = N.new("ShaderNodeMix"); sp.data_type = "FLOAT"; L.new(mask, sp.inputs["Factor"])
+            sp.inputs[2].default_value = bs.inputs["Specular IOR Level"].default_value; sp.inputs[3].default_value = 0.25 if flat else 0.42
+            L.new(sp.outputs[0], bs.inputs["Specular IOR Level"])
+        # ② 모공·잔결: 아주 작은 노이즈 두 겹을 범프로 (원래 노멀 그림 위에)
+        p1 = N.new("ShaderNodeTexNoise"); p1.inputs["Scale"].default_value = 2200.0 / K; p1.inputs["Detail"].default_value = 1.0
+        p2 = N.new("ShaderNodeTexVoronoi"); p2.inputs["Scale"].default_value = 1400.0 / K
+        for p in (p1, p2): L.new(tc.outputs["Object"], p.inputs["Vector"])
+        pm = N.new("ShaderNodeMath"); pm.operation = "ADD"; L.new(p1.outputs["Fac"], pm.inputs[0]); L.new(p2.outputs["Distance"], pm.inputs[1])
+        bump = N.new("ShaderNodeBump"); bump.inputs["Distance"].default_value = 0.00025
+        st = N.new("ShaderNodeMath"); st.operation = "MULTIPLY"; L.new(mask, st.inputs[0]); st.inputs[1].default_value = 0.35 * strength
+        L.new(st.outputs[0], bump.inputs["Strength"]); L.new(pm.outputs[0], bump.inputs["Height"])
+        if bs.inputs["Normal"].is_linked: L.new(bs.inputs["Normal"].links[0].from_socket, bump.inputs["Normal"])
+        L.new(bump.outputs["Normal"], bs.inputs["Normal"])
+        done += 1
+    print(f"  피부 실감: 재질 {done}개 (세기 {strength}, 피부톤 {tone})")
+    return done
+
+
+BLUSH_COLOR = (0.97, 0.62, 0.60)      # 볼·코끝 붉은 기 (곱하기)
+UNDER_EYE_COLOR = (0.86, 0.79, 0.82)  # 눈 밑 옅은 그늘 (보라 섞인 갈색)
+
+
+def blush_json_path(glb):
+    return os.path.splitext(glb)[0] + ".혈색.json"
+
+
+def store_blush(json_path, strength=1.0):
+    """혈색 json 의 점 둘레(가우스)로 꼭짓점 값 '혈색'·'눈밑'을 만듦 (메시 쉼 자세 좌표). 메시마다 저장"""
+    import json, numpy as np
+    pts = json.load(open(json_path, encoding="utf-8"))["점"]
+    for o in bpy.data.objects:
+        if o.type != "MESH" or o.name != pts[0]["메시"]: continue
+        me = o.data; n = len(me.vertices); co = np.empty(n * 3, np.float32); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3)
+        vals = {"혈색": np.zeros(n, np.float32), "눈밑": np.zeros(n, np.float32)}
+        for p in pts:
+            d2 = ((co - np.array(p["xyz"], np.float32)) ** 2).sum(1)
+            w = p["세기"] * np.exp(-d2 / (p["반지름"] ** 2))
+            v = vals[p["종류"]]; np.maximum(v, w, out=v)
+        for k, v in vals.items():
+            at = me.attributes.get(k) or me.attributes.new(k, "FLOAT", "POINT")
+            at.data.foreach_set("value", np.clip(v * strength, 0, 1))
+        print(f"  혈색: {o.name} 꼭짓점 {n}개 (혈색 최대 {vals['혈색'].max():.2f})")
+
+
+def apply_blush(strength=1.0, json_path=None, mats=None):
+    """apply_skin 다음에 부름: 피부 마스크 × 꼭짓점 값으로 볼·코끝 붉게, 눈 밑 살짝 어둡게"""
+    if json_path: store_blush(json_path, strength)
+    for mat in (mats or bpy.data.materials):
+        nt = mat.node_tree if mat.use_nodes else None
+        if nt is None or "피부마스크" not in nt.nodes or "혈색곱" in nt.nodes: continue
+        N, L = nt.nodes, nt.links; bs = next(n for n in N if n.type == "BSDF_PRINCIPLED")
+        cur = bs.inputs["Base Color"].links[0].from_socket
+        # 혈색용 마스크는 느슨하게: 밝고(머리카락·남색 옷 아님) 갈색이 아니면 됨 — 피부 마스크를 그대로 쓰면
+        #   그림의 가는 흰 긁힘 자국만 빠져 붉은 볼 위에 흰 줄로 드러났음
+        sep = N["피부색나눔"]      # (glTF 가 넣은 거칠기 그림용 Separate Color 와 헷갈리지 않게 이름으로)
+        def m(op, x, y):
+            n = N.new("ShaderNodeMath"); n.operation = op; n.use_clamp = op == "MULTIPLY"
+            for i, v in enumerate((x, y)):
+                if isinstance(v, float): n.inputs[i].default_value = v
+                else: L.new(v, n.inputs[i])
+            return n.outputs[0]
+        R, G = sep.outputs[0], sep.outputs[1]
+        mask = m("MULTIPLY", m("MULTIPLY", m("SUBTRACT", R, 0.25), 8.0), m("MULTIPLY", m("SUBTRACT", m("DIVIDE", G, m("MAXIMUM", R, 0.001)), 0.45), 8.0))
+        for name, col in (("혈색", BLUSH_COLOR), ("눈밑", UNDER_EYE_COLOR)):
+            at = N.new("ShaderNodeAttribute"); at.attribute_type = "GEOMETRY"; at.attribute_name = name
+            f = N.new("ShaderNodeMath"); f.operation = "MULTIPLY"; f.use_clamp = True; L.new(at.outputs["Fac"], f.inputs[0]); L.new(mask, f.inputs[1])
+            mx = N.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.blend_type = "MULTIPLY"; mx.name = name + "곱"
+            L.new(f.outputs[0], mx.inputs["Factor"]); L.new(cur, mx.inputs[6]); mx.inputs[7].default_value = (*col, 1)
+            cur = mx.outputs[2]
+        L.new(cur, bs.inputs["Base Color"])
+        # 붉은 곳은 빛 번짐도 조금 더 붉게 (피가 도는 살)
+        bs.inputs["Subsurface Radius"].default_value = (1.0, 0.30, 0.18)
+
+
+def pick_blush_points(cam, sc, picks, W, H, out_json):
+    """화면 자리(px,py) 목록 → 얼굴 위 3D 점 (메시 자기 좌표) → json"""
+    import json, mathutils
+    dg = bpy.context.evaluated_depsgraph_get()
+    fr = [cam.matrix_world @ v for v in cam.data.view_frame(scene=sc)]   # 오른쪽위·오른쪽아래·왼쪽아래·왼쪽위
+    TR, BR, BL, TL = fr; res = []
+    for name, kind, px, py, r, s in picks:
+        tgt = TL + (TR - TL) * (px / W) + (BL - TL) * (py / H)
+        hit, loc, nor, idx, ob, mw = sc.ray_cast(dg, cam.location, (tgt - cam.location).normalized())
+        if not hit: print("  못 찾음", name); continue
+        # 맞은 면의 꼭짓점 중 가장 가까운 것의 '원래(쉼 자세 데이터)' 좌표로 저장 — Rocketbox(2·3번)는 뼈대가 메시를 옮겨 놓아
+        #   화면 위치를 그대로 거꾸로 바꾸면 데이터 좌표와 어긋났음(혈색 0)
+        ev = ob.evaluated_get(dg); em = ev.to_mesh(); poly = em.polygons[idx]
+        vi = min(poly.vertices, key=lambda i: (ev.matrix_world @ em.vertices[i].co - loc).length)
+        lp = ob.data.vertices[vi].co.copy(); ev.to_mesh_clear()
+        import numpy as np
+        dco = np.empty(len(ob.data.vertices) * 3, np.float32); ob.data.vertices.foreach_get("co", dco); dco = dco.reshape(-1, 3)
+        k_ = float((dco.max(0) - dco.min(0)).max()) / 1.903      # 데이터 좌표 기준 모델 단위
+        res.append({"이름": name, "종류": kind, "메시": ob.name, "xyz": [round(v, 5) for v in lp], "반지름": round(r * k_, 5), "세기": s})
+        print(f"  {name}: {ob.name} {tuple(round(v, 3) for v in loc)}")
+    json.dump({"설명": "피부실감.py 혈색 자리 (메시 쉼 자세 좌표, 미터)", "점": res}, open(out_json, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print("  저장", out_json)
+
+
+# 2·3번(Rocketbox)은 볼을 0.6 으로: 꼭짓점이 성겨(5천 개) 같은 값이면 볼이 더 넓고 진하게 보였음
+# 시험 얼굴 사진(800×800, 시험 촬영 '얼굴' 카메라)에서 고른 자리: 이름, 종류, x, y, 반지름(모델 단위, 두 모델 모두 키 1.903), 세기
+PICKS_800 = {}
+PICKS_800["여자아나운서1"] = [("왼볼", "혈색", 272, 515, 0.024, 0.8), ("오른볼", "혈색", 503, 515, 0.024, 0.8),
+             ("코끝", "혈색", 383, 568, 0.010, 0.5), ("턱끝", "혈색", 385, 700, 0.015, 0.22),
+             ("왼입꼬리", "혈색", 318, 625, 0.007, 0.25), ("오른입꼬리", "혈색", 462, 622, 0.007, 0.25),
+             ("왼눈밑", "눈밑", 290, 465, 0.010, 0.55), ("오른눈밑", "눈밑", 495, 465, 0.010, 0.55)]
+PICKS_800["여자아나운서4"] = [("왼볼", "혈색", 285, 500, 0.024, 0.8), ("오른볼", "혈색", 515, 500, 0.024, 0.8),
+             ("코끝", "혈색", 400, 548, 0.010, 0.5), ("턱끝", "혈색", 400, 705, 0.015, 0.22),
+             ("왼입꼬리", "혈색", 318, 600, 0.007, 0.25), ("오른입꼬리", "혈색", 487, 600, 0.007, 0.25),
+             ("왼눈밑", "눈밑", 295, 440, 0.010, 0.55), ("오른눈밑", "눈밑", 500, 440, 0.010, 0.55)]
+PICKS_800["여자아나운서2"] = [("왼볼", "혈색", 300, 250, 0.024, 0.6), ("오른볼", "혈색", 500, 250, 0.024, 0.6),
+             ("코끝", "혈색", 400, 245, 0.010, 0.5), ("턱끝", "혈색", 400, 405, 0.015, 0.22),
+             ("왼입꼬리", "혈색", 345, 320, 0.007, 0.25), ("오른입꼬리", "혈색", 460, 320, 0.007, 0.25),
+             ("왼눈밑", "눈밑", 320, 195, 0.010, 0.55), ("오른눈밑", "눈밑", 483, 195, 0.010, 0.55)]
+PICKS_800["여자아나운서3"] = [("왼볼", "혈색", 300, 275, 0.024, 0.6), ("오른볼", "혈색", 500, 275, 0.024, 0.6),
+             ("코끝", "혈색", 400, 272, 0.010, 0.5), ("턱끝", "혈색", 400, 430, 0.015, 0.22),
+             ("왼입꼬리", "혈색", 345, 345, 0.007, 0.25), ("오른입꼬리", "혈색", 462, 345, 0.007, 0.25),
+             ("왼눈밑", "눈밑", 320, 212, 0.010, 0.55), ("오른눈밑", "눈밑", 482, 212, 0.010, 0.55)]
+
+
+def apply_all(glb, mats=None, strength=1.0, tone=1.0, blush=1.0):
+    """촬영 도구용 한 번에: 피부결 + 피부톤 + 혈색(<인물>.혈색.json 이 있으면). mats = 인물 재질만 (배경 사진 재질이 피부로 잘못 잡히지 않게)"""
+    apply_skin(strength, mats=mats, tone=tone)
+    bj = blush_json_path(glb)
+    if blush > 0 and os.path.exists(bj): apply_blush(blush, bj, mats=mats)
+    elif blush > 0: print("  혈색 자리 없음(", os.path.basename(bj), ") — 피부결·피부톤만")
+
+
+# ---- 시험 촬영 ----
+if __name__ == "__main__":
+    import mathutils
+    a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
+    glb, out = a[0], a[1]; os.makedirs(out, exist_ok=True)
+    def opt(k, d): return a[a.index(k) + 1] if k in a else d
+    S = float(opt("--세기", "1.0")); SPP = int(opt("--샘플", "64")); W, H = map(int, opt("--크기", "1024x1024").split("x"))
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    sc = bpy.context.scene; sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = SPP; sc.cycles.use_denoising = True
+    sc.render.resolution_x, sc.render.resolution_y = W, H; sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Base Contrast"
+    wd = bpy.data.worlds.new("w"); sc.world = wd; wd.use_nodes = True
+    wd.node_tree.nodes["Background"].inputs[0].default_value = (0.62, 0.64, 0.68, 1); wd.node_tree.nodes["Background"].inputs[1].default_value = 0.35
+    bpy.ops.import_scene.gltf(filepath=glb)
+    objs = [o for o in sc.objects if o.type == "MESH"]
+    zt = max((o.matrix_world @ mathutils.Vector(c)).z for o in objs for c in o.bound_box)
+    fz = zt - 0.15                                    # 눈 높이 (머리 꼭대기 15cm 아래)
+    def light(name, loc, energy, size, color=(1, 1, 1)):
+        l = bpy.data.objects.new(name, bpy.data.lights.new(name, "AREA")); l.data.energy = energy; l.data.size = size; l.data.color = color
+        l.location = loc; l.rotation_euler = (mathutils.Vector((0, 0, fz)) - mathutils.Vector(loc)).to_track_quat("-Z", "Y").to_euler(); sc.collection.objects.link(l)
+    light("key", (-0.9, -1.4, fz + 0.6), float(opt("--빛", "90")), 1.0, (1.0, 0.96, 0.9))     # 왼쪽 위 큰 부드러운 빛
+    light("fill", (1.2, -1.2, fz), float(opt("--빛", "90")) * 0.3, 1.5, (0.9, 0.95, 1.0))
+    light("rim", (0.6, 1.2, fz + 0.5), 120, 0.8)                         # 뒤에서 머리·어깨 테두리
+    cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); sc.collection.objects.link(cam); sc.camera = cam
+    shots = {"얼굴": ((0, -0.80, fz + 0.0), (0, 0, fz - 0.06), 85), "상반신": ((0, -1.9, fz - 0.15), (0, 0, fz - 0.28), 70)}
+    def render(tag):
+        for k, (p, t, lens) in shots.items():
+            cam.location = p; cam.data.lens = lens
+            cam.rotation_euler = (mathutils.Vector(t) - mathutils.Vector(p)).to_track_quat("-Z", "Y").to_euler()
+            sc.render.filepath = os.path.join(out, f"{tag}_{k}.png"); bpy.ops.render.render(write_still=True); print("  찍음", sc.render.filepath)
+    if "--점찍기" in a:
+        p, t, lens = shots["얼굴"]; cam.location = p; cam.data.lens = lens
+        cam.rotation_euler = (mathutils.Vector(t) - mathutils.Vector(p)).to_track_quat("-Z", "Y").to_euler(); bpy.context.view_layer.update()
+        pick_blush_points(cam, sc, PICKS_800[os.path.splitext(os.path.basename(glb))[0]], 800, 800, blush_json_path(glb))
+    if "--후만" not in a: render("전")
+    apply_skin(S, tone=float(opt("--피부톤", "1.0")))
+    BJ = blush_json_path(glb)
+    if "--혈색없음" not in a and os.path.exists(BJ): apply_blush(float(opt("--혈색", "1.0")), BJ)
+    render("후")

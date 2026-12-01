@@ -90,6 +90,10 @@ bpy.ops.mesh.primitive_plane_add(size=30, location=(0, 0, 0)); fl = bpy.context.
 before = set(bpy.data.objects)
 bpy.ops.import_scene.gltf(filepath=os.path.abspath(glb))
 objs = [o for o in bpy.data.objects if o not in before]; roots = [o for o in objs if o.parent is None]
+# 피부 실감(사용자 결정 2026-12-01 '(나), 보통 적용, 혈색 보통'): 피부결·살구색 피부톤·볼과 코끝 혈색 — 실사3D/피부실감.py
+if "--피부실감끔" not in a:
+    _ns = {}; exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "피부실감.py"), encoding="utf-8").read().split("# ---- " + "시험 촬영")[0], _ns)
+    _ns["apply_all"](os.path.abspath(glb), mats={m for o in objs if o.type == "MESH" for m in o.data.materials if m})
 bpy.context.view_layer.update()
 def bbox():
     sc_objs = set(bpy.context.scene.objects)          # 불러오기가 만든 숨은 뼈 모양(Icosphere)은 빼고 (Rocketbox 인물이 1m 떠 있었음, 2026-11-26)
