@@ -27,8 +27,8 @@ def _hair_mat(cfg):
     if "model" in h.bl_rna.properties and "HUANG" in h.bl_rna.properties["model"].enum_items.keys(): h.model = "HUANG"
     for k_, v_ in (("Reflection", cfg.get("윤기", 0.15)), ("Secondary Reflection", cfg.get("속윤기", 0.6))):
         if k_ in h.inputs: h.inputs[k_].default_value = v_
-    if "Random Roughness" in h.inputs: h.inputs["Random Roughness"].default_value = 0.2
-    if "Random Color" in h.inputs: h.inputs["Random Color"].default_value = 0.12
+    if "Random Roughness" in h.inputs: h.inputs["Random Roughness"].default_value = cfg.get("결편차", 0.2)
+    if "Random Color" in h.inputs: h.inputs["Random Color"].default_value = cfg.get("색편차", 0.12)
     nt.links.new(h.outputs[0], out.inputs["Surface"]); return m
 
 
@@ -112,7 +112,7 @@ def add_long_hair(glb, objs, arm, cfg=None, seed=3):
     if cfg.get("뿌리면붙이기", cfg.get("전체면따라", False)):           # 뿌리를 실제 머리 면 위(+층)에 심음 (사용자 2026-12-01 '여기도 붙여서 뜨지 않게' — 타원 위 뿌리가 정수리 양옆에서 떠 있었음)
         Uw = U * R[None, :]; Uw /= np.linalg.norm(Uw, axis=1, keepdims=True)
         for i in range(n):
-            o_ = Vector(C + Uw[i] * 0.3 * s); hit, loc, nor, _ = bvh.ray_cast(o_, Vector(-Uw[i]), 0.3 * s)   # 바깥에서 가운데로 쏴 가장 바깥 머리 면을 찾음
+            o_ = Vector(C + Uw[i] * 0.3 * s); loc, nor, _, _d = bvh.ray_cast(o_, Vector(-Uw[i]), 0.3 * s); hit = loc   # (위치, 법선, 번호, 거리) — 예전엔 순서를 잘못 읽어 법선을 위치로 썼음   # 바깥에서 가운데로 쏴 가장 바깥 머리 면을 찾음
             if hit is None or th[i] > np.radians(85): continue                   # 정수리~옆 위쪽만 (아래쪽은 어깨에 맞았음)
             q_ = np.array(loc) + Uw[i] * (lay[i] * 0.6 + 0.0015 * s)
             d0 = np.linalg.norm(P[i] - C); d1 = np.linalg.norm(q_ - C)
@@ -250,6 +250,40 @@ def add_long_hair(glb, objs, arm, cfg=None, seed=3):
         ob.parent = arm; ob.parent_type = "BONE"; ob.parent_bone = hb
         bpy.context.view_layer.update(); ob.matrix_world = Matrix.Identity(4)
     HAIR_BASE[ob.name] = (out.copy(), rng.uniform(0, 6.28, n), ob.matrix_world.inverted().copy())
+    if cfg.get("머리띠"):                                                  # 머리띠 (사용자 2026-12-01 '머리띠를 추가하는 것도 좋겠어'): 앞머리 뿌리 바로 뒤를 귀에서 귀까지, 머리카락 위에 얹힘
+        mb = cfg["머리띠"]; BT_ = np.radians(mb.get("기울기", 28)); hw_ = mb.get("폭", 0.016) * s / 2; ht_ = mb.get("두께", 0.0035) * s / 2
+        top_ = np.array([0, -np.sin(BT_), np.cos(BT_)]); sidev = np.array([1.0, 0, 0]); NU = 120
+        ctr = []
+        for u in np.linspace(-1, 1, NU):
+            al = np.radians(mb.get("범위", 98)) * u; d_ = sidev * np.sin(al) + top_ * np.cos(al)
+            p_ = C + R * d_                                                  # 두피 타원체 위 → 실제 머리 면 바깥(머리카락 위)으로
+            loc_, nor_, _i, _d = bvh.ray_cast(Vector(C + d_ * 0.3 * s), Vector(-d_), 0.3 * s); hit = loc_
+            if hit is not None: p_ = np.array(loc_)
+            hair_ = out.reshape(-1, 3); dd_ = np.linalg.norm(hair_ - p_, axis=1); near_ = hair_[dd_ < 0.02 * s]
+            lift_ = (np.linalg.norm(near_ - C, axis=1).max() - np.linalg.norm(p_ - C)) if len(near_) else 0.0
+            ctr.append(p_ + d_ * (max(lift_, 0.0) * 0.6 + ht_ + 0.001 * s))
+        ctr = np.array(ctr)
+        for _ in range(4): ctr[1:-1] = ctr[1:-1] * 0.5 + (ctr[:-2] + ctr[2:]) * 0.25
+        vs_, fs_ = [], []
+        for i_ in range(NU):
+            t_ = ctr[min(i_ + 1, NU - 1)] - ctr[max(i_ - 1, 0)]; t_ /= np.linalg.norm(t_); nn_ = ctr[i_] - C; nn_ -= t_ * (nn_ @ t_); nn_ /= np.linalg.norm(nn_)
+            w_ = np.cross(t_, nn_); taper = 1.0 - 0.35 * abs(np.linspace(-1, 1, NU)[i_]) ** 3   # 귀 쪽 끝은 조금 가늘게
+            for sw, sn in ((-1, -1), (1, -1), (1, 1), (-1, 1)): vs_.append(ctr[i_] + w_ * sw * hw_ * taper + nn_ * sn * ht_)
+        for i_ in range(NU - 1):
+            for k_ in range(4): a0 = i_ * 4 + k_; b0 = i_ * 4 + (k_ + 1) % 4; fs_.append((a0, b0, b0 + 4, a0 + 4))
+        fs_.append((0, 3, 2, 1)); e0 = (NU - 1) * 4; fs_.append((e0, e0 + 1, e0 + 2, e0 + 3))
+        mme = bpy.data.meshes.new("Headband"); mme.from_pydata([tuple(v_) for v_ in vs_], [], fs_); mme.update()
+        bo_ = bpy.data.objects.new("Headband", mme); bpy.context.scene.collection.objects.link(bo_)
+        bv_ = bo_.modifiers.new("b", "BEVEL"); bv_.width = ht_ * 0.8; bv_.segments = 3; bo_.modifiers.new("s", "SUBSURF").levels = 1
+        for pg_ in mme.polygons: pg_.use_smooth = True
+        mm_ = bpy.data.materials.new("Headband"); mm_.use_nodes = True; bb_ = mm_.node_tree.nodes["Principled BSDF"]
+        bb_.inputs["Base Color"].default_value = (*mb.get("색", (0.02, 0.32, 0.30)), 1); bb_.inputs["Roughness"].default_value = mb.get("거칠기", 0.38)
+        if "Sheen Weight" in bb_.inputs: bb_.inputs["Sheen Weight"].default_value = 0.4                     # 천(새틴) 느낌
+        mme.materials.append(mm_)
+        if hb:
+            bo_.parent = arm; bo_.parent_type = "BONE"; bo_.parent_bone = hb
+            bpy.context.view_layer.update(); bo_.matrix_world = Matrix.Identity(4); bpy.context.view_layer.update()
+        print(f"  머리띠: 폭 {hw_ * 2000:.0f}mm, 색 {mb.get('색', (0.02, 0.32, 0.30))}")
     print(f"  긴머리: 가닥 {n}개 (뿌리→끝 {NP}점), 머리뼈 {hb}")
     return ob
 

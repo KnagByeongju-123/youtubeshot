@@ -27,7 +27,9 @@ SHOTS = opt("--샷", "전신,상반신").split(",")
 OUTP = "스케이트보드" if opt("--악기", "기타") == "스케이트보드" else "기타"   # 결과 파일 이름 앞부분 (사용자 2026-12-01 "스케이트보드샷으로 저장해야" — 다른 악기는 예전대로 기타_ : 그 이름을 쓰는 작업이 있음)
 # ── 장면 ──
 bpy.ops.wm.read_factory_settings(use_empty=True)
-sc = bpy.context.scene; sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = SPP; sc.cycles.use_denoising = True
+sc = bpy.context.scene; sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = SPP; sc.cycles.use_denoising = opt("--노이즈제거", "1") != "0"
+if opt("--노이즈제거", "1") == "약하게":                                            # 머리카락 결을 덜 뭉개게 (기본 노이즈 제거는 가는 가닥을 찰흙처럼 뭉갰음)
+    sc.cycles.use_denoising = True; sc.cycles.denoising_input_passes = "RGB"; sc.cycles.denoising_prefilter = "NONE"
 sc.render.resolution_x, sc.render.resolution_y = W_, H_; sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"
 wd = bpy.data.worlds.new("w"); sc.world = wd; wd.use_nodes = True; wd.node_tree.nodes["Background"].inputs[0].default_value = (0.012, 0.016, 0.035, 1); wd.node_tree.nodes["Background"].inputs[1].default_value = 1.0
 # 가을 숲 배경 (사용자 2026-11-29 '가을 풍경 벤치 샹송', '서서히 움직이는 배경'): Poly Haven 360° 사진(CC0)을 세상 전체로 — 카메라엔 고화질 사진, 빛은 HDR
