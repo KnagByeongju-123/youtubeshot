@@ -82,10 +82,6 @@ bpy.ops.import_scene.gltf(filepath=glb)
 objs = [o for o in sc.objects if o.name != "Plane"]; arm = next(o for o in objs if o.type == "ARMATURE")
 for o in objs:
     if o.name.startswith("Icosphere"): o.hide_render = True
-# 피부 실감(사용자 결정 2026-12-01 '(나), 보통 적용, 혈색 보통'): 피부결·살구색 피부톤·볼과 코끝 혈색 — 실사3D/피부실감.py
-if "--피부실감끔" not in a:
-    _ns = {}; exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "피부실감.py"), encoding="utf-8").read().split("# ---- " + "시험 촬영")[0], _ns)
-    _ns["apply_all"](os.path.abspath(glb), mats={m for o in objs if o.type == "MESH" for m in o.data.materials if m})
 # 손목 블라우스 띠(Cuff)가 재킷 소매를 뚫고 나왔음 (사용자 2026-11-30 '손목 블라우스 띠가 외투를 뚫고 나오지 않게 조금 줄여줘')
 #   → 왼·오른 띠마다 고리 가운데(팔 축)로 --소매띠 배(기본 0.85) 가늘게 (팔 방향 길이는 그대로)
 if "Cuff" in bpy.data.objects and opt("--소매띠", "0.95") != "1":
@@ -195,7 +191,9 @@ for o in objs:
         print(f"  다리 꼬기: 왼·오른 다리가 섞인 살 {fixed}점을 자기 쪽 다리로")
 # 의상 바꾸기: 옷 그림에서 남색(색상 195~255°, 채도 > 0.12)만 새 색으로 — 밝기 결(주름·그림자)은 살림 (사용자 2026-11-29 '의상은 3번' = 아이보리 트위드)
 OUTFITS = {"3": ((226, 212, 184), "트위드"), "5": ((172, 128, 84), "울"),       # 5 = 카멜 베이지 (사용자 2026-11-29)
-           "6": ((112, 36, 44), "울"), "7": ((188, 140, 48), "울"), "8": ((168, 78, 42), "울"), "9": ((98, 98, 58), "울"), "10": ((96, 62, 42), "울")}   # 가을 색 (사용자 2026-11-29): 6 버건디 · 7 머스터드 · 8 테라코타 · 9 올리브 카키 · 10 초콜릿 브라운
+           "6": ((112, 36, 44), "울"), "7": ((188, 140, 48), "울"), "8": ((168, 78, 42), "울"), "9": ((98, 98, 58), "울"), "10": ((96, 62, 42), "울"),
+           "11": ((40, 38, 42), "울"), "12": ((84, 84, 88), "울"),
+           "13": ((34, 92, 70), "울")}   # 13 에메랄드 그린 (사용자 2026-12-01: 1번 차콜그레이 울 = 12, 4번 에메랄드 그린 = 13)   # 경건한 검은 계열 (사용자 2026-12-01 '성당 연주, 옷은 검은 계열'): 11 검정 · 12 차콜   # 가을 색 (사용자 2026-11-29): 6 버건디 · 7 머스터드 · 8 테라코타 · 9 올리브 카키 · 10 초콜릿 브라운
 if opt("--의상", "0") in OUTFITS:
     import numpy as np
     col, kind = OUTFITS[opt("--의상", "0")]; done_ = set()
@@ -339,6 +337,12 @@ if opt("--조명", "렘브란트") == "무대":
         nt_f.links.new(tcf.outputs["Object"], mpf.inputs["Vector"]); nt_f.links.new(mpf.outputs["Vector"], bk.inputs["Vector"]); nt_f.links.new(mpf.outputs["Vector"], wvf.inputs["Vector"])
         nt_f.links.new(bk.outputs["Color"], mxf.inputs[6]); nt_f.links.new(wvf.outputs["Color"], mxf.inputs[7]); nt_f.links.new(mxf.outputs[2], fb_.inputs["Base Color"])
         fb_.inputs["Roughness"].default_value = float(opt("--바닥거칠기", "0.8")); fb_.inputs["Specular IOR Level"].default_value = 0.2   # 반질하면 밝은 배경이 거울처럼 비쳤음
+    if opt("--무대바닥", "") == "돌":                                 # 성당 돌바닥 (사용자 2026-12-01 성당 연주): 따뜻한 베이지 큰 돌판, 줄눈, 살짝 윤기(빛줄기가 맺힘)
+        nt_f = fm_.node_tree; tcf = nt_f.nodes.new("ShaderNodeTexCoord"); mpf = nt_f.nodes.new("ShaderNodeMapping"); mpf.inputs["Scale"].default_value = (1.4, 1.4, 1.0)
+        bk = nt_f.nodes.new("ShaderNodeTexBrick"); bk.inputs["Color1"].default_value = (0.42, 0.33, 0.24, 1); bk.inputs["Color2"].default_value = (0.34, 0.27, 0.20, 1)
+        bk.inputs["Mortar"].default_value = (0.12, 0.09, 0.07, 1); bk.inputs["Mortar Size"].default_value = 0.006; bk.inputs["Brick Width"].default_value = 0.9; bk.inputs["Row Height"].default_value = 0.6; bk.offset = 0.5
+        nt_f.links.new(tcf.outputs["Object"], mpf.inputs["Vector"]); nt_f.links.new(mpf.outputs["Vector"], bk.inputs["Vector"]); nt_f.links.new(bk.outputs["Color"], fb_.inputs["Base Color"])
+        fb_.inputs["Roughness"].default_value = float(opt("--바닥거칠기", "0.55")); fb_.inputs["Specular IOR Level"].default_value = 0.3
     if opt("--무대바닥", "") == "흙길":                               # 꽃밭 사이 흙길·풀 (사용자 2026-11-30 꽃밭 배경 3중주): 흙색과 풀색을 얼룩 무늬로 섞음, 무광
         nt_f = fm_.node_tree; tcf = nt_f.nodes.new("ShaderNodeTexCoord"); nz = nt_f.nodes.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 1.6; nz.inputs["Detail"].default_value = 8.0
         crf = nt_f.nodes.new("ShaderNodeValToRGB"); el_ = crf.color_ramp.elements; el_[0].position = 0.42; el_[0].color = (0.42, 0.33, 0.25, 1); el_[1].position = 0.6; el_[1].color = (0.30, 0.38, 0.22, 1)
@@ -354,6 +358,14 @@ if opt("--조명", "렘브란트") == "무대":
         pv = nt_.nodes.new("ShaderNodeVolumePrincipled"); pv.inputs["Density"].default_value = float(opt("--안개", "0.012")); pv.inputs["Anisotropy"].default_value = 0.45
         nt_.links.new(pv.outputs[0], nt_.nodes["Material Output"].inputs["Volume"]); fog.data.materials.append(vm)
         sc.cycles.volume_step_rate = 4.0; sc.cycles.volume_max_steps = 64
+    if "--빛갈래" in a:
+        # 빛의 갈래 (사용자 2026-12-01 '드라마틱한 영상, 빛의 갈래도 잘 보이게' — 성당 스테인드글라스): 뒤쪽 높은 창에서 비스듬히 내려오는 좁은 빛줄기 몇 개,
+        #   안개 속에서 줄기가 보임. 창 색처럼 금빛·장밋빛·푸른빛. --빛갈래 세기(기본 1.0), 안개는 --안개 0.03 쯤 함께
+        GR = float(opt("--빛갈래", "1.0"))
+        #   왼쪽 뒤 높은 창 → 오른쪽 앞 바닥으로 비스듬히 (수직이면 흐린 기둥처럼만 보였음): 좁은 빛(4°)·가장자리 또렷하게
+        for k_, (x_, y_, z_, ax_, col_) in enumerate(((-3.6, 3.0, 4.9, (-0.2, -0.4, 0.0), (1.0, 0.80, 0.50)), (-3.9, 1.9, 4.9, (-0.5, -1.0, 0.0), (1.0, 0.62, 0.52)),
+                                                     (-3.3, 4.1, 4.9, (0.35, 0.6, 0.0), (0.62, 0.74, 1.0)), (-4.2, 0.8, 4.9, (0.4, -1.4, 0.0), (1.0, 0.86, 0.6)))):
+            L_ = spot(f"빛갈래{k_}", (x_, y_, z_), 9000 * GR, float(opt("--빛갈래폭", "4.5")), ax_, color=col_, blend=0.06); L_.data.shadow_soft_size = 0.03
 if "--무대배경" in a:
     # 무대 뒤에 세운 평평한 배경막 (사용자 2026-11-30 '가을 배경이 낫겠어, 무대 배경처럼 세워줘'): 마루 무대 끝(--막거리 m 뒤)에 그림 한 장을 똑바로 세움,
     #   너비 --막너비 m(높이는 그림 비율), 바닥에 붙여 세움. 스스로 은은히 빛나고(--막빛) 조명도 받음. --카메라옆 만큼 함께 옮김(사람마다 따로 찍어 합쳐도 같은 자리)
@@ -1014,14 +1026,14 @@ if ACC:
     cube("상자테", (XT1 - 0.004, 0, 0), (0.008, AD + 0.004, AH + 0.004), M_ABLK, bev=0.002)
     # 건반: 상자 앞면(-y)에 세로로 흰 건반 24개, 검은 건반은 피아노 차례(2·3 묶음). 건반은 x 방향으로 길고, 바깥(인물 오른쪽)으로 18° 돌려 앞·바깥을 봄
     KB = bpy.data.objects.new("건반판", None); sc.collection.objects.link(KB); KB.parent = A
-    KB.location = ((XT0 + XT1) / 2 - 0.006, -AD / 2, 0.0); KB.rotation_euler = (0, 0, math.radians(-18))
+    KB.location = ((XT0 + XT1) / 2 - 0.006, -AD / 2, 0.0); KB.rotation_euler = (0, 0, math.radians(-float(opt("--건반각", "18"))))   # 건반 면이 앞에서 바깥(인물 오른쪽)으로 돌아간 각
     NW = 24; KW = (AH - 0.03) / NW
     cube("건반바닥", (0, 0.004, 0), (0.088, 0.012, AH - 0.01), M_ABLK, par=KB, bev=0.002)
     for k in range(NW):
         zc = -AH / 2 + 0.015 + KW * (k + 0.5)
         cube(f"흰건반{k}", (-0.002, -0.008, zc), (0.082, 0.012, KW - 0.0012), M_WK, par=KB, bev=0.0012)
-        if k % 7 not in (2, 6) and k < NW - 1:                           # 검은 건반 (흰 건반 사이, 더 짧고 높게)
-            cube(f"검은건반{k}", (-0.020, -0.017, zc + KW / 2), (0.044, 0.009, KW * 0.42), M_BK, par=KB, bev=0.001)
+        if k % 7 not in (2, 6) and k < NW - 1:                           # 검은 건반 (흰 건반 사이, 더 짧고 높게) — 바람통 쪽(안쪽)에: 피아노 아코디언 건반은 바람통 쪽을 향해 놓이고 손은 바깥에서 짚음(사용자 2026-12-01 검은 건반 위치 지적, 예전엔 바깥쪽에 있었음)
+            cube(f"검은건반{k}", (float(opt("--검은건반x", "0.020")), -0.017, zc + KW / 2), (0.044, 0.009, KW * 0.42), M_BK, par=KB, bev=0.001)
     # 바람통: 주름(접힌 곳 안쪽 1.2cm), 접힌 곳마다 검은 쇠 모서리
     BEL = bpy.data.objects.new("바람통축", None); sc.collection.objects.link(BEL); BEL.parent = A; BEL.location = (XT1, 0, 0)
     NF = 16; LB = XB0 - XT1; me_ = bpy.data.meshes.new("바람통"); bm = bmesh.new(); rings = []
@@ -1057,22 +1069,54 @@ if ACC:
     OPEN = [0.0]
     def acc_open(t):                                                        # 바람통 펴짐 (m): 4박 동안 펴고 4박 동안 접음
         if t is None: return 0.035
-        bt = (CODE["박초"] if CODE else 0.5); return 0.035 + 0.03 * math.sin(2 * math.pi * t / (8 * bt))
+        bt = (CODE["박초"] if CODE else 0.5); BA = float(opt("--바람통", "0.04"))   # 펴짐 폭(m) — 크면 왼팔이 더 크게 밀고 당김
+        return 0.035 + BA * (1 + math.sin(2 * math.pi * t / (8 * bt) - math.pi / 2))
+    ACC_NOTES = sorted(_json.load(open(opt("--악보", ""), encoding="utf-8"))) if "--악보" in a else []   # [시작 박, 끝 박, 음] — 오른손가락이 이대로 건반을 누름
+    ACC_BT = CODE["박초"] if CODE else 0.5
+    BEL_KIDS = [(c, c.location.copy()) for c in bpy.data.objects if c.parent == BEL]
+    BEL_CO = np.array([v.co[:] for v in me_.vertices])
+    def fan(op, th):
+        """바람통을 부채꼴로 (사용자 2026-12-01 '바람 넣고 뺄 때 위쪽을 기울이며, 반대로 할 땐 위쪽을 반대로'): 펼 때는 위쪽이 먼저 더 벌어지고,
+           접을 때는 위쪽이 먼저 닫힘(아래가 더 벌어짐) — 베이스 상자를 바람통 끝 가운데를 축으로 th 만큼 돌리고, 주름은 높이에 따라 벌어진 만큼 늘림"""
+        tn = math.tan(th); co = BEL_CO.copy(); f_ = co[:, 0] / LB; co[:, 0] = f_ * (LB + op + co[:, 2] * tn)
+        me_.vertices.foreach_set("co", co.reshape(-1).astype(np.float32)); me_.update(); BEL.scale = (1, 1, 1)
+        for c, l0 in BEL_KIDS:
+            f2 = l0.x / LB; c.location = (f2 * (LB + op + l0.z * tn), l0.y, l0.z); c.rotation_euler = (0, th * f2, 0)
+        R = mathutils.Matrix.Rotation(th, 3, "Y"); cpv = V((XB0, 0, 0)); BB.rotation_euler = (0, th, 0); BB.location = V((op, 0, 0)) + cpv - R @ cpv
     def hands(t=None):
         sway(t); op = acc_open(t)
-        BEL.scale = ((LB + op) / LB, 1, 1); BB.location = (op, 0, 0); bpy.context.view_layer.update()
+        bt_ = (CODE["박초"] if CODE else 0.5); th = -math.radians(float(opt("--바람통기울기", "8"))) * (math.sin(2 * math.pi * t / (8 * bt_)) if t is not None else 0.0)
+        fan(op, th); bpy.context.view_layer.update()
         # 오른손: 손바닥이 건반(뒤쪽)을 보고 손가락은 안쪽(인물 왼쪽)·아래로, 손끝이 건반 위 — 영상에선 손가락이 차례로 건반을 누름
         kz = 0.05 + (0.025 * math.sin(2 * math.pi * t / 2.0) if t is not None else 0.0)
         per = {"Index": 0.55, "Middle": 0.55, "Ring": 0.5, "Little": 0.45}
-        if t is not None:
+        if t is not None and ACC_NOTES:
+            # 악보대로 (사용자 2026-12-01 '손가락 움직임도 잘해줘'): 지금 울리는 음마다 그 음에 맞는 손가락이 건반을 누르고 음이 끝날 때까지 누른 채,
+            #   손은 음 높이를 따라 건반 위아래로 옮겨 감(피아노 아코디언은 낮은 음이 위쪽) — 음이 바뀔 때 0.12초 동안 부드럽게
+            b_ = t / ACC_BT; act = [n_ for n_ in ACC_NOTES if n_[0] <= b_ < n_[1]]
+            prev = [n_ for n_ in ACC_NOTES if n_[1] <= b_ + 1e-6]; top = max(act, key=lambda n_: n_[2]) if act else (prev[-1] if prev else ACC_NOTES[0])
+            pz = lambda m_: max(-0.12, min(0.12, 0.10 - (m_ - 64) / 17 * 0.20))
+            kz = pz(top[2])
+            if act and prev:
+                u_ = min(1.0, (b_ - top[0]) * ACC_BT / 0.12); kz = pz(prev[-1][2]) + (kz - pz(prev[-1][2])) * (u_ * u_ * (3 - 2 * u_))
+            FN = ("Index", "Middle", "Ring", "Little")
+            for n_ in act:
+                fn = FN[(n_[2] - top[2] + 7 * 4) // 2 % 4] if n_ is not top else FN[(top[2] // 2) % 3]
+                if n_ is not top and fn == FN[(top[2] // 2) % 3]: fn = "Little"
+                a_ = min(1.0, (b_ - n_[0]) * ACC_BT / 0.06); r_ = min(1.0, (n_[1] - b_) * ACC_BT / 0.08); per[fn] += 0.38 * min(a_, r_)
+        elif t is not None:
             q = t * float(opt("--음", "4")); fn = ("Index", "Middle", "Ring", "Middle", "Index", "Little")[int(q) % 6]; ph_ = q - int(q)
             per[fn] += 0.35 * (math.sin(math.pi * min(ph_ / 0.4, 1.0)) if ph_ < 0.4 else 0.0)
         kb_tip = KB.matrix_world @ V((0.0, -0.016, kz))
         fit_hand("R", kb_tip, kb_tip + V((-0.07, -0.05, 0.05)), AW(-0.45, 0.02, -0.18), V((0.6, 0.35, -0.72)), V((0.25, 0.97, 0.0)), 0.5, 0.25, per=per)
         # 왼손: 손 끈 아래로 베이스 상자 바깥 끝면에 손바닥, 손가락은 앞쪽 단추 줄로
         bx = XB1 + op
+        perL = None
+        if t is not None:                                                   # 왼손: 박마다 베이스 단추(근음)·화음 단추를 손가락으로 번갈아 누름
+            bq = t / ACC_BT; fnL = ("Middle", "Index", "Ring", "Index")[int(bq) % 4]; phL = bq - int(bq)
+            perL = {"Index": 0.6, "Middle": 0.6, "Ring": 0.55, "Little": 0.5}; perL[fnL] += 0.3 * (math.sin(math.pi * min(phL / 0.3, 1.0)) if phL < 0.3 else 0.0)
         fit_hand("L", AW(bx + 0.004, -AD / 2 + 0.02, 0.0), AW(bx + 0.018, 0.035, 0.03), AW(bx + 0.35, 0.08, -0.15),
-                 V((-0.1, -0.8, -0.55)), V((-1.0, 0.0, 0.0)), 0.6, 0.2)
+                 V((-0.1, -0.8, -0.55)), V((-1.0, 0.0, 0.0)), 0.6, 0.2, per=perL)
     def strap(pts, nm, w=0.032):
         cp = []
         for i in range(len(pts) - 1):
