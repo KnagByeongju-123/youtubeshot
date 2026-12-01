@@ -1436,6 +1436,16 @@ def film_cam(t):
             dur = (min(end, TOT / B) - prev) if TOT <= 70 else (end - prev); u = _ease((bar - prev) / max(dur, 1e-3))
             return fn(u)
         prev = end
+_film_cam_raw = film_cam
+def film_cam(t):
+    """최대 확대 = 상반신 (사용자 2026-12-01 '최대 확대는 상반신으로 하는 것도 기준에'): 얼굴·손 가까이 장면도 화면 세로가 --상체높이(0.95m, 머리~허리)보다
+       좁아지지 않게 — 카메라 방향은 그대로 두고, 보는 곳을 가슴(상반신 가운데)으로 옮기고 그만큼 뒤로 물러남. --최대확대 없음 = 예전(얼굴·손 가까이)"""
+    l_, t_, ln_, fs_ = _film_cam_raw(t)
+    if opt("--최대확대", "상반신") == "없음": return l_, t_, ln_, fs_
+    HMIN = float(opt("--상체높이", "0.95")); h_ = (l_ - t_).length * 20.25 / ln_
+    if h_ >= HMIN: return l_, t_, ln_, fs_
+    d_ = (l_ - t_).normalized(); tg_ = V((0, 0, 1.17))
+    return tg_ + d_ * (HMIN * ln_ / 20.25), tg_, ln_, max(fs_, 2.8)
 ROLL = [0.0]                                                            # 카메라 옆으로 기울임(라디안, 드론 샷)
 def upper_cam(t):
     """상체 구도 카메라 (사용자 2026-11-30 '얼굴만 담는 것보다 상체까지만 담는 것으로'): 머리~허리가 늘 화면에 들어오게(세로 약 0.95m),
