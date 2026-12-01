@@ -1929,6 +1929,24 @@ for shot in SHOTS:
     elif shot in ("다리", "다리옆", "다리위"):                           # 꼰 다리 가까이 (겹쳐 파고드는지 확인)
         kc = (W("LowerLeg.L") + W("LowerLeg.R")) / 2; off = {"다리": V((0.15, -1.3, 0.05)), "다리옆": V((1.2, -0.5, 0.1)), "다리위": V((-0.9, -0.6, 0.6))}[shot]
         cam.data.lens = 40; cam.location = kc + off; tgt = kc + V((0, 0, -0.12))
+    elif shot == "FPV":                                              # FPV 드론 정지샷 (사용자 2026-12-01 '역동적인 촬영, fpv드론샷', 50mm 아님 → 액션캠 광각 16mm)
+        #   카메라: 가는 쪽(+X) 앞 옆에서 무릎 높이로 가깝게, 화면 --기울기° 기울임(뱅크). 인물·보드·카메라가 함께 --속도 m/s 로 달리는 순간 → 바닥·바퀴만 흐름(모션 블러)
+        spd = float(opt("--속도", "3.0")) / 24.0; d_ = V((spd, 0, 0))
+        movers = [o_ for o_ in roots] + ([SB] if SKATE else [])
+        loc0 = V(tuple(float(v_) for v_ in opt("--fpv자리", "1.25,-1.05,0.36").split(","))); tgt0 = V(tuple(float(v_) for v_ in opt("--fpv봄", "0.0,0.0,0.6").split(",")))
+        q_ = (tgt0 - loc0).to_track_quat("-Z", "Y") @ mathutils.Quaternion(V((0, 0, 1)), math.radians(float(opt("--기울기", "14"))))
+        cam.data.lens = float(opt("--fpv렌즈", "16")); cam.rotation_mode = "QUATERNION"; cam.rotation_quaternion = q_
+        for o_ in movers + [cam]:
+            b_ = o_.location.copy() if o_ is not cam else loc0
+            for f_ in (-1, 0, 1): o_.location = b_ + d_ * f_; o_.keyframe_insert("location", frame=f_)
+            o_.location = b_
+        if SKATE:
+            for o_ in SBP:
+                if o_.name.startswith("바퀴"):
+                    for f_ in (-1, 0, 1): o_.delta_rotation_euler = (0, 0, f_ * spd / 0.028); o_.keyframe_insert("delta_rotation_euler", frame=f_)
+        sc.frame_set(0); sc.render.use_motion_blur = True; sc.render.motion_blur_shutter = float(opt("--셔터", "0.5"))
+        sc.render.filepath = os.path.join(os.path.abspath(folder), f"기타_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", sc.render.filepath)
+        sc.render.use_motion_blur = False; cam.rotation_mode = "XYZ"; continue
     elif shot in ("보드", "보드옆"):                                  # 스케이트보드: 가는 쪽 앞에서 낮게 올려다봄(역동적) / 정면 낮게
         cam.data.lens = 35 if shot == "보드" else 45; cam.location = (2.7, -1.35, 0.45) if shot == "보드" else (0.15, -3.3, 0.45); tgt = V((0.0, 0, 0.8))
     elif shot == "얼굴":
