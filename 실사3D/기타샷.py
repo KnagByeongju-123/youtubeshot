@@ -1811,7 +1811,7 @@ if LBV:
             for g_, *_ in gulls_: g_.keyframe_insert("location", frame=key); g_.keyframe_insert("scale", frame=key)
     bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="OBJECT")
     frames_ = [int(x) for x in opt("--장목록", "").split(",")] if "--장목록" in a else list(range(i0, i1))
-    sc.render.use_motion_blur = "--흐림없음" not in a; sc.render.motion_blur_shutter = float(opt("--셔터", "0.4"))
+    sc.render.use_motion_blur = "--흐림없음" not in a; sc.render.motion_blur_shutter = float(opt("--셔터", "0.25"))   # 0.4 는 카메라가 옮겨 갈 때 너무 흐렸음
     for i in frames_:
         for f_ in (i - 1, i, i + 1): place(f_ / FPS, key=f_)            # 앞뒤 장까지 움직임을 적어 둠 → 모션 블러가 바르게
         sc.frame_set(i); bpy.context.view_layer.update()
