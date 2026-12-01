@@ -5,7 +5,7 @@
   ④ (--조각지우기) 볼 옆에 늘어진 머리 조각·떨어진 작은 조각 지움(귀걸이·눈은 남김)
   ⑤ (--이마피부 높이) 얼굴 섬의 머리카락 그림 중 그 높이 아래(이마에 그려진 들쭉날쭉한 머리선)는 두피 색 대신 이마 피부색으로
   ⑥ (--챙누르기) 이마 위로 챙처럼 튀어나온 두개골 덮개 앞쪽을, 이마·관자놀이 피부로 맞춘 두개골 타원체 바로 위(--챙여유 m)로 누름 (지우면 구멍)
-사용: python 애니3D/glb_머리지우기.py <입력.glb> <출력.glb> --뿌리색 60,32,20 [--귀높이 1.60] [--머리선 1.68] [--머리색 갈색|금발] [--조각지우기] [--이마피부 1.70] [--챙누르기 --챙여유 0.006]
+사용: python 애니3D/glb_머리지우기.py <입력.glb> <출력.glb> --뿌리색 60,32,20 [--귀높이 1.60] [--머리선 1.68] [--머리색 갈색|금발] [--조각지우기] [--이마피부 1.70] [--챙누르기 --챙여유 0.006] [--정수리칠 1.71] [--챙전체]
 """
 import sys, os, io
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from glbio import *
@@ -72,7 +72,7 @@ if "--조각지우기" in a:                                                    
     for L_ in np.unique(plab):
         ms = plab == L_; c_ = C[ms].mean(0); col = pxc[ms].mean(0)
         if ms.sum() < 120 and abs(c_[0]) > 0.055 and c_[1] < EAR + 0.04 and not (col[2] > col[0] + 0.05): drop |= ms
-    rest = np.where(~drop)[0]; plab2 = islands(np.round(P, 4), I[rest])            # 남은 면끼리 다시 섬을 셈 — 늘어진 조각을 지운 뒤에야 떨어지는 부스러기(턱 옆 조각이 다시 나왔음)
+    rest = np.where(~drop)[0]; plab2 = islands(np.round(P, 3), I[rest])            # 남은 면끼리 다시 섬을 셈 — 늘어진 조각을 지운 뒤에야 떨어지는 부스러기(턱 옆 조각이 다시 나왔음)
     u2, inv2 = np.unique(plab2, return_inverse=True); cnt2 = np.bincount(inv2)
     drop[rest[cnt2[inv2] < 20]] = True                                                # 1~19면짜리 부스러기는 자리와 상관없이
 set_indices(ph, I[~drop]); print(f"  머리 껍데기: 머리 섬 {len(hair_isl)}개, 늘어진 부분·조각 {int(drop.sum())}면 지움, 두피 덮개 {int((inhair & ~drop).sum())}면 남김")
@@ -84,7 +84,7 @@ if "--챙누르기" in a:                                                       
     q = P[sk] - c0; A = np.c_[q[:, 0] ** 2, q[:, 1] ** 2, q[:, 2] ** 2]
     k_ = np.linalg.lstsq(A, np.ones(len(q)), rcond=None)[0].clip(1e-3); rad = 1 / np.sqrt(k_)
     rad = np.clip(rad, [0.07, 0.09, 0.08], [0.11, 0.15, 0.13])
-    mg = float(opt("--챙여유", "0.006")); idx = np.where(vh & used & (P[:, 2] > c0[2]))[0]; mv = 0
+    mg = float(opt("--챙여유", "0.006")); idx = np.where(vh & used & ((P[:, 2] > c0[2]) | ("--챙전체" in a)))[0]; mv = 0   # --챙전체: 덮개 전체 (정수리 양옆 면이 머리카락 밖으로 튀어나와 옅은 띠로 보였음)
     for i in idx:
         d_ = P[i] - c0; rho = np.sqrt(((d_ / rad) ** 2).sum()); tgt = 1 + mg / rad.min()
         if rho > tgt: P[i] = c0 + d_ * (tgt / rho); mv += 1
@@ -100,6 +100,8 @@ Cy, Cz = C[fk, 1], C[fk, 2]
 front = C[np.abs(C[:, 1] - 1.61) < 0.03][:, 2].max()
 brow = (Cy > 1.575) & (Cy < 1.665) & (Cz > front - 0.045)                          # 눈썹·눈 둘레는 그대로
 paint = has & (np.isin(ulab[fk], list(hair_isl)) | ((ulab[fk] == FACE) & hairlike(T) & (Cy > HAIRLINE - 0.03) & ~brow))
+if "--정수리칠" in a:                                                               # 정수리(얼굴 섬이지만 머리선 위)는 그림과 상관없이 모두 뿌리 색 (피부색이라 가닥 사이로 옅은 띠처럼 비쳤음)
+    paint |= has & (ulab[fk] == FACE) & (Cy > float(opt("--정수리칠", "1.71"))) & ~brow
 rng = np.random.default_rng(3); noise = rng.normal(0, 0.035, (H, W, 1))
 lum = T.mean(2, keepdims=True); shade = 0.75 + 0.5 * (lum - lum[paint].mean() if paint.any() else 0)    # 원래 밝고 어두움을 조금 남김(평평하게 칠하면 플라스틱 같음)
 T2 = T.copy(); T2[paint] = np.clip(ROOT[None, :] * shade[paint] + noise[paint], 0, 1)

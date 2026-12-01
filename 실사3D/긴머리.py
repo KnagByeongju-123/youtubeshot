@@ -25,7 +25,7 @@ def _hair_mat(cfg):
     h.inputs["Roughness"].default_value = 0.42; h.inputs["Radial Roughness"].default_value = 0.45
     # 겉 반사(흰 윤기)를 줄임 — 그대로면 사방 빛을 받아 진갈색 머리도 회색·백금색으로 보였음
     if "model" in h.bl_rna.properties and "HUANG" in h.bl_rna.properties["model"].enum_items.keys(): h.model = "HUANG"
-    for k_, v_ in (("Reflection", cfg.get("윤기", 0.15)), ("Secondary Reflection", 0.6)):
+    for k_, v_ in (("Reflection", cfg.get("윤기", 0.15)), ("Secondary Reflection", cfg.get("속윤기", 0.6))):
         if k_ in h.inputs: h.inputs[k_].default_value = v_
     if "Random Roughness" in h.inputs: h.inputs["Random Roughness"].default_value = 0.2
     if "Random Color" in h.inputs: h.inputs["Random Color"].default_value = 0.12
@@ -90,13 +90,18 @@ def add_long_hair(glb, objs, arm, cfg=None, seed=3):
     #   앞으로 흘러 이마를 따라 내려와 눈썹 바로 위에서 거의 일자로 끝남 (그림 앞머리를 덮음)
     nb = int(cfg.get("앞머리가닥", 4500)) if cfg.get("앞머리") else 0
     # 앞머리 뿌리: 정수리 6° ~ 머리선 (5번 58°: 이마 위 들쭉날쭉한 머리선을 덮음)
-    thb = np.radians(np.sqrt(rng.uniform(6 ** 2, cfg.get("앞머리뿌리끝", 48) ** 2, nb))); phb = (np.pi + np.radians(rng.uniform(-55, 55, nb) * (np.where(rng.random(nb) < cfg.get("가르마덮기", 0.0), 0.25, 1.0))) + np.pi) % (2 * np.pi) - np.pi   # 가르마덮기: 그만큼은 가운데(±14°)에 몰아 심음
+    thb = np.radians(np.sqrt(rng.uniform(6 ** 2, cfg.get("앞머리뿌리끝", 48) ** 2, nb))); BW_ = cfg.get("앞머리폭", 55)                                            # 앞머리 뿌리 폭(°). 경계섞기면 가장자리로 갈수록 성기게 (뚝 끊기면 앞머리가 따로 얹힌 덩어리처럼 보였음)
+    ang_ = rng.uniform(-BW_, BW_, nb) if not cfg.get("경계섞기") else np.clip(rng.normal(0, BW_ * 0.45, nb), -BW_, BW_)
+    phb = (np.pi + np.radians(ang_ * (np.where(rng.random(nb) < cfg.get("가르마덮기", 0.0), 0.25, 1.0))) + np.pi) % (2 * np.pi) - np.pi   # 가르마덮기: 그만큼은 가운데(±14°)에 몰아 심음
     isb = np.r_[np.zeros(len(th), bool), np.ones(nb, bool)]
     th = np.r_[th, thb]; ph = np.r_[ph, phb]
     n = len(th)
     U = np.stack([np.sin(th) * np.sin(ph), np.sin(th) * np.cos(ph), np.cos(th)], 1)      # 단위 방향 (x, y=뒤, z=위)
     lay = rng.uniform(0.004, 0.014, n) * s * np.where(th < np.radians(40), 0.3, 1.0) * cfg.get("두께", 1.0)   # 두께: 작을수록 머리가 두피에 붙음(부피 작게)   # 가닥마다 두피에서 떨어진 층, 정수리는 얇게 (이마 위로 두건 테두리처럼 보였음)
-    lay[isb] = rng.uniform(0.002, 0.006, nb) * s * cfg.get("앞머리두께", 1.0)        # 작을수록 두피에 붙어 납작(누움)
+    lay[isb] = rng.uniform(0.002, 0.006, nb) * s * cfg.get("앞머리두께", 1.0)
+    if cfg.get("경계섞기"):                                                # 가장자리 앞머리는 옆머리 두께로 (층이 져 보였음)
+        e_ = np.clip(np.abs(np.angle(np.exp(1j * (ph[isb] - np.pi)))) / np.radians(cfg.get("앞머리폭", 55)), 0, 1)
+        lay[isb] = lay[isb] * (1 - e_) + rng.uniform(0.004, 0.014, nb) * s * cfg.get("두께", 1.0) * e_        # 작을수록 두피에 붙어 납작(누움)
     Rl = R[None, :] + lay[:, None]
     P = C + U * Rl
     if cfg.get("뿌리면붙이기", cfg.get("전체면따라", False)):           # 뿌리를 실제 머리 면 위(+층)에 심음 (사용자 2026-12-01 '여기도 붙여서 뜨지 않게' — 타원 위 뿌리가 정수리 양옆에서 떠 있었음)
@@ -127,7 +132,7 @@ def add_long_hair(glb, objs, arm, cfg=None, seed=3):
     zend = zmin + (eb * (1 - np.abs(np.sin(ph))) + es * np.abs(np.sin(ph))) * s + rng.normal(0, 0.012 * cfg.get("끝고르기", 1.0), n) * s
     zend[isb] = cz + cfg.get("앞머리끝", 0.036) * s + rng.normal(0, 0.0025, nb) * s           # 눈썹 바로 위
     if cfg.get("앞머리이음"):                                             # 앞머리와 옆머리 잇기 (사용자 2026-12-01 '앞머리와 옆머리 어울리게'): 가운데는 짧게, 바깥으로 갈수록 길어져 관자놀이에서 옆머리와 이어짐(커튼 앞머리)
-        dev = np.abs(np.angle(np.exp(1j * (ph[isb] - np.pi)))) / np.radians(55)             # 0 = 가운데, 1 = 앞머리 바깥 끝
+        dev = np.abs(np.angle(np.exp(1j * (ph[isb] - np.pi)))) / np.radians(cfg.get("앞머리폭", 55))   # 0 = 가운데, 1 = 앞머리 바깥 끝
         dev = np.clip((dev - cfg.get("앞머리눈폭", 0.55)) / (1 - cfg.get("앞머리눈폭", 0.55)), 0, 1)   # 눈 폭까지는 짧게, 그 바깥부터 길어짐 (안쪽부터 길어지니 눈을 가렸음)
         zend[isb] = cz + (cfg.get("앞머리끝", 0.036) - cfg.get("앞머리이음", 0.09) * dev ** 1.6) * s + rng.normal(0, 0.0025, nb) * s
         sgo = np.where(np.sin(ph[isb]) >= 0, 1.0, -1.0); out_ = np.stack([sgo, np.zeros(nb), np.zeros(nb)], 1)
@@ -190,7 +195,7 @@ def add_long_hair(glb, objs, arm, cfg=None, seed=3):
     # ② 덩어리로 모으기 — 뿌리가 가까운 가닥끼리(둘레·높이 칸) 평균 길을 따라가게(끝으로 갈수록) → 결이 살아 있는 다발
     CL = float(cfg.get("뭉침", 0.0))
     if CL > 0:
-        key_ = (np.floor((ph + np.pi) / (2 * np.pi) * 60).astype(int) * 100 + np.floor(th / np.radians(6)).astype(int)) * 2 + isb.astype(int)
+        key_ = (np.floor((ph + np.pi) / (2 * np.pi) * 60 + 0.5).astype(int) * 100 + np.floor(th / np.radians(6)).astype(int)) * 2 + (isb.astype(int) if not cfg.get("경계섞기") else 0)   # 경계섞기: 앞머리·옆머리를 같은 다발로
         uk, inv = np.unique(key_, return_inverse=True)
         mean_ = np.zeros((len(uk), NP, 3)); np.add.at(mean_, inv, out - out[:, :1]); cnt = np.bincount(inv, minlength=len(uk))[:, None, None]
         mean_ /= np.maximum(cnt, 1)
@@ -201,7 +206,7 @@ def add_long_hair(glb, objs, arm, cfg=None, seed=3):
         dirs = out[:, -1] - out[:, 0]; dirs /= np.linalg.norm(dirs, axis=1, keepdims=True) + 1e-9
         n1 = np.cross(dirs, np.array([0, 0, 1.0])); bad = np.linalg.norm(n1, axis=1) < 1e-3; n1[bad] = np.array([1.0, 0, 0])
         n1 /= np.linalg.norm(n1, axis=1, keepdims=True); n2 = np.cross(dirs, n1)
-        clump = np.floor((ph + np.pi) / (2 * np.pi) * 40)                  # 둘레 40 덩어리마다 같은 물결
+        clump = np.floor((ph + np.pi) / (2 * np.pi) * 40 + 0.5)                  # 둘레 40 덩어리마다 같은 물결
         fq = 2.5 + (clump % 5) * 0.25; phs = clump * 1.7 + rng.normal(0, 0.3, n)
         ww = np.linspace(0, 1, NP)[None, :]; amp = WAVE * 0.009 * s * ww ** 0.8
         arg = 2 * np.pi * fq[:, None] * ww + phs[:, None]
@@ -211,11 +216,12 @@ def add_long_hair(glb, objs, arm, cfg=None, seed=3):
         sgx = np.where(out[..., 0] >= cx, 1.0, -1.0); out[..., 0] = np.where(fz_, cx + sgx * 0.86 * rx, out[..., 0])
     MAXOFF = cfg.get("최대띄움", 0.0)
     if MAXOFF > 0:                                                         # 정수리~귀 높이 가닥을 머리 면에서 최대 MAXOFF 안으로 끌어붙임 (사용자 '여기도 붙여서 뜨지 않게' — 3cm 까지 떠 있었음)
-        ztop_ = out[..., 2].max(); flat = out.reshape(-1, 3); upz = (flat[:, 2] > cz - 0.05 * s) & ~np.repeat(isb, out.shape[1]); mv_ = 0   # 앞머리는 빼고 (납작해지고 덮개가 비쳤음)
+        ztop_ = out[..., 2].max(); flat = out.reshape(-1, 3); upz = ~np.repeat(isb, out.shape[1]); mv_ = 0   # 높이 제한 없이 — 대신 아래로 갈수록 허용 거리가 서서히 커짐 (높이에서 뚝 끊으니 뒷머리에 층이 졌음)   # 앞머리는 빼고 (붙이면 관자놀이에 틈이 났음)   # 앞머리는 빼고 (납작해지고 덮개가 비쳤음)
         for k in np.where(upz)[0]:
-            loc, nor, _, dist = bvh.find_nearest(Vector(flat[k]), 0.08 * s)
-            if loc is not None and dist > MAXOFF * s:
-                dv = flat[k] - np.array(loc); flat[k] = np.array(loc) + dv / max(dist, 1e-9) * MAXOFF * s; mv_ += 1
+            loc, nor, _, dist = bvh.find_nearest(Vector(flat[k]), 0.2 * s)
+            lim_ = MAXOFF * s + max(0.0, (cz + 0.01 * s) - flat[k][2]) * 1.0       # 뒤통수 아래로 내려갈수록 1cm 당 1cm 씩 더 허용 (목 쪽으로 끌어당기니 그림자 띠가 졌음)
+            if loc is not None and dist > lim_:
+                dv = flat[k] - np.array(loc); flat[k] = np.array(loc) + dv / max(dist, 1e-9) * lim_; mv_ += 1
         out = flat.reshape(out.shape)
         for _ in range(2): out[:, 1:-1] = out[:, 1:-1] * 0.5 + (out[:, :-2] + out[:, 2:]) * 0.25    # 끌어붙인 뒤 꺾임 펴기
         print(f"  긴머리: 들뜬 점 {mv_}개를 머리 면 {MAXOFF * 1000:.0f}mm 안으로")
