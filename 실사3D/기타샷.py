@@ -1065,7 +1065,8 @@ if ACC:
     OPEN = [0.0]
     def acc_open(t):                                                        # 바람통 펴짐 (m): 4박 동안 펴고 4박 동안 접음
         if t is None: return 0.035
-        bt = (CODE["박초"] if CODE else 0.5); return 0.035 + 0.03 * math.sin(2 * math.pi * t / (8 * bt))
+        bt = (CODE["박초"] if CODE else 0.5); BA = float(opt("--바람통", "0.03"))   # 펴짐 폭(m) — 크면 왼팔이 더 크게 밀고 당김
+        return 0.035 + BA * (1 + math.sin(2 * math.pi * t / (8 * bt) - math.pi / 2))
     def hands(t=None):
         sway(t); op = acc_open(t)
         BEL.scale = ((LB + op) / LB, 1, 1); BB.location = (op, 0, 0); bpy.context.view_layer.update()
