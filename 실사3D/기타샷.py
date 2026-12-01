@@ -878,6 +878,11 @@ def sway(t):
         if LW > 0:
             ang_ = math.radians(float(opt("--쳐다볼각", "30"))) * float(opt("--쳐다볼쪽", "1")) * LW
             rot_world("Neck", mathutils.Quaternion(V((0, 0, 1)), ang_ * 0.45)); rot_world("Head", mathutils.Quaternion(V((0, 0, 1)), ang_ * 0.55))
+THUMB_ANG = math.radians(float(opt("--엄지쓸기", "18"))); THUMB_SIGN = float(opt("--엄지방향", "1"))
+def thumb_sweep(sd, s):
+    """엄지 쓸기: s = -1(바깥: 손가락에서 벌어짐) … +1(안쪽: 검지 쪽) — 손바닥 면 안에서 돌림(굽힘 아님)"""
+    if f"Thumb1.{sd}" not in PB: return
+    rot_world(f"Thumb1.{sd}", mathutils.Quaternion(palm_now(sd), THUMB_SIGN * THUMB_ANG * s))
 def hands(t=None):
     """t=None: 정지 샷. t(초): 오른손은 위아래로 줄을 긁고(초당 STRUM 번 왕복), 왼손은 1초마다 코드를 바꿈"""
     if t is None: sy, sz, ch0, ch1, u = 0.0, 0.0, CHORDS[0], CHORDS[0], 1.0
@@ -901,9 +906,12 @@ def hands(t=None):
                  GD(0.12, -0.62, -0.78), GD(0.0, 0.78, -0.62), 0.38, 0.15, per=rest)
         q = t * NOTE; seq = ("Thumb", "Index", "Middle", "Ring", "Middle", "Index"); fn = seq[int(q) % len(seq)]; ph_ = q - int(q)
         pl = math.sin(math.pi * min(ph_ / 0.35, 1.0)) if ph_ < 0.35 else 0.0          # 튕김: 짧게 손바닥 쪽으로 굽혔다가 돌아옴
-        if pl > 0:
-            if fn == "Thumb": curl("R", 0.0, thumb=PLUCK * 1.2 * pl, only=("Thumb",))
-            else: curl("R", 0.0, only=(fn,), per={fn: PLUCK * pl})
+        # 엄지 (사용자 2026-12-01 '아르페지오에서 엄지는 바깥에서 안쪽으로 줄을 튕겨야'): 손바닥 쪽으로 굽히지 않고,
+        #   평소엔 손가락에서 벌어져(바깥) 베이스 줄 위에 있다가, 칠 때 손바닥 면을 따라 검지 쪽(안쪽)으로 쓸어내려 줄을 튕기고 천천히 돌아감
+        tq = t * NOTE; tph = tq - int(tq); thumb_on = seq[int(tq) % len(seq)] == "Thumb"
+        sw = (-1.0 + 2.0 * min(tph / 0.25, 1.0) ** 1.5) if (thumb_on and tph < 0.25) else (1.0 - 2.0 * min((tph - 0.25) / 0.6, 1.0) if thumb_on else -1.0)
+        thumb_sweep("R", sw)
+        if pl > 0 and fn != "Thumb": curl("R", 0.0, only=(fn,), per={fn: PLUCK * pl})
     else:
         # 스트로크: 손가락을 거의 펴서 줄 위에 살짝 얹고 위아래로 긁음 — 사용자 '오므리지 말고 줄에 살짝 얹은 느낌, 자연스럽게 펴'
         #   기본 = 손 모음 (사용자 2026-12-01 '스트로크는 손을 모아야 됨, 손바닥으로 스트로크는 아닌 듯'): 피크를 쥔 듯 검지를 굽히고 엄지를 그 위에 얹고,
