@@ -1067,6 +1067,8 @@ if ACC:
         if t is None: return 0.035
         bt = (CODE["박초"] if CODE else 0.5); BA = float(opt("--바람통", "0.04"))   # 펴짐 폭(m) — 크면 왼팔이 더 크게 밀고 당김
         return 0.035 + BA * (1 + math.sin(2 * math.pi * t / (8 * bt) - math.pi / 2))
+    ACC_NOTES = sorted(_json.load(open(opt("--악보", ""), encoding="utf-8"))) if "--악보" in a else []   # [시작 박, 끝 박, 음] — 오른손가락이 이대로 건반을 누름
+    ACC_BT = CODE["박초"] if CODE else 0.5
     BEL_KIDS = [(c, c.location.copy()) for c in bpy.data.objects if c.parent == BEL]
     BEL_CO = np.array([v.co[:] for v in me_.vertices])
     def fan(op, th):
@@ -1084,15 +1086,33 @@ if ACC:
         # 오른손: 손바닥이 건반(뒤쪽)을 보고 손가락은 안쪽(인물 왼쪽)·아래로, 손끝이 건반 위 — 영상에선 손가락이 차례로 건반을 누름
         kz = 0.05 + (0.025 * math.sin(2 * math.pi * t / 2.0) if t is not None else 0.0)
         per = {"Index": 0.55, "Middle": 0.55, "Ring": 0.5, "Little": 0.45}
-        if t is not None:
+        if t is not None and ACC_NOTES:
+            # 악보대로 (사용자 2026-12-01 '손가락 움직임도 잘해줘'): 지금 울리는 음마다 그 음에 맞는 손가락이 건반을 누르고 음이 끝날 때까지 누른 채,
+            #   손은 음 높이를 따라 건반 위아래로 옮겨 감(피아노 아코디언은 낮은 음이 위쪽) — 음이 바뀔 때 0.12초 동안 부드럽게
+            b_ = t / ACC_BT; act = [n_ for n_ in ACC_NOTES if n_[0] <= b_ < n_[1]]
+            prev = [n_ for n_ in ACC_NOTES if n_[1] <= b_ + 1e-6]; top = max(act, key=lambda n_: n_[2]) if act else (prev[-1] if prev else ACC_NOTES[0])
+            pz = lambda m_: max(-0.12, min(0.12, 0.10 - (m_ - 64) / 17 * 0.20))
+            kz = pz(top[2])
+            if act and prev:
+                u_ = min(1.0, (b_ - top[0]) * ACC_BT / 0.12); kz = pz(prev[-1][2]) + (kz - pz(prev[-1][2])) * (u_ * u_ * (3 - 2 * u_))
+            FN = ("Index", "Middle", "Ring", "Little")
+            for n_ in act:
+                fn = FN[(n_[2] - top[2] + 7 * 4) // 2 % 4] if n_ is not top else FN[(top[2] // 2) % 3]
+                if n_ is not top and fn == FN[(top[2] // 2) % 3]: fn = "Little"
+                a_ = min(1.0, (b_ - n_[0]) * ACC_BT / 0.06); r_ = min(1.0, (n_[1] - b_) * ACC_BT / 0.08); per[fn] += 0.38 * min(a_, r_)
+        elif t is not None:
             q = t * float(opt("--음", "4")); fn = ("Index", "Middle", "Ring", "Middle", "Index", "Little")[int(q) % 6]; ph_ = q - int(q)
             per[fn] += 0.35 * (math.sin(math.pi * min(ph_ / 0.4, 1.0)) if ph_ < 0.4 else 0.0)
         kb_tip = KB.matrix_world @ V((0.0, -0.016, kz))
         fit_hand("R", kb_tip, kb_tip + V((-0.07, -0.05, 0.05)), AW(-0.45, 0.02, -0.18), V((0.6, 0.35, -0.72)), V((0.25, 0.97, 0.0)), 0.5, 0.25, per=per)
         # 왼손: 손 끈 아래로 베이스 상자 바깥 끝면에 손바닥, 손가락은 앞쪽 단추 줄로
         bx = XB1 + op
+        perL = None
+        if t is not None:                                                   # 왼손: 박마다 베이스 단추(근음)·화음 단추를 손가락으로 번갈아 누름
+            bq = t / ACC_BT; fnL = ("Middle", "Index", "Ring", "Index")[int(bq) % 4]; phL = bq - int(bq)
+            perL = {"Index": 0.6, "Middle": 0.6, "Ring": 0.55, "Little": 0.5}; perL[fnL] += 0.3 * (math.sin(math.pi * min(phL / 0.3, 1.0)) if phL < 0.3 else 0.0)
         fit_hand("L", AW(bx + 0.004, -AD / 2 + 0.02, 0.0), AW(bx + 0.018, 0.035, 0.03), AW(bx + 0.35, 0.08, -0.15),
-                 V((-0.1, -0.8, -0.55)), V((-1.0, 0.0, 0.0)), 0.6, 0.2)
+                 V((-0.1, -0.8, -0.55)), V((-1.0, 0.0, 0.0)), 0.6, 0.2, per=perL)
     def strap(pts, nm, w=0.032):
         cp = []
         for i in range(len(pts) - 1):

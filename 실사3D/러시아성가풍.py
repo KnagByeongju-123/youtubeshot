@@ -62,6 +62,7 @@ def guitar(m, dur, vol, bright=0.42):
     y = ks(hz(m), dur + 0.05, bright, 0.998); t = np.arange(len(y)) / SR; return y * env(t, dur + 0.05, 0.016 if m < 57 else 0.006, 0.2) * vol
 def bell(m, dur, vol):                                                      # 기타로 치는 종소리: 낮은 음 + 12프렛 하모닉(맑은 옥타브 위)
     return guitar(m, dur, vol * 0.8, 0.35) + 0.45 * guitar(m + 12, dur, vol * 0.6, 0.25)
+SCORE = []                                                                  # 아코디언 가락 음표 [시작 박, 끝 박, 음] (기타샷.py --악보: 손가락이 이대로 누름)
 for b, (cn, mel, kind) in enumerate(BARS):
     t0 = 0.6 + b * BAR; ch = CH[cn]; last = b == len(BARS) - 1; low = ch[0] + (12 if ch[0] < 40 else 0)
     # 아코디언 = 성가대처럼 바닥에 '이손'(으뜸음 A 를 끝없이 지속) + 화음을 숨 쉬듯 길게
@@ -82,8 +83,8 @@ for b, (cn, mel, kind) in enumerate(BARS):
     t = t0
     for m, d in mel:                                                        # 가락 = 아코디언(성가 선창), B·끝은 3도 아래 둘째 목소리
         dd = (d * E + 4.0) if last else d * E + 0.06
-        put(bayan(m, dd, 0.30, 0.55), t, -0.15)
-        if kind in ("B", "end"): put(bayan(third_below(m), dd, 0.16, 0.5), t + 0.01, -0.15)
+        put(bayan(m, dd, 0.30, 0.55), t, -0.15); SCORE.append([round(t / BT, 3), round((t + d * E) / BT, 3), m])
+        if kind in ("B", "end"): put(bayan(third_below(m), dd, 0.16, 0.5), t + 0.01, -0.15); SCORE.append([round(t / BT, 3), round((t + d * E) / BT, 3), third_below(m)])
         t += d * E
 mix = np.stack([L, R], 1); rev = np.zeros_like(mix)
 _b, _a = butter(2, 2200 / (SR / 2)); wet = lfilter(_b, _a, mix, axis=0); _r = np.random.default_rng(5)
@@ -99,4 +100,5 @@ if "--코드기록" in a:
     json.dump({"빠르기": BPM, "박초": BT, "길이초": round(DUR, 3), "아르페지오_초당": round(1 / E, 3),
                "코드": [{"시작초": round(0.6 + b * BAR, 3), "코드": c} for b, (c, _, _) in enumerate(BARS)]},
               open(a[a.index("--코드기록") + 1], "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+if "--악보기록" in a: json.dump(SCORE, open(a[a.index("--악보기록") + 1], "w", encoding="utf-8"))
 print("→", out, f"({DUR:.1f}초, {BPM} BPM, {len(BARS)}마디)")
