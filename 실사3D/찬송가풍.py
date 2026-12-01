@@ -1,0 +1,65 @@
+"""찬송가 느낌의 기타 연주곡 (직접 지은 오리지널, 사용자 2026-12-01 '찬송가 같은 느낌의 연주곡, 스테인드글라스 성당에서 연주')
+   통기타 한 대(손가락 연주): 4/4, 다장조(C), 80 BPM — 느리고 경건한 4성부 찬송가처럼 한 음 한 음 또박또박, 마지막은 '아멘' 마침(F→C)
+   짜임: 전주 2 → 1절(아르페지오 반주 + 가락) 16 → 2절(화음을 천천히 굴려 치는 합창 느낌 + 가락) 8 → 아멘 2 (28마디 ≈ 84초)
+   화음: C G7 Am G7 | C F G7 C, F C Dm G7 | Am F G7 C  (기타샷.py 손 모양 표에 있는 화음만)
+   사용: python 실사3D/찬송가풍.py <결과.mp3> [--박자 80] [--코드기록 <json>](기타샷.py --코드표 용)"""
+import sys, os, subprocess, wave, json
+import numpy as np
+from scipy.signal import lfilter
+a = sys.argv[1:]; out = a[0]
+def opt(k, d): return float(a[a.index(k) + 1]) if k in a else d
+BPM = opt("--박자", 80); BT = 60 / BPM; E = BT / 2; BAR = 4 * BT; SR = 44100; rng = np.random.default_rng(1225)
+hz = lambda m: 440 * 2 ** ((m - 69) / 12)
+def env(t, dur, att, rel):
+    return (0.5 - 0.5 * np.cos(np.pi * np.clip(t / att, 0, 1))) * (0.5 - 0.5 * np.cos(np.pi * np.clip((dur - t) / rel, 0, 1)))
+def ks(f, dur, bright=0.5, damp=0.996):
+    n = int(dur * SR); N = max(2, int(SR / f)); exc = np.zeros(n); b = rng.uniform(-1, 1, N); k = max(1, int(round((1 - bright) * 6)))
+    exc[:N] = np.convolve(b, np.ones(k) / k, "same"); aa = np.zeros(N + 2); aa[0], aa[N], aa[N + 1] = 1, -0.5 * damp, -0.5 * damp
+    y = lfilter([1.0], aa, exc); return y / (np.abs(y).max() + 1e-9)
+def guitar(m, dur, vol, bright=0.45, vib=0.0, damp=0.997):
+    y = ks(hz(m), dur + 0.05, bright, damp); t = np.arange(len(y)) / SR
+    if vib:
+        r = 2 ** (vib * np.clip((t - 0.35) / 0.5, 0, 1) * np.sin(2 * np.pi * 4.6 * t) / 12); pos = np.clip(np.cumsum(r) - r[0], 0, len(y) - 1); y = np.interp(pos, np.arange(len(y)), y)
+    return y * env(t, dur + 0.05, 0.002, 0.12) * vol
+CH = {"C": [48, 55, 60, 64, 67], "F": [41, 48, 53, 57, 60], "G7": [43, 50, 55, 59, 65], "Am": [45, 52, 57, 60, 64],
+      "Dm": [38, 50, 57, 62, 65], "E7": [40, 47, 52, 56, 62]}
+# 가락: (음, 길이: 8분음표 단위, 한 마디 = 8) — 찬송가처럼 4분·2분음표 위주, 차례로 오르내림
+A_ = [("C", [(76, 4), (76, 2), (77, 2)]), ("G7", [(79, 4), (77, 2), (76, 2)]), ("Am", [(76, 4), (74, 2), (72, 2)]), ("G7", [(74, 8)]),
+      ("C", [(76, 4), (76, 2), (77, 2)]), ("F", [(81, 4), (79, 2), (77, 2)]), ("G7", [(76, 4), (74, 4)]), ("C", [(72, 8)])]
+B_ = [("F", [(77, 4), (77, 2), (79, 2)]), ("C", [(79, 4), (76, 4)]), ("Dm", [(77, 4), (74, 2), (77, 2)]), ("G7", [(79, 8)]),
+      ("Am", [(81, 4), (79, 2), (76, 2)]), ("F", [(77, 4), (76, 2), (74, 2)]), ("G7", [(74, 4), (71, 4)]), ("C", [(72, 8)])]
+INTRO = [("C", []), ("G7", [])]; AMEN = [("F", [(77, 8)]), ("C", [(76, 8)])]
+SONG = ([(c, m, "arp") for c, m in INTRO] + [(c, m, "arp") for c, m in A_] + [(c, m, "arp") for c, m in B_]
+        + [(c, m, "hymn") for c, m in A_] + [(c, m, "end") for c, m in AMEN])
+DUR = len(SONG) * BAR + 5.0; N = int(DUR * SR); L = np.zeros(N); R = np.zeros(N)
+def put(sig, t, pan=0.0):
+    i = int(t * SR)
+    if i >= N: return
+    n = min(len(sig), N - i); L[i:i + n] += sig[:n] * (1 - pan); R[i:i + n] += sig[:n] * (1 + pan)
+ARP = [0, 2, 3, 4, 1, 2, 3, 4]                                              # 8분음표마다: 베이스-3도-위-맨위, 5도 베이스-3도-위-맨위
+for b, (cn, mel, kind) in enumerate(SONG):
+    t0 = b * BAR; ch = CH[cn]; last = b == len(SONG) - 1; hum = lambda: 0.006 * rng.random()
+    if kind == "arp":
+        for k, ix in enumerate(ARP): put(guitar(ch[min(ix, len(ch) - 1)], E * 3.0, 0.28 if ix <= 1 else 0.14, 0.40), t0 + k * E + hum(), -0.2)
+    else:                                                                    # 합창처럼: 박마다 화음을 아래→위로 천천히 굴려 침(오르간 대신 기타로), 아멘은 마디 전체를 길게
+        beats = (0,) if kind == "end" else (0, 1, 2, 3)
+        for bt in beats:
+            dd = (BAR * (2.2 if last else 1.0)) if kind == "end" else BT * 1.3
+            for j, m in enumerate(ch): put(guitar(m, dd, (0.20 if j == 0 else 0.12) * (1.0 if bt in (0, 2) else 0.8), 0.42), t0 + bt * BT + j * 0.035 + hum(), -0.2)
+    t = t0
+    for m, d in mel:                                                         # 가락: 높은 줄, 긴 음은 은은한 비브라토
+        dd = (d * E + 3.5) if last else d * E + 0.08
+        put(guitar(m, dd, 0.42 if kind != "hymn" else 0.46, 0.6, vib=0.18 if d >= 4 else 0.0), t + 0.004, 0.15); t += d * E
+mix = np.stack([L, R], 1); rev = np.zeros_like(mix)
+for dl, g in ((0.031, 0.26), (0.057, 0.22), (0.089, 0.19), (0.137, 0.16), (0.211, 0.13), (0.32, 0.10), (0.47, 0.08), (0.66, 0.06), (0.9, 0.045), (1.2, 0.03)):   # 성당 같은 긴 울림
+    k = int(dl * SR); rev[k:] += mix[:-k] * g
+mix = mix + rev; mix[:int(0.02 * SR)] *= np.linspace(0, 1, int(0.02 * SR))[:, None]; fo = int(3.5 * SR); mix[-fo:] *= np.linspace(1, 0, fo)[:, None]
+mix /= np.abs(mix).max() / 0.88; wp = out[:-4] + ".wav"
+with wave.open(wp, "wb") as w:
+    w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes((mix * 32767).astype(np.int16).tobytes())
+if out.endswith(".mp3"): subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", wp, "-b:a", "192k", out], check=True); os.remove(wp)
+if "--코드기록" in a:
+    json.dump({"빠르기": BPM, "박초": BT, "길이초": round(DUR, 3), "아르페지오_초당": round(1 / E, 3),
+               "코드": [{"시작초": round(b * BAR, 3), "코드": c} for b, (c, _, _) in enumerate(SONG)]},
+              open(a[a.index("--코드기록") + 1], "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+print("→", out, f"({DUR:.1f}초, {BPM:.0f} BPM, {len(SONG)}마디)")
