@@ -66,6 +66,9 @@ nt.links.new(ec.outputs[0], bc.inputs[0]); nt.links.new(el.outputs[0], bl.inputs
 nt.links.new(lp.outputs["Is Camera Ray"], mix.inputs[0]); nt.links.new(bl.outputs[0], mix.inputs[1]); nt.links.new(bc.outputs[0], mix.inputs[2]); nt.links.new(mix.outputs[0], out_.inputs[0])
 bpy.ops.import_scene.gltf(filepath=os.path.abspath(glb))
 objs = list(sc.objects); arm = next(o for o in objs if o.type == "ARMATURE")
+# 피부 실감: 여자아나운서1·4 는 항상 적용(사용자 결정 2026-12-01 '메인에 피부실감 아나운서1,4 에 항상 적용', 끄는 옵션 없음) — 다른 모델은 피부실감.py 의 AUTO_MODELS 밖이라 원래 피부 — 실사3D/피부실감.py
+_ns = {}; exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "피부실감.py"), encoding="utf-8").read().split("# ---- " + "시험 촬영")[0], _ns)
+_ns["apply_all"](os.path.abspath(glb), mats={m for o in objs if o.type == "MESH" for m in o.data.materials if m})
 for o in objs:
     if o.name.startswith("Icosphere"): o.hide_render = True
 roots = [o for o in objs if o.parent is None]
