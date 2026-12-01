@@ -1022,7 +1022,7 @@ if ACC:
     cube("상자테", (XT1 - 0.004, 0, 0), (0.008, AD + 0.004, AH + 0.004), M_ABLK, bev=0.002)
     # 건반: 상자 앞면(-y)에 세로로 흰 건반 24개, 검은 건반은 피아노 차례(2·3 묶음). 건반은 x 방향으로 길고, 바깥(인물 오른쪽)으로 18° 돌려 앞·바깥을 봄
     KB = bpy.data.objects.new("건반판", None); sc.collection.objects.link(KB); KB.parent = A
-    KB.location = ((XT0 + XT1) / 2 - 0.006, -AD / 2, 0.0); KB.rotation_euler = (0, 0, math.radians(-18))
+    KB.location = ((XT0 + XT1) / 2 - 0.006, -AD / 2, 0.0); KB.rotation_euler = (0, 0, math.radians(-float(opt("--건반각", "18"))))   # 건반 면이 앞에서 바깥(인물 오른쪽)으로 돌아간 각
     NW = 24; KW = (AH - 0.03) / NW
     cube("건반바닥", (0, 0.004, 0), (0.088, 0.012, AH - 0.01), M_ABLK, par=KB, bev=0.002)
     for k in range(NW):
