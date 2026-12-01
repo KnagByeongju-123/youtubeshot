@@ -24,6 +24,7 @@ if "--조명" in a and a[a.index("--조명") + 1] == "기본무대":
         if k_ not in a: a += [k_] + ([v_] if v_ is not None else [])
 W_, H_ = (int(x) for x in opt("--크기", "1080x1440").split("x")); SPP = int(opt("--샘플", "48")); HEIGHT = float(opt("--키", "1.62"))
 SHOTS = opt("--샷", "전신,상반신").split(",")
+OUTP = "스케이트보드" if opt("--악기", "기타") == "스케이트보드" else "기타"   # 결과 파일 이름 앞부분 (사용자 2026-12-01 "스케이트보드샷으로 저장해야" — 다른 악기는 예전대로 기타_ : 그 이름을 쓰는 작업이 있음)
 # ── 장면 ──
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene; sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = SPP; sc.cycles.use_denoising = True
@@ -1913,7 +1914,7 @@ for shot in SHOTS:
     elif shot == "옆":                                            # 인물 왼쪽 앞 45° 에서 (기타·팔이 몸을 뚫는지 확인)
         cam.data.lens = 50; cam.location = (1.7, -1.7, 1.25); tgt = V((0.0, 0, 1.05))
     elif shot.startswith("영화"):                                    # 영화식 카메라의 그 초 장면 (확인용)
-        l_, t_, ln_, fs_ = film_cam(float(shot[2:])); apply_cam(l_ + OFF_, t_ + OFF_, ln_, fs_); sc.render.filepath = os.path.join(os.path.abspath(folder), f"기타_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", shot); continue
+        l_, t_, ln_, fs_ = film_cam(float(shot[2:])); apply_cam(l_ + OFF_, t_ + OFF_, ln_, fs_); sc.render.filepath = os.path.join(os.path.abspath(folder), f"{OUTP}_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", shot); continue
     elif shot.startswith("오르빗"):                                   # 오르빗 한 장 (오르빗30 = 30° 돈 자리)
         an = math.radians(float(shot[3:] or 0)); cam.data.lens = 40; cam.location = (3.4 * math.sin(an), -3.4 * math.cos(an), 1.35); tgt = V((0, 0, 0.98))
     elif shot in ("앉음", "앉음옆"):                                  # 앉은 전신 (벤치까지) — 앞 / 왼쪽 앞 40°
@@ -1945,7 +1946,7 @@ for shot in SHOTS:
                 if o_.name.startswith("바퀴"):
                     for f_ in (-1, 0, 1): o_.delta_rotation_euler = (0, 0, f_ * spd / 0.028); o_.keyframe_insert("delta_rotation_euler", frame=f_)
         sc.frame_set(0); sc.render.use_motion_blur = True; sc.render.motion_blur_shutter = float(opt("--셔터", "0.5"))
-        sc.render.filepath = os.path.join(os.path.abspath(folder), f"기타_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", sc.render.filepath)
+        sc.render.filepath = os.path.join(os.path.abspath(folder), f"{OUTP}_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", sc.render.filepath)
         sc.render.use_motion_blur = False; cam.rotation_mode = "XYZ"; continue
     elif shot in ("보드", "보드옆"):                                  # 스케이트보드: 가는 쪽 앞에서 낮게 올려다봄(역동적) / 정면 낮게
         cam.data.lens = 35 if shot == "보드" else 45; cam.location = (2.7, -1.35, 0.45) if shot == "보드" else (0.15, -3.3, 0.45); tgt = V((0.0, 0, 0.8))
@@ -1967,4 +1968,4 @@ for shot in SHOTS:
         cam.rotation_euler = (tgt - cam.location).to_track_quat("-Z", "Y").to_euler()   # 머리가 잘리지 않게 조금 위를 봄
     if "--조리개" in a:                                                 # 정지 샷도 얼굴에 초점, 배경 흐림
         cam.data.dof.use_dof = True; cam.data.dof.focus_distance = (W("Head") + V((0, -0.06, 0.08)) - cam.location).length; cam.data.dof.aperture_fstop = float(opt("--조리개", "2.8"))
-    sc.render.filepath = os.path.join(os.path.abspath(folder), f"기타_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", sc.render.filepath)
+    sc.render.filepath = os.path.join(os.path.abspath(folder), f"{OUTP}_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", sc.render.filepath)
