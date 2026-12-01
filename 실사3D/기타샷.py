@@ -308,9 +308,10 @@ bpy.context.view_layer.update()
 zs = [(o.matrix_world @ V(c)).z for o in objs if o.type == "MESH" and not o.name.startswith("Icosphere") for c in o.bound_box]   # 숨은 공(Icosphere)은 빼고 — 여자아나운서2 는 공이 사람보다 커서 키가 잘못 맞춰졌음
 for r in roots: r.location.z -= min(zs)
 # 가닥 머리(사용자 2026-12-01 '2번은 머리카락을 덧붙여 어깨까지'): <인물>.긴머리.json 이 있는 GLB 만 — 실사3D/긴머리.py
+HAIR_OB = None
 if "--긴머리끔" not in a:
     _hs = {}; exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "긴머리.py"), encoding="utf-8").read(), _hs)
-    _hs["add_long_hair"](os.path.abspath(glb), [o for o in objs if o.type == "MESH" and not o.name.startswith("Icosphere")], arm)
+    HAIR_OB = _hs["add_long_hair"](os.path.abspath(glb), [o for o in objs if o.type == "MESH" and not o.name.startswith("Icosphere")], arm)
 bpy.context.view_layer.update()
 def area(name, loc, power, size, aim=(0, 0, 1.1), color=(1, 1, 1)):
     L = bpy.data.objects.new(name, bpy.data.lights.new(name, "AREA")); L.data.energy = power; L.data.size = size; L.data.color = color; sc.collection.objects.link(L)
@@ -1722,7 +1723,7 @@ if VIDEO:                                                          # 장마다 �
         cam.data.lens = float(opt("--렌즈", "58")); cam.location = (0.16, -float(opt("--카메라뒤", "2.45")), float(opt("--카메라높이", "1.2"))); cam.rotation_euler = (V((0.16, 0, float(opt("--카메라봄", "1.08")))) - cam.location).to_track_quat("-Z", "Y").to_euler()
     bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE"); CAMB = cam.location.copy()
     for i in ([int(x) for x in opt("--장목록", "").split(",")] if "--장목록" in a else range(i0, min(i1, N))):   # --장목록 12,40,…: 그 장들만 (확인용)
-        off_ = body_move(i / FPS); offc_ = off_ * float(opt("--카메라따라", "0.6")); hands(i / FPS); face(i / FPS); bg(i / FPS); DECO and DECO.update(i / FPS); bpy.context.view_layer.update()
+        off_ = body_move(i / FPS); offc_ = off_ * float(opt("--카메라따라", "0.6")); hands(i / FPS); face(i / FPS); bg(i / FPS); DECO and DECO.update(i / FPS); bpy.context.view_layer.update(); HAIR_OB and _hs["hair_wind"](HAIR_OB, i / FPS, float(opt("--머리바람", "0")) if "--머리바람" in a else None)   # 가닥 머리 바람 (--머리바람 m, 0 = 끔)
         if opt("--구도", "") == "오르빗드론": l_, t_, ln_, fs_ = orbit_cam(i / FPS); apply_cam(l_ + offc_, t_ + off_, ln_, fs_)
         if opt("--구도", "") == "상체": l_, t_, ln_, fs_ = upper_cam(i / FPS); apply_cam(l_ + offc_, t_ + off_, ln_, fs_)   # 카메라는 덜 따라가고(걸음이 보이게) 보는 곳은 인물
         if opt("--구도", "") == "영화": l_, t_, ln_, fs_ = film_cam(i / FPS); fo_ = off_ if (l_ - t_).length < 2.2 else offc_; apply_cam(l_ + fo_, t_ + fo_, ln_, fs_)   # 가까운 샷은 인물을 그대로 따라감(걸어오는 인물에 카메라가 묻혔음), 먼 샷만 덜 따라가 걸음이 보이게

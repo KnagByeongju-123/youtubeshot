@@ -44,6 +44,8 @@ def add_long_hair(glb, objs, arm, cfg=None, seed=3):
     V = np.array([mw @ v.co for v in me.vertices]); polys = [tuple(p.vertices) for p in me.polygons]
     mats = [m.name if m else "" for m in body.data.materials]
     head_vi = sorted({i for p in me.polygons if mats[p.material_index].endswith("_head") for i in p.vertices})
+    if not head_vi:                                                        # 한 덩어리 메시(여자아나운서4-1): 맨 위 12% 점 = 머리 (glb_머리줄이기.py 로 머리카락을 두피에 붙인 모델)
+        zz = V[:, 2]; head_vi = list(np.where(zz > zz.max() - 0.12 * (zz.max() - zz.min()))[0])
     bvh = BVHTree.FromPolygons([Vector(x) for x in V], polys); ev.to_mesh_clear()
     zmin = V[:, 2].min(); Hgt = V[:, 2].max() - zmin; s = Hgt / cfg.get("원래키", 1.727)
     Hd = V[head_vi]
@@ -81,9 +83,10 @@ def add_long_hair(glb, objs, arm, cfg=None, seed=3):
     # 끝 높이 (원래 키 기준 → 지금 크기)
     eb, es = cfg.get("뒤끝", 1.40), cfg.get("옆끝", 1.43)
     zend = zmin + (eb * (1 - np.abs(np.sin(ph))) + es * np.abs(np.sin(ph))) * s + rng.normal(0, 0.012, n) * s
-    NS, ds = 90, 0.006 * s
+    NS, ds = int(cfg.get("걸음", 90)), 0.006 * s                           # 걸음 수 × 6mm = 가닥 최대 길이 (긴 머리는 더 많이)
     path = np.zeros((NS + 1, n, 3)); path[0] = P; alive = np.ones(n, bool)
     g = np.array([0, 0, -1.0])
+    STOP_SH = bool(cfg.get("어깨멈춤", True))
     for t in range(NS):
         gw = np.where(fr & (np.abs(P[:, 0] - cx) < side_start + rx * 0.5), 0.04, 0.25)[:, None]   # 앞쪽 가닥은 옆으로 충분히 간 뒤 떨어짐
         D = D * (1 - gw) + g * gw; D /= np.linalg.norm(D, axis=1, keepdims=True)
@@ -102,7 +105,7 @@ def add_long_hair(glb, objs, arm, cfg=None, seed=3):
             if inside or dist < off + lay[i] * 0.5:
                 nn = np.array(nor)
                 Pn[i] = np.array(loc) + nn * (off + lay[i] * 0.5)
-                if nn[2] > 0.55 and abs(Pn[i][0] - cx) > rx * 0.9: alive[i] = False        # 옆: 어깨 위에 얹힘 → 멈춤
+                if STOP_SH and nn[2] > 0.55 and abs(Pn[i][0] - cx) > rx * 0.9: alive[i] = False        # 옆: 어깨 위에 얹힘 → 멈춤 (긴 머리는 cfg 어깨멈춤 false → 어깨를 타고 앞·뒤로 흘러내림)
         D = np.where(alive[:, None], (Pn - P) / np.maximum(np.linalg.norm(Pn - P, axis=1, keepdims=True), 1e-9), D)
         alive &= Pn[:, 2] > zend
         P = np.where(alive[:, None] | (Pn[:, 2] <= zend)[:, None], Pn, P)
@@ -122,7 +125,7 @@ def add_long_hair(glb, objs, arm, cfg=None, seed=3):
     hc = bpy.data.hair_curves.new("LongHair"); hc.add_curves([NP] * n)
     hc.position_data.foreach_set("vector", out.reshape(-1).astype(np.float32))
     rad = hc.attributes.get("radius") or hc.attributes.new("radius", "FLOAT", "POINT")
-    rr = (np.linspace(1.0, 0.25, NP)[None, :] * 0.00036 * s * rng.uniform(0.8, 1.2, (n, 1))).reshape(-1)
+    rr = (np.linspace(1.0, 0.25, NP)[None, :] * 0.00036 * float(cfg.get("굵기", 1.0)) * s * rng.uniform(0.8, 1.2, (n, 1))).reshape(-1)
     rad.data.foreach_set("value", rr.astype(np.float32))
     ob = bpy.data.objects.new("LongHair", hc); bpy.context.scene.collection.objects.link(ob)
     hc.materials.append(_hair_mat(cfg))
@@ -132,4 +135,35 @@ def add_long_hair(glb, objs, arm, cfg=None, seed=3):
         ob.parent = arm; ob.parent_type = "BONE"; ob.parent_bone = hb
         bpy.context.view_layer.update(); ob.matrix_world = Matrix.Identity(4)
     print(f"  긴머리: 가닥 {n}개 (뿌리→끝 {NP}점), 머리뼈 {hb}")
+    print("  긴머리 끝 높이(10·50·90%):", np.percentile(out[:, -1, 2], [10, 50, 90]).round(3), "목표", round(float(zmin + cfg.get("뒤끝", 1.40) * s), 3), "몸 바닥", round(float(zmin), 3))
+    # 바람(사용자 2026-12-01 '바람에 날릴 수 있게'): 쉼 자세 점·가닥별 흔들림 값을 기억 → hair_wind(ob, t) 로 장마다 움직임
+    outw = np.stack([np.sin(ph), np.cos(ph), np.zeros(n)], 1)                # 가닥 뿌리의 바깥 방향(옆·뒤)
+    _WIND[ob.name] = dict(base=out.astype(np.float32), NP=NP, n=n, s=s, outw=outw, ph1=rng.uniform(0, 6.28, n), ph2=rng.uniform(0, 6.28, n),
+                          f=rng.uniform(0.7, 1.3, n), amp=rng.uniform(0.75, 1.25, n), cfg=cfg)
     return ob
+
+
+_WIND = {}
+
+
+def hair_wind(ob, t, amt=None, wind_dir=None):
+    """장마다 머리카락을 바람에 날림 — 끝으로 갈수록 크게, 가닥마다 다른 박자로 펄럭, 9초마다 센 바람(돌풍).
+       amt: 끝이 밀리는 정도(m, 기본 cfg '바람' 또는 0.10). wind_dir: 세상 좌표 바람 방향(앞 -Y → 뒤 +Y 로 불면 (0,1,0))"""
+    W_ = _WIND.get(ob.name)
+    if not W_: return
+    cfg = W_["cfg"]; amt = float(cfg.get("바람", 0.10) if amt is None else amt)
+    if amt <= 0: return
+    n, NP, s = W_["n"], W_["NP"], W_["s"]
+    wd = np.array(wind_dir if wind_dir is not None else cfg.get("바람방향", [0.45, 1.0, 0.12]), float); wd /= np.linalg.norm(wd)
+    gust = 0.55 + 0.25 * math.sin(2 * math.pi * t / 4.3) + 0.35 * max(0.0, math.sin(2 * math.pi * t / 9.0)) ** 3
+    w = (np.linspace(0, 1, NP) ** 1.6)[None, :, None]
+    dirv = wd[None, :] * 0.7 + W_["outw"] * 0.5; dirv /= np.linalg.norm(dirv, axis=1, keepdims=True)                 # 바람 + 가닥이 난 쪽 바깥 (앞 가닥이 몸을 뚫고 뒤로 가지 않게)
+    perp = np.cross(dirv, np.array([0, 0, 1.0])); perp /= np.maximum(np.linalg.norm(perp, axis=1, keepdims=True), 1e-6)
+    k = np.linspace(0, 1, NP)[None, :]
+    fl1 = np.sin(2 * math.pi * 1.1 * W_["f"][:, None] * t + W_["ph1"][:, None] - 3.0 * k)                            # 끝으로 갈수록 늦게 따라오는 펄럭임
+    fl2 = np.sin(2 * math.pi * 2.3 * W_["f"][:, None] * t + W_["ph2"][:, None] - 5.0 * k)
+    mag = amt * s * W_["amp"][:, None] * gust
+    disp = (dirv[:, None, :] * (0.75 + 0.25 * fl1)[:, :, None] + perp[:, None, :] * (0.30 * fl2)[:, :, None] + np.array([0, 0, 0.18 * gust])[None, None, :]) * (mag[:, :, None] * w)
+    Rinv = np.array(ob.matrix_world.to_3x3().inverted())
+    pos = W_["base"].reshape(n, NP, 3) + (disp @ Rinv.T)
+    ob.data.position_data.foreach_set("vector", pos.reshape(-1).astype(np.float32)); ob.data.update_tag()
