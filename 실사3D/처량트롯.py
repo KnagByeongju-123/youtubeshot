@@ -3,13 +3,14 @@
    기타1(왼쪽) = 사이 가락(아코디언이 길게 끄는 마디 뒤 반에 대답하는 내림 가락) + B 에서 떨어 치기(트레몰로) 가락
    기타2(오른쪽) = 쿵(근음·5도)·짝(엇박 화음), 아코디언(가운데) = 전주·A 가락, B 에선 긴 화음
    짜임: 전주 4 → A 8 → A' 8 → B(기타 떨어 치기) 8 → A'(아코디언+기타 함께) 8 → 맺음 2
-   사용: python 실사3D/처량트롯.py <결과.mp3> [--박자 96] [--기타만(아코디언 없이 기타 듀엣: 아코디언 가락을 기타1이 맡음)] [--코드기록 <폴더>(기타 손 모양용 코드표: 처량_반주.json·처량_가락.json)]"""
+   사용: python 실사3D/처량트롯.py <결과.mp3> [--박자 96] [--듀오(기타 1 반주 + 아코디언 가락, 2026-12-01)] [--기타만(아코디언 없이 기타 듀엣: 아코디언 가락을 기타1이 맡음)] [--코드기록 <폴더>(기타 손 모양용 코드표: 처량_반주.json·처량_가락.json)]"""
 import sys, os, subprocess, wave
 import numpy as np
 from scipy.signal import lfilter
 a = sys.argv[1:]; out = a[0]
 def opt(k, d): return float(a[a.index(k) + 1]) if k in a else d
-BPM = opt("--박자", 96); GONLY = "--기타만" in a; BT = 60 / BPM; E = BT / 2; BAR = 2 * BT; SR = 44100; rng = np.random.default_rng(11)
+# 듀오: 기타(왼쪽 4번) 쿵짝 반주 + 아코디언(오른쪽 1번) 가락 전부
+BPM = opt("--박자", 96); GONLY = "--기타만" in a; DUO = "--듀오" in a; GP, AP = (-0.45, 0.4) if DUO else (0.45, 0.0); BT = 60 / BPM; E = BT / 2; BAR = 2 * BT; SR = 44100; rng = np.random.default_rng(11)
 hz = lambda m: 440 * 2 ** ((m - 69) / 12)
 def env(t, dur, att, rel):
     return (0.5 - 0.5 * np.cos(np.pi * np.clip(t / att, 0, 1))) * (0.5 - 0.5 * np.cos(np.pi * np.clip((dur - t) / rel, 0, 1)))
@@ -25,14 +26,17 @@ def accordion(m, dur, vol, bright=0.7, bend=True):
     return s * env(t, dur, 0.04, 0.1) * vol / 3
 def ks(f, dur, bright=0.5, damp=0.996):
     n = int(dur * SR); N = max(2, int(SR / f)); exc = np.zeros(n); b = rng.uniform(-1, 1, N); k = max(1, int(round((1 - bright) * 6)))
-    exc[:N] = np.convolve(b, np.ones(k) / k, "same"); aa = np.zeros(N + 2); aa[0], aa[N], aa[N + 1] = 1, -0.5 * damp, -0.5 * damp
+    exc[:N] = np.convolve(b, np.ones(k) / k, "same")
+    if f < 330:                                                           # 낮은 음: 튕김 소음을 걸러 '틱틱' 소리 없앰 (사용자 2026-12-01)
+        pole = 0.55 + 0.35 * (1 - f / 330); exc[:N] = lfilter([1 - pole], [1, -pole], lfilter([1 - pole], [1, -pole], exc[:N])); exc[:N] /= np.abs(exc[:N]).max() + 1e-9
+    aa = np.zeros(N + 2); aa[0], aa[N], aa[N + 1] = 1, -0.5 * damp, -0.5 * damp
     y = lfilter([1.0], aa, exc); return y / (np.abs(y).max() + 1e-9)
 def guitar(m, dur, vol, bright=0.5, vib=0.0, slide=False):
     y = ks(hz(m) * (2 ** (-1 / 12) if slide else 1), dur + 0.05, bright); t = np.arange(len(y)) / SR
     st = (np.clip(t / 0.08, 0, 1) if slide else 0) + vib * np.clip((t - 0.2) / 0.3, 0, 1) * np.sin(2 * np.pi * 5.3 * t)   # 미끄러져 올라감·떨림
     if slide or vib:
         r = 2 ** (np.asarray(st) / 12) * np.ones(len(y)); pos = np.clip(np.cumsum(r) - r[0], 0, len(y) - 1); y = np.interp(pos, np.arange(len(y)), y)
-    return y * env(t, dur + 0.05, 0.002, 0.07) * vol
+    return y * env(t, dur + 0.05, 0.014 if m < 57 else 0.002, 0.07) * vol
 def tremolo(m, dur, vol):                                                 # 떨어 치기: 16분음표마다 다시 튕김, 세기를 조금씩 다르게
     n = int(dur * SR) + int(0.3 * SR); y = np.zeros(n); step = E / 2; k = 0
     while k * step < dur - 0.02:
@@ -59,30 +63,30 @@ for b, (cn, mel, inst) in enumerate(SONG):
     t0 = b * BAR; root, fifth, ch = CH[cn]; last = b == len(SONG) - 1
     if not last:                                                          # 기타2: 쿵(근음·5도) 짝(엇박 화음) — 오른쪽
         for k, bn in enumerate((root, fifth)):
-            put(guitar(bn, BT * 0.95, 0.40, 0.32), t0 + k * BT, 0.45)
-            for j, m in enumerate(ch): put(guitar(m, E * 0.8, 0.12, 0.5), t0 + k * BT + E + j * 0.012, 0.45)
+            put(guitar(bn, BT * 0.95, 0.40, 0.32), t0 + k * BT, GP)
+            for j, m in enumerate(ch): put(guitar(m, E * 0.8, 0.12, 0.5), t0 + k * BT + E + j * 0.012, GP)
     if inst == "g":                                                       # B: 아코디언은 긴 화음(가운데), 기타1 떨어 치기 가락(왼쪽)
-        if not GONLY:
+        if not GONLY and not DUO:
             for m in ch[:3]: put(accordion(m, BAR * 0.98, 0.055, 0.5, bend=False), t0, 0.0)
     t = t0
     for m, d in mel:
         dd = (d * E + 3.0) if last else d * E + 0.06
-        if inst in ("a", "ag") and not GONLY: put(accordion(m, dd, 0.27), t, 0.0)
+        if (inst in ("a", "ag") or DUO) and not GONLY: put(accordion(m, dd, 0.27), t, AP)
         if inst in ("a", "ag") and GONLY:                                  # 기타 듀엣: 기타1이 가락 (긴 음은 떨어 치기, 짧은 음은 떨림·미끄럼)
             if d >= 3: put(tremolo(m - 12, dd, 0.22), t, -0.45)
             else: put(guitar(m - 12, dd, 0.34, 0.62, vib=0.3, slide=d >= 2), t, -0.45)
-        if inst == "ag" and not GONLY: put(guitar(m - 12, dd, 0.16, 0.55, vib=0.3, slide=d >= 2), t + 0.012, -0.45)
-        if inst == "g":
+        if inst == "ag" and not GONLY and not DUO: put(guitar(m - 12, dd, 0.16, 0.55, vib=0.3, slide=d >= 2), t + 0.012, -0.45)
+        if inst == "g" and not DUO:
             if d >= 2: put(tremolo(m - 12, dd, 0.20), t, -0.45)
             else: put(guitar(m - 12, dd, 0.3, 0.6, vib=0.2), t, -0.45)
         t += d * E
-    if inst in ("a",) and len(mel) == 1 and b >= 4 and not GONLY:                       # 아코디언이 한 마디를 길게 끄는 곳: 기타1이 뒤 반에 대답
+    if inst in ("a",) and len(mel) == 1 and b >= 4 and not GONLY and not DUO:                       # 아코디언이 한 마디를 길게 끄는 곳: 기타1이 뒤 반에 대답
         for k, (m, d) in enumerate(FILL[cn]): put(guitar(m - 12, E * 1.2, 0.26, 0.6, vib=0.25, slide=k == 0), t0 + BT + k * E, -0.45)
     if last:
         for m in (45, 57, 60, 64, 69):
-            if not GONLY: put(accordion(m, 3.5, 0.08, 0.5, bend=False), t0, 0.0)
+            if not GONLY: put(accordion(m, 3.5, 0.08, 0.5, bend=False), t0, AP)
             put(guitar(m, 3.5, 0.13, 0.45), t0 + 0.03 * (m % 5), -0.3)
-        put(tremolo(57, 2.5, 0.12), t0 + BT, -0.45)
+        if not DUO: put(tremolo(57, 2.5, 0.12), t0 + BT, -0.45)
 mix = np.stack([L, R], 1); rev = np.zeros_like(mix)
 for dl, g in ((0.031, 0.24), (0.053, 0.19), (0.089, 0.15), (0.137, 0.12), (0.211, 0.09), (0.32, 0.07), (0.47, 0.05), (0.68, 0.03)):   # 처량하게 울림을 넉넉히
     k = int(dl * SR); rev[k:] += mix[:-k] * g
