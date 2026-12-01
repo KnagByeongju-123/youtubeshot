@@ -1226,6 +1226,87 @@ if BIKE:
         for s, sd in ((-1, "R"), (1, "L")):
             g_ = GR[s] + V((0, 0.0, 0.035))
             fit_hand(sd, g_ + V((-s * 0.0, -0.03, -0.035)), g_ + V((0, 0.07, 0.01)), g_ + V((s * 0.35, 0.25, -0.25)), V((-s * 0.25, -0.75, -0.6)), V((0, 0.1, -1)), 0.75, 0.4)
+SKATE = opt("--악기", "기타") == "스케이트보드"
+if SKATE:
+    # ── 스케이트보드 (사용자 2026-12-01 '여자아나운서2번 스케이트보드 타는 장면샷') ──
+    #   블렌더로 직접 만든 스케이트보드(오리지널): 앞뒤가 들린 데크(옆으로 살짝 오목, 위는 검은 사포 면, 아래는 색 그림), 트럭 둘(받침판·축), 바퀴 넷
+    #   자세: 옆으로 선 기본 자세(왼발 앞, 가는 쪽 = 인물 왼쪽 +X), 왼발은 앞 트럭 위에 비스듬히, 오른발은 뒤 트럭 위에 가로로, 무릎 굽혀 몸을 낮춤,
+    #   상체는 가는 쪽으로 조금 돌리고, 두 팔은 몸 옆으로 벌려 균형, 고개는 가는 쪽을 봄
+    import bmesh
+    for o_ in parts: o_.hide_render = True; o_.hide_viewport = True
+    SB = bpy.data.objects.new("스케이트보드", None); sc.collection.objects.link(SB); SBP = []
+    M_GRIP = mat("사포", (0.025, 0.025, 0.027), 0.95); M_DECK = mat("데크아래", tuple(float(v) for v in opt("--보드색", "0.75,0.12,0.06").split(",")), 0.45, coat=0.5)
+    M_TRK = mat("트럭", (0.62, 0.63, 0.66), 0.3, 1.0); M_WHL = mat("바퀴", tuple(float(v) for v in opt("--바퀴색", "0.85,0.82,0.7").split(",")), 0.5)
+    def sl(o, m=None):
+        if m is not None: o.data.materials.clear(); o.data.materials.append(m)
+        o.parent = SB; SBP.append(o); return o
+    WR_, WW_ = 0.028, 0.034; TX = 0.205; AXZ = WR_; DB = AXZ + 0.040; DT = 0.012          # 바퀴 반지름·폭, 트럭 자리, 축 높이, 데크 밑 높이, 데크 두께
+    HL, HW, KT = 0.40, 0.104, 0.27; KICK = math.radians(17)
+    me_ = bpy.data.meshes.new("데크"); bm = bmesh.new(); NXs, NYs = 64, 9; grid = []
+    for i in range(NXs):
+        x = -HL + 2 * HL * i / (NXs - 1); ax = abs(x)
+        w = HW if ax < HL - HW else HW * math.sqrt(max(0.0, 1 - ((ax - (HL - HW)) / HW) ** 2)) + 0.002
+        row = []
+        for jj in range(NYs):
+            y = -w + 2 * w * jj / (NYs - 1); z = DB + DT + 0.005 * (y / HW) ** 2 + (math.tan(KICK) * (ax - KT) if ax > KT else 0.0)
+            row.append(bm.verts.new((x, y, z)))
+        grid.append(row)
+    for i in range(NXs - 1):
+        for jj in range(NYs - 1): bm.faces.new((grid[i][jj], grid[i + 1][jj], grid[i + 1][jj + 1], grid[i][jj + 1]))
+    bm.to_mesh(me_); bm.free(); dk = bpy.data.objects.new("데크", me_); sc.collection.objects.link(dk)
+    for p_ in me_.polygons: p_.use_smooth = True
+    dk.data.materials.append(M_GRIP); dk.data.materials.append(M_DECK); SBP.append(dk); dk.parent = SB
+    so_ = dk.modifiers.new("두께", "SOLIDIFY"); so_.thickness = DT; so_.offset = -1; so_.material_offset = 1; so_.material_offset_rim = 1
+    bv_ = dk.modifiers.new("b", "BEVEL"); bv_.width = 0.003; bv_.segments = 2
+    def scyl(nm, r, p0, p1, m, verts=24):
+        d = V(p1) - V(p0); bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=d.length, location=(V(p0) + V(p1)) / 2, vertices=verts); o = bpy.context.object; o.name = nm
+        o.rotation_euler = d.to_track_quat("Z", "Y").to_euler(); bpy.ops.object.shade_smooth(); b2 = o.modifiers.new("b", "BEVEL"); b2.width = min(0.004, r * 0.3); b2.segments = 3; return sl(o, m)
+    for sx in (-1, 1):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(sx * TX, 0, DB - 0.006)); o = bpy.context.object; o.scale = (0.085, 0.064, 0.012); sl(o, M_TRK)          # 받침판
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(sx * TX - sx * 0.012, 0, (AXZ + DB) / 2)); o = bpy.context.object; o.scale = (0.045, 0.05, DB - AXZ - 0.004); o.rotation_euler = (0, sx * 0.35, 0); sl(o, M_TRK)   # 트럭 몸
+        scyl("축", 0.006, (sx * TX, -0.105, AXZ), (sx * TX, 0.105, AXZ), M_TRK, 12)
+        scyl("행어", 0.013, (sx * TX, -0.07, AXZ + 0.004), (sx * TX, 0.07, AXZ + 0.004), M_TRK, 16)
+        for sy in (-1, 1): scyl("바퀴", WR_, (sx * TX, sy * (0.105 - WW_), AXZ), (sx * TX, sy * 0.105, AXZ), M_WHL, 32)
+    # 놓기: 인물 발밑, 길이 방향 = X
+    hipL, hipR = W("UpperLeg.L"), W("UpperLeg.R"); BX = (hipL.x + hipR.x) / 2 + float(opt("--보드x", "0.0")); BY = (hipL.y + hipR.y) / 2 + float(opt("--보드y", "0.02"))
+    SB.location = (BX, BY, 0.0); bpy.context.view_layer.update()
+    DECKZ = DB + DT                                                         # 데크 윗면 (가운데)
+    # 몸을 데크 높이만큼 올리고, 무릎 굽힌 만큼(--무릎굽힘) 내림
+    ANK0 = (W("Foot.L").z + W("Foot.R").z) / 2                             # 서 있을 때 발목 높이(바닥 0 기준)
+    RISE = DECKZ - float(opt("--무릎굽힘", "0.18"))        # 무릎을 굽혀 낮게 (0.075 면 꼿꼿이 서 보였음)
+    for r_ in roots: r_.location.z += RISE
+    bpy.context.view_layer.update(); bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE")
+    print(f"  스케이트보드: 데크 높이 {DECKZ:.3f}m, 몸 {RISE * 100:+.1f}cm, 발목 높이 {ANK0:.3f}")
+    def leg_sk(sd, ank, pole, toe_dir):
+        S = W(f"UpperLeg.{sd}"); l1 = (W(f"LowerLeg.{sd}") - S).length; l2 = (W(f"Foot.{sd}") - W(f"LowerLeg.{sd}")).length
+        d = min((ank - S).length, (l1 + l2) * 0.999); u = (ank - S).normalized(); a_ = (l1 * l1 - l2 * l2 + d * d) / (2 * d); h_ = math.sqrt(max(l1 * l1 - a_ * a_, 0))
+        p = pole - S; p = (p - u * p.dot(u)).normalized(); E = S + u * a_ + p * h_
+        aim(f"UpperLeg.{sd}", f"LowerLeg.{sd}", E - S); aim(f"LowerLeg.{sd}", f"Foot.{sd}", ank - W(f"LowerLeg.{sd}"))
+        # 발: 발가락 쪽이 toe_dir, 발바닥은 데크에 평평하게 (발등→발가락 방향을 데크 면에 눕힘)
+        ft = (W(f"Toes.{sd}") - W(f"Foot.{sd}")); tgt = V((toe_dir.x, toe_dir.y, 0)).normalized() * ft.length; tgt.z = -(W(f"Foot.{sd}").z - (DECKZ + 0.025))   # 발가락 뿌리 = 데크 위 2.5cm
+        aim(f"Foot.{sd}", f"Toes.{sd}", tgt)
+        return (W(f"Foot.{sd}") - ank).length
+    STANCE = float(opt("--발간격", "0.40"))
+    def hands(t=None):
+        sway(t)
+        # 상체: 가는 쪽(+X)으로 조금 돌리고 살짝 숙임, 고개는 가는 쪽
+        rot_world("Spine", mathutils.Quaternion(V((0, 0, 1)), math.radians(float(opt("--상체돌림", "18")))))
+        rot_world("Spine", mathutils.Quaternion(V((1, 0, 0)), math.radians(float(opt("--숙임", "16")) * 0.6)))
+        rot_world("Chest", mathutils.Quaternion(V((1, 0, 0)), math.radians(float(opt("--숙임", "16")) * 0.6)))
+        rot_world("Neck", mathutils.Quaternion(V((0, 0, 1)), math.radians(float(opt("--고개돌림", "45")) * 0.4)))
+        rot_world("Head", mathutils.Quaternion(V((0, 0, 1)), math.radians(float(opt("--고개돌림", "45")) * 0.6)))
+        rot_world("Head", mathutils.Quaternion(V((1, 0, 0)), math.radians(-4)))
+        # 다리: 왼발 = 앞 트럭 위 비스듬히(발끝이 앞·가는 쪽 45°), 오른발 = 뒤 트럭 위 가로(발끝이 앞)
+        AH = ANK0 + 0.004
+        aL = V((BX + STANCE * 0.48, BY + 0.045, DECKZ + AH)); aR = V((BX - STANCE * 0.52, BY + 0.05, DECKZ + AH))
+        eL = leg_sk("L", aL, aL + V((0.18, -0.6, 0.45)), V((0.6, -0.8, 0)))
+        eR = leg_sk("R", aR, aR + V((-0.15, -0.6, 0.45)), V((-0.08, -1.0, 0)))
+        # 팔: 균형 잡듯 몸 옆으로 벌림 — 앞(왼)팔은 가는 쪽 앞으로, 뒤(오른)팔은 뒤쪽 아래로
+        sL, sR = W("UpperArm.L"), W("UpperArm.R")
+        #   팔꿈치는 살짝 굽혀 힘을 뺌, 손은 아래로 늘어뜨림 (처음엔 인형처럼 뻣뻣하게 벌어졌음)
+        arm_to("L", sL + V((0.20, -0.17, -0.37)), sL + V((0.05, 0.35, -0.10))); hand_to("L", V((0.25, -0.3, -0.9)), V((0.3, 0.5, -0.5))); curl("L", 0.25, thumb=0.15)
+        arm_to("R", sR + V((-0.21, 0.05, -0.39)), sR + V((-0.05, 0.35, -0.10))); hand_to("R", V((-0.25, 0.05, -0.95)), V((-0.3, 0.5, -0.5))); curl("R", 0.25, thumb=0.15)
+        if not VIDEO: print(f"  발목 오차 L {eL * 100:.1f}cm R {eR * 100:.1f}cm")
 MIC = opt("--악기", "기타") == "마이크"
 if MIC:
     # ── 방송용 마이크 (사용자 2026-11-30 '방송용 마이크 앞에서 노래 부르는 모델4 샷') ──
@@ -1276,7 +1357,7 @@ if MIC:
 hands(None)
 if ACC: shoulder_straps()
 _e = G.matrix_world.inverted() @ W("ForeArm.R"); print(f"  오른 팔꿈치 (기타 기준) 길이 {_e.x:.3f} 위아래 {_e.y:+.3f} 앞뒤 {_e.z - ZT:+.3f} — 위쪽 가장자리는 위아래 +0.15~0.20, 앞판 0")
-if opt("--끈", "있음") == "있음" and not ACC and not BIKE:                                  # 가죽 끈 — 어깨에 걸쳐 등으로 (사용자 2026-11-29 '없애고' → '어깨에 걸치도록 다시')
+if opt("--끈", "있음") == "있음" and not ACC and not BIKE and not SKATE:                                  # 가죽 끈 — 어깨에 걸쳐 등으로 (사용자 2026-11-29 '없애고' → '어깨에 걸치도록 다시')
     # 가죽 끈: 뒤꿈치 → 왼쪽 가슴 앞 → 왼쪽 어깨 위 → 등
     ua = W("UpperArm.L"); nk_ = W("Neck")
     OFF = 0.012                                                          # 끈은 몸 겉에서 1.2cm (사용자 2026-11-29 확인: 등 뒤 끈이 허공에 떠 있었음)
@@ -1848,6 +1929,8 @@ for shot in SHOTS:
     elif shot in ("다리", "다리옆", "다리위"):                           # 꼰 다리 가까이 (겹쳐 파고드는지 확인)
         kc = (W("LowerLeg.L") + W("LowerLeg.R")) / 2; off = {"다리": V((0.15, -1.3, 0.05)), "다리옆": V((1.2, -0.5, 0.1)), "다리위": V((-0.9, -0.6, 0.6))}[shot]
         cam.data.lens = 40; cam.location = kc + off; tgt = kc + V((0, 0, -0.12))
+    elif shot in ("보드", "보드옆"):                                  # 스케이트보드: 가는 쪽 앞에서 낮게 올려다봄(역동적) / 정면 낮게
+        cam.data.lens = 35 if shot == "보드" else 45; cam.location = (2.7, -1.35, 0.45) if shot == "보드" else (0.15, -3.3, 0.45); tgt = V((0.0, 0, 0.8))
     elif shot == "얼굴":
         cam.data.lens = 85; cam.location = (0.0, -1.6, 1.52); tgt = V((0.0, 0, 1.47))
     elif shot == "뒤":
