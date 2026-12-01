@@ -1294,7 +1294,7 @@ if VIO:
     rot_world("Head", mathutils.Quaternion(V((0, 1, 0)), math.radians(float(opt("--고개기울기", "14")))))
     rot_world("Head", mathutils.Quaternion(V((1, 0, 0)), math.radians(float(opt("--고개숙임", "20")))))
     # 왼어깨를 앞으로 조금 내밂 (바이올린 연주자처럼) — 왼손이 1번 자리에 닿게 (처음엔 팔이 쭉 뻗고도 4.7cm 모자랐음)
-    if "Shoulder.L" in PB: rot_world("Shoulder.L", mathutils.Quaternion(V((0, 0, 1)), -math.radians(float(opt("--왼어깨내밂", "14")))))
+    if "Shoulder.L" in PB: rot_world("Shoulder.L", mathutils.Quaternion(V((0, 0, 1)), -math.radians(float(opt("--왼어깨내밂", "18")))))
     # ── 활 (로컬: x = 프로그→끝, z = 활대 쪽, 털은 z=0) ──
     BOW = bpy.data.objects.new("활", None); sc.collection.objects.link(BOW); BL = 0.73
     for k in range(24):                                                    # 활대: 가운데가 털 쪽으로 살짝 휨(캠버), 끝으로 갈수록 가늘게
@@ -1319,10 +1319,10 @@ if VIO:
         sway(t)
         # 왼손 (사용자 2026-12-01 '넥을 아래에서 위로 잡아야, 코드를 잡게'): 손바닥이 넥 아래에서 받치고, 검지 뿌리는 E 줄 쪽 옆면,
         #   엄지는 G 줄 쪽 옆면, 손가락은 E 줄 쪽에서 지판 위로 감아 올라와 손끝으로 줄을 누름 (처음엔 손이 위에서 덮어 눌렀음)
-        xf = XN - float(opt("--왼손자리", "0.045"))
+        xf = XN - float(opt("--왼손자리", "0.060"))
         # 손가락이 넥·지판을 뚫지 않게 (사용자 2026-12-01 '손가락이 바이올린 목을 뚫음'): 손끝 목표는 손가락 두께(뼈선에서 살 겉까지 ~8mm)만큼 지판 위,
         #   맞춘 뒤 손가락 마디 선이 넥 단면(지판 폭 + 9mm, 넥 밑 ~ 지판 위 4mm) 안에 들어가면 손목을 넥에서 E 줄 쪽 아래로 물리고 다시 맞춤
-        dy, dz = -0.032, -0.060; lift = 0.0085
+        dy, dz = -0.052, -0.050; lift = 0.0085      # 손목은 E 줄 쪽 바깥 아래 (넥 밑 가운데에 두면 손가락이 넥을 가로질러 뚫었음)
         VIi = VI.matrix_world.inverted()
         def neck_hits():
             hits = 0; deep = 0.0
@@ -1342,12 +1342,13 @@ if VIO:
             tipL = VW(xf, 0.002, fb_top(xf) + lift / VS)
             wrL = VW(xf - 0.035, dy, fb_top(xf) + dz)
             poleL = VW(xf - 0.25, -0.14, -0.30)
-            fit_hand("L", tipL, wrL, poleL, (zv * 0.75 + yv * 0.45 + xv * 0.10), (yv * 0.75 + zv * 0.35), 0.8, 0.25,
-                     per={"Index": 0.95, "Middle": 1.05, "Ring": 1.0, "Little": 0.95})
+            # 손가락은 E 줄 쪽 옆면을 따라 위로 세우고(fdir ≈ zv), 손바닥은 넥 쪽(+yv) → 굽히면 지판 위로 넘어와 손끝이 줄을 누름
+            fit_hand("L", tipL, wrL, poleL, (zv * 0.92 + yv * 0.05 + xv * 0.12), (yv * 0.9 - zv * 0.1), 0.95, 0.25,
+                     per={"Index": 1.0, "Middle": 1.1, "Ring": 1.05, "Little": 1.0})
             h_, d_ = neck_hits()
             if not VIDEO: print(f"  왼손가락 넥 뚫림 {h_}곳 (깊이 {d_ * VS * 1000:.1f}mm)")
             if h_ == 0: break
-            dy -= 0.006; dz -= 0.004; lift += 0.0015
+            dy -= 0.005; dz -= 0.003; lift += 0.001
         # 오른손: 프로그를 쥠 — 손끝은 활대 아래(털 쪽)로 감고, 손바닥은 활대를 내려다봄, 팔꿈치는 오른쪽 아래
         fr_, bx, by, bz = place_bow()
         tipR = fr_ + bx * 0.045 + bz * 0.004 - by * 0.012
