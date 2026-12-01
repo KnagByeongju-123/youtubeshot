@@ -39,7 +39,7 @@ if "--가을" in a:
     ec = nt_w.nodes.new("ShaderNodeTexEnvironment"); ec.image = bpy.data.images.load(os.path.join(_hd, f"{PL}.jpg"))
     el = nt_w.nodes.new("ShaderNodeTexEnvironment"); el.image = bpy.data.images.load(os.path.join(_hd, f"{PL}_1k.hdr"))
     for e_ in (ec, el): nt_w.links.new(BGMAP.outputs["Vector"], e_.inputs["Vector"])
-    bc = nt_w.nodes.new("ShaderNodeBackground"); bl = nt_w.nodes.new("ShaderNodeBackground"); bl.inputs["Strength"].default_value = float(opt("--세상빛", "1.4"))
+    bc = nt_w.nodes.new("ShaderNodeBackground"); bl = nt_w.nodes.new("ShaderNodeBackground"); bl.inputs["Strength"].default_value = float(opt("--세상빛", "0.6" if opt("--조명", "") == "가을" else "1.4"))
     # 저녁 무렵 (사용자 2026-11-29 '저녁 무렵 시간대'): 사진·빛을 어둡고 노을빛(주황)으로 — --저녁 0(낮)~1(해 질 녘)
     EV = float(opt("--저녁", "0.7"))
     for src_, dst_ in ((ec, bc), (el, bl)):
@@ -451,7 +451,7 @@ if "--배경벽" in a:
 if opt("--조명", "렘브란트") == "무대": pass
 elif opt("--조명", "렘브란트") == "가을":
     # 흐린 가을 숲: 빛은 대부분 사진(HDR)에서, 얼굴 쪽에 따뜻한 큰 부드러운 빛 하나(오후 햇살 느낌, --빛 세기·--빛방향)
-    KA = math.radians(float(opt("--빛방향", "-35"))); LK = float(opt("--빛", "450"))
+    KA = math.radians(float(opt("--빛방향", "-35"))); LK = float(opt("--빛", "100"))   # 사용자 2026-12-01 '조명을 좀 더 낮춰, 얼굴이 너무 밝음' (예전 450)
     area("가을햇살", (2.6 * math.sin(KA), -2.6 * math.cos(KA), float(opt("--빛높이", "2.4"))), LK, 1.5, aim=(0, 0, 1.45), color=(1.0, 0.72, 0.45))   # --빛방향 ±90 = 옆빛(측광), --빛높이 = 얼굴 높이 근처
     if opt("--노을해", "2.0") != "0":                                     # 낮게 비치는 노을 해 → 발밑에 길게 그림자 (공중에 떠 보이지 않게)
         sun_ = bpy.data.objects.new("노을해", bpy.data.lights.new("노을해", "SUN")); sun_.data.energy = float(opt("--노을해", "2.0")); sun_.data.angle = math.radians(3)
@@ -576,6 +576,8 @@ if GCOL in ("와인", "와인버스트"):                                       
     el[0].position = 0.0; el[0].color = (0.012, 0.002, 0.003, 1); el[1].position = 0.6; el[1].color = (0.36, 0.025, 0.04, 1); e2 = el.new(0.25); e2.color = (0.09, 0.006, 0.01, 1)
     nt.links.new(tc.outputs["Object"], mp.inputs["Vector"]); nt.links.new(mp.outputs["Vector"], gr.inputs["Vector"]); nt.links.new(gr.outputs["Fac"], cr.inputs["Fac"]); nt.links.new(cr.outputs["Color"], b_.inputs["Base Color"])
     b_.inputs["Coat Roughness"].default_value = 0.03; M_SIDE = mat("와인옆판", (0.05, 0.004, 0.006), 0.25, coat=1.0)
+    if "--가을" in a:                                                   # 바깥(흐린 하늘): 거울 같은 광택이 하늘을 비춰 앞판이 하얗게 바랬음 (2026-12-01) → 광택 약하게
+        b_.inputs["Coat Weight"].default_value = float(opt("--기타광택", "0.25")); b_.inputs["Coat Roughness"].default_value = 0.25; b_.inputs["Roughness"].default_value = 0.45
 elif GCOL in ("코아", "코아나무"):                                       # 꿀빛 금색 원목, 진한 나뭇결 + 광택
     M_TOP = mat("코아앞판", (0.42, 0.2, 0.05), 0.3, coat=0.9, wood=((0.2, 0.08, 0.02), 18.0)); M_SIDE = mat("코아옆판", (0.24, 0.1, 0.03), 0.3, coat=0.9, wood=((0.1, 0.04, 0.012), 14.0))
 elif GCOL in ("피아노블랙", "블랙골드"):                                   # 거울처럼 반짝이는 검정
@@ -876,6 +878,11 @@ def sway(t):
         if LW > 0:
             ang_ = math.radians(float(opt("--쳐다볼각", "30"))) * float(opt("--쳐다볼쪽", "1")) * LW
             rot_world("Neck", mathutils.Quaternion(V((0, 0, 1)), ang_ * 0.45)); rot_world("Head", mathutils.Quaternion(V((0, 0, 1)), ang_ * 0.55))
+THUMB_ANG = math.radians(float(opt("--엄지쓸기", "18"))); THUMB_SIGN = float(opt("--엄지방향", "1"))
+def thumb_sweep(sd, s):
+    """엄지 쓸기: s = -1(바깥: 손가락에서 벌어짐) … +1(안쪽: 검지 쪽) — 손바닥 면 안에서 돌림(굽힘 아님)"""
+    if f"Thumb1.{sd}" not in PB: return
+    rot_world(f"Thumb1.{sd}", mathutils.Quaternion(palm_now(sd), THUMB_SIGN * THUMB_ANG * s))
 def hands(t=None):
     """t=None: 정지 샷. t(초): 오른손은 위아래로 줄을 긁고(초당 STRUM 번 왕복), 왼손은 1초마다 코드를 바꿈"""
     if t is None: sy, sz, ch0, ch1, u = 0.0, 0.0, CHORDS[0], CHORDS[0], 1.0
@@ -899,9 +906,12 @@ def hands(t=None):
                  GD(0.12, -0.62, -0.78), GD(0.0, 0.78, -0.62), 0.38, 0.15, per=rest)
         q = t * NOTE; seq = ("Thumb", "Index", "Middle", "Ring", "Middle", "Index"); fn = seq[int(q) % len(seq)]; ph_ = q - int(q)
         pl = math.sin(math.pi * min(ph_ / 0.35, 1.0)) if ph_ < 0.35 else 0.0          # 튕김: 짧게 손바닥 쪽으로 굽혔다가 돌아옴
-        if pl > 0:
-            if fn == "Thumb": curl("R", 0.0, thumb=PLUCK * 1.2 * pl, only=("Thumb",))
-            else: curl("R", 0.0, only=(fn,), per={fn: PLUCK * pl})
+        # 엄지 (사용자 2026-12-01 '아르페지오에서 엄지는 바깥에서 안쪽으로 줄을 튕겨야'): 손바닥 쪽으로 굽히지 않고,
+        #   평소엔 손가락에서 벌어져(바깥) 베이스 줄 위에 있다가, 칠 때 손바닥 면을 따라 검지 쪽(안쪽)으로 쓸어내려 줄을 튕기고 천천히 돌아감
+        tq = t * NOTE; tph = tq - int(tq); thumb_on = seq[int(tq) % len(seq)] == "Thumb"
+        sw = (-1.0 + 2.0 * min(tph / 0.25, 1.0) ** 1.5) if (thumb_on and tph < 0.25) else (1.0 - 2.0 * min((tph - 0.25) / 0.6, 1.0) if thumb_on else -1.0)
+        thumb_sweep("R", sw)
+        if pl > 0 and fn != "Thumb": curl("R", 0.0, only=(fn,), per={fn: PLUCK * pl})
     else:
         # 스트로크: 손가락을 거의 펴서 줄 위에 살짝 얹고 위아래로 긁음 — 사용자 '오므리지 말고 줄에 살짝 얹은 느낌, 자연스럽게 펴'
         #   기본 = 손 모음 (사용자 2026-12-01 '스트로크는 손을 모아야 됨, 손바닥으로 스트로크는 아닌 듯'): 피크를 쥔 듯 검지를 굽히고 엄지를 그 위에 얹고,
@@ -1360,9 +1370,11 @@ if "--나무" in a:
     _tr.data.materials.append(_bk); bpy.ops.object.shade_smooth()
 # ── 서서히 움직이는 배경 (사용자 2026-11-29): 360° 사진이 천천히 돌고(--배경돌기 초당 °), 단풍잎이 바람에 흔들리며 떨어짐(--낙엽 개수)
 LEAVES = []
-if "--가을" in a and int(opt("--낙엽", "80")) > 0:
+if "--가을" in a and int(opt("--낙엽", "140")) > 0:
+    # 바람에 날리는 낙엽 (사용자 2026-12-01 '낙엽이 바람에 날려 떨어지는 것도'): 잎을 크게(6~11cm)·많이, 바람(--바람 m/s, +면 화면 오른쪽→왼쪽 아님: 인물 기준 +x)에
+    #   옆으로 흘러가며 빙글빙글 떨어짐, 가끔 센 바람(돌풍)에 한꺼번에 더 멀리 — 예전(작은 잎이 거의 곧게 떨어짐)은 화면에서 점처럼 보였음
     import random as _rnd
-    _r = _rnd.Random(7); lcols = [(0.75, 0.32, 0.05), (0.85, 0.55, 0.08), (0.55, 0.12, 0.05), (0.7, 0.45, 0.12), (0.45, 0.25, 0.06)]
+    _r = _rnd.Random(7); lcols = [(0.42, 0.16, 0.03), (0.5, 0.3, 0.05), (0.32, 0.07, 0.03), (0.42, 0.26, 0.07), (0.28, 0.15, 0.04)]   # 어둡게: 밝은 색은 불똥처럼 빛나 보였음 (2026-12-01)
     lmats = []
     for k_, c_ in enumerate(lcols):
         m_ = bpy.data.materials.new(f"잎{k_}"); m_.use_nodes = True; b_ = m_.node_tree.nodes["Principled BSDF"]; b_.inputs["Base Color"].default_value = (*c_, 1)
@@ -1371,19 +1383,22 @@ if "--가을" in a and int(opt("--낙엽", "80")) > 0:
     me_l = bpy.data.meshes.new("잎"); bm_l = _bm2.new()
     pts = [(0.5 * math.cos(2 * math.pi * k / 16), 0.27 * math.sin(2 * math.pi * k / 16) * abs(math.sin(2 * math.pi * k / 16)) ** 0.2 * (1 - 0.25 * math.cos(2 * math.pi * k / 16)), 0) for k in range(16)]   # 끝이 뾰족한 길쭉한 잎 (별 모양은 '분홍·노란 별'처럼 보였음)
     bm_l.faces.new([bm_l.verts.new(p_) for p_ in pts]); bm_l.to_mesh(me_l); bm_l.free()
-    for k_ in range(int(opt("--낙엽", "80"))):
+    for k_ in range(int(opt("--낙엽", "140"))):
         o_ = bpy.data.objects.new(f"낙엽{k_}", me_l.copy()); o_.data.materials.append(lmats[k_ % len(lmats)]); sc.collection.objects.link(o_)
-        sz = _r.uniform(0.035, 0.06); o_.scale = (sz, sz * _r.uniform(0.8, 1.1), sz); o_.visible_shadow = False
-        LEAVES.append((o_, _r.uniform(-3.0, 3.0), _r.uniform(-1.6, 3.5), _r.uniform(0, 12), _r.uniform(6, 10), _r.uniform(0.15, 0.35), _r.uniform(0.6, 1.4), _r.uniform(0, 6.28)))
+        sz = _r.uniform(0.06, 0.11); o_.scale = (sz, sz * _r.uniform(0.8, 1.1), sz); o_.visible_shadow = False
+        LEAVES.append((o_, _r.uniform(-3.0, 3.0), _r.uniform(-2.2, 3.5), _r.uniform(0, 12), _r.uniform(5, 8), _r.uniform(0.15, 0.4), _r.uniform(0.6, 1.4), _r.uniform(0, 6.28)))
 def bg(t):
     if BEACON is not None: BEACON(t)
     if BGMAP is not None: BGMAP.inputs["Rotation"].default_value = (0, 0, BG0 + math.radians(float(opt("--배경돌기", "0.6")) * t))
     if BGMAP is not None and GPROJ is not None: GPROJ.inputs["Rotation"].default_value = (0, 0, BG0 + math.radians(float(opt("--배경돌기", "0.6")) * t))
-    zt, zb = 3.2, (FLOOR if SIT else 0.0)
+    zt, zb = 3.2, (FLOOR if SIT else 0.0); WIND = float(opt("--바람", "0.7"))
+    gust = lambda x: 1 + 0.6 * max(0.0, math.sin(2 * math.pi * x / 9.0)) ** 3          # 9초마다 한 번 센 바람
     for o_, x0, y0, ph, dur, amp, fr, rp in LEAVES:
-        u = ((t + ph) % dur) / dur; z = zt + (zb - zt) * u
-        o_.location = (x0 + amp * math.sin(2 * math.pi * fr * t / 2 + rp) + 0.25 * u, y0 + 0.5 * amp * math.cos(2 * math.pi * fr * t / 2 + rp), z)
-        o_.rotation_euler = (1.2 * math.sin(fr * t * 2.1 + rp), 0.9 * math.cos(fr * t * 1.7 + rp), rp + fr * t)
+        u = ((t + ph) % dur) / dur; z = zt + (zb - zt) * u * (1 - 0.15 * math.sin(math.pi * u))   # 바람에 잠깐 떠오르듯 처음엔 천천히
+        drift = WIND * dur * (u - 0.5) * gust(t)                                       # 바람 따라 옆으로 흘러감 (잎마다 화면을 가로지름)
+        o_.location = (x0 + drift + amp * math.sin(2 * math.pi * fr * t / 2 + rp), y0 + 0.5 * amp * math.cos(2 * math.pi * fr * t / 2 + rp), z)
+        sp = 1 + 0.8 * abs(WIND)                                                        # 바람이 셀수록 더 빨리 뒤집히며 돎
+        o_.rotation_euler = (1.4 * math.sin(fr * t * 2.1 * sp + rp), 1.1 * math.cos(fr * t * 1.7 * sp + rp), rp + fr * t * sp)
         o_.hide_render = z < zb + 0.01
 # ── 영화식 카메라 (사용자 2026-11-29 '카메라 무빙도 영화 느낌이 나게, 오르빗만 하니 밋밋해') ──
 #   음악 마디(2박 = 약 2.14초)에 맞춰 장면을 바꿈(바로 자르기), 장면 안에서는 천천히 다가가기·돌기·올라가기(부드러운 가속), 가까운 장면은 얕은 초점(배경 흐림)
