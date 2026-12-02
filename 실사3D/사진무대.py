@@ -111,10 +111,30 @@ def build(sc, opt):
         ns_.links.new(crs.outputs["Color"], bs_.inputs["Base Color"]); bs_.inputs["Roughness"].default_value = 0.6
         bps = ns_.nodes.new("ShaderNodeBump"); bps.inputs["Strength"].default_value = 0.3; ns_.links.new(wvs.outputs["Fac"], bps.inputs["Height"]); ns_.links.new(bps.outputs["Normal"], bs_.inputs["Normal"])
         if "Subsurface Weight" in bs_.inputs: bs_.inputs["Subsurface Weight"].default_value = 0.4
-        m_moss = bpy.data.materials.new("이끼"); m_moss.use_nodes = True; bm_ = m_moss.node_tree.nodes["Principled BSDF"]
-        bm_.inputs["Base Color"].default_value = (0.06, 0.16, 0.03, 1); bm_.inputs["Roughness"].default_value = 0.95
-        if "Sheen Weight" in bm_.inputs: bm_.inputs["Sheen Weight"].default_value = 0.6; bm_.inputs["Sheen Tint"].default_value = (0.5, 0.9, 0.4, 1)
-        m_root = bpy.data.materials.new("뿌리"); m_root.use_nodes = True; br_ = m_root.node_tree.nodes["Principled BSDF"]; br_.inputs["Base Color"].default_value = (0.08, 0.05, 0.03, 1); br_.inputs["Roughness"].default_value = 0.8
+        # 소품 질감 (사용자 2026-12-02 '소품들은 텍스처에 신경 써줘')
+        #   이끼: 짙은 초록·초록·연두가 얼룩지게 섞이고, 아주 잔 오돌토돌(보로노이) + 보송한 광택(시인)
+        m_moss = bpy.data.materials.new("이끼"); m_moss.use_nodes = True; nm = m_moss.node_tree; bm_ = nm.nodes["Principled BSDF"]
+        tcm = nm.nodes.new("ShaderNodeTexCoord"); nzm = nm.nodes.new("ShaderNodeTexNoise"); nzm.inputs["Scale"].default_value = 6.0; nzm.inputs["Detail"].default_value = 8; nm.links.new(tcm.outputs["Generated"], nzm.inputs["Vector"])
+        crm = nm.nodes.new("ShaderNodeValToRGB"); em_ = crm.color_ramp.elements; em_[0].position = 0.3; em_[0].color = (0.02, 0.06, 0.012, 1); em_[1].position = 0.75; em_[1].color = (0.2, 0.3, 0.04, 1)
+        e3_ = em_.new(0.52); e3_.color = (0.06, 0.17, 0.03, 1); nm.links.new(nzm.outputs["Fac"], crm.inputs["Fac"]); nm.links.new(crm.outputs["Color"], bm_.inputs["Base Color"])
+        vom = nm.nodes.new("ShaderNodeTexVoronoi"); vom.inputs["Scale"].default_value = 160.0; nm.links.new(tcm.outputs["Generated"], vom.inputs["Vector"])
+        bpm = nm.nodes.new("ShaderNodeBump"); bpm.inputs["Strength"].default_value = 0.7; bpm.inputs["Distance"].default_value = 0.003; nm.links.new(vom.outputs["Distance"], bpm.inputs["Height"]); nm.links.new(bpm.outputs["Normal"], bm_.inputs["Normal"])
+        bm_.inputs["Roughness"].default_value = 0.95
+        if "Sheen Weight" in bm_.inputs: bm_.inputs["Sheen Weight"].default_value = 0.8; bm_.inputs["Sheen Tint"].default_value = (0.55, 0.95, 0.45, 1); bm_.inputs["Sheen Roughness"].default_value = 0.4
+        #   뿌리: Poly Haven 나무껍질(bark_brown_02, CC0) 그림·결·거칠기를 상자 투영, 조금 짙게 — 없으면 결 무늬로
+        m_root = bpy.data.materials.new("뿌리"); m_root.use_nodes = True; nr = m_root.node_tree; br_ = nr.nodes["Principled BSDF"]; br_.inputs["Roughness"].default_value = 0.85
+        _bd = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "models", "polyhaven", "_tex", "bark_brown_02")
+        tcr = nr.nodes.new("ShaderNodeTexCoord"); mpr = nr.nodes.new("ShaderNodeMapping"); mpr.inputs["Scale"].default_value = (6, 6, 6); nr.links.new(tcr.outputs["Object"], mpr.inputs["Vector"])
+        if os.path.exists(os.path.join(_bd, "diff.jpg")):
+            ti = nr.nodes.new("ShaderNodeTexImage"); ti.image = bpy.data.images.load(os.path.join(_bd, "diff.jpg"), check_existing=True); ti.projection = "BOX"; ti.projection_blend = 0.3
+            nr.links.new(mpr.outputs["Vector"], ti.inputs["Vector"]); dk = nr.nodes.new("ShaderNodeMix"); dk.data_type = "RGBA"; dk.blend_type = "MULTIPLY"; dk.inputs["Factor"].default_value = 1.0
+            dk.inputs[7].default_value = (0.5, 0.45, 0.42, 1); nr.links.new(ti.outputs["Color"], dk.inputs[6]); nr.links.new(dk.outputs[2], br_.inputs["Base Color"])
+            tn = nr.nodes.new("ShaderNodeTexImage"); tn.image = bpy.data.images.load(os.path.join(_bd, "nor.jpg"), check_existing=True); tn.image.colorspace_settings.name = "Non-Color"; tn.projection = "BOX"; tn.projection_blend = 0.3
+            nr.links.new(mpr.outputs["Vector"], tn.inputs["Vector"]); nmap = nr.nodes.new("ShaderNodeNormalMap"); nmap.inputs["Strength"].default_value = 1.2; nr.links.new(tn.outputs["Color"], nmap.inputs["Color"]); nr.links.new(nmap.outputs["Normal"], br_.inputs["Normal"])
+        else:
+            br_.inputs["Base Color"].default_value = (0.08, 0.05, 0.03, 1)
+        #   꽃줄기: 초록 (버섯대 색이 아니라)
+        m_fstem = bpy.data.materials.new("꽃줄기"); m_fstem.use_nodes = True; bfs = m_fstem.node_tree.nodes["Principled BSDF"]; bfs.inputs["Base Color"].default_value = (0.04, 0.12, 0.03, 1); bfs.inputs["Roughness"].default_value = 0.6
         tx_ = bpy.data.textures.get("이끼결") or bpy.data.textures.new("이끼결", "CLOUDS"); tx_.noise_scale = 0.25
         PATHW = float(opt("--길폭", "0.75"))
         def spot():
@@ -175,11 +195,17 @@ def build(sc, opt):
                 t_ = q / (pts - 1); x = x0 + math.cos(ang) * L_ * t_ + 0.15 * math.sin(t_ * 7); y = y0 + math.sin(ang) * L_ * t_
                 sp_.points[q].co = (x, y, ground(x, y) + 0.015 + 0.04 * math.sin(t_ * 3.1), 1); sp_.points[q].radius = 1.0 - 0.7 * t_
             sp_.use_endpoint_u = True; ro_ = bpy.data.objects.new("뿌리", cu); sc.collection.objects.link(ro_); cu.materials.append(m_root)
-        m_fl = [emit(f"앞빛꽃{k}", c, 2.0) for k, c in enumerate(((0.3, 0.95, 1.0), (0.8, 0.4, 1.0), (1.0, 0.4, 0.7)))]
+        m_fl = [emit(f"앞빛꽃{k}", c, 0.9) for k, c in enumerate(((0.0, 0.8, 1.0), (0.6, 0.2, 1.0), (1.0, 0.2, 0.6)))]
+        m_fcore = emit("꽃술", (1.0, 0.85, 0.4), 3.0)                       # 가운데 꽃술은 더 밝게
         for k in range(int(opt("--앞빛꽃", "60"))):                        # 빛꽃
             x, y = spot(); z = ground(x, y); h = float(rng.uniform(0.08, 0.3))
-            bpy.ops.mesh.primitive_cylinder_add(vertices=5, radius=0.004, depth=h, location=(x, y, z + h / 2)); bpy.context.object.data.materials.append(m_stem)
-            bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=5, radius=float(rng.uniform(0.012, 0.03)), location=(x, y, z + h)); bpy.context.object.data.materials.append(m_fl[int(rng.integers(3))])
+            bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=0.0035, depth=h, location=(x, y, z + h / 2)); bpy.context.object.data.materials.append(m_fstem)
+            fr_ = float(rng.uniform(0.014, 0.032)); fm_ = m_fl[int(rng.integers(3))]
+            for pk in range(5):                                           # 꽃잎 다섯 장 (납작한 타원이 바깥으로 비스듬히)
+                ang_ = 2 * math.pi * pk / 5 + float(rng.uniform(0, 0.5))
+                bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=6, radius=fr_, location=(x + math.cos(ang_) * fr_ * 0.9, y + math.sin(ang_) * fr_ * 0.9, z + h + fr_ * 0.15))
+                pt_ = bpy.context.object; pt_.scale = (1.0, 0.45, 0.18); pt_.rotation_euler = (0, -0.35, ang_); bpy.ops.object.shade_smooth(); pt_.data.materials.append(fm_)
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=5, radius=fr_ * 0.35, location=(x, y, z + h + fr_ * 0.2)); bpy.context.object.data.materials.append(m_fcore)
         m_fly = emit("앞반딧불", (1.0, 0.85, 0.45), 8.0)
         for k in range(int(opt("--앞반딧불", "30"))):                      # 카메라 앞 반딧불 (흐리게 맺힘)
             y = float(rng.uniform(-STAND + 0.8, 2.5)); x = float(rng.uniform(-2.0, 2.0)); z = gz + float(rng.uniform(0.3, 2.4))
