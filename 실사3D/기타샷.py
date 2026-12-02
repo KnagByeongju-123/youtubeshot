@@ -1295,7 +1295,8 @@ if SKATE:
     DECKZ = DB + DT                                                         # 데크 윗면 (가운데)
     # 몸을 데크 높이만큼 올리고, 무릎 굽힌 만큼(--무릎굽힘) 내림
     ANK0 = (W("Foot.L").z + W("Foot.R").z) / 2                             # 서 있을 때 발목 높이(바닥 0 기준)
-    FOOT0 = {sd: ((MW @ PB[f"Foot.{sd}"].matrix).to_3x3(), (MW @ PB[f"Foot.{sd}"].tail) - W(f"Foot.{sd}")) for sd in "LR"}   # 서 있을 때 발 방향 (발가락 뼈 없는 인물용)
+    FOOT0 = {sd: ((MW @ PB[f"Foot.{sd}"].matrix).to_3x3(), (MW @ PB[f"Foot.{sd}"].tail) - W(f"Foot.{sd}")) for sd in "LR"}
+    SHIN0 = {sd: (MW @ PB[f"LowerLeg.{sd}"].matrix).to_3x3() for sd in "LR"}                     # 서 있을 때 정강이 방향 (기마 자세: 정강이·발은 그대로 세움)   # 서 있을 때 발 방향 (발가락 뼈 없는 인물용)
     RISE = DECKZ - float(opt("--무릎굽힘", "0.18"))        # 무릎을 굽혀 낮게 (0.075 면 꼿꼿이 서 보였음)
     LEGS_REST = "--다리그대로" in a                           # 다리는 서 있는 모양 그대로, 몸 전체를 데크 위로만 올림 (여자아나운서4: 다리를 굽히면 자동 리깅 정강이가 꺾여 보였음, 사용자 2026-12-02 '4번 롱보드에 서있는 샷')
     if LEGS_REST: RISE = DECKZ + 0.004
@@ -1339,6 +1340,11 @@ if SKATE:
                 for sd, sg in (("L", -1), ("R", 1)):
                     rot_world(f"UpperLeg.{sd}", mathutils.Quaternion(V((0, 1, 0)), sg * SP))
                     rot_world(f"UpperLeg.{sd}", mathutils.Quaternion(V((1, 0, 0)), -KA))
+                    if "--기마" in a:
+                        # 기마 자세 (사용자 2026-12-02 '다리를 좀 벌리고 무릎을 살짝 굽혀서 기마자세로'): 허벅지만 밖·앞으로, 정강이는 서 있을 때처럼 곧게 세움
+                        #   → 발목이 전혀 꺾이지 않아 구두·발목이 구겨지지 않음 (무릎에서만 굽음), 발도 서 있던 방향 그대로
+                        M_ = SHIN0[sd].to_4x4(); M_.translation = W(f"LowerLeg.{sd}"); PB[f"LowerLeg.{sd}"].matrix = MWi @ M_; bpy.context.view_layer.update()
+                        continue
                     rot_world(f"LowerLeg.{sd}", mathutils.Quaternion(V((1, 0, 0)), 2 * KA))
                     # 발: 서 있던 방향과 정강이를 따라 기운 방향의 사이 (--발따라 0.5) — 발을 데크에 딱 붙이면 굽 있는 구두 발목이 구겨졌음(사용자 2026-12-02 '다리쪽이 엉클어짐')
                     R0_, _ = FOOT0[sd]; Rc_ = (MW @ PB[f"Foot.{sd}"].matrix).to_3x3(); sc_ = R0_.to_scale()
