@@ -1423,6 +1423,11 @@ if MIC:
                 for nm_, v_ in (("MouthOpen", float(opt("--입벌림", "0.5"))), ("AA_VI_13_O", 0.25), ("Blink", float(opt("--눈감음", "0.35")))):
                     if nm_ in kb_: kb_[nm_].value = v_
 hands(None)
+if SKATE and LEGS_REST:                                               # 보드 가운데에 인물 (사용자 2026-12-02 '보드중앙에 캐릭터배치'): 두 발(발목~발끝) 가운데로 보드를 옮김
+    bpy.context.view_layer.update()
+    fc_ = sum((W(f"Foot.{sd}") + MW @ PB[f"Foot.{sd}"].tail for sd in "LR"), V((0, 0, 0))) / 4
+    SB.location.x, SB.location.y = fc_.x, fc_.y; BX, BY = fc_.x, fc_.y; bpy.context.view_layer.update()
+    print(f"  보드 가운데: ({BX:.3f}, {BY:.3f})")
 if "--디버그발" in a:
     bpy.context.view_layer.update(); _dg = bpy.context.evaluated_depsgraph_get()
     for o_ in objs:

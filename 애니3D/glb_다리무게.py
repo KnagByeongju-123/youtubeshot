@@ -7,7 +7,7 @@
      · 발목: 발목 관절 위아래 ±--발목폭 동안 정강이↔발 무게가 서서히 바뀜
      · 치마(엉덩이에 붙은 점 중 엉덩관절 아래): 아래로 갈수록 허벅지 몫이 늘어 치마 끝에서 --치마다리 (왼·오른쪽은 가운데에서 부드럽게 나눔)
      · 허벅지 윗부분(무릎 띠 위)과 엉덩이·몸통·팔·손은 그대로
-사용: python 애니3D/glb_다리무게.py <입력.glb> <출력.glb> [--무릎폭 0.08] [--발목폭 0.05] [--치마다리 0.55]
+사용: python 애니3D/glb_다리무게.py <입력.glb> <출력.glb> [--무릎폭 0.08] [--발목폭 0.05] [--치마다리 0.9] [--치마끝 -0.171]
 """
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from glbio import *
@@ -15,7 +15,8 @@ import numpy as np
 
 a = sys.argv[1:]; src, dst = a[0], a[1]
 def opt(k, d): return float(a[a.index(k) + 1]) if k in a else d
-KB, AB, SK = opt("--무릎폭", 0.08), opt("--발목폭", 0.05), opt("--치마다리", 0.55)
+KB, AB, SK = opt("--무릎폭", 0.08), opt("--발목폭", 0.05), opt("--치마다리", 0.9)
+HEM = opt("--치마끝", None)
 j, v = load(src); sk = j["skins"][0]; names = [j["nodes"][n]["name"] for n in sk["joints"]]; ix = {n: i for i, n in enumerate(names)}
 IBM = get(j, v, sk["inverseBindMatrices"]).reshape(-1, 4, 4)
 def head(n): return np.linalg.inv(IBM[ix[n]].T)[:3, 3]
@@ -37,13 +38,17 @@ for p in mesh["primitives"]:
         wU = sK; wL = (1 - sK) * sA; wF = (1 - sK) * (1 - sA)
         newJ[m] = np.stack([np.full(m.sum(), up), np.full(m.sum(), lo), np.full(m.sum(), ft), np.full(m.sum(), ix["Hips"])], 1)
         newW[m] = np.stack([wU, wL, wF, np.zeros(m.sum())], 1); changed += int(m.sum())
-    # 치마: 엉덩이에 붙은 점 중 엉덩관절 아래 → 아래로 갈수록 허벅지 몫 (왼·오른 부드럽게)
-    hm = (dom == ix["Hips"]) & (y < hipY - 0.04)
-    if hm.any():
-        hemY = y[hm].min(); t = ss(hipY - 0.04, hemY, y[hm]) * SK; sL = ss(-0.05, 0.05, x[hm])
+    # 치마 높이 띠(엉덩관절 4cm 아래 ~ 치마 끝 2cm 아래)의 모든 점(팔·손 빼고): 높이로만 허벅지 몫이 서서히 늘고, 왼·오른은 가운데에서 부드럽게
+    #   (엉덩이에 붙은 점만 고치면 원래 허벅지에 붙어 있던 치마 점과 어긋나 치마 가운데·끝이 갈라졌음)
+    armset = {i for n, i in ix.items() if any(k in n for k in ("Arm", "Hand", "Thumb", "Index", "Middle", "Ring", "Little", "Shoulder"))}
+    hipsdom = (dom == ix["Hips"]) & (y < hipY - 0.04)
+    if hipsdom.any():
+        hemY = HEM if HEM is not None else y[hipsdom].min()
+        hm = (y < hipY - 0.04) & (y > hemY - 0.02) & (np.abs(x) < 0.25) & ~np.isin(dom, list(armset))
+        t = ss(hipY - 0.04, hemY, y[hm]) * SK; sL = ss(-0.05, 0.05, x[hm])
         newJ[hm] = np.stack([np.full(hm.sum(), ix["Hips"]), np.full(hm.sum(), ix["UpperLeg.L"]), np.full(hm.sum(), ix["UpperLeg.R"]), np.full(hm.sum(), ix["Root"])], 1)
         newW[hm] = np.stack([1 - t, t * sL, t * (1 - sL), np.zeros(hm.sum())], 1); changed += int(hm.sum())
-        print(f"  치마: 점 {int(hm.sum())}개, 치마 끝 {hemY:.3f} (끝에서 허벅지 몫 {SK})")
+        print(f"  치마 띠: 점 {int(hm.sum())}개, 치마 끝 {hemY:.3f} (끝에서 허벅지 몫 {SK})")
     newW /= newW.sum(1, keepdims=True)
     ct = j["accessors"][p["attributes"]["JOINTS_0"]]["componentType"]
     p["attributes"]["JOINTS_0"] = add(j, v, newJ.astype(np.uint8 if ct == 5121 else np.uint16), ct, "VEC4", 34962)
