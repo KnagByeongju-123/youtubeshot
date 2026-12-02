@@ -83,25 +83,24 @@ def build(sc, opt):
         def cap_mat(name, col, st):
             mm = bpy.data.materials.new(name); mm.use_nodes = True; nt_ = mm.node_tree; b = nt_.nodes["Principled BSDF"]; N = nt_.nodes.new; Lk = nt_.links.new
             tc_ = N("ShaderNodeTexCoord"); sp_ = N("ShaderNodeSeparateXYZ"); Lk(tc_.outputs["Generated"], sp_.inputs[0])
-            gr_ = N("ShaderNodeMapRange"); gr_.inputs["From Min"].default_value = 0.45; gr_.inputs["From Max"].default_value = 1.0; Lk(sp_.outputs["Z"], gr_.inputs["Value"])   # 위(가운데)일수록 1
+            gr_ = N("ShaderNodeMapRange"); gr_.inputs["From Min"].default_value = 0.1; gr_.inputs["From Max"].default_value = 0.95; Lk(sp_.outputs["Z"], gr_.inputs["Value"])   # 위(가운데)일수록 1
             ramp = N("ShaderNodeValToRGB"); e0, e1 = ramp.color_ramp.elements
-            e0.position = 0.0; e0.color = (min(1, col[0] * 1.25 + 0.15), min(1, col[1] * 1.25 + 0.15), min(1, col[2] * 1.25 + 0.15), 1)    # 가장자리: 밝고 옅게
-            e1.position = 1.0; e1.color = (col[0] * 0.45, col[1] * 0.45, col[2] * 0.45, 1)                                                # 가운데: 짙게
+            e0.position = 0.0; e0.color = (min(1, col[0] * 1.1 + 0.08), min(1, col[1] * 1.1 + 0.08), min(1, col[2] * 1.1 + 0.08), 1)     # 가장자리: 밝게
+            e1.position = 0.85; e1.color = (col[0] * 0.28, col[1] * 0.28, col[2] * 0.28, 1)                                               # 가운데 위: 짙게
             Lk(gr_.outputs["Result"], ramp.inputs["Fac"])
             nz = N("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 9.0; nz.inputs["Detail"].default_value = 6; Lk(tc_.outputs["Generated"], nz.inputs["Vector"])
             mx = N("ShaderNodeMix"); mx.data_type = "RGBA"; mx.blend_type = "OVERLAY"; mx.inputs["Factor"].default_value = 0.35; Lk(ramp.outputs["Color"], mx.inputs[6]); Lk(nz.outputs["Color"], mx.inputs[7])
-            vo = N("ShaderNodeTexVoronoi"); vo.inputs["Scale"].default_value = 5.0; vo.inputs["Randomness"].default_value = 0.9; Lk(tc_.outputs["Generated"], vo.inputs["Vector"])
-            dots = N("ShaderNodeMapRange"); dots.inputs["From Min"].default_value = 0.16; dots.inputs["From Max"].default_value = 0.09; Lk(vo.outputs["Distance"], dots.inputs["Value"])   # 점 안 = 1
+            vo = N("ShaderNodeTexVoronoi"); vo.inputs["Scale"].default_value = 3.2; vo.inputs["Randomness"].default_value = 0.9; Lk(tc_.outputs["Generated"], vo.inputs["Vector"])
+            dots = N("ShaderNodeMapRange"); dots.inputs["From Min"].default_value = 0.2; dots.inputs["From Max"].default_value = 0.13; Lk(vo.outputs["Distance"], dots.inputs["Value"])   # 점 안 = 1
             dc = N("ShaderNodeMix"); dc.data_type = "RGBA"; Lk(dots.outputs["Result"], dc.inputs["Factor"]); Lk(mx.outputs[2], dc.inputs[6]); dc.inputs[7].default_value = (1.0, 0.95, 0.85, 1)
             Lk(dc.outputs[2], b.inputs["Base Color"])
             if "Emission Color" in b.inputs:
                 Lk(dc.outputs[2], b.inputs["Emission Color"])
-                es = N("ShaderNodeMath"); es.operation = "MULTIPLY_ADD"; es.inputs[1].default_value = st * 2.5; es.inputs[2].default_value = st; Lk(dots.outputs["Result"], es.inputs[0]); Lk(es.outputs[0], b.inputs["Emission Strength"])   # 점이 더 밝게
+                es = N("ShaderNodeMath"); es.operation = "MULTIPLY_ADD"; es.inputs[1].default_value = st * 4.0; es.inputs[2].default_value = st * 0.5; Lk(dots.outputs["Result"], es.inputs[0]); Lk(es.outputs[0], b.inputs["Emission Strength"])   # 점이 더 밝게
             bp = N("ShaderNodeBump"); bp.inputs["Strength"].default_value = 0.35; bp.inputs["Distance"].default_value = 0.004
             hm = N("ShaderNodeMath"); hm.operation = "ADD"; Lk(nz.outputs["Fac"], hm.inputs[0]); Lk(dots.outputs["Result"], hm.inputs[1]); Lk(hm.outputs[0], bp.inputs["Height"]); Lk(bp.outputs["Normal"], b.inputs["Normal"])
             b.inputs["Roughness"].default_value = 0.35
-            if "Subsurface Weight" in b.inputs: b.inputs["Subsurface Weight"].default_value = 0.35
-            if "Coat Weight" in b.inputs: b.inputs["Coat Weight"].default_value = 0.25                       # 촉촉한 윤기
+            if "Coat Weight" in b.inputs: b.inputs["Coat Weight"].default_value = 0.15                       # 촉촉한 윤기 (속비침은 빼서 파스텔로 바래지 않게)
             return mm
         caps = [cap_mat(f"버섯갓{k}", c, float(opt("--버섯빛", "0.6"))) for k, c in enumerate(((1.0, 0.12, 0.5), (0.5, 0.12, 1.0), (0.0, 0.75, 0.95), (1.0, 0.35, 0.6)))]
         m_stem = bpy.data.materials.new("버섯대"); m_stem.use_nodes = True; ns_ = m_stem.node_tree; bs_ = ns_.nodes["Principled BSDF"]

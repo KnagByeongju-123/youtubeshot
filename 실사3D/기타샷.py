@@ -2160,9 +2160,9 @@ for shot in SHOTS:
         # 매크로 촬영 (사용자 2026-12-02 '매크로 촬영도 되게'): 주인공 버섯과 이슬에 초점, 뒤 인물·반딧불은 둥글게 흐림
         hp_ = PHOTO["CAM"]["hero"]; dr_ = (V((0, 0, hp_.z)) - hp_); dr_.z = 0; dr_ = dr_.normalized(); sd_ = V((dr_.y, -dr_.x, 0))   # 버섯 → 인물 방향, 옆 방향
         if shot == "매크로":                                              # 버섯 뒤로 인물이 흐리게 보이게: 인물·버섯을 잇는 줄 뒤에서, 버섯은 화면 왼쪽 1/3
-            cam.data.lens = 70; cam.location = hp_ - dr_ * 0.5 + sd_ * 0.07 + V((0, 0, 0.02)); tgt = hp_ + dr_ * 0.35 + V((0, 0, 0.12)); fs_, fd_ = 2.8, (hp_ - cam.location).length
+            cam.data.lens = 70; cam.location = hp_ - dr_ * 0.55 + sd_ * 0.08 + V((0, 0, -0.03)); tgt = hp_ + dr_ * 0.35 + V((0, 0, 0.07)); fs_, fd_ = 2.8, (hp_ - cam.location).length
         else:                                                             # 갓 가장자리 이슬 아주 가까이
-            cam.data.lens = 100; cam.location = hp_ - dr_ * 0.2 + V((0, 0, 0.035)); tgt = hp_ + V((0, 0, 0.0)); fs_, fd_ = 5.6, (hp_ - cam.location).length - 0.07
+            cam.data.lens = 100; cam.location = hp_ - dr_ * 0.34 + sd_ * 0.03 + V((0, 0, -0.012)); tgt = hp_ + dr_ * 0.02; fs_, fd_ = 4.0, (hp_ - cam.location).length - 0.11   # 갓 가장자리 높이에서: 물방울이 하늘(뒤 숲)을 배경으로 반짝
         cam.data.dof.use_dof = True; cam.data.dof.aperture_fstop = fs_; cam.data.dof.focus_distance = fd_; cam.data.clip_start = 0.01
     elif shot == "숲길하늘":                                        # 낮은 곳에서 살짝 올려다봄: 인물·빛의 길·나무 사이 오로라 하늘 (사용자 2026-12-02 '하늘에 오로라')
         cam.data.lens = 22; cam.location = (0.9, -3.4, 0.55); tgt = V((0.0, 4.0, 2.1))
