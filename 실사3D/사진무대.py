@@ -103,8 +103,16 @@ def build(sc, opt):
                 if h_[0] is not None and (best[0] is None or h_[3] < best[3]): best = h_
             return best
     bvh = _B()
-    hit = bvh.ray_cast(V((0, 0, 5)), V((0, 0, -1)))
-    gz = float(hit[0].z) if hit[0] is not None else 0.0
+    hit = bvh.ray_cast(V((0, 0, 1.2)), V((0, 0, -1)))                  # 인물 자리 땅 (가슴 높이에서 아래로 — 위에서 쏘면 나뭇가지에 맞을 수 있음)
+    gz0 = float(hit[0].z) if hit[0] is not None else 0.0
+    # 인물을 옮기지 않고 사진 무대를 옮겨 인물 자리 땅을 높이 0 에 (인물을 내리면 기타끈 자리 등 몸 높이로 정한 것들이 빗나가 멈췄음)
+    from mathutils import Matrix as _M
+    for o_ in [ob] + LAYOBS: o_.data.transform(_M.Translation((0, 0, -gz0)))   # 점 자체를 옮김 (BVH 는 물체 좌표로 만들어져 위치만 바꾸면 땅 재기가 어긋남)
+    bk.location.z -= gz0
+    P0 = P0 - V((0, 0, gz0)); bpy.context.view_layer.update()
+    dg_ = bpy.context.evaluated_depsgraph_get(); bvhs[:] = [BVHTree.FromObject(o_, dg_) for o_ in [ob] + LAYOBS]
+    gz = 0.0
+    print(f"  사진 무대: 인물 자리 땅에 맞춰 무대를 {-gz0:+.2f}m 옮김")
     # ── 진짜 3D 앞쪽 소품 (사용자 2026-12-02 '실제 3D로 추가'): 사진 땅 위에 빛나는 버섯 무리·이끼 더미·풀·빛꽃·뿌리·반딧불
     #    카메라와 인물 사이 길 양옆(길 가운데 --길폭 m 는 비움)에 두어, 카메라가 조금만 움직여도 사진과 다른 빠르기로 움직여 입체감이 남
     if opt("--앞소품", "1") != "0":
