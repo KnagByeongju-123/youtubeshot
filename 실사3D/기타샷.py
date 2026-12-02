@@ -1340,8 +1340,19 @@ if SKATE:
                     rot_world(f"UpperLeg.{sd}", mathutils.Quaternion(V((0, 1, 0)), sg * SP))
                     rot_world(f"UpperLeg.{sd}", mathutils.Quaternion(V((1, 0, 0)), -KA))
                     rot_world(f"LowerLeg.{sd}", mathutils.Quaternion(V((1, 0, 0)), 2 * KA))
-                    R0_, _ = FOOT0[sd]; M_ = R0_.to_4x4(); M_.translation = W(f"Foot.{sd}"); PB[f"Foot.{sd}"].matrix = MWi @ M_; bpy.context.view_layer.update()
-                dz_ = (GZ0 + DECKZ + ANK0 + 0.004) - min(W("Foot.L").z, W("Foot.R").z)
+                    # 발: 서 있던 방향과 정강이를 따라 기운 방향의 사이 (--발따라 0.5) — 발을 데크에 딱 붙이면 굽 있는 구두 발목이 구겨졌음(사용자 2026-12-02 '다리쪽이 엉클어짐')
+                    R0_, _ = FOOT0[sd]; Rc_ = (MW @ PB[f"Foot.{sd}"].matrix).to_3x3(); sc_ = R0_.to_scale()
+                    q_ = R0_.normalized().to_quaternion().slerp(Rc_.normalized().to_quaternion(), float(opt("--발따라", "0.5")))
+                    M_ = (q_.to_matrix() @ mathutils.Matrix.Diagonal(sc_)).to_4x4(); M_.translation = W(f"Foot.{sd}"); PB[f"Foot.{sd}"].matrix = MWi @ M_; bpy.context.view_layer.update()
+                # 구두 가장 낮은 곳을 데크 윗면에 (뼈 높이로 맞추면 굽이 데크에 묻혔음)
+                _dg = bpy.context.evaluated_depsgraph_get(); zlow_ = 9.0; fz_ = min(W("Foot.L").z, W("Foot.R").z)
+                for o_ in objs:
+                    if o_.type != "MESH" or o_.hide_render: continue
+                    e_ = o_.evaluated_get(_dg); m_ = e_.to_mesh(); co_ = np.empty(len(m_.vertices) * 3, np.float32); m_.vertices.foreach_get("co", co_); e_.to_mesh_clear()
+                    co_ = co_.reshape(-1, 3) @ np.array(o_.matrix_world.to_3x3()).T + np.array(o_.matrix_world.translation)
+                    near_ = co_[co_[:, 2] < fz_ + 0.05]
+                    if len(near_): zlow_ = min(zlow_, float(near_[:, 2].min()))
+                dz_ = (GZ0 + DECKZ + 0.002) - zlow_
                 for r_ in roots: r_.location.z += dz_
                 bpy.context.view_layer.update()
                 if not VIDEO: print(f"  다리: 벌림 {math.degrees(SP):.0f}°, 무릎 {math.degrees(KA):.0f}°, 몸 {dz_ * 100:+.1f}cm")
