@@ -82,7 +82,7 @@ def build(sc, opt, bg_rot=0.0, hdr=None):
     # ── 빛나는 꽃 (길 양옆): 가는 줄기 + 빛나는 꽃잎 공
     cols = [((0.25, 0.95, 1.0), "청록"), ((0.7, 0.4, 1.0), "보라"), ((1.0, 0.45, 0.8), "분홍")]
     m_stem = flat_mat("꽃줄기", (0.02, 0.06, 0.03), 0.8)
-    heads = [emit_mat(f"빛꽃_{n}", c, float(opt("--꽃빛", "6"))) for c, n in cols]
+    heads = [emit_mat(f"빛꽃_{n}", c, float(opt("--꽃빛", "4"))) for c, n in cols]
     bpy.ops.mesh.primitive_cylinder_add(vertices=5, radius=0.004, depth=1.0, location=(0, 0, -50)); stem_me = bpy.context.object.data; bpy.data.objects.remove(bpy.context.object)
     bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=6, radius=1.0, location=(0, 0, -50)); head_me = bpy.context.object.data; bpy.data.objects.remove(bpy.context.object); head_me.materials.append(heads[0])
     stem_me.materials.append(m_stem)
@@ -117,28 +117,28 @@ def build(sc, opt, bg_rot=0.0, hdr=None):
     except Exception as ex:
         print("  풀 없음:", ex)
     # ── 반딧불·빛 구슬
-    m_fly = emit_mat("반딧불", (1.0, 0.85, 0.35), float(opt("--반딧불빛", "40")))
-    m_orb = emit_mat("빛구슬", (0.6, 0.95, 1.0), 12.0)
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=5, radius=1.0, location=(0, 0, -50)); fly_me = bpy.context.object.data; bpy.data.objects.remove(bpy.context.object)
+    m_fly = emit_mat("반딧불", (1.0, 0.78, 0.25), float(opt("--반딧불빛", "7")))   # 40 은 하얗게 바랬음
+    m_orb = emit_mat("빛구슬", (0.35, 0.85, 1.0), float(opt("--구슬밝기", "3.5")))   # 12 는 하얀 원판으로 보였음
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, radius=1.0, location=(0, 0, -50)); fly_me = bpy.context.object.data; bpy.data.objects.remove(bpy.context.object)
     fly_me.materials.append(m_fly); orb_me = fly_me.copy(); orb_me.materials.clear(); orb_me.materials.append(m_orb)
     for k in range(int(opt("--반딧불", "260"))):
-        y = float(rng.uniform(-8, 30)); x = float(xc(y)) + float(rng.normal(0, 3.0)); z = float(rng.uniform(0.25, 3.8))
+        y = float(rng.uniform(-1.2, 30)); x = float(xc(y)) + float(rng.normal(0, 3.0)); z = float(rng.uniform(0.25, 3.8))   # 카메라(-Y) 바로 앞엔 두지 않음
         if abs(x) < 0.5 and -1.2 < y < 1.2 and z < 2.0: continue          # 인물 몸·기타 안에는 두지 않음
         o_ = bpy.data.objects.new("반딧불", fly_me); sc.collection.objects.link(o_); s_ = float(rng.uniform(0.008, 0.018)); o_.scale = (s_,) * 3; o_.location = (x, y, z)
         FLY.append((o_, V((x, y, z)), float(rng.uniform(0, 6.3)), 0.25))
     for k in range(int(opt("--빛구슬", "26"))):
-        y = float(rng.uniform(-6, 25)); x = float(xc(y)) + float(rng.normal(0, 2.4)); z = float(rng.uniform(0.8, 3.2))
+        y = float(rng.uniform(0.5, 25)); x = float(xc(y)) + float(rng.normal(0, 2.4)); z = float(rng.uniform(0.8, 3.2))   # 인물 뒤쪽으로만 (카메라 앞에 큰 원판이 걸렸음)
         if abs(x) < 0.7 and -1.5 < y < 1.5: continue
-        o_ = bpy.data.objects.new("빛구슬", orb_me); sc.collection.objects.link(o_); s_ = float(rng.uniform(0.035, 0.07)); o_.scale = (s_,) * 3; o_.location = (x, y, z)
+        o_ = bpy.data.objects.new("빛구슬", orb_me); sc.collection.objects.link(o_); s_ = float(rng.uniform(0.02, 0.04)); o_.scale = (s_,) * 3; o_.location = (x, y, z)
         FLY.append((o_, V((x, y, z)), float(rng.uniform(0, 6.3)), 0.12))
         if k < int(opt("--구슬빛", "8")):                                  # 몇 개는 실제 빛: 주변 길·꽃·인물을 은은히 비춤
             L_ = bpy.data.objects.new("구슬빛", bpy.data.lights.new("구슬빛", "POINT")); L_.data.energy = float(opt("--구슬빛세기", "18")); L_.data.color = (0.6, 0.92, 1.0)
             L_.data.shadow_soft_size = 0.06; sc.collection.objects.link(L_); L_.parent = o_; L_.location = (0, 0, 0)
     # ── 푸른 밤안개 (부피): 멀수록 숲이 푸르게 잠김
-    if float(opt("--안개", "0.035")) > 0:
+    if float(opt("--안개", "0.015")) > 0:
         bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 25, 4)); fg = bpy.context.object; fg.name = "안개"; fg.scale = (80, 110, 8)
         mf = bpy.data.materials.new("밤안개"); mf.use_nodes = True; nf_ = mf.node_tree; nf_.nodes.clear()
-        pv = nf_.nodes.new("ShaderNodeVolumePrincipled"); pv.inputs["Color"].default_value = (0.55, 0.7, 1.0, 1); pv.inputs["Density"].default_value = float(opt("--안개", "0.035")); pv.inputs["Anisotropy"].default_value = 0.4
+        pv = nf_.nodes.new("ShaderNodeVolumePrincipled"); pv.inputs["Color"].default_value = (0.35, 0.5, 1.0, 1); pv.inputs["Density"].default_value = float(opt("--안개", "0.015")); pv.inputs["Anisotropy"].default_value = 0.4
         om = nf_.nodes.new("ShaderNodeOutputMaterial"); nf_.links.new(pv.outputs[0], om.inputs["Volume"]); fg.data.materials.append(mf)
         fg.visible_shadow = False
     print(f"  무대: 반딧불·빛의 밤 숲길 (나무 {opt('--나무', '70')}, 빛꽃·조약돌·풀, 반딧불 {len([f for f in FLY if f[3] > 0.2])}, 빛 구슬, 안개)")
