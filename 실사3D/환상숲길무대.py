@@ -43,7 +43,7 @@ def build(sc, opt, bg_rot=0.0, hdr=None):
     for o_, i_ in ((tc.outputs["Generated"], sp.inputs[0]), (sp.outputs["Z"], cr.inputs["Fac"]), (cr.outputs["Color"], bgn.inputs["Color"])): nt.links.new(o_, i_)
     # 오로라 (사용자 2026-12-02 '하늘에 오로라 느낌 추가'): 길이 이어지는 쪽(+Y) 하늘, 수평선 위 15~60°에 세로 결의 빛 커튼이 리본처럼 굽이침
     #   아래는 초록 → 청록 → 위는 보라·분홍. 나무 사이 틈으로 보임. --오로라 세기(0 이면 없음)
-    AUR = float(opt("--오로라", "2.2"))
+    AUR = float(opt("--오로라", "4.0"))
     if AUR > 0:
         L_ = nt.links.new; N_ = nt.nodes.new
         mp = N_("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (5.0, 5.0, 0.35); L_(tc.outputs["Generated"], mp.inputs["Vector"])   # 세로로 길게 늘인 결 = 커튼
@@ -55,7 +55,7 @@ def build(sc, opt, bg_rot=0.0, hdr=None):
         def mr(src, a0, a1, b0, b1):
             m = N_("ShaderNodeMapRange"); m.interpolation_type = "SMOOTHSTEP"; m.inputs["From Min"].default_value = a0; m.inputs["From Max"].default_value = a1
             m.inputs["To Min"].default_value = b0; m.inputs["To Max"].default_value = b1; L_(src, m.inputs["Value"]); return m.outputs["Result"]
-        hlo = mr(sp.outputs["Z"], 0.1, 0.26, 0.0, 1.0); hhi = mr(sp.outputs["Z"], 0.5, 0.8, 1.0, 0.0); fr = mr(sp.outputs["Y"], -0.1, 0.55, 0.0, 1.0)   # 수평선 위 6~50°, 길이 이어지는 쪽
+        hlo = mr(sp.outputs["Z"], 0.06, 0.2, 0.0, 1.0); hhi = mr(sp.outputs["Z"], 0.45, 0.75, 1.0, 0.0); fr = mr(sp.outputs["Y"], 0.0, 0.5, 0.0, 1.0)   # 수평선 위 6~50°, 길이 이어지는 쪽
         def mul(x_, y_):
             m = N_("ShaderNodeMath"); m.operation = "MULTIPLY"; L_(x_, m.inputs[0]); L_(y_, m.inputs[1]); return m.outputs[0]
         mask = mul(mul(mul(hlo, hhi), fr), mul(cz.outputs["Color"], rb.outputs["Color"]))
@@ -103,7 +103,7 @@ def build(sc, opt, bg_rot=0.0, hdr=None):
         bpy.ops.mesh.primitive_cone_add(vertices=14, radius1=r * 1.35, radius2=r * 0.55, depth=h, location=(x, y, h / 2 - 0.3)); t_ = bpy.context.object; t_.name = "나무줄기"
         t_.rotation_euler = (float(rng.normal(0, 0.04)), float(rng.normal(0, 0.04)) - side * 0.04, float(rng.uniform(0, 6.3))); bpy.ops.object.shade_smooth(); t_.data.materials.append(m_bark)
         for c in range(int(rng.integers(3, 6))):                           # 잎 덩이 (위쪽, 길 쪽으로 기울어 아치처럼)
-            cz = h * float(rng.uniform(0.62, 0.95)); cx = x - side * float(rng.uniform(0.5, 3.5)); cy = y + float(rng.uniform(-2.5, 2.5))
+            cz = h * float(rng.uniform(0.62, 0.95)); cx = x + side * float(rng.uniform(-0.8, 2.5)); cy = y + float(rng.uniform(-2.5, 2.5))   # 길 위는 비워 하늘(오로라)이 보이게
             bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=float(rng.uniform(2.0, 3.8)), location=(cx, cy, cz)); lf = bpy.context.object; lf.name = "잎덩이"
             lf.scale = (1.0, 1.0, float(rng.uniform(0.55, 0.8))); lf.data.materials.append(m_leaf)
             dm = lf.modifiers.new("울퉁", "DISPLACE"); tx = bpy.data.textures.get("잎결") or bpy.data.textures.new("잎결", "CLOUDS"); tx.noise_scale = 0.8; dm.texture = tx; dm.strength = 0.9

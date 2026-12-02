@@ -2132,6 +2132,8 @@ for shot in SHOTS:
         cam.data.lens = float(opt("--뒤렌즈", "24")); cam.location = (-2.8, -0.35, 1.45); tgt = V((9.0, 0.6, 0.6))
     elif shot in ("무대", "무대앞"):                                # 무대 확인용: 뒤쪽 위에서 가는 쪽(+X)을 넓게 / 앞쪽 위에서 뒤를
         cam.data.lens = 24; cam.location = (-14, 1.0, 7) if shot == "무대" else (30, 1.0, 8); tgt = V((20, -1.0, 2)) if shot == "무대" else V((-5, -1.0, 2))
+    elif shot == "숲길하늘":                                        # 낮은 곳에서 살짝 올려다봄: 인물·빛의 길·나무 사이 오로라 하늘 (사용자 2026-12-02 '하늘에 오로라')
+        cam.data.lens = 22; cam.location = (0.9, -3.4, 0.55); tgt = V((0.0, 4.0, 2.1))
     elif shot in ("숲길", "숲길가까이"):                            # 밤 숲길: 앞 오른쪽 낮게, 인물 뒤로 굽이쳐 이어지는 빛의 길이 보이게 / 가까이(상반신·기타)
         cam.data.lens = 28 if shot == "숲길" else 45
         cam.location = (1.1, -3.9, 1.0) if shot == "숲길" else (0.55, -2.3, 1.35); tgt = V((0.0, 1.5, 1.05)) if shot == "숲길" else V((0.0, 0, 1.22))
