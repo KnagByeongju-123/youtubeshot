@@ -69,6 +69,13 @@ def add_long_hair(glb, objs, arm, cfg=None, seed=3):
         evs = scalp.evaluated_get(dg); ms_ = evs.to_mesh(); Vs = np.array([scalp.matrix_world @ v_.co for v_ in ms_.vertices])
         polys = polys + [tuple(int(q) + len(V) for q in p_.vertices) for p_ in ms_.polygons]; evs.to_mesh_clear()
         V = np.r_[V, Vs]
+        k_dark = cfg.get("두피어둡게", 0.55)                                 # 두피를 머리 뿌리처럼 짙게 (바람에 가닥이 들리면 밝은 두피가 비쳤음, 사용자 2026-12-02 '측면의 머리는 정상이야?')
+        for m_ in scalp.data.materials:
+            if m_ is None or not m_.use_nodes or m_.get("_어둡게"): continue
+            for n_ in m_.node_tree.nodes:
+                if n_.type == "BSDF_PRINCIPLED" and not n_.inputs["Base Color"].is_linked:
+                    c_ = n_.inputs["Base Color"].default_value; n_.inputs["Base Color"].default_value = (c_[0] * k_dark, c_[1] * k_dark, c_[2] * k_dark, c_[3])
+            m_["_어둡게"] = 1
     bvh = BVHTree.FromPolygons([Vector(x) for x in V], polys); ev.to_mesh_clear()
     zmin = V[:, 2].min(); Hgt = V[:, 2].max() - zmin; s = Hgt / cfg.get("원래키", 1.727)
     Hd = V[head_vi] if scalp is None else np.r_[V[head_vi], Vs]
@@ -299,7 +306,8 @@ def blow(ob, wind, t=0.0, lift=0.35, flutter=0.3):
     R = ob.matrix_world.to_3x3().normalized().inverted()                  # 세상 → 머리(뼈) 좌표 방향
     wl = np.array(R @ Vector(wind)); up = np.array(R @ Vector((0, 0, np.linalg.norm(wind))))
     side = np.cross(wl, up); side /= np.linalg.norm(side) + 1e-9; amt = np.linalg.norm(wind)
-    w = np.linspace(0, 1, NP)[None, :, None]
+    w0 = np.linspace(0, 1, NP)[None, :, None]
+    w = np.clip((w0 - 0.3) / 0.7, 0, 1)                                    # 뿌리 쪽 30% 는 두피에 붙어 있음 (뿌리부터 밀면 귀 위 두피가 드러났음)
     fl = np.sin(2 * np.pi * 1.8 * t + phase[:, None, None] + 7 * w) * flutter * amt
     disp = wl[None, None, :] * w ** 1.5 * (0.85 + 0.3 * np.sin(phase))[:, None, None] + up[None, None, :] * lift * w ** 2 + side[None, None, :] * fl * w ** 2
     ob.data.position_data.foreach_set("vector", (out + disp).reshape(-1).astype(np.float32)); ob.data.update_tag()
