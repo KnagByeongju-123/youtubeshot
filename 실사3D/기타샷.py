@@ -1290,7 +1290,8 @@ if SKATE:
         for sy in (-1, 1): scyl("바퀴", WR_, (sx * TX, sy * (AXH - WW_), AXZ), (sx * TX, sy * AXH, AXZ), M_WHL, 32)
     # 놓기: 인물 발밑, 길이 방향 = X
     hipL, hipR = W("UpperLeg.L"), W("UpperLeg.R"); BX = (hipL.x + hipR.x) / 2 + float(opt("--보드x", "0.0")); BY = (hipL.y + hipR.y) / 2 + float(opt("--보드y", "0.02"))
-    SB.location = (BX, BY, 0.0); bpy.context.view_layer.update()
+    GZ0 = float(_st["ground_z"](BX, BY)) if "ground_z" in globals().get("_st", {}) else 0.0   # 길 높이 (무대에 있으면)
+    SB.location = (BX, BY, GZ0); bpy.context.view_layer.update()
     DECKZ = DB + DT                                                         # 데크 윗면 (가운데)
     # 몸을 데크 높이만큼 올리고, 무릎 굽힌 만큼(--무릎굽힘) 내림
     ANK0 = (W("Foot.L").z + W("Foot.R").z) / 2                             # 서 있을 때 발목 높이(바닥 0 기준)
@@ -1298,7 +1299,7 @@ if SKATE:
     RISE = DECKZ - float(opt("--무릎굽힘", "0.18"))        # 무릎을 굽혀 낮게 (0.075 면 꼿꼿이 서 보였음)
     LEGS_REST = "--다리그대로" in a                           # 다리는 서 있는 모양 그대로, 몸 전체를 데크 위로만 올림 (여자아나운서4: 다리를 굽히면 자동 리깅 정강이가 꺾여 보였음, 사용자 2026-12-02 '4번 롱보드에 서있는 샷')
     if LEGS_REST: RISE = DECKZ + 0.004
-    for r_ in roots: r_.location.z += RISE
+    for r_ in roots: r_.location.z += RISE + GZ0
     bpy.context.view_layer.update(); bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE")
     print(f"  스케이트보드: 데크 높이 {DECKZ:.3f}m, 몸 {RISE * 100:+.1f}cm, 발목 높이 {ANK0:.3f}")
     def leg_sk(sd, ank, pole, toe_dir):
@@ -1340,7 +1341,7 @@ if SKATE:
                     rot_world(f"UpperLeg.{sd}", mathutils.Quaternion(V((1, 0, 0)), -KA))
                     rot_world(f"LowerLeg.{sd}", mathutils.Quaternion(V((1, 0, 0)), 2 * KA))
                     R0_, _ = FOOT0[sd]; M_ = R0_.to_4x4(); M_.translation = W(f"Foot.{sd}"); PB[f"Foot.{sd}"].matrix = MWi @ M_; bpy.context.view_layer.update()
-                dz_ = (DECKZ + ANK0 + 0.004) - min(W("Foot.L").z, W("Foot.R").z)
+                dz_ = (GZ0 + DECKZ + ANK0 + 0.004) - min(W("Foot.L").z, W("Foot.R").z)
                 for r_ in roots: r_.location.z += dz_
                 bpy.context.view_layer.update()
                 if not VIDEO: print(f"  다리: 벌림 {math.degrees(SP):.0f}°, 무릎 {math.degrees(KA):.0f}°, 몸 {dz_ * 100:+.1f}cm")
@@ -1798,10 +1799,11 @@ if LBV:
     OM = 2 * math.pi / TC; X0_, Y0_ = CARVE.location.x, CARVE.location.y; Y0r = float(yc_(X0_))
     def ride(t):
         x = X0_ + V0 * t; y = Y0_ + float(yc_(x)) - Y0r + AMP * math.sin(OM * t)
+        gz_ = float(_st["ground_z"](x, y)) - GZ0 if "ground_z" in _st else 0.0
         dydx = (float(yc_(x + 0.05)) - float(yc_(x - 0.05))) / 0.1
         heading = math.atan2(dydx * V0 + AMP * OM * math.cos(OM * t), V0)
         lean = LMAX * -math.sin(OM * t)                                     # 옆으로 쏠리는 힘(-sin) 쪽으로 기울임 (+ = +Y 쪽)
-        return V((x, y, 0.0)), heading, lean, math.atan2(dydx, 1.0)
+        return V((x, y, gz_)), heading, lean, math.atan2(dydx, 1.0)
     def smooth(u): u = min(1.0, max(0.0, u)); return u * u * (3 - 2 * u)
     def camera(t):
         P, _, _, rh = ride(t); f = V((math.cos(rh), math.sin(rh), 0)); sd = V((-math.sin(rh), math.cos(rh), 0)); up = V((0, 0, 1))

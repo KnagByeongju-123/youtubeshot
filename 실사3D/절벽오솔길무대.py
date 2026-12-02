@@ -24,6 +24,11 @@ def yc(x):                                                                 # 길
     return 3.2 * np.sin(2 * np.pi * x / 140.0) * np.clip(np.abs(x) / 25.0, 0, 1) ** 1.5
 
 
+def ground_z(x, y):                                                        # 길 위 높이 (가운데가 3cm 볼록) — 보드·인물을 이 높이에 (0 에 두면 바퀴가 반쯤 묻혔음, 사용자 2026-12-02)
+    w = float(y) - float(yc(x))
+    return 0.03 * max(0.0, 1 - (w / RW) ** 2) if abs(w) <= RW else 0.0
+
+
 def coast(x):                                                              # 절벽 끝(바다 쪽 땅 끝) y — 앞뒤로 곶이 튀어나옴
     x = np.asarray(x, float)
     return yc(x) + RW + 3.2 + 70 * np.exp(-((x - 230) / 60.0) ** 2) + 45 * np.exp(-((x + 200) / 55.0) ** 2) + 3 * np.sin(x / 23.0)
