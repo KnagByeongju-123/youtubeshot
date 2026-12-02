@@ -316,6 +316,10 @@ if opt("--무대", "") == "절벽오솔길":   # 바닷가 절벽 오솔길 (사
 if opt("--무대", "") == "해안도로":   # 블렌더로 만든 노을 절벽 해안도로 (사용자 2026-12-01) — 인물 크기를 맞춘 뒤에 만듦(먼저 만들면 무대까지 인물로 여겨 크기를 맞췄음)
     _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "해안도로무대.py"); _st = {"__file__": _sp}; exec(open(_sp, encoding="utf-8").read(), _st)
     _st["build"](sc, opt, BG0 if "--가을" in a else 0.0, os.path.join(_hd, f"{PL}_1k.hdr") if "--가을" in a else None)
+FOREST = None
+if opt("--무대", "") == "환상숲":   # 반딧불·빛의 밤 숲길 (사용자 2026-12-02 '환타지스러운 길을 걸으며 기타를 연주하는 씬') — 실사3D/환상숲길무대.py
+    _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "환상숲길무대.py"); FOREST = {"__file__": _sp}; exec(open(_sp, encoding="utf-8").read(), FOREST)
+    FOREST["build"](sc, opt)
 # 가닥 머리(사용자 2026-12-01): <인물>.긴머리.json 이 있는 GLB 만 (지금은 여자아나운서5) — 실사3D/긴머리.py, 바람은 FPV 샷에서 blow()
 HAIR = None; _hs = {}
 if "--긴머리끔" not in a:
@@ -2128,6 +2132,9 @@ for shot in SHOTS:
         cam.data.lens = float(opt("--뒤렌즈", "24")); cam.location = (-2.8, -0.35, 1.45); tgt = V((9.0, 0.6, 0.6))
     elif shot in ("무대", "무대앞"):                                # 무대 확인용: 뒤쪽 위에서 가는 쪽(+X)을 넓게 / 앞쪽 위에서 뒤를
         cam.data.lens = 24; cam.location = (-14, 1.0, 7) if shot == "무대" else (30, 1.0, 8); tgt = V((20, -1.0, 2)) if shot == "무대" else V((-5, -1.0, 2))
+    elif shot in ("숲길", "숲길가까이"):                            # 밤 숲길: 앞 오른쪽 낮게, 인물 뒤로 굽이쳐 이어지는 빛의 길이 보이게 / 가까이(상반신·기타)
+        cam.data.lens = 28 if shot == "숲길" else 45
+        cam.location = (1.1, -3.9, 1.0) if shot == "숲길" else (0.55, -2.3, 1.35); tgt = V((0.0, 1.5, 1.05)) if shot == "숲길" else V((0.0, 0, 1.22))
     elif shot in ("서기앞", "서기옆"):                               # 보드 위에 서 있는 전신 (사용자 2026-12-02 '4번 롱보드에 서있는 샷'): 앞(바다·노을 배경) / 가는 쪽 앞옆(길 배경)
         cam.data.lens = 21 if shot == "서기앞" else 35                 # 앞: 울타리(길 가운데서 2.15m) 안쪽에서 넓게 (밖에서 찍으면 기둥·철사가 앞을 가렸음)
         cam.location = (0.35, -1.95, 0.9) if shot == "서기앞" else (2.9, -1.7, 0.85); tgt = V((0.0, 0, 0.9))
