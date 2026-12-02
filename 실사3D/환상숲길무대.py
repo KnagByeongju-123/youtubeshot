@@ -55,7 +55,7 @@ def build(sc, opt, bg_rot=0.0, hdr=None):
         def mr(src, a0, a1, b0, b1):
             m = N_("ShaderNodeMapRange"); m.interpolation_type = "SMOOTHSTEP"; m.inputs["From Min"].default_value = a0; m.inputs["From Max"].default_value = a1
             m.inputs["To Min"].default_value = b0; m.inputs["To Max"].default_value = b1; L_(src, m.inputs["Value"]); return m.outputs["Result"]
-        hlo = mr(sp.outputs["Z"], 0.1, 0.26, 0.0, 1.0); hhi = mr(sp.outputs["Z"], 0.5, 0.8, 1.0, 0.0)   # 수평선 위 6~50° (카메라 화면 위쪽·나무 틈에 보이게); fr = mr(sp.outputs["Y"], -0.1, 0.55, 0.0, 1.0)
+        hlo = mr(sp.outputs["Z"], 0.1, 0.26, 0.0, 1.0); hhi = mr(sp.outputs["Z"], 0.5, 0.8, 1.0, 0.0); fr = mr(sp.outputs["Y"], -0.1, 0.55, 0.0, 1.0)   # 수평선 위 6~50°, 길이 이어지는 쪽
         def mul(x_, y_):
             m = N_("ShaderNodeMath"); m.operation = "MULTIPLY"; L_(x_, m.inputs[0]); L_(y_, m.inputs[1]); return m.outputs[0]
         mask = mul(mul(mul(hlo, hhi), fr), mul(cz.outputs["Color"], rb.outputs["Color"]))
@@ -173,7 +173,11 @@ def build(sc, opt, bg_rot=0.0, hdr=None):
         m = bpy.data.materials.new(f"상상꽃잎{k}"); m.use_nodes = True; b = m.node_tree.nodes["Principled BSDF"]
         b.inputs["Base Color"].default_value = (*c, 1); b.inputs["Roughness"].default_value = 0.45
         if "Emission Color" in b.inputs: b.inputs["Emission Color"].default_value = (*c, 1); b.inputs["Emission Strength"].default_value = float(opt("--상상꽃빛", "0.55"))
-        if "Transmission Weight" in b.inputs: b.inputs["Transmission Weight"].default_value = 0.1
+        # 투명한 꽃잎 (사용자 2026-12-02 '오색 찬란한 꽃들은 투명하게'): 유리처럼 빛이 비치고 뒤가 살짝 보임 — 색은 남기고, 어둠 속에서도 보이게 은은한 빛은 유지
+        TR = float(opt("--꽃투명", "0.85"))
+        if "Transmission Weight" in b.inputs: b.inputs["Transmission Weight"].default_value = TR
+        b.inputs["Roughness"].default_value = 0.12; b.inputs["IOR"].default_value = 1.35; b.inputs["Alpha"].default_value = 1.0 - 0.45 * TR
+        if hasattr(m, "surface_render_method"): m.surface_render_method = "BLENDED"
         return m
     pmats = [petal_mat(c, k) for k, c in enumerate(pcols)]
     m_core = emit_mat("꽃가운데", (1.0, 0.75, 0.25), 3.0)
