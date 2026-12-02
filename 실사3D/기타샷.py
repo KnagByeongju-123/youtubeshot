@@ -1296,6 +1296,8 @@ if SKATE:
     ANK0 = (W("Foot.L").z + W("Foot.R").z) / 2                             # 서 있을 때 발목 높이(바닥 0 기준)
     FOOT0 = {sd: ((MW @ PB[f"Foot.{sd}"].matrix).to_3x3(), (MW @ PB[f"Foot.{sd}"].tail) - W(f"Foot.{sd}")) for sd in "LR"}   # 서 있을 때 발 방향 (발가락 뼈 없는 인물용)
     RISE = DECKZ - float(opt("--무릎굽힘", "0.18"))        # 무릎을 굽혀 낮게 (0.075 면 꼿꼿이 서 보였음)
+    LEGS_REST = "--다리그대로" in a                           # 다리는 서 있는 모양 그대로, 몸 전체를 데크 위로만 올림 (여자아나운서4: 다리를 굽히면 자동 리깅 정강이가 꺾여 보였음, 사용자 2026-12-02 '4번 롱보드에 서있는 샷')
+    if LEGS_REST: RISE = DECKZ + 0.004
     for r_ in roots: r_.location.z += RISE
     bpy.context.view_layer.update(); bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE")
     print(f"  스케이트보드: 데크 높이 {DECKZ:.3f}m, 몸 {RISE * 100:+.1f}cm, 발목 높이 {ANK0:.3f}")
@@ -1327,8 +1329,10 @@ if SKATE:
         # 다리: 왼발 = 앞 트럭 위 비스듬히(발끝이 앞·가는 쪽 45°), 오른발 = 뒤 트럭 위 가로(발끝이 앞)
         AH = ANK0 + 0.004
         aL = V((BX + STANCE * 0.48, BY + 0.045, DECKZ + AH)); aR = V((BX - STANCE * 0.52, BY + 0.05, DECKZ + AH))
-        eL = leg_sk("L", aL, aL + V((0.18, -0.6, 0.45)), V((0.6, -0.8, 0)))
-        eR = leg_sk("R", aR, aR + V((-0.15, -0.6, 0.45)), V((-0.08, -1.0, 0)))
+        if LEGS_REST: eL = eR = 0.0
+        else:
+            eL = leg_sk("L", aL, aL + V((0.18, -0.6, 0.45)), V((0.6, -0.8, 0)))
+            eR = leg_sk("R", aR, aR + V((-0.15, -0.6, 0.45)), V((-0.08, -1.0, 0)))
         # 팔: 균형 잡듯 몸 옆으로 벌림 — 앞(왼)팔은 가는 쪽 앞으로, 뒤(오른)팔은 뒤쪽 아래로
         sL, sR = W("UpperArm.L"), W("UpperArm.R")
         #   팔꿈치는 살짝 굽혀 힘을 뺌, 손은 아래로 늘어뜨림 (처음엔 인형처럼 뻣뻣하게 벌어졌음)
