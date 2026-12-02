@@ -27,42 +27,57 @@ def build(sc, opt):
     fwd = V((0, math.cos(PITCH), math.sin(PITCH))); up = V((0, -math.sin(PITCH), math.cos(PITCH))); rt = V((1, 0, 0))
     NX, NY = int(opt("--사진격자", "320")), 0; NY = int(NX * H_ / W_)
     ys = np.linspace(0, H_ - 1, NY).astype(int); xs = np.linspace(0, W_ - 1, NX).astype(int)
-    Dg = D[np.ix_(ys, xs)]
-    Dg = np.clip(Dg, 0, 1)
-    vs, uvs = [], []
-    for j in range(NY):
-        v = j / (NY - 1)
-        for i in range(NX):
-            u = i / (NX - 1); r = 1.0 / (aa * float(Dg[j, i]) + bb)
-            d_ = (fwd + rt * ((2 * u - 1) * fw) + up * ((1 - 2 * v) * fh)).normalized()
-            vs.append(tuple(P0 + d_ * r)); uvs.append((u, 1 - v))
-    R = np.array([[1.0 / (aa * float(Dg[j, i]) + bb) for i in range(NX)] for j in range(NY)])
-    fs = []
     TOP = int(NY * float(opt("--위자름", "0.012")))                        # 맨 위 몇 줄(무대 철골 자국)은 버림
-    for j in range(TOP, NY - 1):
-        for i in range(NX - 1):
-            q = (R[j, i], R[j, i + 1], R[j + 1, i], R[j + 1, i + 1])
-            if max(q) / min(q) > float(opt("--끊김", "1.35")): continue    # 깊이가 크게 끊기는 곳(나무 가장자리)은 면을 만들지 않음
-            a_ = j * NX + i; fs.append((a_, a_ + 1, a_ + NX + 1, a_ + NX))
-    me = bpy.data.meshes.new("사진부조"); me.from_pydata(vs, [], fs); me.update()
-    ul = me.uv_layers.new(name="UV")
-    for p in me.polygons:
-        for li in p.loop_indices: ul.data[li].uv = uvs[me.loops[li].vertex_index]
-    for p in me.polygons: p.use_smooth = True
-    ob = bpy.data.objects.new("사진부조", me); sc.collection.objects.link(ob)
-    m = bpy.data.materials.new("사진"); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear()
-    tx = nt.nodes.new("ShaderNodeTexImage"); tx.image = img; tx.extension = "EXTEND"
-    em = nt.nodes.new("ShaderNodeEmission"); em.inputs["Strength"].default_value = float(opt("--사진밝기", "1.0"))
-    out = nt.nodes.new("ShaderNodeOutputMaterial"); nt.links.new(tx.outputs["Color"], em.inputs["Color"]); nt.links.new(em.outputs[0], out.inputs["Surface"])
-    me.materials.append(m)
-    ob.visible_shadow = False                                              # 사진 판이 인물 빛을 가리지 않게
+    def relief(name, image, Dfull, mask=None, alpha=False, brk=99.0):
+        """깊이 Dfull 로 사진 판을 입체로. mask 가 있으면 그 안의 면만(가장자리에서 끊김), alpha 면 그림의 투명도로 가장자리를 부드럽게"""
+        Dg = np.clip(Dfull[np.ix_(ys, xs)], 0, 1); Mg = None if mask is None else mask[np.ix_(ys, xs)]
+        R = 1.0 / (aa * Dg + bb); vs, uvs = [], []
+        for j in range(NY):
+            v = j / (NY - 1)
+            for i in range(NX):
+                u = i / (NX - 1); d_ = (fwd + rt * ((2 * u - 1) * fw) + up * ((1 - 2 * v) * fh)).normalized()
+                vs.append(tuple(P0 + d_ * float(R[j, i]))); uvs.append((u, 1 - v))
+        fs = []
+        for j in range(TOP, NY - 1):
+            for i in range(NX - 1):
+                if Mg is not None and not (Mg[j, i] or Mg[j, i + 1] or Mg[j + 1, i] or Mg[j + 1, i + 1]): continue
+                q = (R[j, i], R[j, i + 1], R[j + 1, i], R[j + 1, i + 1])
+                if max(q) / min(q) > brk: continue                         # 깊이가 크게 끊기는 곳(나무 가장자리)은 면을 만들지 않음
+                a_ = j * NX + i; fs.append((a_, a_ + 1, a_ + NX + 1, a_ + NX))
+        me = bpy.data.meshes.new(name); me.from_pydata(vs, [], fs); me.update()
+        ul = me.uv_layers.new(name="UV")
+        for p in me.polygons:
+            for li in p.loop_indices: ul.data[li].uv = uvs[me.loops[li].vertex_index]
+        for p in me.polygons: p.use_smooth = True
+        ob_ = bpy.data.objects.new(name, me); sc.collection.objects.link(ob_)
+        m_ = bpy.data.materials.new(name); m_.use_nodes = True; nt = m_.node_tree; nt.nodes.clear()
+        tx = nt.nodes.new("ShaderNodeTexImage"); tx.image = image; tx.extension = "EXTEND"
+        em = nt.nodes.new("ShaderNodeEmission"); em.inputs["Strength"].default_value = float(opt("--사진밝기", "1.0"))
+        out = nt.nodes.new("ShaderNodeOutputMaterial"); nt.links.new(tx.outputs["Color"], em.inputs["Color"])
+        if alpha:
+            tr = nt.nodes.new("ShaderNodeBsdfTransparent"); mx = nt.nodes.new("ShaderNodeMixShader"); nt.links.new(tx.outputs["Alpha"], mx.inputs["Fac"])
+            nt.links.new(tr.outputs[0], mx.inputs[1]); nt.links.new(em.outputs[0], mx.inputs[2]); nt.links.new(mx.outputs[0], out.inputs["Surface"])
+        else:
+            nt.links.new(em.outputs[0], out.inputs["Surface"])
+        me.materials.append(m_); ob_.visible_shadow = False                # 사진 판이 인물 빛을 가리지 않게
+        return ob_, m_
+    LAY = opt("--층나눔", "")
+    if LAY:
+        # 앞층·뒤층 (사용자 2026-12-02 '카메라 쪽만 입체로'): 실사3D/사진층나눔.py 결과 — 앞 나무·땅은 가장자리에서 끊긴 입체 조각, 뒤는 메운 숲이 이어진 판
+        bimg = bpy.data.images.load(os.path.join(os.path.abspath(LAY), "뒤층.png")); Db = np.load(os.path.join(os.path.abspath(LAY), "뒤층_깊이.npy"))
+        fimg = bpy.data.images.load(os.path.join(os.path.abspath(LAY), "앞층.png")); fm = np.load(os.path.join(os.path.abspath(LAY), "앞층_가림.npy"))
+        back_ob, m = relief("사진뒤층", bimg, Db)
+        ob, _ = relief("사진앞층", fimg, D, mask=fm, alpha=True, brk=float(opt("--끊김", "1.35")))
+        print("  사진 무대: 앞층·뒤층으로 나눔")
+    else:
+        ob, m = relief("사진부조", img, D, brk=float(opt("--끊김", "1.35")))
     # 뒤 빈 곳을 메우는 먼 판: 같은 사진을 멀리(FAR) 평평하게
     w2, h2 = 2 * FAR * fw * 1.05, 2 * FAR * fh * 1.05; cen = P0 + fwd * FAR
     bpy.ops.mesh.primitive_plane_add(size=1, location=cen); bk = bpy.context.object; bk.name = "사진뒤판"; bk.scale = (w2, h2, 1)
     bk.rotation_euler = (math.pi / 2 + PITCH, 0, 0); bk.data.materials.append(m); bk.visible_shadow = False
     # 인물이 설 땅 높이 (원점 위에서 아래로)
     bpy.context.view_layer.update()
-    bvh = BVHTree.FromObject(ob, bpy.context.evaluated_depsgraph_get())
+    bvh = BVHTree.FromObject(ob, bpy.context.evaluated_depsgraph_get())                # (층나눔이면 앞층 = 땅·앞 나무)
     hit = bvh.ray_cast(V((0, 0, 5)), V((0, 0, -1)))
     gz = float(hit[0].z) if hit[0] is not None else 0.0
     # ── 진짜 3D 앞쪽 소품 (사용자 2026-12-02 '실제 3D로 추가'): 사진 땅 위에 빛나는 버섯 무리·이끼 더미·풀·빛꽃·뿌리·반딧불
@@ -229,5 +244,5 @@ def build(sc, opt):
     wd = sc.world
     if wd is not None and wd.use_nodes and "Background" in wd.node_tree.nodes: wd.node_tree.nodes["Background"].inputs[0].default_value = (0.004, 0.012, 0.012, 1)
     CAM.update(loc=P0 + V((0, 0, 0)), fwd=fwd, lens=18.0 / fw)
-    print(f"  사진 무대: 격자 {NX}×{NY}, 면 {len(fs)}, 설 땅 높이 {gz:+.2f}m, 사진 카메라 {tuple(round(c, 2) for c in P0)} 렌즈 {18.0 / fw:.0f}mm")
+    print(f"  사진 무대: 격자 {NX}×{NY}, 설 땅 높이 {gz:+.2f}m, 사진 카메라 {tuple(round(c, 2) for c in P0)} 렌즈 {18.0 / fw:.0f}mm")
     return gz
