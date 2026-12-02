@@ -40,7 +40,35 @@ def build(sc, opt, bg_rot=0.0, hdr=None):
     cr.color_ramp.elements[0].position = 0.0; cr.color_ramp.elements[0].color = (0.035, 0.03, 0.075, 1)
     cr.color_ramp.elements[1].position = 0.45; cr.color_ramp.elements[1].color = (0.006, 0.008, 0.025, 1)
     bgn = nt.nodes.new("ShaderNodeBackground"); bgn.inputs["Strength"].default_value = float(opt("--밤하늘", "1.0")); out = nt.nodes.new("ShaderNodeOutputWorld")
-    for o_, i_ in ((tc.outputs["Generated"], sp.inputs[0]), (sp.outputs["Z"], cr.inputs["Fac"]), (cr.outputs["Color"], bgn.inputs["Color"]), (bgn.outputs[0], out.inputs["Surface"])): nt.links.new(o_, i_)
+    for o_, i_ in ((tc.outputs["Generated"], sp.inputs[0]), (sp.outputs["Z"], cr.inputs["Fac"]), (cr.outputs["Color"], bgn.inputs["Color"])): nt.links.new(o_, i_)
+    # 오로라 (사용자 2026-12-02 '하늘에 오로라 느낌 추가'): 길이 이어지는 쪽(+Y) 하늘, 수평선 위 15~60°에 세로 결의 빛 커튼이 리본처럼 굽이침
+    #   아래는 초록 → 청록 → 위는 보라·분홍. 나무 사이 틈으로 보임. --오로라 세기(0 이면 없음)
+    AUR = float(opt("--오로라", "2.2"))
+    if AUR > 0:
+        L_ = nt.links.new; N_ = nt.nodes.new
+        mp = N_("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (5.0, 5.0, 0.35); L_(tc.outputs["Generated"], mp.inputs["Vector"])   # 세로로 길게 늘인 결 = 커튼
+        nz = N_("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 3.0; nz.inputs["Detail"].default_value = 4; nz.inputs["Distortion"].default_value = 0.6; L_(mp.outputs["Vector"], nz.inputs["Vector"])
+        cz = N_("ShaderNodeValToRGB"); cz.color_ramp.elements[0].position = 0.5; cz.color_ramp.elements[0].color = (0, 0, 0, 1); cz.color_ramp.elements[1].position = 0.72; cz.color_ramp.elements[1].color = (1, 1, 1, 1); L_(nz.outputs["Fac"], cz.inputs["Fac"])
+        wv = N_("ShaderNodeTexWave"); wv.wave_type = "BANDS"; wv.bands_direction = "X"; wv.inputs["Scale"].default_value = 1.3; wv.inputs["Distortion"].default_value = 6.0; wv.inputs["Detail"].default_value = 2
+        L_(tc.outputs["Generated"], wv.inputs["Vector"])                       # 큰 리본 모양 (굽이치는 띠)
+        rb = N_("ShaderNodeValToRGB"); rb.color_ramp.elements[0].position = 0.35; rb.color_ramp.elements[0].color = (0, 0, 0, 1); rb.color_ramp.elements[1].position = 0.85; rb.color_ramp.elements[1].color = (1, 1, 1, 1); L_(wv.outputs["Fac"], rb.inputs["Fac"])
+        def mr(src, a0, a1, b0, b1):
+            m = N_("ShaderNodeMapRange"); m.interpolation_type = "SMOOTHSTEP"; m.inputs["From Min"].default_value = a0; m.inputs["From Max"].default_value = a1
+            m.inputs["To Min"].default_value = b0; m.inputs["To Max"].default_value = b1; L_(src, m.inputs["Value"]); return m.outputs["Result"]
+        hlo = mr(sp.outputs["Z"], 0.1, 0.26, 0.0, 1.0); hhi = mr(sp.outputs["Z"], 0.5, 0.8, 1.0, 0.0)   # 수평선 위 6~50° (카메라 화면 위쪽·나무 틈에 보이게); fr = mr(sp.outputs["Y"], -0.1, 0.55, 0.0, 1.0)
+        def mul(x_, y_):
+            m = N_("ShaderNodeMath"); m.operation = "MULTIPLY"; L_(x_, m.inputs[0]); L_(y_, m.inputs[1]); return m.outputs[0]
+        mask = mul(mul(mul(hlo, hhi), fr), mul(cz.outputs["Color"], rb.outputs["Color"]))
+        cc = N_("ShaderNodeValToRGB"); e_ = cc.color_ramp.elements
+        e_[0].position = 0.25; e_[0].color = (0.05, 1.0, 0.35, 1); e_[1].position = 0.75; e_[1].color = (0.75, 0.15, 1.0, 1); e3 = e_.new(0.45); e3.color = (0.0, 0.85, 0.8, 1); e4 = e_.new(0.62); e4.color = (0.35, 0.35, 1.0, 1)
+        L_(sp.outputs["Z"], cc.inputs["Fac"])
+        cm = N_("ShaderNodeMix"); cm.data_type = "RGBA"; cm.blend_type = "MULTIPLY"; cm.inputs["Factor"].default_value = 1.0
+        L_(cc.outputs["Color"], cm.inputs[6]); L_(mask, cm.inputs[7])
+        ab = N_("ShaderNodeBackground"); ab.inputs["Strength"].default_value = AUR; L_(cm.outputs[2], ab.inputs["Color"])
+        ad = N_("ShaderNodeAddShader"); L_(bgn.outputs[0], ad.inputs[0]); L_(ab.outputs[0], ad.inputs[1]); L_(ad.outputs[0], out.inputs["Surface"])
+        print(f"  오로라: 세기 {AUR}")
+    else:
+        nt.links.new(bgn.outputs[0], out.inputs["Surface"])
     # ── 달빛: 뒤 왼쪽 높은 곳에서 푸르게 (머리·어깨 윤곽, 길에 나무 그림자)
     mo = bpy.data.objects.new("달빛", bpy.data.lights.new("달빛", "SUN")); mo.data.energy = float(opt("--달빛", "0.35")); mo.data.color = (0.55, 0.68, 1.0); mo.data.angle = math.radians(2)
     sc.collection.objects.link(mo); mo.rotation_euler = (V((0, 0, 0)) - V((-3.0, 6.0, 7.0))).to_track_quat("-Z", "Y").to_euler()
