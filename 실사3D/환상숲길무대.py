@@ -80,9 +80,9 @@ def build(sc, opt, bg_rot=0.0, hdr=None):
             lf.scale = (1.0, 1.0, float(rng.uniform(0.55, 0.8))); lf.data.materials.append(m_leaf)
             dm = lf.modifiers.new("울퉁", "DISPLACE"); tx = bpy.data.textures.get("잎결") or bpy.data.textures.new("잎결", "CLOUDS"); tx.noise_scale = 0.8; dm.texture = tx; dm.strength = 0.9
     # ── 빛나는 꽃 (길 양옆): 가는 줄기 + 빛나는 꽃잎 공
-    cols = [((0.25, 0.95, 1.0), "청록"), ((0.7, 0.4, 1.0), "보라"), ((1.0, 0.45, 0.8), "분홍")]
+    cols = [((0.0, 0.8, 1.0), "청록"), ((0.5, 0.15, 1.0), "보라"), ((1.0, 0.15, 0.55), "분홍")]
     m_stem = flat_mat("꽃줄기", (0.02, 0.06, 0.03), 0.8)
-    heads = [emit_mat(f"빛꽃_{n}", c, float(opt("--꽃빛", "4"))) for c, n in cols]
+    heads = [emit_mat(f"빛꽃_{n}", c, float(opt("--꽃빛", "1.5"))) for c, n in cols]
     bpy.ops.mesh.primitive_cylinder_add(vertices=5, radius=0.004, depth=1.0, location=(0, 0, -50)); stem_me = bpy.context.object.data; bpy.data.objects.remove(bpy.context.object)
     bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=6, radius=1.0, location=(0, 0, -50)); head_me = bpy.context.object.data; bpy.data.objects.remove(bpy.context.object); head_me.materials.append(heads[0])
     stem_me.materials.append(m_stem)
@@ -140,15 +140,15 @@ def build(sc, opt, bg_rot=0.0, hdr=None):
         "나팔꽃": lambda h: fmesh("나팔꽃", [(*lifted(petal_ring(5, 0.09, 0.03, 0.9, 0.5, 0.35), h), 0), (*ball(0.01, h + 0.05), 1), (*stem(h), 2)]),
         "종꽃": lambda h: fmesh("종꽃", [(*lifted(petal_ring(5, 0.035, 0.016, -0.6, 0.0, -0.9, 0.0), h - 0.02, h * 0.5), 0), (*ball(0.008, h - 0.045 * 1.0, 6), 1), (*stem(h, 0.5), 2)]),
     }
-    pcols = [(0.72, 0.55, 1.0), (0.3, 0.95, 0.95), (1.0, 0.5, 0.72), (1.0, 0.8, 0.35), (0.55, 0.7, 1.0)]
+    pcols = [(0.45, 0.12, 1.0), (0.0, 0.85, 0.8), (1.0, 0.1, 0.5), (1.0, 0.55, 0.02), (0.15, 0.35, 1.0), (0.85, 0.05, 0.9)]   # 진한 색 (옅은 색은 빛나면 하얗게 바랬음, 사용자 '꽃들의 색깔이 안보임')
     def petal_mat(c, k):
         m = bpy.data.materials.new(f"상상꽃잎{k}"); m.use_nodes = True; b = m.node_tree.nodes["Principled BSDF"]
         b.inputs["Base Color"].default_value = (*c, 1); b.inputs["Roughness"].default_value = 0.45
-        if "Emission Color" in b.inputs: b.inputs["Emission Color"].default_value = (*c, 1); b.inputs["Emission Strength"].default_value = float(opt("--상상꽃빛", "1.6"))
-        if "Transmission Weight" in b.inputs: b.inputs["Transmission Weight"].default_value = 0.3
+        if "Emission Color" in b.inputs: b.inputs["Emission Color"].default_value = (*c, 1); b.inputs["Emission Strength"].default_value = float(opt("--상상꽃빛", "0.55"))
+        if "Transmission Weight" in b.inputs: b.inputs["Transmission Weight"].default_value = 0.1
         return m
     pmats = [petal_mat(c, k) for k, c in enumerate(pcols)]
-    m_core = emit_mat("꽃가운데", (1.0, 0.9, 0.6), 8.0)
+    m_core = emit_mat("꽃가운데", (1.0, 0.75, 0.25), 3.0)
     meshes = {}
     for kn, fn in kinds.items():
         for hv in (0.18, 0.32, 0.5, 0.75):
