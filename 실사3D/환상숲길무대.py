@@ -19,6 +19,7 @@ _base["TEX"].update({"bark_brown_02": 1.0})
 
 PW = 0.9                                                                   # 길 반폭
 FLY = []                                                                   # (물체, 처음 자리, 위상, 크기) — update 로 떠다님
+AUR_N = {}                                                                 # 오로라 결 노드 (update 로 천천히 일렁임)
 
 
 def xc(y):                                                                 # 길 가운데 x (인물 자리 y≈0 근처는 곧게, 뒤로 갈수록 굽이침)
@@ -66,6 +67,7 @@ def build(sc, opt, bg_rot=0.0, hdr=None):
         L_(cc.outputs["Color"], cm.inputs[6]); L_(mask, cm.inputs[7])
         ab = N_("ShaderNodeBackground"); ab.inputs["Strength"].default_value = AUR; L_(cm.outputs[2], ab.inputs["Color"])
         ad = N_("ShaderNodeAddShader"); L_(bgn.outputs[0], ad.inputs[0]); L_(ab.outputs[0], ad.inputs[1]); L_(ad.outputs[0], out.inputs["Surface"])
+        AUR_N["map"] = mp; AUR_N["wave"] = wv
         print(f"  오로라: 세기 {AUR}")
     else:
         nt.links.new(bgn.outputs[0], out.inputs["Surface"])
@@ -251,5 +253,8 @@ def build(sc, opt, bg_rot=0.0, hdr=None):
 
 def update(t):
     """반딧불·빛 구슬이 천천히 떠다님 (8자 모양으로 몇 cm~수십 cm, 반딧불은 깜박임 대신 크기가 살짝 바뀜)"""
+    if AUR_N:                                                              # 오로라: 커튼 결이 옆으로 천천히 흐르고 리본이 일렁임
+        AUR_N["map"].inputs["Location"].default_value = (0.012 * t, 0.006 * t, 0.0)
+        if "Phase Offset" in AUR_N["wave"].inputs: AUR_N["wave"].inputs["Phase Offset"].default_value = 0.25 * t
     for o_, p0, ph, amp in FLY:
         o_.location = p0 + V((amp * math.sin(0.5 * t + ph), amp * 0.7 * math.sin(0.37 * t + 2 * ph), amp * 0.5 * math.sin(0.8 * t + 3 * ph)))
