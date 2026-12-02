@@ -2142,9 +2142,10 @@ for shot in SHOTS:
         cam.data.lens = float(opt("--뒤렌즈", "24")); cam.location = (-2.8, -0.35, 1.45); tgt = V((9.0, 0.6, 0.6))
     elif shot in ("무대", "무대앞"):                                # 무대 확인용: 뒤쪽 위에서 가는 쪽(+X)을 넓게 / 앞쪽 위에서 뒤를
         cam.data.lens = 24; cam.location = (-14, 1.0, 7) if shot == "무대" else (30, 1.0, 8); tgt = V((20, -1.0, 2)) if shot == "무대" else V((-5, -1.0, 2))
-    elif shot in ("사진정면", "사진가까이") and PHOTO is not None:   # 사진을 찍은 카메라 자리 그대로 (사진이 똑바로 보임) / 조금 다가가 오른쪽으로 (입체가 보임)
-        C_ = PHOTO["CAM"]; cam.data.lens = C_["lens"] if shot == "사진정면" else C_["lens"] * 1.5
-        cam.location = C_["loc"] + (V((0, 0, 0)) if shot == "사진정면" else V((0.6, 1.6, 0.0))); tgt = cam.location + C_["fwd"] * 5 + (V((0, 0, 0)) if shot == "사진정면" else V((-0.7, 0, 0.0)))
+    elif shot in ("사진정면", "사진가까이", "사진다가감") and PHOTO is not None:   # 사진 카메라 자리 그대로 / 옆으로 비켜 다가감(입체가 크게 보임, 한 장 사진의 한계로 번짐) / 똑바로 다가감(번짐 적음)
+        C_ = PHOTO["CAM"]; cam.data.lens = C_["lens"] * (1.5 if shot == "사진가까이" else 1.0)
+        cam.location = C_["loc"] + {"사진정면": V((0, 0, 0)), "사진가까이": V((0.6, 1.6, 0.0)), "사진다가감": C_["fwd"] * 2.2 + V((0, 0, 0.05))}[shot]
+        tgt = cam.location + C_["fwd"] * 5 + (V((-0.7, 0, 0.0)) if shot == "사진가까이" else V((0, 0, 0)))
     elif shot == "숲길하늘":                                        # 낮은 곳에서 살짝 올려다봄: 인물·빛의 길·나무 사이 오로라 하늘 (사용자 2026-12-02 '하늘에 오로라')
         cam.data.lens = 22; cam.location = (0.9, -3.4, 0.55); tgt = V((0.0, 4.0, 2.1))
     elif shot in ("숲길", "숲길가까이"):                            # 밤 숲길: 앞 오른쪽 낮게, 인물 뒤로 굽이쳐 이어지는 빛의 길이 보이게 / 가까이(상반신·기타)
