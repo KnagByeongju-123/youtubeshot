@@ -38,7 +38,7 @@ def build(sc, opt):
     FOV = math.radians(float(opt("--사진화각", "62"))); PITCH = math.radians(float(opt("--사진숙임", "-7")))
     STAND = float(opt("--서는거리", "4.6")); CH = float(opt("--사진높이", "1.35"))
     P0 = V((0.0, -STAND, CH))                                              # 사진 카메라 (인물은 원점 = 카메라 앞 STAND m)
-    NEAR, FAR = float(opt("--가까이", "1.6")), float(opt("--멀리", "28"))
+    NEAR, FAR = float(opt("--가까이", "3.0")), float(opt("--멀리", "28"))   # 가까이 1.6 은 맨 앞 큰 나무가 너무 튀어나와 카메라가 움직이면 화면 가장자리가 번졌음
     aa, bb = 1 / NEAR - 1 / FAR, 1 / FAR
     fw = math.tan(FOV / 2); fh = fw * H_ / W_
     fwd = V((0, math.cos(PITCH), math.sin(PITCH))); up = V((0, -math.sin(PITCH), math.cos(PITCH))); rt = V((1, 0, 0))
@@ -78,11 +78,12 @@ def build(sc, opt):
             nt.links.new(em.outputs[0], out.inputs["Surface"])
         me.materials.append(m_); ob_.visible_shadow = False                # 사진 판이 인물 빛을 가리지 않게
         return ob_, m_
+    LAYOBS = []
     if LAY:
         # 앞층·뒤층 (사용자 2026-12-02 '카메라 쪽만 입체로'): 실사3D/사진층나눔.py 결과 — 앞 나무·땅은 가장자리에서 끊긴 입체 조각, 뒤는 메운 숲이 이어진 판
         bimg = bpy.data.images.load(os.path.join(os.path.abspath(LAY), "뒤층.png")); Db = np.load(os.path.join(os.path.abspath(LAY), "뒤층_깊이.npy"))
         fimg = bpy.data.images.load(os.path.join(os.path.abspath(LAY), "앞층.png")); fm = np.load(os.path.join(os.path.abspath(LAY), "앞층_가림.npy"))
-        back_ob, m = relief("사진뒤층", bimg, Db)
+        back_ob, m = relief("사진뒤층", bimg, Db); LAYOBS.append(back_ob)
         ob, _ = relief("사진앞층", fimg, D, mask=fm, alpha=True, brk=float(opt("--끊김", "1.35")))
         print("  사진 무대: 앞층·뒤층으로 나눔")
     else:
@@ -93,7 +94,15 @@ def build(sc, opt):
     bk.rotation_euler = (math.pi / 2 + PITCH, 0, 0); bk.data.materials.append(m); bk.visible_shadow = False
     # 인물이 설 땅 높이 (원점 위에서 아래로)
     bpy.context.view_layer.update()
-    bvh = BVHTree.FromObject(ob, bpy.context.evaluated_depsgraph_get())                # (층나눔이면 앞층 = 땅·앞 나무)
+    dg_ = bpy.context.evaluated_depsgraph_get(); bvhs = [BVHTree.FromObject(o_, dg_) for o_ in [ob] + LAYOBS]   # 층나눔이면 앞층·뒤층 둘 다 (인물 자리 땅이 뒤층일 수 있음 — 앞층만 재면 구두가 땅에 묻혔음)
+    class _B:
+        def ray_cast(self, o_, d_):
+            best = (None, None, None, None)
+            for b_ in bvhs:
+                h_ = b_.ray_cast(o_, d_)
+                if h_[0] is not None and (best[0] is None or h_[3] < best[3]): best = h_
+            return best
+    bvh = _B()
     hit = bvh.ray_cast(V((0, 0, 5)), V((0, 0, -1)))
     gz = float(hit[0].z) if hit[0] is not None else 0.0
     # ── 진짜 3D 앞쪽 소품 (사용자 2026-12-02 '실제 3D로 추가'): 사진 땅 위에 빛나는 버섯 무리·이끼 더미·풀·빛꽃·뿌리·반딧불

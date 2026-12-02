@@ -1897,12 +1897,12 @@ if VIDEO:                                                          # 장마다 �
         if opt("--구도", "") == "오르빗드론": l_, t_, ln_, fs_ = orbit_cam(i / FPS); apply_cam(l_ + offc_, t_ + off_, ln_, fs_)
         if opt("--구도", "") == "상체": l_, t_, ln_, fs_ = upper_cam(i / FPS); apply_cam(l_ + offc_, t_ + off_, ln_, fs_)   # 카메라는 덜 따라가고(걸음이 보이게) 보는 곳은 인물
         if opt("--구도", "") == "사진무빙" and PHOTO is not None:          # 사진 무대 카메라 (사용자 2026-12-02 '트래킹 인, 줌 인, 트래킹 아웃'): 사진 카메라 자리 근처에서만 움직여 사진이 늘어나지 않게
-            C_ = PHOTO["CAM"]; T_ = float(opt("--초", "20")); u_ = (i / FPS) / T_; DI = float(opt("--다가감", "0.8")); L0 = C_["lens"]; ZM = float(opt("--줌배율", "1.8"))
+            C_ = PHOTO["CAM"]; T_ = float(opt("--초", "20")); u_ = (i / FPS) / T_; DI = float(opt("--다가감", "0.5")); L0 = C_["lens"]; ZM = float(opt("--줌배율", "1.8"))
             if u_ < 0.35: e_ = _ease(u_ / 0.35); lc_, ln_ = C_["loc"] + C_["fwd"] * DI * e_, L0                                  # 트래킹 인: 천천히 다가감
             elif u_ < 0.65: e_ = _ease((u_ - 0.35) / 0.3); lc_, ln_ = C_["loc"] + C_["fwd"] * DI, L0 * (1 + (ZM - 1) * e_)        # 줌 인: 멈춰 서서 렌즈만 당김
             else:                                                         # 트래킹 아웃 + 오르빗 (사용자 '줌아웃 시 오르빗'): 물러나며 인물 둘레를 --오르빗각° 만큼 돌았다 돌아옴, 렌즈도 처음으로
                 e_ = _ease((u_ - 0.65) / 0.35); lc_, ln_ = C_["loc"] + C_["fwd"] * DI * (1 - e_), L0 * (ZM - (ZM - 1) * e_)
-                pv_ = V((0, 0, lc_.z)); an_ = math.radians(float(opt("--오르빗각", "12"))) * math.sin(math.pi * e_)
+                pv_ = V((0, 0, lc_.z)); an_ = math.radians(float(opt("--오르빗각", "6"))) * math.sin(math.pi * e_)
                 lc_ = pv_ + mathutils.Matrix.Rotation(an_, 3, "Z") @ (lc_ - pv_)
             tg_ = lc_ + (W("Chest") + V((0, 0, 0.05)) - lc_).normalized() * 5 * (ln_ - L0) / max(ZM * L0 - L0, 1e-3) + C_["fwd"] * 5 * (1 - (ln_ - L0) / max(ZM * L0 - L0, 1e-3))   # 넓을 땐 사진 방향, 당길수록 인물 가슴 쪽
             apply_cam(lc_, tg_, ln_, float(opt("--조리개", "4.0")))
