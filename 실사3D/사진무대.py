@@ -78,8 +78,39 @@ def build(sc, opt):
             if "Emission Color" in b.inputs: b.inputs["Emission Color"].default_value = (*col, 1); b.inputs["Emission Strength"].default_value = st
             if "Subsurface Weight" in b.inputs: b.inputs["Subsurface Weight"].default_value = 0.3
             return mm
-        caps = [emit(f"버섯갓{k}", c, float(opt("--버섯빛", "0.6"))) for k, c in enumerate(((1.0, 0.12, 0.5), (0.5, 0.12, 1.0), (0.0, 0.75, 0.95), (1.0, 0.35, 0.6)))]
-        m_stem = emit("버섯대", (0.85, 0.82, 0.7), 0.15)
+        # 버섯 질감 (사용자 2026-12-02 '버섯 텍스처'): 갓 = 가운데 짙고 가장자리 밝은 그라데이션 + 잔 얼룩 + 더 밝게 빛나는 둥근 점 + 오돌토돌한 겉면 (생성 좌표 0~1 — 버섯 크기와 상관없이 같은 무늬),
+        #   대 = 세로 섬유 결 + 아래쪽 살짝 짙게. 모두 노드로 만든 질감(물체 좌표 기준 → 버섯마다 같은 모양이 크기에 맞춰 붙음)
+        def cap_mat(name, col, st):
+            mm = bpy.data.materials.new(name); mm.use_nodes = True; nt_ = mm.node_tree; b = nt_.nodes["Principled BSDF"]; N = nt_.nodes.new; Lk = nt_.links.new
+            tc_ = N("ShaderNodeTexCoord"); sp_ = N("ShaderNodeSeparateXYZ"); Lk(tc_.outputs["Generated"], sp_.inputs[0])
+            gr_ = N("ShaderNodeMapRange"); gr_.inputs["From Min"].default_value = 0.45; gr_.inputs["From Max"].default_value = 1.0; Lk(sp_.outputs["Z"], gr_.inputs["Value"])   # 위(가운데)일수록 1
+            ramp = N("ShaderNodeValToRGB"); e0, e1 = ramp.color_ramp.elements
+            e0.position = 0.0; e0.color = (min(1, col[0] * 1.25 + 0.15), min(1, col[1] * 1.25 + 0.15), min(1, col[2] * 1.25 + 0.15), 1)    # 가장자리: 밝고 옅게
+            e1.position = 1.0; e1.color = (col[0] * 0.45, col[1] * 0.45, col[2] * 0.45, 1)                                                # 가운데: 짙게
+            Lk(gr_.outputs["Result"], ramp.inputs["Fac"])
+            nz = N("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 9.0; nz.inputs["Detail"].default_value = 6; Lk(tc_.outputs["Generated"], nz.inputs["Vector"])
+            mx = N("ShaderNodeMix"); mx.data_type = "RGBA"; mx.blend_type = "OVERLAY"; mx.inputs["Factor"].default_value = 0.35; Lk(ramp.outputs["Color"], mx.inputs[6]); Lk(nz.outputs["Color"], mx.inputs[7])
+            vo = N("ShaderNodeTexVoronoi"); vo.inputs["Scale"].default_value = 5.0; vo.inputs["Randomness"].default_value = 0.9; Lk(tc_.outputs["Generated"], vo.inputs["Vector"])
+            dots = N("ShaderNodeMapRange"); dots.inputs["From Min"].default_value = 0.16; dots.inputs["From Max"].default_value = 0.09; Lk(vo.outputs["Distance"], dots.inputs["Value"])   # 점 안 = 1
+            dc = N("ShaderNodeMix"); dc.data_type = "RGBA"; Lk(dots.outputs["Result"], dc.inputs["Factor"]); Lk(mx.outputs[2], dc.inputs[6]); dc.inputs[7].default_value = (1.0, 0.95, 0.85, 1)
+            Lk(dc.outputs[2], b.inputs["Base Color"])
+            if "Emission Color" in b.inputs:
+                Lk(dc.outputs[2], b.inputs["Emission Color"])
+                es = N("ShaderNodeMath"); es.operation = "MULTIPLY_ADD"; es.inputs[1].default_value = st * 2.5; es.inputs[2].default_value = st; Lk(dots.outputs["Result"], es.inputs[0]); Lk(es.outputs[0], b.inputs["Emission Strength"])   # 점이 더 밝게
+            bp = N("ShaderNodeBump"); bp.inputs["Strength"].default_value = 0.35; bp.inputs["Distance"].default_value = 0.004
+            hm = N("ShaderNodeMath"); hm.operation = "ADD"; Lk(nz.outputs["Fac"], hm.inputs[0]); Lk(dots.outputs["Result"], hm.inputs[1]); Lk(hm.outputs[0], bp.inputs["Height"]); Lk(bp.outputs["Normal"], b.inputs["Normal"])
+            b.inputs["Roughness"].default_value = 0.35
+            if "Subsurface Weight" in b.inputs: b.inputs["Subsurface Weight"].default_value = 0.35
+            if "Coat Weight" in b.inputs: b.inputs["Coat Weight"].default_value = 0.25                       # 촉촉한 윤기
+            return mm
+        caps = [cap_mat(f"버섯갓{k}", c, float(opt("--버섯빛", "0.6"))) for k, c in enumerate(((1.0, 0.12, 0.5), (0.5, 0.12, 1.0), (0.0, 0.75, 0.95), (1.0, 0.35, 0.6)))]
+        m_stem = bpy.data.materials.new("버섯대"); m_stem.use_nodes = True; ns_ = m_stem.node_tree; bs_ = ns_.nodes["Principled BSDF"]
+        tcs = ns_.nodes.new("ShaderNodeTexCoord"); wvs = ns_.nodes.new("ShaderNodeTexWave"); wvs.wave_type = "BANDS"; wvs.bands_direction = "X"; wvs.inputs["Scale"].default_value = 18; wvs.inputs["Distortion"].default_value = 4
+        ns_.links.new(tcs.outputs["Generated"], wvs.inputs["Vector"])
+        crs = ns_.nodes.new("ShaderNodeValToRGB"); crs.color_ramp.elements[0].color = (0.55, 0.5, 0.42, 1); crs.color_ramp.elements[1].color = (0.9, 0.87, 0.78, 1); ns_.links.new(wvs.outputs["Fac"], crs.inputs["Fac"])
+        ns_.links.new(crs.outputs["Color"], bs_.inputs["Base Color"]); bs_.inputs["Roughness"].default_value = 0.6
+        bps = ns_.nodes.new("ShaderNodeBump"); bps.inputs["Strength"].default_value = 0.3; ns_.links.new(wvs.outputs["Fac"], bps.inputs["Height"]); ns_.links.new(bps.outputs["Normal"], bs_.inputs["Normal"])
+        if "Subsurface Weight" in bs_.inputs: bs_.inputs["Subsurface Weight"].default_value = 0.4
         m_moss = bpy.data.materials.new("이끼"); m_moss.use_nodes = True; bm_ = m_moss.node_tree.nodes["Principled BSDF"]
         bm_.inputs["Base Color"].default_value = (0.06, 0.16, 0.03, 1); bm_.inputs["Roughness"].default_value = 0.95
         if "Sheen Weight" in bm_.inputs: bm_.inputs["Sheen Weight"].default_value = 0.6; bm_.inputs["Sheen Tint"].default_value = (0.5, 0.9, 0.4, 1)

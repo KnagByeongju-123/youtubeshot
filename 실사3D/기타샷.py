@@ -1896,6 +1896,13 @@ if VIDEO:                                                          # 장마다 �
         bpy.context.view_layer.update()
         if opt("--구도", "") == "오르빗드론": l_, t_, ln_, fs_ = orbit_cam(i / FPS); apply_cam(l_ + offc_, t_ + off_, ln_, fs_)
         if opt("--구도", "") == "상체": l_, t_, ln_, fs_ = upper_cam(i / FPS); apply_cam(l_ + offc_, t_ + off_, ln_, fs_)   # 카메라는 덜 따라가고(걸음이 보이게) 보는 곳은 인물
+        if opt("--구도", "") == "사진무빙" and PHOTO is not None:          # 사진 무대 카메라 (사용자 2026-12-02 '트래킹 인, 줌 인, 트래킹 아웃'): 사진 카메라 자리 근처에서만 움직여 사진이 늘어나지 않게
+            C_ = PHOTO["CAM"]; T_ = float(opt("--초", "20")); u_ = (i / FPS) / T_; DI = float(opt("--다가감", "0.8")); L0 = C_["lens"]; ZM = float(opt("--줌배율", "1.8"))
+            if u_ < 0.35: e_ = _ease(u_ / 0.35); lc_, ln_ = C_["loc"] + C_["fwd"] * DI * e_, L0                                  # 트래킹 인: 천천히 다가감
+            elif u_ < 0.65: e_ = _ease((u_ - 0.35) / 0.3); lc_, ln_ = C_["loc"] + C_["fwd"] * DI, L0 * (1 + (ZM - 1) * e_)        # 줌 인: 멈춰 서서 렌즈만 당김
+            else: e_ = _ease((u_ - 0.65) / 0.35); lc_, ln_ = C_["loc"] + C_["fwd"] * DI * (1 - e_), L0 * (ZM - (ZM - 1) * e_)     # 트래킹 아웃: 물러나며 렌즈도 처음으로
+            tg_ = lc_ + (W("Chest") + V((0, 0, 0.05)) - lc_).normalized() * 5 * (ln_ - L0) / max(ZM * L0 - L0, 1e-3) + C_["fwd"] * 5 * (1 - (ln_ - L0) / max(ZM * L0 - L0, 1e-3))   # 넓을 땐 사진 방향, 당길수록 인물 가슴 쪽
+            apply_cam(lc_, tg_, ln_, float(opt("--조리개", "4.0")))
         if opt("--구도", "") == "영화": l_, t_, ln_, fs_ = film_cam(i / FPS); fo_ = off_ if (l_ - t_).length < 2.2 else offc_; apply_cam(l_ + fo_, t_ + fo_, ln_, fs_)   # 가까운 샷은 인물을 그대로 따라감(걸어오는 인물에 카메라가 묻혔음), 먼 샷만 덜 따라가 걸음이 보이게
         if ORBIT:                                                    # 카메라가 인물 둘레를 한 바퀴 (앞에서 시작해 인물 왼쪽으로 돌아감)
             ARC = float(opt("--오르빗각", "120"))                        # 360 = 한 바퀴. 그보다 작으면 앞쪽에서 ±각/2 만큼 천천히 오감(노래하는 얼굴이 늘 보이게, 사용자 2026-11-29)
@@ -1903,8 +1910,8 @@ if VIDEO:                                                          # 장마다 �
             an += math.radians(float(opt("--오르빗중심", "0")))                 # 가운데 각도 (45 = 인물 왼쪽 앞)
             cam.location = (3.4 * math.sin(an), -3.4 * math.cos(an), 1.35)
             cam.rotation_euler = (V((0, 0, 0.98)) - cam.location).to_track_quat("-Z", "Y").to_euler(); cam.location += offc_
-        if not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론"): cam.location = CAMB + offc_
-        if "--카메라이동" in a and not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론", "손"):   # 광고처럼 다가가기·물러나기 (사용자 2026-11-30 '촬영 기법은 광고처럼 다이나믹')
+        if not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론", "사진무빙"): cam.location = CAMB + offc_
+        if "--카메라이동" in a and not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론", "손", "사진무빙"):   # 광고처럼 다가가기·물러나기 (사용자 2026-11-30 '촬영 기법은 광고처럼 다이나믹')
             for seg_ in opt("--카메라이동", "").split(","):                  #   "시작초-끝초:거리1>거리2" 여럿 (거리 = 카메라뒤 m), 구간 안에서 부드럽게(smoothstep)
                 tr_, dd_ = seg_.split(":"); t0_, t1_ = (float(x_) for x_ in tr_.split("-")); d0_, d1_ = (float(x_) for x_ in dd_.split(">"))
                 if t0_ <= i / FPS <= t1_:
@@ -2148,11 +2155,11 @@ for shot in SHOTS:
         tgt = cam.location + C_["fwd"] * 5 + (V((-0.7, 0, 0.0)) if shot == "사진가까이" else V((0, 0, 0)))
     elif shot in ("매크로", "매크로이슬") and PHOTO is not None and "hero" in PHOTO["CAM"]:
         # 매크로 촬영 (사용자 2026-12-02 '매크로 촬영도 되게'): 주인공 버섯과 이슬에 초점, 뒤 인물·반딧불은 둥글게 흐림
-        hp_ = PHOTO["CAM"]["hero"]
-        if shot == "매크로":
-            cam.data.lens = 85; cam.location = hp_ + V((0.12, -0.62, 0.02)); tgt = hp_ + V((0.16, 0.4, 0.06)); fs_, fd_ = 2.0, (hp_ - cam.location).length
-        else:
-            cam.data.lens = 100; cam.location = hp_ + V((0.02, -0.2, 0.07)); tgt = hp_ + V((0.0, 0.0, 0.0)); fs_, fd_ = 4.0, (hp_ - cam.location).length
+        hp_ = PHOTO["CAM"]["hero"]; dr_ = (V((0, 0, hp_.z)) - hp_); dr_.z = 0; dr_ = dr_.normalized(); sd_ = V((dr_.y, -dr_.x, 0))   # 버섯 → 인물 방향, 옆 방향
+        if shot == "매크로":                                              # 버섯 뒤로 인물이 흐리게 보이게: 인물·버섯을 잇는 줄 뒤에서, 버섯은 화면 왼쪽 1/3
+            cam.data.lens = 70; cam.location = hp_ - dr_ * 0.5 + sd_ * 0.07 + V((0, 0, 0.02)); tgt = hp_ + dr_ * 0.35 + V((0, 0, 0.12)); fs_, fd_ = 2.8, (hp_ - cam.location).length
+        else:                                                             # 갓 가장자리 이슬 아주 가까이
+            cam.data.lens = 100; cam.location = hp_ - dr_ * 0.2 + V((0, 0, 0.035)); tgt = hp_ + V((0, 0, 0.0)); fs_, fd_ = 5.6, (hp_ - cam.location).length - 0.07
         cam.data.dof.use_dof = True; cam.data.dof.aperture_fstop = fs_; cam.data.dof.focus_distance = fd_; cam.data.clip_start = 0.01
     elif shot == "숲길하늘":                                        # 낮은 곳에서 살짝 올려다봄: 인물·빛의 길·나무 사이 오로라 하늘 (사용자 2026-12-02 '하늘에 오로라')
         cam.data.lens = 22; cam.location = (0.9, -3.4, 0.55); tgt = V((0.0, 4.0, 2.1))
