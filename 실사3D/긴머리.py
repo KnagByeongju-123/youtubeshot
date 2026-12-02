@@ -307,7 +307,13 @@ def blow(ob, wind, t=0.0, lift=0.35, flutter=0.3):
     wl = np.array(R @ Vector(wind)); up = np.array(R @ Vector((0, 0, np.linalg.norm(wind))))
     side = np.cross(wl, up); side /= np.linalg.norm(side) + 1e-9; amt = np.linalg.norm(wind)
     w0 = np.linspace(0, 1, NP)[None, :, None]
-    w = np.clip((w0 - 0.3) / 0.7, 0, 1)                                    # 뿌리 쪽 30% 는 두피에 붙어 있음 (뿌리부터 밀면 귀 위 두피가 드러났음)
+    # 머리통 가까이(두피에서 1.5cm 안) 지나는 곳은 그대로 붙어 있고, 머리에서 떨어져 늘어진 곳(귀 아래·뒤)만 바람에 날림
+    #   (길이로만 정하면 옆머리가 귀 위 관자놀이를 지나는 곳이 밀려 피부가 드러났음, 사용자 2026-12-02 '측면의 머리는 정상이야?')
+    C_ = out[:, 0].mean(0); R_ = float(np.linalg.norm(out[:, 0] - C_, axis=1).mean())
+    dist_ = np.linalg.norm(out - C_[None, None, :], axis=2)[..., None]
+    k_ = 1.0 / max(ob.matrix_world.to_scale()[0], 1e-9)                    # 세상 m → 머리(뼈) 좌표 단위
+    hold_ = np.clip((dist_ - (R_ + 0.015 * k_)) / (0.07 * k_), 0, 1)
+    w = np.clip((w0 - 0.15) / 0.85, 0, 1) * hold_
     fl = np.sin(2 * np.pi * 1.8 * t + phase[:, None, None] + 7 * w) * flutter * amt
     disp = wl[None, None, :] * w ** 1.5 * (0.85 + 0.3 * np.sin(phase))[:, None, None] + up[None, None, :] * lift * w ** 2 + side[None, None, :] * fl * w ** 2
     ob.data.position_data.foreach_set("vector", (out + disp).reshape(-1).astype(np.float32)); ob.data.update_tag()
