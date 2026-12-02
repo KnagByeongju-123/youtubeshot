@@ -4,9 +4,10 @@
   · 깊이가 크게 끊기는 곳(나무 가장자리)은 면을 끊고, 그 뒤 빈 곳은 멀리 세운 같은 사진 판이 메움
   · 사진은 빛을 받지 않고 제 색 그대로(발광) — 인물만 블렌더 빛을 받음. 인물 빛 색은 사진(청록·보라)에 맞춤
   · 인물은 사진 속 길 위(카메라에서 --서는거리 m)에 세움: 그 자리 땅 높이를 재서 돌려줌
-불러 쓰기(기타샷.py --무대 사진 --무대사진 <그림> --무대깊이 <깊이.npy>): dz = ns['build'](sc, opt) → 인물을 dz 만큼 올림, 샷 '사진정면' = 사진 카메라
+불러 쓰기(기타샷.py --무대 사진 --무대사진 <그림>) — 깊이·앞뒤 층 나눔은 기본으로 자동(사진 옆 <이름>_깊이.npy·<이름>_층/), 한 판으로만: --층안나눔: dz = ns['build'](sc, opt) → 인물을 dz 만큼 올림, 샷 '사진정면' = 사진 카메라
 """
-import bpy, math, os
+import bpy, math, os, sys
+_HERE = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
 import numpy as np
 from mathutils import Vector as V
 from mathutils.bvhtree import BVHTree
@@ -14,9 +15,25 @@ from mathutils.bvhtree import BVHTree
 CAM = {}
 
 
+def prepare(photo, opt):
+    """사진만 주면 깊이(사진깊이.py, .sd_venv)·앞뒤 층(사진층나눔.py, .supertonic_venv)을 사진 옆 폴더에 만들어 둠 (이미 있으면 그대로)
+       (사용자 2026-12-02 '레이어 나눔을 기본으로') → (깊이.npy, 층 폴더 또는 '')"""
+    import subprocess
+    root = os.path.dirname(_HERE); base = os.path.splitext(os.path.abspath(photo))[0]
+    dep = os.path.abspath(opt("--무대깊이", "")) if opt("--무대깊이", "") else base + "_깊이.npy"
+    if not os.path.exists(dep):
+        print("  사진 깊이 재는 중 (Depth Anything V2 Small) ..."); subprocess.check_call([os.path.join(root, ".sd_venv", "bin", "python"), "-I", os.path.join(_HERE, "사진깊이.py"), os.path.abspath(photo), dep])
+    if "--층안나눔" in sys.argv: return dep, ""
+    lay = os.path.abspath(opt("--층나눔", "")) if opt("--층나눔", "") else base + "_층"
+    if not os.path.exists(os.path.join(lay, "뒤층.png")):
+        print("  사진 앞층·뒤층 나누는 중 ..."); subprocess.check_call([os.path.join(root, ".supertonic_venv", "bin", "python"), os.path.join(_HERE, "사진층나눔.py"), os.path.abspath(photo), dep, lay, "--경계", opt("--층경계", "0.5")])
+    return dep, lay
+
+
 def build(sc, opt):
     img = bpy.data.images.load(os.path.abspath(opt("--무대사진", "")))
-    D = np.load(os.path.abspath(opt("--무대깊이", "")))                      # 0 = 멀리, 1 = 가까이 (상대 역깊이)
+    DEP, LAY = prepare(opt("--무대사진", ""), opt)
+    D = np.load(DEP)                                                       # 0 = 멀리, 1 = 가까이 (상대 역깊이)
     H_, W_ = D.shape
     FOV = math.radians(float(opt("--사진화각", "62"))); PITCH = math.radians(float(opt("--사진숙임", "-7")))
     STAND = float(opt("--서는거리", "4.6")); CH = float(opt("--사진높이", "1.35"))
@@ -61,7 +78,6 @@ def build(sc, opt):
             nt.links.new(em.outputs[0], out.inputs["Surface"])
         me.materials.append(m_); ob_.visible_shadow = False                # 사진 판이 인물 빛을 가리지 않게
         return ob_, m_
-    LAY = opt("--층나눔", "")
     if LAY:
         # 앞층·뒤층 (사용자 2026-12-02 '카메라 쪽만 입체로'): 실사3D/사진층나눔.py 결과 — 앞 나무·땅은 가장자리에서 끊긴 입체 조각, 뒤는 메운 숲이 이어진 판
         bimg = bpy.data.images.load(os.path.join(os.path.abspath(LAY), "뒤층.png")); Db = np.load(os.path.join(os.path.abspath(LAY), "뒤층_깊이.npy"))
