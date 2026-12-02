@@ -2087,8 +2087,8 @@ for shot in SHOTS:
     elif shot in ("무대", "무대앞"):                                # 무대 확인용: 뒤쪽 위에서 가는 쪽(+X)을 넓게 / 앞쪽 위에서 뒤를
         cam.data.lens = 24; cam.location = (-14, 1.0, 7) if shot == "무대" else (30, 1.0, 8); tgt = V((20, -1.0, 2)) if shot == "무대" else V((-5, -1.0, 2))
     elif shot in ("서기앞", "서기옆"):                               # 보드 위에 서 있는 전신 (사용자 2026-12-02 '4번 롱보드에 서있는 샷'): 앞(바다·노을 배경) / 가는 쪽 앞옆(길 배경)
-        cam.data.lens = 32 if shot == "서기앞" else 35
-        cam.location = (0.55, -3.5, 0.95) if shot == "서기앞" else (2.9, -1.7, 0.85); tgt = V((0.0, 0, 0.92))
+        cam.data.lens = 21 if shot == "서기앞" else 35                 # 앞: 울타리(길 가운데서 2.15m) 안쪽에서 넓게 (밖에서 찍으면 기둥·철사가 앞을 가렸음)
+        cam.location = (0.35, -1.95, 0.9) if shot == "서기앞" else (2.9, -1.7, 0.85); tgt = V((0.0, 0, 0.9))
     elif shot in ("보드", "보드옆"):                                  # 스케이트보드: 가는 쪽 앞에서 낮게 올려다봄(역동적) / 정면 낮게
         cam.data.lens = 35 if shot == "보드" else 45; cam.location = (2.7, -1.35, 0.45) if shot == "보드" else (0.15, -3.3, 0.45); tgt = V((0.0, 0, 0.8))
     elif shot == "얼굴":
