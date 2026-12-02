@@ -5,14 +5,20 @@
   · 첼레스타(오르골 같은 종소리): 3마디부터 높은 펜타토닉 가락, 반딧불처럼 반짝
   · 유리 풍경(윈드차임): 화음이 바뀔 때·가끔 흩어지듯 반짝 / 밤 숲 풀벌레 소리 아주 작게(--벌레 0 이면 없음)
   · 패드(길게 깔리는 화음)는 쓰지 않음 (CLAUDE.md 배경음 규칙)
-사용: python 실사3D/숲길음악.py <결과.wav> [<코드표.json>] [--박자 75] [--길이 32]
+  세 가지 곡 (사용자 2026-12-02 '음악 3개 정도 줘'): --곡 A·B·C
+    A 몽환 (75 BPM, 4/4, Am F C G7 | Am F E7 E7 | Am, 오르골 가락)
+    B 밝은 산책 (88 BPM, 4/4, C G7 Am F | C F G7 C | C, 부드러운 피리 가락) — 걷는 발걸음처럼 가볍게
+    C 신비 왈츠 (66 BPM, 3/4, Am Dm E7 Am | F C E7 E7 | Am, 하프 같은 높은 줄 가락 + 풍경 많이)
+사용: python 실사3D/숲길음악.py <결과.wav> [<코드표.json>] [--곡 A] [--박자 75] [--길이 32]
 """
 import sys, wave, json
 import numpy as np
 
 a = sys.argv[1:]; out = a[0]; codef = a[1] if len(a) > 1 and not a[1].startswith("--") else None
 def opt(k, d): return float(a[a.index(k) + 1]) if k in a else d
-SR = 44100; BPM = opt("--박자", 75); BT = 60.0 / BPM; BAR = 4 * BT; DUR = opt("--길이", 10 * BAR)
+SONG = a[a.index("--곡") + 1] if "--곡" in a else "A"
+BPM = opt("--박자", {"A": 75, "B": 88, "C": 66}[SONG]); BEATS = 3 if SONG == "C" else 4
+SR = 44100; BT = 60.0 / BPM; BAR = BEATS * BT; NBAR = {"A": 10, "B": 12, "C": 12}[SONG]; DUR = opt("--길이", NBAR * BAR)
 N = int(SR * DUR); rng = np.random.default_rng(21)
 L = np.zeros(N); R = np.zeros(N)
 
@@ -50,11 +56,13 @@ def chime(f, dur=3.0, vel=0.15):                             # 유리 풍경: �
         s += g * np.sin(2 * np.pi * f * h * t + rng.uniform(0, 6)) * np.exp(-t * (1.2 + 0.5 * h))
     return s * np.minimum(1, t / 0.002) * vel
 
-PROG = ["Am", "F", "C", "G7", "Am", "F", "E7", "E7", "Am", "Am"]
+PROG = {"A": ["Am", "F", "C", "G7", "Am", "F", "E7", "E7", "Am", "Am"],
+        "B": ["C", "G7", "Am", "F", "C", "F", "G7", "C", "Am", "F", "G7", "C"],
+        "C": ["Am", "Dm", "E7", "Am", "F", "C", "E7", "E7", "Am", "Dm", "E7", "Am"]}[SONG]
 VOICE = {  # (뿌리음, 아르페지오 음들) 기타 보이싱
     "Am": (45, [52, 57, 60, 64, 69]), "F": (41, [48, 53, 57, 60, 65]), "C": (48, [52, 55, 60, 64, 67]),
     "G7": (43, [50, 55, 59, 62, 65]), "E7": (40, [52, 56, 59, 62, 64]), "Dm": (50, [53, 57, 62, 65, 69])}
-PAT = [0, 2, 1, 3, 4, 3, 2, 1]
+PAT = [0, 2, 1, 3, 4, 3, 2, 1] if BEATS == 4 else [0, 2, 3, 4, 3, 2]
 nbar = int(np.ceil(DUR / BAR)); codes = []
 for bar in range(nbar):
     ch = PROG[min(bar, len(PROG) - 1)]; root, notes = VOICE[ch]; t0 = bar * BAR
@@ -66,18 +74,30 @@ for bar in range(nbar):
     for k, idx in enumerate(PAT):
         tk = t0 + k * BT / 2 + rng.uniform(-0.01, 0.01)
         add(pluck(mtof(notes[idx]), 2.4, 0.27 + 0.05 * (k % 2 == 0), 0.35), tk, 0.9, pan=-0.35 + 0.7 * idx / 4)
-    for b in (0, 2): add(pluck(mtof(root), 3.0, 0.42, 0.2), t0 + b * BT, 0.85, pan=-0.1)
-# 첼레스타 가락 (3마디부터, A 단조 펜타토닉: A C D E G)
-MEL = [[(0, 76, 1), (1, 79, 0.5), (1.5, 81, 1.5), (3, 79, 1)], [(0, 77, 1.5), (1.5, 76, 0.5), (2, 72, 2)],
-       [(0, 76, 1), (1, 81, 1), (2, 84, 1), (3, 83, 1)], [(0, 81, 2), (2, 79, 1), (3, 76, 1)],
-       [(0, 76, 1), (1, 79, 0.5), (1.5, 81, 1.5), (3, 84, 1)], [(0, 83, 1.5), (1.5, 81, 0.5), (2, 80, 2)],
-       [(0, 81, 3), (3, 76, 1)]]
+    for b in ((0, 2) if BEATS == 4 else (0,)): add(pluck(mtof(root), 3.0, 0.42, 0.2), t0 + b * BT, 0.85, pan=-0.1)
+def flute(f, dur, vel=0.25):                                 # 부드러운 피리: 사인 + 약한 2배음 + 숨소리, 느린 비브라토
+    n = int(dur * SR); t = np.arange(n) / SR; vib = 1 + 0.004 * np.sin(2 * np.pi * 5.0 * t) * np.minimum(1, t / 0.4)
+    ph = 2 * np.pi * f * np.cumsum(vib) / SR; s_ = np.sin(ph) + 0.18 * np.sin(2 * ph) + 0.05 * np.sin(3 * ph)
+    s_ += 0.06 * hp(lp(rng.standard_normal(n), 3000), 800)
+    env = np.minimum(1, t / 0.07) * np.clip((dur - t) / 0.12, 0, 1); return s_ * env * vel
+def harp(f, dur, vel=0.3): return pluck(f, dur, vel, 0.85)
+# 가락 (3마디부터, A 단조/C 장조 펜타토닉)
+MEL_A = [[(0, 76, 1), (1, 79, 0.5), (1.5, 81, 1.5), (3, 79, 1)], [(0, 77, 1.5), (1.5, 76, 0.5), (2, 72, 2)],
+         [(0, 76, 1), (1, 81, 1), (2, 84, 1), (3, 83, 1)], [(0, 81, 2), (2, 79, 1), (3, 76, 1)],
+         [(0, 76, 1), (1, 79, 0.5), (1.5, 81, 1.5), (3, 84, 1)], [(0, 83, 1.5), (1.5, 81, 0.5), (2, 80, 2)], [(0, 81, 3), (3, 76, 1)]]
+MEL_B = [[(0, 72, 1), (1, 74, 1), (2, 76, 1.5), (3.5, 79, 0.5)], [(0, 79, 2), (2, 77, 1), (3, 74, 1)],
+         [(0, 76, 1.5), (1.5, 72, 0.5), (2, 69, 2)], [(0, 72, 1), (1, 77, 1), (2, 76, 1), (3, 74, 1)],
+         [(0, 72, 1), (1, 74, 1), (2, 76, 1.5), (3.5, 79, 0.5)], [(0, 81, 1.5), (1.5, 79, 0.5), (2, 77, 2)],
+         [(0, 79, 1), (1, 77, 1), (2, 74, 1), (3, 71, 1)], [(0, 72, 3)], [(0, 76, 1), (1, 79, 1), (2, 81, 2)], [(0, 77, 2), (2, 74, 2)]]
+MEL_C = [[(0, 81, 1), (1, 84, 1), (2, 83, 1)], [(0, 81, 2), (2, 77, 1)], [(0, 80, 1.5), (1.5, 83, 1.5)], [(0, 81, 3)],
+         [(0, 77, 1), (1, 81, 1), (2, 84, 1)], [(0, 83, 1), (1, 79, 2)], [(0, 80, 1), (1, 76, 1), (2, 80, 1)], [(0, 83, 3)], [(0, 81, 1), (1, 84, 1), (2, 88, 1)]]
+MEL, INST, MG = {"A": (MEL_A, celesta, 0.22), "B": (MEL_B, flute, 0.2), "C": (MEL_C, harp, 0.28)}[SONG]
 for i, bar in enumerate(range(2, min(nbar - 1, 2 + len(MEL)))):
-    for b, m, d in MEL[i]: add(celesta(mtof(m), d * BT + 1.5, 0.22), bar * BAR + b * BT + 0.01, 0.75, pan=0.25)
+    for b, m, d in MEL[i]: add(INST(mtof(m), d * BT + (1.5 if INST is not flute else 0.05), MG), bar * BAR + b * BT + 0.01, 0.75, pan=0.25)
 # 유리 풍경: 화음이 바뀔 때 하나 + 반딧불처럼 흩어진 반짝임
 for bar in range(nbar):
     add(chime(mtof(88 + int(rng.choice([0, 3, 5, 7]))), 3.0, 0.08), bar * BAR + 0.02, 0.8, pan=float(rng.uniform(-0.7, 0.7)))
-for k in range(int(DUR * 0.9)):
+for k in range(int(DUR * (1.8 if SONG == "C" else 0.4 if SONG == "B" else 0.9))):
     t_ = float(rng.uniform(1.0, DUR - 3)); add(chime(mtof(91 + int(rng.choice([0, 2, 4, 7, 9]))), 2.0, 0.03), t_, 0.7, pan=float(rng.uniform(-0.9, 0.9)))
 # 밤 숲 풀벌레 (아주 작게): 짧은 쯔르르 소리가 드문드문
 BUG = opt("--벌레", 0.5)
