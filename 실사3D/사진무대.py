@@ -70,15 +70,15 @@ def build(sc, opt):
     if opt("--앞소품", "1") != "0":
         rng = np.random.default_rng(5)
         def ground(x, y):
-            h_ = bvh.ray_cast(V((x, y, 6)), V((0, 0, -1)))
-            return float(h_[0].z) if h_[0] is not None else gz
+            h_ = bvh.ray_cast(V((x, y, gz + 0.9)), V((0, 0, -1)))          # 땅 바로 위에서 (높은 곳에서 쏘면 사진 속 나뭇가지에 맞아 소품이 공중에 떴음)
+            return float(h_[0].z) if h_[0] is not None and h_[0].z > gz - 0.6 else gz
         def emit(name, col, st):
             mm = bpy.data.materials.new(name); mm.use_nodes = True; b = mm.node_tree.nodes["Principled BSDF"]
             b.inputs["Base Color"].default_value = (*col, 1); b.inputs["Roughness"].default_value = 0.4
             if "Emission Color" in b.inputs: b.inputs["Emission Color"].default_value = (*col, 1); b.inputs["Emission Strength"].default_value = st
             if "Subsurface Weight" in b.inputs: b.inputs["Subsurface Weight"].default_value = 0.3
             return mm
-        caps = [emit(f"버섯갓{k}", c, float(opt("--버섯빛", "1.2"))) for k, c in enumerate(((1.0, 0.35, 0.65), (0.65, 0.3, 1.0), (0.2, 0.9, 1.0), (1.0, 0.55, 0.75)))]
+        caps = [emit(f"버섯갓{k}", c, float(opt("--버섯빛", "0.6"))) for k, c in enumerate(((1.0, 0.12, 0.5), (0.5, 0.12, 1.0), (0.0, 0.75, 0.95), (1.0, 0.35, 0.6)))]
         m_stem = emit("버섯대", (0.85, 0.82, 0.7), 0.15)
         m_moss = bpy.data.materials.new("이끼"); m_moss.use_nodes = True; bm_ = m_moss.node_tree.nodes["Principled BSDF"]
         bm_.inputs["Base Color"].default_value = (0.06, 0.16, 0.03, 1); bm_.inputs["Roughness"].default_value = 0.95
@@ -91,6 +91,33 @@ def build(sc, opt):
                 y = float(rng.uniform(-STAND + 1.1, 1.8)); x = float(rng.uniform(-3.2, 3.2)) * (0.45 + 0.55 * (y + STAND) / (STAND + 1.8))
                 if abs(x) > PATHW + 0.15 * (y + STAND): return x, y
         nm_ = 0
+        # 이슬 (사용자 2026-12-02 '이슬도 맺혀 있게'): 물방울 = 투명한 유리(물 굴절률 1.33), 버섯 갓·이끼·빛꽃 위에
+        m_dew = bpy.data.materials.new("이슬"); m_dew.use_nodes = True; bd_ = m_dew.node_tree.nodes["Principled BSDF"]
+        bd_.inputs["Base Color"].default_value = (1, 1, 1, 1); bd_.inputs["Roughness"].default_value = 0.0; bd_.inputs["IOR"].default_value = 1.33
+        if "Transmission Weight" in bd_.inputs: bd_.inputs["Transmission Weight"].default_value = 1.0
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, radius=1.0, location=(0, 0, -60)); dew_me = bpy.context.object.data; bpy.data.objects.remove(bpy.context.object); dew_me.materials.append(m_dew)
+        for p_ in dew_me.polygons: p_.use_smooth = True
+        def dew_on(ob_, n_, rmin, rmax):                                  # 물체 겉면 위쪽에 물방울 n 개 (아래가 살짝 눌린 방울)
+            bpy.context.view_layer.update(); mw_ = ob_.matrix_world; vv = [mw_ @ v_.co for v_ in ob_.data.vertices]; nn = [(mw_.to_3x3() @ v_.normal).normalized() for v_ in ob_.data.vertices]
+            ok = [i for i, n__ in enumerate(nn) if n__.z > 0.25]
+            for _ in range(n_ if ok else 0):
+                i = ok[int(rng.integers(len(ok)))]; r_ = float(rng.uniform(rmin, rmax))
+                d_ = bpy.data.objects.new("이슬", dew_me); sc.collection.objects.link(d_); d_.location = vv[i] + nn[i] * r_ * 0.55; d_.scale = (r_, r_, r_ * 0.8)
+        DEW = float(opt("--이슬", "1.0"))
+        # 주인공 버섯 (매크로 촬영용): 길 바로 왼쪽, 카메라와 인물 사이 — 크고 분홍빛, 이슬 듬뿍
+        HX, HY = float(opt("--주인공버섯x", "-0.62")), float(opt("--주인공버섯y", "-1.5")); hz_ = ground(HX, HY); HH, HR = 0.24, 0.13
+        bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=HR * 0.2, depth=HH, location=(HX, HY, hz_ + HH / 2)); bpy.context.object.data.materials.append(m_stem); bpy.ops.object.shade_smooth()
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, radius=HR, location=(HX, HY, hz_ + HH)); hc_ = bpy.context.object; hc_.name = "주인공버섯"; hc_.scale = (1, 1, 0.55)
+        bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="DESELECT"); bpy.ops.object.mode_set(mode="OBJECT")
+        for v_ in hc_.data.vertices: v_.select = v_.co.z < -0.05
+        bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.delete(type="VERT"); bpy.ops.object.mode_set(mode="OBJECT"); bpy.ops.object.shade_smooth(); hc_.data.materials.append(caps[0])
+        if DEW > 0: dew_on(hc_, int(40 * DEW), 0.0025, 0.007)
+        for q in range(3):                                                # 작은 버섯 곁들임
+            x = HX + float(rng.uniform(-0.12, 0.12)); y = HY + float(rng.uniform(-0.05, 0.15)); z = ground(x, y); h = float(rng.uniform(0.06, 0.12)); r = h * 0.6
+            bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=r * 0.18, depth=h, location=(x, y, z + h / 2)); bpy.context.object.data.materials.append(m_stem)
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=18, ring_count=9, radius=r, location=(x, y, z + h)); sc_ = bpy.context.object; sc_.scale = (1, 1, 0.55); bpy.ops.object.shade_smooth(); sc_.data.materials.append(caps[(q + 1) % len(caps)])
+            if DEW > 0: dew_on(sc_, int(10 * DEW), 0.002, 0.004)
+        CAM["hero"] = V((HX, HY, hz_ + HH + HR * 0.4))
         for k in range(int(opt("--버섯", "34"))):                         # 버섯 무리
             cx, cy = spot(); n_ = int(rng.integers(1, 4))
             for q in range(n_):
@@ -103,10 +130,12 @@ def build(sc, opt):
                 for v_ in cp_.data.vertices: v_.select = v_.co.z < -0.05
                 bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.delete(type="VERT"); bpy.ops.object.mode_set(mode="OBJECT")   # 아래 반을 지워 갓 모양
                 bpy.ops.object.shade_smooth(); cp_.data.materials.append(caps[int(rng.integers(len(caps)))]); nm_ += 1
+                if DEW > 0: dew_on(cp_, int(rng.integers(3, 9) * DEW), 0.002, 0.005)
         for k in range(int(opt("--이끼더미", "26"))):                      # 이끼 더미
             x, y = spot(); z = ground(x, y); r = float(rng.uniform(0.18, 0.5))
             bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=r, location=(x, y, z - r * 0.55)); mo_ = bpy.context.object; mo_.scale = (1.3, 1.0, 0.6)
             dm = mo_.modifiers.new("결", "DISPLACE"); dm.texture = tx_; dm.strength = r * 0.35; bpy.ops.object.shade_smooth(); mo_.data.materials.append(m_moss)
+            if DEW > 0: dew_on(mo_, int(12 * DEW), 0.002, 0.005)
         for k in range(int(opt("--뿌리", "7"))):                           # 땅 위를 기는 뿌리 (굽은 관)
             x0, y0 = spot(); ang = float(rng.uniform(0, 6.3)); L_ = float(rng.uniform(0.8, 1.8))
             cu = bpy.data.curves.new("뿌리", "CURVE"); cu.dimensions = "3D"; cu.bevel_depth = float(rng.uniform(0.02, 0.045)); cu.bevel_resolution = 3

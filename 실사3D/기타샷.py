@@ -2146,6 +2146,14 @@ for shot in SHOTS:
         C_ = PHOTO["CAM"]; cam.data.lens = C_["lens"] * (1.5 if shot == "사진가까이" else 1.0)
         cam.location = C_["loc"] + {"사진정면": V((0, 0, 0)), "사진가까이": V((0.6, 1.6, 0.0)), "사진다가감": C_["fwd"] * float(opt("--다가감", "0.9")) + V((0, 0, 0.05)), "사진옆": V((0.45, 0.5, -0.1))}[shot]
         tgt = cam.location + C_["fwd"] * 5 + (V((-0.7, 0, 0.0)) if shot == "사진가까이" else V((0, 0, 0)))
+    elif shot in ("매크로", "매크로이슬") and PHOTO is not None and "hero" in PHOTO["CAM"]:
+        # 매크로 촬영 (사용자 2026-12-02 '매크로 촬영도 되게'): 주인공 버섯과 이슬에 초점, 뒤 인물·반딧불은 둥글게 흐림
+        hp_ = PHOTO["CAM"]["hero"]
+        if shot == "매크로":
+            cam.data.lens = 85; cam.location = hp_ + V((0.12, -0.62, 0.02)); tgt = hp_ + V((0.16, 0.4, 0.06)); fs_, fd_ = 2.0, (hp_ - cam.location).length
+        else:
+            cam.data.lens = 100; cam.location = hp_ + V((0.02, -0.2, 0.07)); tgt = hp_ + V((0.0, 0.0, 0.0)); fs_, fd_ = 4.0, (hp_ - cam.location).length
+        cam.data.dof.use_dof = True; cam.data.dof.aperture_fstop = fs_; cam.data.dof.focus_distance = fd_; cam.data.clip_start = 0.01
     elif shot == "숲길하늘":                                        # 낮은 곳에서 살짝 올려다봄: 인물·빛의 길·나무 사이 오로라 하늘 (사용자 2026-12-02 '하늘에 오로라')
         cam.data.lens = 22; cam.location = (0.9, -3.4, 0.55); tgt = V((0.0, 4.0, 2.1))
     elif shot in ("숲길", "숲길가까이"):                            # 밤 숲길: 앞 오른쪽 낮게, 인물 뒤로 굽이쳐 이어지는 빛의 길이 보이게 / 가까이(상반신·기타)
