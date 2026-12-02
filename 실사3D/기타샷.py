@@ -1329,15 +1329,33 @@ if SKATE:
         # 다리: 왼발 = 앞 트럭 위 비스듬히(발끝이 앞·가는 쪽 45°), 오른발 = 뒤 트럭 위 가로(발끝이 앞)
         AH = ANK0 + 0.004
         aL = V((BX + STANCE * 0.48, BY + 0.045, DECKZ + AH)); aR = V((BX - STANCE * 0.52, BY + 0.05, DECKZ + AH))
-        if LEGS_REST: eL = eR = 0.0
+        if LEGS_REST:
+            eL = eR = 0.0
+            # 다리 벌리고 무릎 굽혀 안정된 자세 (사용자 2026-12-02): IK 대신 관절을 정해진 각도로만 돌림 — 엉덩관절(벌림 --다리벌림각°, 앞으로 α), 무릎(뒤로 2α), 발은 서 있던 방향 그대로
+            #   (여자아나운서4 자동 리깅은 IK 로 정강이를 비틀면 꺾여 보였음) → 발이 올라간 만큼 몸 전체를 내려 발바닥이 데크에
+            KA = math.radians(float(opt("--무릎굽힘각", "0"))); SP = math.radians(float(opt("--다리벌림각", "0")))
+            if KA > 0 or SP > 0:
+                for sd, sg in (("L", -1), ("R", 1)):
+                    rot_world(f"UpperLeg.{sd}", mathutils.Quaternion(V((0, 1, 0)), sg * SP))
+                    rot_world(f"UpperLeg.{sd}", mathutils.Quaternion(V((1, 0, 0)), -KA))
+                    rot_world(f"LowerLeg.{sd}", mathutils.Quaternion(V((1, 0, 0)), 2 * KA))
+                    R0_, _ = FOOT0[sd]; M_ = R0_.to_4x4(); M_.translation = W(f"Foot.{sd}"); PB[f"Foot.{sd}"].matrix = MWi @ M_; bpy.context.view_layer.update()
+                dz_ = (DECKZ + ANK0 + 0.004) - min(W("Foot.L").z, W("Foot.R").z)
+                for r_ in roots: r_.location.z += dz_
+                bpy.context.view_layer.update()
+                if not VIDEO: print(f"  다리: 벌림 {math.degrees(SP):.0f}°, 무릎 {math.degrees(KA):.0f}°, 몸 {dz_ * 100:+.1f}cm")
         else:
             eL = leg_sk("L", aL, aL + V((0.18, -0.6, 0.45)), V((0.6, -0.8, 0)))
             eR = leg_sk("R", aR, aR + V((-0.15, -0.6, 0.45)), V((-0.08, -1.0, 0)))
         # 팔: 균형 잡듯 몸 옆으로 벌림 — 앞(왼)팔은 가는 쪽 앞으로, 뒤(오른)팔은 뒤쪽 아래로
         sL, sR = W("UpperArm.L"), W("UpperArm.R")
         #   팔꿈치는 살짝 굽혀 힘을 뺌, 손은 아래로 늘어뜨림 (처음엔 인형처럼 뻣뻣하게 벌어졌음)
-        arm_to("L", sL + V((0.20, -0.17, -0.37)), sL + V((0.05, 0.35, -0.10))); hand_to("L", V((0.25, -0.3, -0.9)), V((0.3, 0.5, -0.5))); curl("L", 0.25, thumb=0.15)
-        arm_to("R", sR + V((-0.21, 0.05, -0.39)), sR + V((-0.05, 0.35, -0.10))); hand_to("R", V((-0.25, 0.05, -0.95)), V((-0.3, 0.5, -0.5))); curl("R", 0.25, thumb=0.15)
+        if "--손바닥아래" in a:                                      # 두 팔을 옆으로 벌려 균형, 손바닥은 펴서 아래로(손등이 위) (사용자 2026-12-02)
+            arm_to("L", sL + V((0.42, -0.10, -0.30)), sL + V((0.10, 0.35, -0.15))); hand_to("L", V((1.0, -0.2, -0.15)), V((0, 0, -1))); curl("L", 0.04, thumb=0.0)
+            arm_to("R", sR + V((-0.42, -0.10, -0.30)), sR + V((-0.10, 0.35, -0.15))); hand_to("R", V((-1.0, -0.2, -0.15)), V((0, 0, -1))); curl("R", 0.04, thumb=0.0)
+        else:
+            arm_to("L", sL + V((0.20, -0.17, -0.37)), sL + V((0.05, 0.35, -0.10))); hand_to("L", V((0.25, -0.3, -0.9)), V((0.3, 0.5, -0.5))); curl("L", 0.25, thumb=0.15)
+            arm_to("R", sR + V((-0.21, 0.05, -0.39)), sR + V((-0.05, 0.35, -0.10))); hand_to("R", V((-0.25, 0.05, -0.95)), V((-0.3, 0.5, -0.5))); curl("R", 0.25, thumb=0.15)
         if not VIDEO: print(f"  발목 오차 L {eL * 100:.1f}cm R {eR * 100:.1f}cm")
 MIC = opt("--악기", "기타") == "마이크"
 if MIC:
