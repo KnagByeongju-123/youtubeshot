@@ -94,6 +94,78 @@ def build(sc, opt, bg_rot=0.0, hdr=None):
         f_ = bpy.data.objects.new("빛꽃", head_me); sc.collection.objects.link(f_)
         f_.location = (x, y, hh); r_ = float(rng.uniform(0.012, 0.03)); f_.scale = (r_, r_, r_ * 0.7)
         f_.material_slots[0].link = "OBJECT"; f_.material_slots[0].material = heads[int(rng.integers(3))]   # 같은 메시를 나눠 쓰고 색은 물체마다
+    # ── 상상 속의 꽃 (사용자 2026-12-02 '길 옆으로 상상 속의 꽃들이 만발'): 별꽃·컵꽃·나팔백합·매달린 종꽃 — 꽃잎은 은은히 빛나고 가운데는 더 밝게,
+    #    길 양옆에 무더기로(잡음으로 모였다 비었다). 모양마다 메시 하나를 만들어 나눠 쓰고, 색은 물체마다(재질 칸 OBJECT)
+    def petal_ring(n, r, w, lift, curl, cup, z0=0.0, tw=0.0):
+        vs, fs = [], []
+        for k in range(n):
+            a0 = 2 * math.pi * k / n + tw; ca, sa = math.cos(a0), math.sin(a0); base = len(vs)
+            for i in range(6):
+                t = i / 5; rad = r * t * (1 - cup * 0.55 * t); hz = z0 + r * (lift * t * t + cup * 1.4 * t) - r * curl * max(0.0, t - 0.6) ** 2 * 6
+                ww = w * math.sin(math.pi * min(1.0, t * 0.92 + 0.04)) * (1 - 0.3 * t)
+                for j in (-1, 0, 1):
+                    px, py = rad * ca - j * ww * sa, rad * sa + j * ww * ca
+                    vs.append((px, py, hz + abs(j) * r * 0.06 * t))
+            for i in range(5):
+                for j in range(2): q = base + i * 3 + j; fs.append((q, q + 3, q + 4, q + 1))
+        return vs, fs
+    def ball(r, z, nseg=8):
+        vs, fs = [], []
+        for i in range(nseg + 1):
+            th = math.pi * i / nseg
+            for k in range(nseg * 2): ph = math.pi * k / nseg; vs.append((r * math.sin(th) * math.cos(ph), r * math.sin(th) * math.sin(ph), z + r * math.cos(th)))
+        for i in range(nseg):
+            for k in range(nseg * 2): a_ = i * nseg * 2 + k; b_ = i * nseg * 2 + (k + 1) % (nseg * 2); fs.append((a_, b_, b_ + nseg * 2, a_ + nseg * 2))
+        return vs, fs
+    def fmesh(name, parts):                                               # parts: [(vs, fs, 재질칸)] → 한 메시 (칸 0 꽃잎, 1 가운데, 2 줄기)
+        vs, fs, mi = [], [], []
+        for pv, pf, m_ in parts:
+            o = len(vs); vs += pv; fs += [tuple(q + o for q in f) for f in pf]; mi += [m_] * len(pf)
+        me = bpy.data.meshes.new(name); me.from_pydata(vs, [], fs); me.update()
+        for p_, m_ in zip(me.polygons, mi): p_.material_index = m_; p_.use_smooth = True
+        return me
+    def stem(h, bend=0.0):
+        vs, fs = [], []
+        for i in range(7):
+            t = i / 6; x_ = bend * h * t * t; z_ = h * t
+            for k in range(4): a_ = math.pi / 2 * k; vs.append((x_ + 0.004 * math.cos(a_), 0.004 * math.sin(a_), z_))
+        for i in range(6):
+            for k in range(4): a_ = i * 4 + k; b_ = i * 4 + (k + 1) % 4; fs.append((a_, b_, b_ + 4, a_ + 4))
+        return vs, fs
+    def lifted(part, dz, dx=0.0):
+        pv, pf = part; return [(x_ + dx, y_, z_ + dz) for x_, y_, z_ in pv], pf
+    kinds = {
+        "별꽃": lambda h: fmesh("별꽃", [(*lifted(petal_ring(8, 0.07, 0.012, 0.25, 0.0, 0.0), h), 0), (*ball(0.014, h + 0.012), 1), (*stem(h), 2)]),
+        "컵꽃": lambda h: fmesh("컵꽃", [(*lifted(petal_ring(6, 0.055, 0.022, 0.2, 0.0, 0.9), h), 0), (*ball(0.012, h + 0.03), 1), (*stem(h), 2)]),
+        "나팔꽃": lambda h: fmesh("나팔꽃", [(*lifted(petal_ring(5, 0.09, 0.03, 0.9, 0.5, 0.35), h), 0), (*ball(0.01, h + 0.05), 1), (*stem(h), 2)]),
+        "종꽃": lambda h: fmesh("종꽃", [(*lifted(petal_ring(5, 0.035, 0.016, -0.6, 0.0, -0.9, 0.0), h - 0.02, h * 0.5), 0), (*ball(0.008, h - 0.045 * 1.0, 6), 1), (*stem(h, 0.5), 2)]),
+    }
+    pcols = [(0.72, 0.55, 1.0), (0.3, 0.95, 0.95), (1.0, 0.5, 0.72), (1.0, 0.8, 0.35), (0.55, 0.7, 1.0)]
+    def petal_mat(c, k):
+        m = bpy.data.materials.new(f"상상꽃잎{k}"); m.use_nodes = True; b = m.node_tree.nodes["Principled BSDF"]
+        b.inputs["Base Color"].default_value = (*c, 1); b.inputs["Roughness"].default_value = 0.45
+        if "Emission Color" in b.inputs: b.inputs["Emission Color"].default_value = (*c, 1); b.inputs["Emission Strength"].default_value = float(opt("--상상꽃빛", "1.6"))
+        if "Transmission Weight" in b.inputs: b.inputs["Transmission Weight"].default_value = 0.3
+        return m
+    pmats = [petal_mat(c, k) for k, c in enumerate(pcols)]
+    m_core = emit_mat("꽃가운데", (1.0, 0.9, 0.6), 8.0)
+    meshes = {}
+    for kn, fn in kinds.items():
+        for hv in (0.18, 0.32, 0.5, 0.75):
+            me = fn(hv); me.materials.append(pmats[0]); me.materials.append(m_core); me.materials.append(m_stem); meshes.setdefault(kn, []).append(me)
+    nfl = 0
+    for k in range(int(opt("--상상꽃", "1400"))):
+        y = float(rng.uniform(-10, 42)); side = 1 if rng.random() < 0.5 else -1; d = float(rng.exponential(1.1)) + 0.05
+        if d > 6: continue
+        x = float(xc(y)) + side * (PW + d)
+        if noise.noise(V((x * 0.5, y * 0.5, 3.0))) < -0.15 and rng.random() < 0.7: continue      # 무더기로 모이게
+        kn = ["별꽃", "컵꽃", "나팔꽃", "종꽃"][int(rng.choice(4, p=[0.35, 0.25, 0.25, 0.15]))]
+        me = meshes[kn][min(3, int(rng.integers(0, 4) if d > 0.6 else rng.integers(0, 2)))]   # 길 가까이는 낮게
+        o_ = bpy.data.objects.new(kn, me); sc.collection.objects.link(o_)
+        o_.location = (x, y, 0.0); s_ = float(rng.uniform(0.8, 1.5)); o_.scale = (s_,) * 3
+        o_.rotation_euler = (float(rng.normal(0, 0.12)), float(rng.normal(0, 0.12)), float(rng.uniform(0, 6.3)))
+        o_.material_slots[0].link = "OBJECT"; o_.material_slots[0].material = pmats[int(rng.integers(len(pmats)))]; nfl += 1
+    print(f"  상상 속의 꽃 {nfl}송이")
     # ── 길 가장자리 빛 조약돌
     m_peb = emit_mat("빛조약돌", (0.35, 0.85, 1.0), float(opt("--조약돌빛", "2.5")))
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=1.0, location=(0, 0, -50)); peb_me = bpy.context.object.data; bpy.data.objects.remove(bpy.context.object); peb_me.materials.append(m_peb)
