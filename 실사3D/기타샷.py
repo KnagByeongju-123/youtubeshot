@@ -320,6 +320,12 @@ FOREST = None
 if opt("--무대", "") == "환상숲":   # 반딧불·빛의 밤 숲길 (사용자 2026-12-02 '환타지스러운 길을 걸으며 기타를 연주하는 씬') — 실사3D/환상숲길무대.py
     _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "환상숲길무대.py"); FOREST = {"__file__": _sp}; exec(open(_sp, encoding="utf-8").read(), FOREST)
     FOREST["build"](sc, opt)
+PHOTO = None
+if opt("--무대", "") == "사진":   # 사진 한 장을 깊이로 입체 무대로 (사용자 2026-12-02 빛나는 숲 무대 사진) — 실사3D/사진무대.py
+    _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "사진무대.py"); PHOTO = {"__file__": _sp}; exec(open(_sp, encoding="utf-8").read(), PHOTO)
+    _gz = PHOTO["build"](sc, opt)
+    for r in roots: r.location.z += _gz
+    bpy.context.view_layer.update()
 # 가닥 머리(사용자 2026-12-01): <인물>.긴머리.json 이 있는 GLB 만 (지금은 여자아나운서5) — 실사3D/긴머리.py, 바람은 FPV 샷에서 blow()
 HAIR = None; _hs = {}
 if "--긴머리끔" not in a:
@@ -2136,6 +2142,9 @@ for shot in SHOTS:
         cam.data.lens = float(opt("--뒤렌즈", "24")); cam.location = (-2.8, -0.35, 1.45); tgt = V((9.0, 0.6, 0.6))
     elif shot in ("무대", "무대앞"):                                # 무대 확인용: 뒤쪽 위에서 가는 쪽(+X)을 넓게 / 앞쪽 위에서 뒤를
         cam.data.lens = 24; cam.location = (-14, 1.0, 7) if shot == "무대" else (30, 1.0, 8); tgt = V((20, -1.0, 2)) if shot == "무대" else V((-5, -1.0, 2))
+    elif shot in ("사진정면", "사진가까이") and PHOTO is not None:   # 사진을 찍은 카메라 자리 그대로 (사진이 똑바로 보임) / 조금 다가가 오른쪽으로 (입체가 보임)
+        C_ = PHOTO["CAM"]; cam.data.lens = C_["lens"] if shot == "사진정면" else C_["lens"] * 1.5
+        cam.location = C_["loc"] + (V((0, 0, 0)) if shot == "사진정면" else V((0.6, 1.6, 0.0))); tgt = cam.location + C_["fwd"] * 5 + (V((0, 0, 0)) if shot == "사진정면" else V((-0.7, 0, 0.0)))
     elif shot == "숲길하늘":                                        # 낮은 곳에서 살짝 올려다봄: 인물·빛의 길·나무 사이 오로라 하늘 (사용자 2026-12-02 '하늘에 오로라')
         cam.data.lens = 22; cam.location = (0.9, -3.4, 0.55); tgt = V((0.0, 4.0, 2.1))
     elif shot in ("숲길", "숲길가까이"):                            # 밤 숲길: 앞 오른쪽 낮게, 인물 뒤로 굽이쳐 이어지는 빛의 길이 보이게 / 가까이(상반신·기타)
