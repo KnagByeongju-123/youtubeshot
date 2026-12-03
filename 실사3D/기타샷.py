@@ -918,6 +918,7 @@ CHORDS = [(3.5, {"Index": 0.80, "Middle": 0.85, "Ring": 0.75, "Little": 0.55}, 0
           (5.5, {"Index": 0.85, "Middle": 0.75, "Ring": 0.85, "Little": 0.80}, 0.012),
           (3.0, {"Index": 0.90, "Middle": 0.80, "Ring": 0.70, "Little": 0.50}, 0.004)]
 SWAY_B = {}
+LOOKW = 0.0                                                         # 지금 상대를 쳐다보는 정도 0~1 (sway 가 정하고 face 가 미소에 씀)
 def sway(t):
     """부드러운 몸짓 (사용자 2026-11-29 '부드러운 동작으로'): 네 박마다 몸이 아주 작게 좌우로, 고개는 천천히 기울고 박자마다 살짝 끄덕임, 숨쉬기"""
     if t is None or "--몸짓없음" in a: return
@@ -939,9 +940,16 @@ def sway(t):
         LW = 0.0                               #   --쳐다보기 "0.5-3.5,18-21,…" --쳐다볼쪽 1(화면 오른쪽) | -1(왼쪽), --쳐다볼각 30
         for seg_ in opt("--쳐다보기", "").split(","):
             t0_, t1_ = (float(x_) for x_ in seg_.split("-")); r_ = min(1.0, max(0.0, (t - t0_) / 0.6), max(0.0, (t1_ - t) / 0.6)); LW = max(LW, r_ * r_ * (3 - 2 * r_))
+        global LOOKW; LOOKW = LW
         if LW > 0:
-            ang_ = math.radians(float(opt("--쳐다볼각", "30"))) * float(opt("--쳐다볼쪽", "1")) * LW
-            rot_world("Neck", mathutils.Quaternion(V((0, 0, 1)), ang_ * 0.45)); rot_world("Head", mathutils.Quaternion(V((0, 0, 1)), ang_ * 0.55))
+            # 자연스럽게 쳐다보기 (사용자 2026-12-03 '1번은 서로 쳐다보는 동작이 잘 안 됨, 표정도 딱딱 — 4번처럼'):
+            #   고개만 돌리면 목만 꺾인 듯 → 가슴도 조금(--쳐다볼몸 0.2) 같이 돌고, 턱을 살짝 들어(--쳐다볼들기 4°, 기타를 내려다보던 고개가 상대에게로)
+            #   상대 쪽으로 고개를 살짝 갸웃(--쳐다볼갸웃 4°) + 미소가 짙어짐(face 의 --쳐다볼미소)
+            sd_ = float(opt("--쳐다볼쪽", "1")); ang_ = math.radians(float(opt("--쳐다볼각", "30"))) * sd_ * LW; kb_ = float(opt("--쳐다볼몸", "0.2"))
+            rot_world("Chest", mathutils.Quaternion(V((0, 0, 1)), ang_ * kb_))
+            rot_world("Neck", mathutils.Quaternion(V((0, 0, 1)), ang_ * (1 - kb_) * 0.45)); rot_world("Head", mathutils.Quaternion(V((0, 0, 1)), ang_ * (1 - kb_) * 0.55))
+            rot_world("Head", mathutils.Quaternion(V((1, 0, 0)), -math.radians(float(opt("--쳐다볼들기", "4"))) * LW))
+            rot_world("Head", mathutils.Quaternion(V((0, 1, 0)), math.radians(float(opt("--쳐다볼갸웃", "4"))) * sd_ * LW))
 THUMB_ANG = math.radians(float(opt("--엄지쓸기", "18"))); THUMB_SIGN = float(opt("--엄지방향", "1"))
 def thumb_sweep(sd, s):
     """엄지 쓸기: s = -1(바깥: 손가락에서 벌어짐) … +1(안쪽: 검지 쪽) — 손바닥 면 안에서 돌림(굽힘 아님)"""
@@ -1636,7 +1644,7 @@ def face(t):
         i_ = int(round((t - LIP_T0) * LIP["fps"])); lf_ = LIP["frames"][i_] if 0 <= i_ < len(LIP["frames"]) else [0.0]
         set_shape("HB_07_MouthSmile", EMO_SMILE * max(0.0, 1 - lf_[0] * 3))
     elif LIP is None and EMO_SMILE > 0 and t is not None:              # 연주만(입 다묾): 옅은 미소가 천천히 짙어졌다 옅어짐 (사용자 2026-11-30 '연주만 하는 캐릭터')
-        set_shape("HB_07_MouthSmile", EMO_SMILE * (0.55 + 0.45 * math.sin(2 * math.pi * t / 9.0 + 1.0)))
+        set_shape("HB_07_MouthSmile", min(1.0, EMO_SMILE * (0.55 + 0.45 * math.sin(2 * math.pi * t / 9.0 + 1.0)) + float(opt("--쳐다볼미소", "0.3")) * LOOKW))   # 쳐다볼 때 더 웃음
 # ── 기대는 나무 (사용자 2026-11-30 '나무에 기대어 넓은 들판을 바라보며 기타 연주'): 인물 바로 뒤에 굵은 나무줄기(직접 만듦) — 위로 갈수록 가늘고 굽이짐, 짙은 나무껍질, 밑동은 뿌리로 퍼짐
 if "--나무" in a:
     _bk = bpy.data.materials.new("기댄나무껍질"); _bk.use_nodes = True; _nt = _bk.node_tree; _bs = _nt.nodes["Principled BSDF"]
