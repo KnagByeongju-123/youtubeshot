@@ -236,6 +236,44 @@ if opt("--의상", "0") in OUTFITS:
                 newc = newc * (1 - 0.6 * fl.reshape(-1, 1)) + (np.array((176, 150, 112), np.float32) / 255)[None, :] * fac[:, None] * 0.6 * fl.reshape(-1, 1)
                 rgb[:] = rgb * (1 - m[:, None]) + np.clip(newc, 0, 1) * m[:, None]
                 img.pixels.foreach_set(px.reshape(-1)); img.update(); print(f"  의상 {opt('--의상', '0')}: {img.name} 의 {m.mean() * 100:.0f}% 를 바꿈")
+# 옷 구역 색 바꾸기 (사용자 2026-12-03 '복장 색상·재질은 분위기에 어울리게' — Rocketbox 몸 그림의 구역마다): --옷색 "구역;구역..."
+#   구역 = x0,y0,x1,y1:R,G,B[:조건...] (x·y = 몸 그림 위 왼쪽 0 ~ 오른쪽 아래 1). 조건: h=a-b(색상°, a>b면 360 넘어감) · s<v · s>v ·
+#   섞기=f(원래 무늬 살리고 색만 f 만큼 물들임, 트위드) · 평평=f(밝기 결을 f 제곱으로 눌러 청바지 바랜 자국을 지움 → 울 바지) · 결=f(울 잔결)
+#   이름 묶음: --옷색 카페5 (여자모델5번: 청바지 → 차콜 울 바지, 분홍 스카프 → 머스터드), --옷색 카페남2 (남자모델2번: 회색 트위드 → 따뜻한 갈색 트위드)
+CLOTHC = {"카페5": "0,0.54,0.31,0.885:54,48,50:평평=0.45:결=0.06;0.69,0.54,1,0.885:54,48,50:평평=0.45:결=0.06;0.44,0.55,0.56,0.66:184,136,52:h=290-15:s>0.25",
+          "카페남2": "0.35,0,0.65,0.87:118,88,60:s<0.3:섞기=0.45;0,0.43,0.28,0.83:118,88,60:s<0.3:섞기=0.45;0.72,0.43,1,0.83:118,88,60:s<0.3:섞기=0.45"}
+if opt("--옷색", ""):
+    import numpy as np
+    spec_ = CLOTHC.get(opt("--옷색", ""), opt("--옷색", "")); bimg = None
+    for o in objs:
+        if o.type != "MESH": continue
+        for ms in o.material_slots:
+            if ms.material and ms.material.use_nodes and "body" in ms.material.name.lower():
+                for nd in ms.material.node_tree.nodes:
+                    if nd.type == "TEX_IMAGE" and nd.image and nd.image.colorspace_settings.name == "sRGB" and bimg is None: bimg = nd.image
+    if bimg is not None:
+        w_, h_ = bimg.size; px = np.empty(w_ * h_ * 4, np.float32); bimg.pixels.foreach_get(px); px = px.reshape(h_, w_, 4); rgb = px[..., :3]
+        mx, mn = rgb.max(2), rgb.min(2); dlt = mx - mn; sat = np.where(mx > 1e-4, dlt / np.maximum(mx, 1e-4), 0); dd = np.maximum(dlt, 1e-6)
+        r_, g_, b_ = rgb[..., 0], rgb[..., 1], rgb[..., 2]; hue = np.where(mx == r_, (g_ - b_) / dd % 6, np.where(mx == g_, (b_ - r_) / dd + 2, (r_ - g_) / dd + 4)) * 60
+        lum = rgb.mean(2); nz_ = np.random.default_rng(5).normal(0, 1, (h_, w_)).astype(np.float32)
+        for part in spec_.split(";"):
+            bits = part.split(":"); x0, y0, x1, y1 = (float(v) for v in bits[0].split(",")); col = np.array([float(v) for v in bits[1].split(",")], np.float32) / 255
+            m = np.zeros((h_, w_), bool); m[int((1 - y1) * h_):int((1 - y0) * h_), int(x0 * w_):int(x1 * w_)] = True   # 블렌더 그림은 아래가 0행
+            mix_, flat_, grain_ = 1.0, 0.7, 0.0
+            for c_ in bits[2:]:
+                if c_.startswith("h="): ha, hb = (float(v) for v in c_[2:].split("-")); m &= ((hue >= ha) & (hue <= hb)) if ha <= hb else ((hue >= ha) | (hue <= hb))
+                elif c_.startswith("s<"): m &= sat < float(c_[2:])
+                elif c_.startswith("s>"): m &= sat > float(c_[2:])
+                elif c_.startswith("섞기="): mix_ = float(c_[3:])
+                elif c_.startswith("평평="): flat_ = float(c_[3:])
+                elif c_.startswith("결="): grain_ = float(c_[2:])
+            if not m.any(): continue
+            med = float(np.median(lum[m])); fac = np.clip((lum / max(med, 1e-3)) ** flat_, 0.4, 1.6)
+            if mix_ < 1.0:                                                      # 무늬(체크)는 두고 색만 물들임: 밝기는 원래대로, 색은 새 색 쪽으로
+                tgt = col[None, None, :] * (lum / max(float(col.mean()), 1e-3))[..., None]; newc = rgb * (1 - mix_) + tgt * mix_
+            else: newc = col[None, None, :] * fac[..., None] * (1 + grain_ * nz_[..., None])
+            rgb[m] = np.clip(newc[m], 0, 1); print(f"  옷 색: {bits[0]} → {bits[1]} ({m.mean() * 100:.1f}%)")
+        bimg.pixels.foreach_set(px.reshape(-1)); bimg.update()
 # 머리카락 색 (사용자 2026-11-30 '머리카락 색은 금발로'): 머리·머리카락 재질 그림에서 갈색(색상 5~45°, 채도 > 0.25, 어두운~중간 밝기)만 새 색으로, 결(밝기)은 살림
 #   얼굴 그림 왼쪽 아래(눈알·입속 자리)는 뺌 — 눈동자도 갈색이라 같이 물들었음. --머리색 금발|애쉬|밝은갈색
 HAIRC = {"금발": (214, 172, 104), "애쉬": (190, 178, 160), "밝은갈색": (150, 100, 58)}
