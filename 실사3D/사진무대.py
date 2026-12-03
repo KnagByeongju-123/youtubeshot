@@ -431,7 +431,7 @@ def build(sc, opt):
             cm_ = N_("ShaderNodeMix"); cm_.data_type = "RGBA"; cm_.blend_type = "MULTIPLY"; cm_.inputs["Factor"].default_value = 1.0
             Lk(tx_.outputs["Color"], cm_.inputs[6]); Lk(dim_.outputs[0], cm_.inputs[7])
             for l_ in list(tx_.outputs["Color"].links):
-                if l_.to_node is not cm_: Lk(cm_.outputs[2], l_.to_socket)          # 사진 색을 쓰는 곳(빛남·해빛 받는 면) 모두 깜빡인 색으로
+                if l_.to_node.name != cm_.name: Lk(cm_.outputs[2], l_.to_socket)    # 사진 색을 쓰는 곳(빛남·해빛 받는 면) 모두 깜빡인 색으로 (노드를 `is` 로 견주면 늘 달라 제 자신에 이어 고리가 생겨 사진이 검게 나왔음)
             NV_.append(vals_)
         NL_ = {n_: (bpy.data.objects[n_], bpy.data.objects[n_].data.energy) for n_ in ("네온분홍", "네온청록") if n_ in bpy.data.objects}
         SEED_ = int(opt("--네온씨앗", "7"))
