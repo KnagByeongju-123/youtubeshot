@@ -38,7 +38,7 @@ if extra.get("mhm"):
         if ln.startswith("modifier "): HumanService._parse_mhm_modifier_line(info,ln.strip())
     info["phenotype"].update(extra.get("ph",{}))
     print("mhm 불러옴:",extra["mhm"],info["phenotype"],len(info["targets"]),"개 얼굴 모양")
-info.update({"name":name,"eyes":"high-poly/high-poly.mhclo","eyebrows":"eyebrow001/eyebrow001.mhclo","eyelashes":"eyelashes01/eyelashes01.mhclo",
+info.update({"name":name,"eyes":"high-poly/high-poly.mhclo","eyebrows":f"{extra.get('눈썹','eyebrow001')}/{extra.get('눈썹','eyebrow001')}.mhclo","eyelashes":"eyelashes01/eyelashes01.mhclo",
  "teeth":"teeth_base/teeth_base.mhclo","tongue":"tongue01/tongue01.mhclo","hair":f"{hair}/{hair}.mhclo",
  "clothes":[f"{suit}/{suit}.mhclo",f"{shoes}/{shoes}.mhclo"],"skin_mhmat":f"{extra.get('skin','young_asian_female')}/{extra.get('skin','young_asian_female')}.mhmat",
  "skin_material_type":"ENHANCED_SSS","rig":"default"})
@@ -92,7 +92,15 @@ for o in sc.objects:
     if shoes in n: insert_mul(mat,extra.get('shoes_color',(0.025,0.025,0.03)),replace=True)
     if 'high-poly' in n:
         for nd in mat.node_tree.nodes:
-            if nd.type=='TEX_IMAGE' and nd.image: nd.image=bpy.data.images.load(DATA+'/eyes/materials/brown_eye.png')
+            if nd.type=='TEX_IMAGE' and nd.image:
+                nd.image=bpy.data.images.load(DATA+'/eyes/materials/brown_eye.png')
+                if extra.get('눈색')=='흑갈색':   # 붉은 갈색 눈동자를 짙은 흑갈색으로 (흰자는 그대로) — 여자모델4번 눈 참조
+                    import numpy as np
+                    im=nd.image.copy(); px=np.array(im.pixels[:],dtype=np.float32).reshape(-1,4)
+                    mx_=px[:,:3].max(1); mn_=px[:,:3].min(1); sat=(mx_-mn_)/np.maximum(mx_,1e-4)
+                    k=np.clip((sat-0.12)/0.2,0,1)[:,None]
+                    g_=px[:,:3].mean(1,keepdims=True); dark=(px[:,:3]*0.4+g_*0.6)*np.array([0.62,0.5,0.42])
+                    px[:,:3]=px[:,:3]*(1-k)+dark*k; im.pixels[:]=px.ravel(); im.pack(); nd.image=im
 meshes=[o for o in sc.objects if o.type=='MESH' and not o.hide_render]
 pts=[o.matrix_world@mathutils.Vector(c) for o in meshes for c in o.bound_box]
 mn=mathutils.Vector([min(p[i] for p in pts) for i in range(3)]);mx=mathutils.Vector([max(p[i] for p in pts) for i in range(3)])

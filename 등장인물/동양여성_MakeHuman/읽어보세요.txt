@@ -30,3 +30,9 @@ MakeHuman 동양 여성 3D 모델 5종
   - MakeHuman 측은 내보낸 결과물(OBJ/FBX 등)에 대해 어떤 권리도 주장하지 않는다고 명시했습니다.
   - MakeHuman 슬라이더 계산 방식(성별=여성, 인종=Asian 100%, 나이·체중·근육·키·얼굴 세부값)을 그대로
     따라 스크립트로 만들었습니다.
+
+[이 저장소에서 덧붙임 2026-12-03]
+  06_beauty_눈조정 : 06 미인형의 눈 크기를 줄인 것 (받은 그대로는 눈이 너무 커서 인형처럼 보였음)
+  06_beauty_4번눈  : 눈조정 + 여자모델4번 눈 참조(아몬드형·눈꼬리 살짝 올림·세로 줄임)
+    만들 때 함께 주는 값: {"눈썹":"eyebrow009","눈색":"흑갈색","표정":{"eyeSquintLeft":0.3}}, 머리 bob02(애쉬 단발)
+  만들기: BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/인물_만들기.py <이름> bob02 <옷> <신발> <폴더> '{"mhm":"<이 폴더>/asian_female_06_beauty_4번눈.mhm","skin":"young_asian_female","눈썹":"eyebrow009","눈색":"흑갈색","표정":{"eyeSquintLeft":0.3}}'
