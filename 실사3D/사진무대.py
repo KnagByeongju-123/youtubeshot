@@ -283,10 +283,8 @@ def build(sc, opt):
                 y = float(rng.uniform(-STAND + 0.8, 2.5)); x = float(rng.uniform(-2.0, 2.0)); z = gz + float(rng.uniform(0.3, 2.4))
                 if abs(x) < 0.5 and abs(y) < 0.8: continue
                 bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=5, radius=float(rng.uniform(0.006, 0.014)), location=(x, y, z)); bpy.context.object.data.materials.append(m_fly)
-        if THEME == "가을": raise_grass = False
-        else: raise_grass = True
         try:                                                               # 풀 (Poly Haven grass_medium_01, CC0) — 가을(성 발코니)은 돌바닥이라 안 씀
-            if not raise_grass: raise RuntimeError("가을 무대엔 풀 없음")
+            if THEME == "가을": raise RuntimeError("가을 무대엔 풀 없음")
             f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "models", "polyhaven", "grass_medium_01", "grass_medium_01_1k.blend")
             with bpy.data.libraries.load(f, link=False) as (src, dst): dst.collections = [c for c in src.collections if c.endswith("LOD1")]
             gr = [o for o in dst.collections[0].objects if o.type == "MESH"]
