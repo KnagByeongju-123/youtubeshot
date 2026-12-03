@@ -225,8 +225,8 @@ def build(sc, opt):
                 d_ = bpy.data.objects.new("이슬", dew_me); sc.collection.objects.link(d_); d_.location = vv[i] + nn[i] * r_ * 0.55; d_.scale = (r_, r_, r_ * 0.8)
         DEW = float(opt("--이슬", "1.0"))
         THEME = opt("--소품", "숲")                                       # 소품 묶음: 숲(빛나는 버섯 숲) / 스팀펑크(톱니·수정·구리 관·증기, 실사3D/스팀펑크소품.py)
-        if THEME in ("스팀펑크", "가을"):                                  # 가을 = 성 발코니 가을 (실사3D/가을소품.py: 떨어진 잎·장미 넝쿨·햇살)
-            _sp2 = os.path.join(_HERE, {"스팀펑크": "스팀펑크소품.py", "가을": "가을소품.py"}[THEME]); _SPM = {"__file__": _sp2}; exec(open(_sp2, encoding="utf-8").read(), _SPM)
+        if THEME in ("스팀펑크", "가을", "비골목"):                                  # 가을 = 성 발코니 가을 (실사3D/가을소품.py: 떨어진 잎·장미 넝쿨·햇살)
+            _sp2 = os.path.join(_HERE, {"스팀펑크": "스팀펑크소품.py", "가을": "가을소품.py", "비골목": "비골목소품.py"}[THEME]); _SPM = {"__file__": _sp2}; exec(open(_sp2, encoding="utf-8").read(), _SPM)
             _UPD[0] = _SPM["build"](dict(sc=sc, opt=opt, ground=ground, spot=spot, dew_on=dew_on, rng=rng, gz=gz, STAND=STAND, YB=YB, CAM=CAM, m_root=m_root, tx_=tx_, here=_HERE, bvh=bvh, P0=P0, fwd=fwd))
         if THEME == "숲":
             # 주인공 버섯 (매크로 촬영용): 길 바로 왼쪽, 카메라와 인물 사이 — 크고 분홍빛, 이슬 듬뿍
@@ -286,7 +286,7 @@ def build(sc, opt):
                 if abs(x) < 0.5 and abs(y) < 0.8: continue
                 bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=5, radius=float(rng.uniform(0.006, 0.014)), location=(x, y, z)); bpy.context.object.data.materials.append(m_fly)
         try:                                                               # 풀 (Poly Haven grass_medium_01, CC0) — 가을(성 발코니)은 돌바닥이라 안 씀
-            if THEME == "가을": raise RuntimeError("가을 무대엔 풀 없음")
+            if THEME in ("가을", "비골목"): raise RuntimeError("돌바닥 무대엔 풀 없음")
             f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "models", "polyhaven", "grass_medium_01", "grass_medium_01_1k.blend")
             with bpy.data.libraries.load(f, link=False) as (src, dst): dst.collections = [c for c in src.collections if c.endswith("LOD1")]
             gr = [o for o in dst.collections[0].objects if o.type == "MESH"]
