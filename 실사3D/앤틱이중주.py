@@ -47,7 +47,8 @@ def orn(bars):                                                              # �
             else: m2.append((m, d))
         r.append((c, m2))
     return r
-SONG = [(c, [], "intro") for c in INTRO] + [(c, m, "A") for c, m in A_] + [(c, m, "B") for c, m in B_] + [(c, m, "A2") for c, m in orn(A_)] + [(c, m, "end") for c, m in END]
+SONG = [(c, [], "intro") for c in INTRO] + [(c, m, "A") for c, m in A_] + [(c, m, "B") for c, m in B_] + [(c, m, "A2") for c, m in orn(A_)] + \
+       ([(c, m, "B") for c, m in orn(B_)] + [(c, m, "A") for c, m in A_] if SONG_NO == 1 or "--길게" in a else []) + [(c, m, "end") for c, m in END]   # 1번은 B·A 한 번 더 → 약 1분 (사용자 2026-12-03 '1번곡 1분 정도 길게')
 DUR = len(SONG) * BAR + 3.5; N = int(DUR * SR); L = np.zeros(N); R = np.zeros(N)
 def put(sig, t, pan=0.0):
     i = int(max(0.0, t) * SR)
