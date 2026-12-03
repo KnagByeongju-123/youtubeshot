@@ -30,7 +30,7 @@ for shot in SHOTS:
     elif shot == "낮게": cam.data.lens = C_["lens"] * 0.9; look(P0 + V((0.1, 0.45, -0.4)), P0 + V((0.1, 0.45, -0.4)) + F * 6)   # 사진과 같은 숙임 (올려다보면 사진 위 빈 하늘이 보였음)   # 0.95m 내리면 사진이 늘어나 번지고 위가 비었음
     elif shot == "매크로" and "hero" in C_:
         hp = C_["hero"]; d = (P0 - hp); d.z = 0; d = d.normalized(); sd = V((d.y, -d.x, 0))
-        cam.data.lens = 70; cam.location = hp + d * 0.45 + sd * 0.12 + V((0, 0, 0.05))   # 가까이·얕은 초점 (물러나면 뒤 사진 앞 끝 줄무늬가 보이고, 위로 올리면 카메라가 사진 판 속에 들어갔음); look(cam.location, hp + V((0, 0, -0.01)))
+        cam.data.lens = 70; cam.location = hp + d * 0.45 + sd * 0.12 + V((0, 0, 0.05)); look(cam.location, hp + V((0, 0, -0.01)))   # 가까이·얕은 초점 (물러나면 뒤 사진 앞 끝 줄무늬, 위로 올리면 카메라가 사진 판 속)
         cam.data.dof.use_dof = True; cam.data.dof.aperture_fstop = 2.8; cam.data.dof.focus_distance = (hp - cam.location).length; cam.data.clip_start = 0.005
     else: continue
     sc.render.filepath = os.path.join(folder, f"{name}_배경_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", sc.render.filepath)
