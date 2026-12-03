@@ -114,6 +114,11 @@ def build(sc, opt):
     SX, SY = (float(v_) for v_ in opt("--서는자리", "0,0").split(","))   # 인물이 설 자리(사진 카메라 기준 좌우·앞뒤 m) — 성 발코니처럼 사진 가운데가 난간·먼 풍경이면 바닥 쪽으로 (그 자리가 원점이 됨)
     hit = bvh.ray_cast(V((SX, SY, 1.2)), V((0, 0, -1)))                  # 인물 자리 땅 (가슴 높이에서 아래로 — 위에서 쏘면 나뭇가지에 맞을 수 있음)
     gz0 = float(hit[0].z) if hit[0] is not None else None
+    if opt("--서는픽셀", ""):                                            # 사진 속 한 점(가로·세로 0~1, 왼쪽 위 0,0)의 땅에 세움 (사용자 2026-12-03 '배경에 있는 테이블을 사용해줘' — 사진 테라스 탁자 옆)
+        fu_, fv_ = (float(v_) for v_ in opt("--서는픽셀", "").split(","))
+        d_ = (fwd + rt * ((2 * fu_ - 1) * fw) + up * ((1 - 2 * fv_) * fh)).normalized(); h_ = bvh.ray_cast(P0, d_)
+        if h_[0] is not None:
+            SX, SY, gz0 = float(h_[0].x), float(h_[0].y), float(h_[0].z); print(f"  사진 무대: 사진 점 ({fu_:.2f},{fv_:.2f}) 땅 = x {SX:+.2f} y {SY:+.2f} z {gz0:+.2f}")
     if gz0 is None:                                                     # 인물 자리 아래에 사진 땅이 없음(사진의 맨 앞 땅이 더 멀리서 시작 — 스팀펑크 숲은 땅이 1.2m 아래, 그대로 두면 소품이 공중에 떴음)
         zs_ = []                                                        # → 앞쪽(길 가운데)으로 가며 처음 만나는 사진 땅 높이들의 가운데값을 땅으로
         for yy in np.arange(0.0, 4.0, 0.2):

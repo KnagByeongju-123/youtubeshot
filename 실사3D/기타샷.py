@@ -324,7 +324,7 @@ if opt("--무대", "") == "환상숲":   # 반딧불·빛의 밤 숲길 (사용�
 PHOTO = None
 if opt("--무대", "") == "사진":   # 사진 한 장을 깊이로 입체 무대로 (사용자 2026-12-02 빛나는 숲 무대 사진) — 실사3D/사진무대.py
     _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "사진무대.py"); PHOTO = {"__file__": _sp}; exec(open(_sp, encoding="utf-8").read(), PHOTO)
-    _gz = PHOTO["build"](sc, opt)
+    _pb = set(bpy.data.objects); _gz = PHOTO["build"](sc, opt); PHOTO["objs"] = [o_ for o_ in set(bpy.data.objects) - _pb if o_.parent is None]
     for r in roots: r.location.z += _gz
     bpy.context.view_layer.update()
 # 가닥 머리(사용자 2026-12-01): <인물>.긴머리.json 이 있는 GLB 만 (지금은 여자아나운서5) — 실사3D/긴머리.py, 바람은 FPV 샷에서 blow()
@@ -868,6 +868,9 @@ if SIT:
     print(f"  앉기: 기타를 허벅지 위로 {lift * 100:+.1f}cm")
     for nm_ in ("Plane", "그림벽"):
         if nm_ in bpy.data.objects: bpy.data.objects[nm_].location.z += FLOOR
+    if PHOTO is not None:                                                   # 사진 무대에 앉기 (사용자 2026-12-03 비 골목 카페 테이블): 사진 땅·소품·빛·사진 카메라를 함께 내림
+        for o_ in PHOTO["objs"]: o_.location.z += FLOOR
+        PHOTO["CAM"]["loc"] = PHOTO["CAM"]["loc"] + V((0, 0, FLOOR)); bpy.context.view_layer.update()
     # 벤치 (직접 만든 나무 공원 벤치): 앉는 판 위 = 엉덩관절 아래 --엉덩이두께, 앞 끝 = 무릎 뒤, 등받이는 등 뒤
     SEAT = HIPZ - float(opt("--엉덩이두께", "0.09")); yk = W("LowerLeg.R").y; yb = float(np.percentile(BODY[(BODY[:, 2] > HIPZ) & (BODY[:, 2] < HIPZ + 0.25), 1], 99))
     bpy.ops.object.mode_set(mode="OBJECT")
@@ -887,6 +890,20 @@ if SIT:
     for o in sc.objects:
         if o.name.startswith("벤치"):
             o.location = mathutils.Matrix.Rotation(BA, 3, "Z") @ o.location; o.rotation_euler.z += BA
+    if opt("--의자", "벤치") == "카페":                                      # 카페 의자 (사용자 2026-12-03 '배경에 있는 테이블을 사용' — 사진 테라스 탁자 옆): 둥근 나무 앉는 판 + 가는 검은 쇠다리 + 둥근 등받이 (벤치 대신)
+        for o in [o for o in sc.objects if o.name.startswith("벤치")]: bpy.data.objects.remove(o, do_unlink=True)
+        ccx, ccy = 0.0, (y0 + y1) / 2; RS = 0.21; LH = SEAT - FLOOR - 0.03
+        bpy.ops.mesh.primitive_cylinder_add(vertices=40, radius=RS, depth=0.03, location=(ccx, ccy, SEAT - 0.015)); o = bpy.context.object; o.name = "의자판"; o.data.materials.append(bw)
+        bpy.ops.object.modifier_add(type="BEVEL"); o.modifiers[-1].width = 0.008; o.modifiers[-1].segments = 2
+        for k in range(4):                                                  # 다리 4개 (바깥으로 살짝 벌어짐)
+            a_ = math.radians(45 + 90 * k); tx_, ty_ = math.cos(a_), math.sin(a_)
+            p_top = V((ccx + tx_ * RS * 0.7, ccy + ty_ * RS * 0.7, SEAT - 0.03)); p_bot = V((ccx + tx_ * RS * 0.95, ccy + ty_ * RS * 0.95, FLOOR)); mid = (p_top + p_bot) / 2; dv = p_top - p_bot
+            bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.011, depth=dv.length, location=mid); o = bpy.context.object; o.name = "의자다리"; o.rotation_euler = dv.to_track_quat("Z", "Y").to_euler(); o.data.materials.append(bi_)
+        bpy.ops.mesh.primitive_torus_add(major_radius=RS * 0.75, minor_radius=0.008, major_segments=40, minor_segments=8, location=(ccx, ccy, FLOOR + LH * 0.35)); o = bpy.context.object; o.name = "의자고리"; o.data.materials.append(bi_)
+        for sx_ in (-1, 1):                                                 # 등받이 기둥 2개 + 둥근 등받이 띠 (등 뒤)
+            bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.01, depth=0.42, location=(ccx + sx_ * RS * 0.6, ccy + RS * 0.85, SEAT + 0.2)); o = bpy.context.object; o.name = "의자등기둥"; o.rotation_euler.x = math.radians(-8); o.data.materials.append(bi_)
+        bpy.ops.mesh.primitive_torus_add(major_radius=RS * 0.75, minor_radius=0.012, major_segments=40, minor_segments=8, location=(ccx, ccy + 0.06, SEAT + 0.38)); o = bpy.context.object; o.name = "의자등"; o.scale = (1, 0.55, 1); o.data.materials.append(bi_)
+        print("  앉기: 카페 의자")
     bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE")
     print(f"  앉기: 바닥 {FLOOR:+.2f} · 앉는 판 {SEAT:.2f} (바닥 위 {SEAT - FLOOR:.2f}m)")
 # 머리·몸: 고개를 아주 살짝 기울이고 미소 (몸은 곧게)
