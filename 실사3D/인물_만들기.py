@@ -21,6 +21,23 @@ for o in list(bpy.data.objects): bpy.data.objects.remove(o)
 info=HumanService._create_default_human_info_dict()
 info["phenotype"].update({"gender":0.0 if extra.get("gender","female")=="female" else 1.0,"age":0.5,"muscle":0.45,"weight":0.42,"height":0.55,"proportions":0.7,"cupsize":0.45,"race":{"asian":1.0,"caucasian":0.0,"african":0.0}})
 info["phenotype"].update(extra.get("ph",{}))
+# 얼굴·몸 세부 모양 (MakeHuman targets, CC0): "targets":{"l-eye-scale-incr":0.3,...}. 'l-' 로 시작하면 'r-' 도 같은 값(양쪽 대칭)
+# 미녀 얼굴 묶음: "얼굴":"미녀" (사용자 2026-12-03 '동양미녀로') — 눈 조금 크게, 갸름한 턱·V라인, 작고 오똑한 코, 도톰한 입술, 가는 목
+BEAUTY={"l-eye-scale-incr":0.4,"l-eye-height2-incr":0.4,"l-eye-height1-incr":0.2,"l-eye-corner1-up":0.15,"l-eye-corner2-up":0.1,"mouth-angles-up":0.3,"eyebrows-trans-up":0.15,"head-oval":0.5,"chin-width-decr":0.35,"chin-triangle":0.25,
+        "l-cheek-volume-decr":0.25,"nose-scale-horiz-decr":0.3,"nose-point-width-decr":0.3,"nose-point-up":0.15,"nose-nostrils-width-decr":0.25,
+        "mouth-lowerlip-volume-incr":0.2,"mouth-cupidsbow-incr":0.25,"mouth-scale-horiz-decr":0.1,"neck-scale-horiz-decr":0.2}
+tg=dict(BEAUTY) if extra.get("얼굴")=="미녀" else {}
+tg.update(extra.get("targets",{}))
+for k,v in list(tg.items()):
+    if k.startswith("l-"): tg.setdefault("r-"+k[2:],v)
+info["targets"]=[{"target":k,"value":float(v)} for k,v in tg.items()]
+# MakeHuman 설정 파일(.mhm)의 몸·얼굴 값을 그대로 씀: "mhm":"<파일>" (사용자 2026-12-03 동양 여성 5종 zip). 머리·옷·피부는 아래 값으로 새로 입힘
+if extra.get("mhm"):
+    info["targets"]=[]
+    for ln in open(extra["mhm"],encoding="utf-8"):
+        if ln.startswith("modifier "): HumanService._parse_mhm_modifier_line(info,ln.strip())
+    info["phenotype"].update(extra.get("ph",{}))
+    print("mhm 불러옴:",extra["mhm"],info["phenotype"],len(info["targets"]),"개 얼굴 모양")
 info.update({"name":name,"eyes":"high-poly/high-poly.mhclo","eyebrows":"eyebrow001/eyebrow001.mhclo","eyelashes":"eyelashes01/eyelashes01.mhclo",
  "teeth":"teeth_base/teeth_base.mhclo","tongue":"tongue01/tongue01.mhclo","hair":f"{hair}/{hair}.mhclo",
  "clothes":[f"{suit}/{suit}.mhclo",f"{shoes}/{shoes}.mhclo"],"skin_mhmat":f"{extra.get('skin','young_asian_female')}/{extra.get('skin','young_asian_female')}.mhmat",

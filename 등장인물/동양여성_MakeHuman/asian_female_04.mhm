@@ -1,0 +1,26 @@
+# Written by script (MakeHuman 1.1 format)
+version v1.1.1
+tags asian female
+name asian_female_04
+camera 0.0 0.0 0.0 0.0 0.0 1.0
+modifier macrodetails/Gender 0.000000
+modifier macrodetails/Age 0.515385
+modifier macrodetails/African 0.000000
+modifier macrodetails/Asian 1.000000
+modifier macrodetails/Caucasian 0.000000
+modifier macrodetails-universal/Muscle 0.680000
+modifier macrodetails-universal/Weight 0.480000
+modifier macrodetails-height/Height 0.600000
+modifier macrodetails-proportions/BodyProportions 0.700000
+modifier breast/BreastSize 0.400000
+modifier breast/BreastFirmness 0.700000
+modifier head/head-invertedtriangular 0.400000
+modifier chin/chin-width-decr|incr -0.300000
+modifier nose/nose-scale-vert-decr|incr 0.100000
+modifier eyes/r-eye-corner1-down|up 0.200000
+modifier eyes/l-eye-corner1-down|up 0.200000
+modifier mouth/mouth-scale-horiz-decr|incr -0.150000
+eyes HighPolyEyes 2c12f43b-1303-432c-b7ce-d78346baf2e6
+skinMaterial skins/default.mhmat
+eyesMaterial eyes/materials/brown.mhmat
+subdivide False
