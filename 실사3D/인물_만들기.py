@@ -45,6 +45,23 @@ info.update({"name":name,"eyes":"high-poly/high-poly.mhclo","eyebrows":"eyebrow0
 st=HumanService.get_default_deserialization_settings(); st["subdiv_levels"]=1
 body=HumanService.deserialize_from_dict(info,st)
 sc=bpy.context.scene
+# 표정(ARKit 얼굴 움직임 faceunits01, CC0): "표정":{"eyeSquintLeft":0.4,...} 또는 "표정":"미소눈" (사용자 2026-12-03 '눈은 미소띤 눈으로')
+#   Left 로 끝나는 이름은 Right 도 같은 값. 속눈썹·눈썹·이도 같이 움직이게 interpolate
+EXPR={"미소눈":{"eyeSquintLeft":0.45,"cheekSquintLeft":0.4,"eyeBlinkLeft":0.12}}
+ex=extra.get("표정")
+if ex:
+    ex=dict(EXPR.get(ex,{})) if isinstance(ex,str) else dict(ex)
+    for k,v in list(ex.items()):
+        if k.endswith("Left"): ex.setdefault(k[:-4]+"Right",v)
+    from bl_ext.user_default.mpfb.services.faceservice import FaceService
+    bm=body if body is not None and getattr(body,"type","")=="MESH" else next(o for o in bpy.data.objects if o.name.endswith('.body'))
+    FaceService.load_targets(bm,load_microsoft_visemes=False,load_arkit_faceunits=True); FaceService.interpolate_targets(bm)
+    for o in bpy.data.objects:
+        if o.type!='MESH' or not o.data.shape_keys: continue
+        for kb in o.data.shape_keys.key_blocks:
+            for k,v in ex.items():
+                if kb.name.endswith(k): kb.value=v
+    print("표정:",ex)
 # 팔 내리기: 기본은 A자로 벌린 자세 → upperarm01 을 Z축으로 -32도 (+ 쪽은 T자로 올라감)
 rig=next((o for o in sc.objects if o.type=='ARMATURE'),None)
 if rig:
