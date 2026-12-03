@@ -20,7 +20,7 @@ def _mat(cfg, dye=None):
     if dye is None:
         h.parametrization = "MELANIN"; h.inputs["Melanin"].default_value = cfg.get("멜라닌", 0.8); h.inputs["Melanin Redness"].default_value = cfg.get("붉은기", 0.5)
     else:                                                                    # 브릿지(물들인 한 줄기): 탈색(멜라닌 낮게) + 염색(Tint) — 색을 바로 주면 형광처럼 떠 보였음
-        h.parametrization = "MELANIN"; h.inputs["Melanin"].default_value = cfg.get("브릿지", {}).get("멜라닌", 0.3); h.inputs["Melanin Redness"].default_value = 0.3
+        h.parametrization = "MELANIN"; h.inputs["Melanin"].default_value = cfg.get("브릿지", {}).get("멜라닌", 0.3); h.inputs["Melanin Redness"].default_value = cfg.get("브릿지", {}).get("붉은기", 0.9)
         h.inputs["Tint"].default_value = (*dye, 1)
     h.inputs["Roughness"].default_value = 0.4; h.inputs["Radial Roughness"].default_value = 0.45
     if "model" in h.bl_rna.properties and "HUANG" in h.bl_rna.properties["model"].enum_items.keys(): h.model = "HUANG"
