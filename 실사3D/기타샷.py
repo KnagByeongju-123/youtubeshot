@@ -327,7 +327,7 @@ if opt("--무대", "") == "사진":   # 사진 한 장을 깊이로 입체 무�
     _pb = set(bpy.data.objects); _gz = PHOTO["build"](sc, opt); PHOTO["objs"] = [o_ for o_ in set(bpy.data.objects) - _pb if o_.parent is None]
     for r in roots: r.location.z += _gz
     bpy.context.view_layer.update()
-# 가닥 머리(사용자 2026-12-01): <인물>.긴머리.json 이 있는 GLB 만 (지금은 여자아나운서5) — 실사3D/긴머리.py, 바람은 FPV 샷에서 blow()
+# 가닥 머리(사용자 2026-12-01): <인물>.긴머리.json 이 있는 GLB 만 (지금은 여자아나운서2 — 예전 5번은 2026-12-03 사용자 결정으로 브릿지 모델(Rocketbox Female_Adult_07)로 교체) — 실사3D/긴머리.py, 바람은 FPV 샷에서 blow()
 HAIR = None; _hs = {}
 if "--긴머리끔" not in a:
     _hp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "긴머리.py"); _hs = {"__file__": _hp}; exec(open(_hp, encoding="utf-8").read(), _hs)
@@ -496,7 +496,7 @@ if "--배경벽" in a:
         L_(ft.outputs["Color"], fe.inputs["Color"]); L_(ft.outputs["Color"], dm.inputs[6]); L_(dm.outputs[2], fdf.inputs["Color"])
         L_(fe.outputs[0], fad.inputs[0]); L_(fdf.outputs[0], fad.inputs[1]); L_(fad.outputs[0], fo.inputs["Surface"])
         fd.data.materials.append(fm)
-if opt("--조명", "렘브란트") == "무대": pass
+if opt("--조명", "렘브란트") in ("무대", "없음"): pass   # 없음 = 스튜디오 빛 없이 무대 소품의 빛만 (사용자 2026-12-03 비 골목 — 무대 조명의 바닥판이 분홍 얼룩으로 보였음)
 elif opt("--조명", "렘브란트") == "가을":
     # 흐린 가을 숲: 빛은 대부분 사진(HDR)에서, 얼굴 쪽에 따뜻한 큰 부드러운 빛 하나(오후 햇살 느낌, --빛 세기·--빛방향)
     KA = math.radians(float(opt("--빛방향", "-35"))); LK = float(opt("--빛", "100"))   # 사용자 2026-12-01 '조명을 좀 더 낮춰, 얼굴이 너무 밝음' (예전 450)
