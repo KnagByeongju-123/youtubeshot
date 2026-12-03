@@ -15,6 +15,10 @@ from mathutils import Vector as V, Matrix as M
 def build(ctx):
     sc, opt, ground, spot, dew_on, rng, gz, STAND, CAM = (ctx[k] for k in ("sc", "opt", "ground", "spot", "dew_on", "rng", "gz", "STAND", "CAM"))
     m_root, tx_ = ctx["m_root"], ctx["tx_"]
+    # 소품 자리는 '카메라 앞 1.3m(y -3.3) ~ 인물 뒤 1.8m' 로 짜 둠 → 사진 땅이 화면 아래 끝보다 멀리서 시작하면(카메라가 높음) 그 사이로 줄여 옮김
+    #   (스팀펑크 숲: 카메라 높이 2.4m 라 앞쪽 소품이 거의 화면 밖이었음)
+    LO = max(ctx.get("YB", -9.0) + 0.2, -3.3); KY = (1.8 - LO) / (1.8 + 3.3)
+    def Y(y): return LO + (y + 3.3) * KY
     N_ = lambda nt, t: nt.nodes.new(t)
     def link(o_):
         if o_.name not in sc.collection.objects: sc.collection.objects.link(o_)
@@ -132,6 +136,7 @@ def build(ctx):
            (-1.15, -0.6, 0.26, 16, (math.radians(65), math.radians(5), math.radians(30)), 2),
            (1.05, -2.9, 0.18, 14, (math.radians(10), math.radians(6), 0.9), 1)]
     for x, y, R, t, rot, mk in big:
+        y = Y(y)
         g_ = gear(f"톱니{ng}", R, t, R * 0.09, m_copper[mk], spokes=4 + ng % 3); z = ground(x, y)
         stand_ = abs(rot[0]) > 0.6
         place(g_, x, y, z + (R * 0.55 if stand_ else R * 0.06), rot); ng += 1
@@ -157,12 +162,12 @@ def build(ctx):
             Lc.data.shadow_soft_size = 0.05; Lc.location = (cx, cy, z0 + size * 0.5); sc.collection.objects.link(Lc)
         return obs
     for cx, cy, n, s in ((-1.25, -2.05, 5, 0.32), (1.35, -2.2, 6, 0.38), (0.95, -0.9, 3, 0.18), (-0.85, -0.25, 3, 0.14)):
-        cluster(cx, cy, n, s, m_cry[int(rng.integers(2))])
+        cluster(cx, Y(cy), n, s, m_cry[int(rng.integers(2))])
     for k in range(int(opt("--작은수정", "8"))):
         x, y = spot(); cluster(x, y, int(rng.integers(1, 4)), float(rng.uniform(0.04, 0.1)), m_cry[int(rng.integers(2))], light=False)
 
     # ── 주인공 (매크로 촬영용): 길 바로 왼쪽 압력계 달린 놋쇠 밸브 + 작은 수정 + 이슬 ─────
-    HX, HY = float(opt("--주인공x", "-0.62")), float(opt("--주인공y", "-1.5")); hz = ground(HX, HY)
+    HX, HY = float(opt("--주인공x", "-0.62")), Y(float(opt("--주인공y", "-1.5"))); hz = ground(HX, HY)
     # 굵은 관이 땅에서 올라와 압력계·밸브 손잡이
     pr = 0.035
     def tube(name, pts, r, mat):
@@ -248,7 +253,7 @@ def build(ctx):
             if L_ > r * 10: flange(a_ + (b_ - a_) * 0.5, (b_ - a_).normalized(), r, m_brass, w=r * 0.45)
         if steam_end:
             e_ = V(P[-1]); d_ = (V(P[-1]) - V(P[-2])).normalized(); flange(e_, d_, r, m_brass, w=r * 0.5); steam(e_ + d_ * r * 0.3, d_, steam_end)
-    def gpt(x, y, h=0.0): return (x, y, ground(x, y) + h)
+    def gpt(x, y, h=0.0): y = Y(y); return (x, y, ground(x, y) + h)
     r1 = 0.055; pipe_run([gpt(-3.0, -0.2, r1), gpt(-1.9, -0.9, r1), gpt(-1.9, -0.9, 0.9), gpt(-1.6, -0.9, 1.15)], r1, m_copper[2], steam_end=0.09)
     r2 = 0.045; pipe_run([gpt(3.0, 0.4, r2), gpt(2.0, -0.6, r2), gpt(1.55, -0.6, r2), gpt(1.55, -0.6, 0.65)], r2, m_copper[0], steam_end=0.07)
     r3 = 0.03; pipe_run([gpt(-2.6, -2.9, r3), gpt(-1.6, -3.1, r3), gpt(-0.95, -2.6, r3)], r3, m_copper[1])
@@ -276,7 +281,7 @@ def build(ctx):
         for p_ in me.polygons: p_.use_smooth = True
         return obj("고사리", me)
     for x, y, L0 in ((-2.0, -2.6, 0.75), (2.1, -2.75, 0.7), (-2.4, -1.2, 0.6), (2.5, -1.0, 0.65), (-1.6, -3.3, 0.5), (1.6, -3.2, 0.45)):
-        fern(x, y, 11, L0)
+        fern(x, Y(y), 11, L0)
     for k in range(int(opt("--고사리", "8"))):
         x, y = spot(); fern(x, y, int(rng.integers(6, 10)), float(rng.uniform(0.2, 0.45)))
 
@@ -298,7 +303,7 @@ def build(ctx):
         if hair and opt("--이끼털", "0") != "0": hairy(mo, int(900 * r / 0.3), 0.012)   # 잔털(입자 털)은 시험에서 몇 m 짜리 초록 줄이 화면을 덮어 기본으로 끔
         return mo
     for x, y, r in ((-0.95, -2.9, 0.4), (0.9, -3.15, 0.45), (-1.9, -1.7, 0.35), (1.9, -2.1, 0.38), (0.55, -0.35, 0.22)):
-        mo = mound(x, y, r, m_moss)
+        mo = mound(x, Y(y), r, m_moss)
         if DEW > 0: dew_on(mo, int(14 * DEW), 0.002, 0.005)
     for k in range(int(opt("--이끼더미", "14"))):
         x, y = spot(); mound(x, y, float(rng.uniform(0.12, 0.35)), m_moss if rng.random() < 0.6 else m_mossg, hair=rng.random() < 0.5)
@@ -342,7 +347,7 @@ def build(ctx):
         bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=8, radius=0.012, location=(lx, y, lz + 0.03)); bpy.context.object.data.materials.append(plain("등심지", (1.0, 0.7, 0.3), emit=40.0, ecol=(1.0, 0.62, 0.25)))
         Ll = bpy.data.objects.new("등불빛", bpy.data.lights.new("등불빛", "POINT")); Ll.data.energy = float(opt("--등불", "25")); Ll.data.color = (1.0, 0.62, 0.3); Ll.data.shadow_soft_size = 0.03
         Ll.location = (lx, y, lz); sc.collection.objects.link(Ll)
-    lantern(1.25, -1.15, 1.05); lantern(-1.45, 0.3, 0.95)
+    lantern(1.25, Y(-1.15), 1.05); lantern(-1.45, Y(0.3), 0.95)
 
     # ── 떠다니는 빛 티끌 (사진 속 반짝이는 점처럼, 따뜻한 흰빛) ─────────
     m_dust = plain("빛티끌", (1.0, 0.9, 0.7), emit=10.0, ecol=(1.0, 0.88, 0.65)); DUST = []

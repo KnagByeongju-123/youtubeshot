@@ -125,6 +125,9 @@ def build(sc, opt):
     for o_ in [ob] + LAYOBS: o_.data.transform(_M.Translation((0, 0, -gz0)))   # 점 자체를 옮김 (BVH 는 물체 좌표로 만들어져 위치만 바꾸면 땅 재기가 어긋남)
     bk.location.z -= gz0
     P0 = P0 - V((0, 0, gz0)); bpy.context.view_layer.update()
+    _db = (fwd - up * fh).normalized()                                  # 화면 아래 끝(가운데)이 땅(높이 0)에 닿는 앞뒤 자리 — 소품을 그보다 앞에 두면 화면 밖
+    YB = float(P0.y + _db.y * (-P0.z / _db.z)) if _db.z < -1e-3 else -STAND
+    CAM["YB"] = YB
     dg_ = bpy.context.evaluated_depsgraph_get(); bvhs[:] = [BVHTree.FromObject(o_, dg_) for o_ in [ob] + LAYOBS]
     gz = 0.0
     print(f"  사진 무대: 인물 자리 땅에 맞춰 무대를 {-gz0:+.2f}m 옮김")
@@ -202,7 +205,7 @@ def build(sc, opt):
         PATHW = float(opt("--길폭", "0.75"))
         def spot():
             while True:
-                y = float(rng.uniform(-STAND + 1.1, 1.8)); x = float(rng.uniform(-3.2, 3.2)) * (0.45 + 0.55 * (y + STAND) / (STAND + 1.8))
+                y = float(rng.uniform(max(-STAND + 1.1, YB + 0.2), 1.8)); x = float(rng.uniform(-3.2, 3.2)) * (0.45 + 0.55 * (y + STAND) / (STAND + 1.8))
                 if abs(x) > PATHW + 0.15 * (y + STAND): return x, y
         nm_ = 0
         # 이슬 (사용자 2026-12-02 '이슬도 맺혀 있게'): 물방울 = 투명한 유리(물 굴절률 1.33), 버섯 갓·이끼·빛꽃 위에
@@ -221,7 +224,7 @@ def build(sc, opt):
         THEME = opt("--소품", "숲")                                       # 소품 묶음: 숲(빛나는 버섯 숲) / 스팀펑크(톱니·수정·구리 관·증기, 실사3D/스팀펑크소품.py)
         if THEME == "스팀펑크":
             _sp2 = os.path.join(_HERE, "스팀펑크소품.py"); _SPM = {"__file__": _sp2}; exec(open(_sp2, encoding="utf-8").read(), _SPM)
-            _UPD[0] = _SPM["build"](dict(sc=sc, opt=opt, ground=ground, spot=spot, dew_on=dew_on, rng=rng, gz=gz, STAND=STAND, CAM=CAM, m_root=m_root, tx_=tx_, here=_HERE))
+            _UPD[0] = _SPM["build"](dict(sc=sc, opt=opt, ground=ground, spot=spot, dew_on=dew_on, rng=rng, gz=gz, STAND=STAND, YB=YB, CAM=CAM, m_root=m_root, tx_=tx_, here=_HERE))
         if THEME == "숲":
             # 주인공 버섯 (매크로 촬영용): 길 바로 왼쪽, 카메라와 인물 사이 — 크고 분홍빛, 이슬 듬뿍
             HX, HY = float(opt("--주인공버섯x", "-0.62")), float(opt("--주인공버섯y", "-1.5")); hz_ = ground(HX, HY); HH, HR = 0.24, 0.13
@@ -299,5 +302,5 @@ def build(sc, opt):
     wd = sc.world
     if wd is not None and wd.use_nodes and "Background" in wd.node_tree.nodes: wd.node_tree.nodes["Background"].inputs[0].default_value = (0.004, 0.012, 0.012, 1)
     CAM.update(loc=P0 + V((0, 0, 0)), fwd=fwd, lens=18.0 / fw)
-    print(f"  사진 무대: 격자 {NX}×{NY}, 설 땅 높이 {gz:+.2f}m, 사진 카메라 {tuple(round(c, 2) for c in P0)} 렌즈 {18.0 / fw:.0f}mm")
+    print(f"  사진 무대: 격자 {NX}×{NY}, 설 땅 높이 {gz:+.2f}m, 사진 카메라 {tuple(round(c, 2) for c in P0)} 렌즈 {18.0 / fw:.0f}mm, 화면 아래 끝 땅 y {YB:+.2f}")
     return gz
