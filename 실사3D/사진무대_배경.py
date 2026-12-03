@@ -1,0 +1,41 @@
+"""사진 입체 무대를 인물 없이 배경만 — 확인 샷 + 블렌더 파일(.blend, 그림·질감을 파일 안에 담음)로 저장 (사용자 2026-12-03 '배경으로 활용하기 좋은 3D 배경 모델링')
+  · 무대는 실사3D/사진무대.py 그대로 (깊이·앞뒤 층 자동, 앞쪽 진짜 3D 소품). 인물 자리 = 원점(사진 카메라 앞 --서는거리 m), 땅 높이 0
+  · 샷: 정면(사진 카메라) · 다가감(0.5m) · 옆(오른쪽으로 비켜 봄) · 낮게(땅 가까이 소품 사이) · 매크로(주인공 소품, 뒤 흐림)
+사용: .bpy_venv/bin/python -I 실사3D/사진무대_배경.py <사진.png> <폴더> [--소품 스팀펑크] [--샷 정면,다가감,옆,낮게,매크로] [--샘플 48] [--크기 1920x1080] [--저장안함]
+"""
+import bpy, math, os, sys
+from mathutils import Vector as V
+
+a = sys.argv[1:]
+def opt(k, d): return a[a.index(k) + 1] if k in a else d
+photo, folder = os.path.abspath(a[0]), os.path.abspath(a[1]); os.makedirs(folder, exist_ok=True)
+a += ["--무대사진", photo] if "--무대사진" not in a else []
+bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene
+sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = int(opt("--샘플", "48")); sc.cycles.use_denoising = True
+sc.cycles.volume_step_rate = 2.0; sc.cycles.max_bounces = 8; sc.cycles.transmission_bounces = 8
+W_, H_ = (int(x) for x in opt("--크기", "1920x1080").split("x")); sc.render.resolution_x, sc.render.resolution_y = W_, H_
+sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"; sc.view_settings.exposure = float(opt("--노출", "-0.3"))
+wd = bpy.data.worlds.new("w"); sc.world = wd; wd.use_nodes = True
+_sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "사진무대.py"); PHOTO = {"__file__": _sp}; exec(open(_sp, encoding="utf-8").read(), PHOTO)
+PHOTO["build"](sc, opt)
+C_ = PHOTO["CAM"]; cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.collection.objects.link(cam); sc.camera = cam; cam.data.clip_start = 0.02
+name = os.path.splitext(os.path.basename(photo))[0]
+def look(loc, tgt): cam.location = loc; cam.rotation_euler = (V(tgt) - V(loc)).to_track_quat("-Z", "Y").to_euler()
+SHOTS = opt("--샷", "정면,다가감,옆,낮게,매크로").split(",")
+for shot in SHOTS:
+    cam.data.dof.use_dof = False; cam.data.lens = C_["lens"]; P0, F = C_["loc"], C_["fwd"]
+    if shot == "정면": look(P0, P0 + F * 5)
+    elif shot == "다가감": look(P0 + F * 0.5 + V((0, 0, 0.03)), P0 + F * 5.5)
+    elif shot == "옆": look(P0 + V((0.45, 0.35, -0.05)), P0 + F * 5 + V((-0.15, 0, 0)))
+    elif shot == "낮게": cam.data.lens = C_["lens"] * 0.9; look(P0 + V((0.15, 0.9, -0.95)), P0 + V((0.0, 6.0, -0.2)))
+    elif shot == "매크로" and "hero" in C_:
+        hp = C_["hero"]; d = (P0 - hp); d.z = 0; d = d.normalized(); sd = V((d.y, -d.x, 0))
+        cam.data.lens = 70; cam.location = hp + d * 0.42 + sd * 0.12 + V((0, 0, 0.04)); look(cam.location, hp + V((0, 0, -0.01)))
+        cam.data.dof.use_dof = True; cam.data.dof.aperture_fstop = 2.8; cam.data.dof.focus_distance = (hp - cam.location).length; cam.data.clip_start = 0.005
+    else: continue
+    sc.render.filepath = os.path.join(folder, f"{name}_배경_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", sc.render.filepath)
+if "--저장안함" not in a:
+    look(C_["loc"], C_["loc"] + C_["fwd"] * 5); cam.data.dof.use_dof = False; cam.data.lens = C_["lens"]
+    try: bpy.ops.file.pack_all()                                            # 사진·질감을 파일 안에 (다른 컴퓨터에서 열어도 그대로)
+    except Exception as ex: print("  묶기 실패:", ex)
+    out = os.path.join(folder, f"{name}_배경.blend"); bpy.ops.wm.save_as_mainfile(filepath=out, compress=True); print("저장", out)

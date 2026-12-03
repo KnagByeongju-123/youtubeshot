@@ -13,6 +13,12 @@ from mathutils import Vector as V
 from mathutils.bvhtree import BVHTree
 
 CAM = {}
+_UPD = [None]
+
+
+def update(t):
+    """영상에서 장마다: 소품 묶음의 움직임(스팀펑크 증기·빛 티끌)"""
+    if _UPD[0]: _UPD[0](t)
 
 
 def prepare(photo, opt):
@@ -202,62 +208,67 @@ def build(sc, opt):
                 i = ok[int(rng.integers(len(ok)))]; r_ = float(rng.uniform(rmin, rmax))
                 d_ = bpy.data.objects.new("이슬", dew_me); sc.collection.objects.link(d_); d_.location = vv[i] + nn[i] * r_ * 0.55; d_.scale = (r_, r_, r_ * 0.8)
         DEW = float(opt("--이슬", "1.0"))
-        # 주인공 버섯 (매크로 촬영용): 길 바로 왼쪽, 카메라와 인물 사이 — 크고 분홍빛, 이슬 듬뿍
-        HX, HY = float(opt("--주인공버섯x", "-0.62")), float(opt("--주인공버섯y", "-1.5")); hz_ = ground(HX, HY); HH, HR = 0.24, 0.13
-        bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=HR * 0.2, depth=HH, location=(HX, HY, hz_ + HH / 2)); bpy.context.object.data.materials.append(m_stem); bpy.ops.object.shade_smooth()
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, radius=HR, location=(HX, HY, hz_ + HH)); hc_ = bpy.context.object; hc_.name = "주인공버섯"; hc_.scale = (1, 1, 0.55)
-        bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="DESELECT"); bpy.ops.object.mode_set(mode="OBJECT")
-        for v_ in hc_.data.vertices: v_.select = v_.co.z < -0.05
-        bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.delete(type="VERT"); bpy.ops.object.mode_set(mode="OBJECT"); bpy.ops.object.shade_smooth(); hc_.data.materials.append(caps[0])
-        if DEW > 0: dew_on(hc_, int(40 * DEW), 0.0025, 0.007)
-        for q in range(3):                                                # 작은 버섯 곁들임
-            x = HX + float(rng.uniform(-0.12, 0.12)); y = HY + float(rng.uniform(-0.05, 0.15)); z = ground(x, y); h = float(rng.uniform(0.06, 0.12)); r = h * 0.6
-            bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=r * 0.18, depth=h, location=(x, y, z + h / 2)); bpy.context.object.data.materials.append(m_stem)
-            bpy.ops.mesh.primitive_uv_sphere_add(segments=18, ring_count=9, radius=r, location=(x, y, z + h)); sc_ = bpy.context.object; sc_.scale = (1, 1, 0.55); bpy.ops.object.shade_smooth(); sc_.data.materials.append(caps[(q + 1) % len(caps)])
-            if DEW > 0: dew_on(sc_, int(10 * DEW), 0.002, 0.004)
-        CAM["hero"] = V((HX, HY, hz_ + HH + HR * 0.4))
-        for k in range(int(opt("--버섯", "34"))):                         # 버섯 무리
-            cx, cy = spot(); n_ = int(rng.integers(1, 4))
-            for q in range(n_):
-                x = cx + float(rng.normal(0, 0.08)); y = cy + float(rng.normal(0, 0.08)); z = ground(x, y); h = float(rng.uniform(0.06, 0.28)) * (1.6 if q == 0 else 1)
-                r = h * float(rng.uniform(0.45, 0.8))
-                bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=r * 0.18, depth=h, location=(x, y, z + h / 2)); st_ = bpy.context.object; st_.data.materials.append(m_stem)
-                st_.rotation_euler = (float(rng.normal(0, 0.12)), float(rng.normal(0, 0.12)), 0)
-                bpy.ops.mesh.primitive_uv_sphere_add(segments=18, ring_count=9, radius=r, location=(x, y, z + h)); cp_ = bpy.context.object; cp_.scale = (1, 1, 0.55)
-                bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="DESELECT"); bpy.ops.object.mode_set(mode="OBJECT")
-                for v_ in cp_.data.vertices: v_.select = v_.co.z < -0.05
-                bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.delete(type="VERT"); bpy.ops.object.mode_set(mode="OBJECT")   # 아래 반을 지워 갓 모양
-                bpy.ops.object.shade_smooth(); cp_.data.materials.append(caps[int(rng.integers(len(caps)))]); nm_ += 1
-                if DEW > 0: dew_on(cp_, int(rng.integers(3, 9) * DEW), 0.002, 0.005)
-        for k in range(int(opt("--이끼더미", "26"))):                      # 이끼 더미
-            x, y = spot(); z = ground(x, y); r = float(rng.uniform(0.18, 0.5))
-            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=r, location=(x, y, z - r * 0.55)); mo_ = bpy.context.object; mo_.scale = (1.3, 1.0, 0.6)
-            dm = mo_.modifiers.new("결", "DISPLACE"); dm.texture = tx_; dm.strength = r * 0.35; bpy.ops.object.shade_smooth(); mo_.data.materials.append(m_moss)
-            if DEW > 0: dew_on(mo_, int(12 * DEW), 0.002, 0.005)
-        for k in range(int(opt("--뿌리", "7"))):                           # 땅 위를 기는 뿌리 (굽은 관)
-            x0, y0 = spot(); ang = float(rng.uniform(0, 6.3)); L_ = float(rng.uniform(0.8, 1.8))
-            cu = bpy.data.curves.new("뿌리", "CURVE"); cu.dimensions = "3D"; cu.bevel_depth = float(rng.uniform(0.02, 0.045)); cu.bevel_resolution = 3
-            sp_ = cu.splines.new("NURBS"); pts = 6; sp_.points.add(pts - 1)
-            for q in range(pts):
-                t_ = q / (pts - 1); x = x0 + math.cos(ang) * L_ * t_ + 0.15 * math.sin(t_ * 7); y = y0 + math.sin(ang) * L_ * t_
-                sp_.points[q].co = (x, y, ground(x, y) + 0.015 + 0.04 * math.sin(t_ * 3.1), 1); sp_.points[q].radius = 1.0 - 0.7 * t_
-            sp_.use_endpoint_u = True; ro_ = bpy.data.objects.new("뿌리", cu); sc.collection.objects.link(ro_); cu.materials.append(m_root)
-        m_fl = [emit(f"앞빛꽃{k}", c, 0.9) for k, c in enumerate(((0.0, 0.8, 1.0), (0.6, 0.2, 1.0), (1.0, 0.2, 0.6)))]
-        m_fcore = emit("꽃술", (1.0, 0.85, 0.4), 3.0)                       # 가운데 꽃술은 더 밝게
-        for k in range(int(opt("--앞빛꽃", "60"))):                        # 빛꽃
-            x, y = spot(); z = ground(x, y); h = float(rng.uniform(0.08, 0.3))
-            bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=0.0035, depth=h, location=(x, y, z + h / 2)); bpy.context.object.data.materials.append(m_fstem)
-            fr_ = float(rng.uniform(0.014, 0.032)); fm_ = m_fl[int(rng.integers(3))]
-            for pk in range(5):                                           # 꽃잎 다섯 장 (납작한 타원이 바깥으로 비스듬히)
-                ang_ = 2 * math.pi * pk / 5 + float(rng.uniform(0, 0.5))
-                bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=6, radius=fr_, location=(x + math.cos(ang_) * fr_ * 0.9, y + math.sin(ang_) * fr_ * 0.9, z + h + fr_ * 0.15))
-                pt_ = bpy.context.object; pt_.scale = (1.0, 0.45, 0.18); pt_.rotation_euler = (0, -0.35, ang_); bpy.ops.object.shade_smooth(); pt_.data.materials.append(fm_)
-            bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=5, radius=fr_ * 0.35, location=(x, y, z + h + fr_ * 0.2)); bpy.context.object.data.materials.append(m_fcore)
-        m_fly = emit("앞반딧불", (1.0, 0.85, 0.45), 8.0)
-        for k in range(int(opt("--앞반딧불", "30"))):                      # 카메라 앞 반딧불 (흐리게 맺힘)
-            y = float(rng.uniform(-STAND + 0.8, 2.5)); x = float(rng.uniform(-2.0, 2.0)); z = gz + float(rng.uniform(0.3, 2.4))
-            if abs(x) < 0.5 and abs(y) < 0.8: continue
-            bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=5, radius=float(rng.uniform(0.006, 0.014)), location=(x, y, z)); bpy.context.object.data.materials.append(m_fly)
+        THEME = opt("--소품", "숲")                                       # 소품 묶음: 숲(빛나는 버섯 숲) / 스팀펑크(톱니·수정·구리 관·증기, 실사3D/스팀펑크소품.py)
+        if THEME == "스팀펑크":
+            _sp2 = os.path.join(_HERE, "스팀펑크소품.py"); _SPM = {"__file__": _sp2}; exec(open(_sp2, encoding="utf-8").read(), _SPM)
+            _UPD[0] = _SPM["build"](dict(sc=sc, opt=opt, ground=ground, spot=spot, dew_on=dew_on, rng=rng, gz=gz, STAND=STAND, CAM=CAM, m_root=m_root, tx_=tx_, here=_HERE))
+        if THEME == "숲":
+            # 주인공 버섯 (매크로 촬영용): 길 바로 왼쪽, 카메라와 인물 사이 — 크고 분홍빛, 이슬 듬뿍
+            HX, HY = float(opt("--주인공버섯x", "-0.62")), float(opt("--주인공버섯y", "-1.5")); hz_ = ground(HX, HY); HH, HR = 0.24, 0.13
+            bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=HR * 0.2, depth=HH, location=(HX, HY, hz_ + HH / 2)); bpy.context.object.data.materials.append(m_stem); bpy.ops.object.shade_smooth()
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, radius=HR, location=(HX, HY, hz_ + HH)); hc_ = bpy.context.object; hc_.name = "주인공버섯"; hc_.scale = (1, 1, 0.55)
+            bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="DESELECT"); bpy.ops.object.mode_set(mode="OBJECT")
+            for v_ in hc_.data.vertices: v_.select = v_.co.z < -0.05
+            bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.delete(type="VERT"); bpy.ops.object.mode_set(mode="OBJECT"); bpy.ops.object.shade_smooth(); hc_.data.materials.append(caps[0])
+            if DEW > 0: dew_on(hc_, int(40 * DEW), 0.0025, 0.007)
+            for q in range(3):                                                # 작은 버섯 곁들임
+                x = HX + float(rng.uniform(-0.12, 0.12)); y = HY + float(rng.uniform(-0.05, 0.15)); z = ground(x, y); h = float(rng.uniform(0.06, 0.12)); r = h * 0.6
+                bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=r * 0.18, depth=h, location=(x, y, z + h / 2)); bpy.context.object.data.materials.append(m_stem)
+                bpy.ops.mesh.primitive_uv_sphere_add(segments=18, ring_count=9, radius=r, location=(x, y, z + h)); sc_ = bpy.context.object; sc_.scale = (1, 1, 0.55); bpy.ops.object.shade_smooth(); sc_.data.materials.append(caps[(q + 1) % len(caps)])
+                if DEW > 0: dew_on(sc_, int(10 * DEW), 0.002, 0.004)
+            CAM["hero"] = V((HX, HY, hz_ + HH + HR * 0.4))
+            for k in range(int(opt("--버섯", "34"))):                         # 버섯 무리
+                cx, cy = spot(); n_ = int(rng.integers(1, 4))
+                for q in range(n_):
+                    x = cx + float(rng.normal(0, 0.08)); y = cy + float(rng.normal(0, 0.08)); z = ground(x, y); h = float(rng.uniform(0.06, 0.28)) * (1.6 if q == 0 else 1)
+                    r = h * float(rng.uniform(0.45, 0.8))
+                    bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=r * 0.18, depth=h, location=(x, y, z + h / 2)); st_ = bpy.context.object; st_.data.materials.append(m_stem)
+                    st_.rotation_euler = (float(rng.normal(0, 0.12)), float(rng.normal(0, 0.12)), 0)
+                    bpy.ops.mesh.primitive_uv_sphere_add(segments=18, ring_count=9, radius=r, location=(x, y, z + h)); cp_ = bpy.context.object; cp_.scale = (1, 1, 0.55)
+                    bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="DESELECT"); bpy.ops.object.mode_set(mode="OBJECT")
+                    for v_ in cp_.data.vertices: v_.select = v_.co.z < -0.05
+                    bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.delete(type="VERT"); bpy.ops.object.mode_set(mode="OBJECT")   # 아래 반을 지워 갓 모양
+                    bpy.ops.object.shade_smooth(); cp_.data.materials.append(caps[int(rng.integers(len(caps)))]); nm_ += 1
+                    if DEW > 0: dew_on(cp_, int(rng.integers(3, 9) * DEW), 0.002, 0.005)
+            for k in range(int(opt("--이끼더미", "26"))):                      # 이끼 더미
+                x, y = spot(); z = ground(x, y); r = float(rng.uniform(0.18, 0.5))
+                bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=r, location=(x, y, z - r * 0.55)); mo_ = bpy.context.object; mo_.scale = (1.3, 1.0, 0.6)
+                dm = mo_.modifiers.new("결", "DISPLACE"); dm.texture = tx_; dm.strength = r * 0.35; bpy.ops.object.shade_smooth(); mo_.data.materials.append(m_moss)
+                if DEW > 0: dew_on(mo_, int(12 * DEW), 0.002, 0.005)
+            for k in range(int(opt("--뿌리", "7"))):                           # 땅 위를 기는 뿌리 (굽은 관)
+                x0, y0 = spot(); ang = float(rng.uniform(0, 6.3)); L_ = float(rng.uniform(0.8, 1.8))
+                cu = bpy.data.curves.new("뿌리", "CURVE"); cu.dimensions = "3D"; cu.bevel_depth = float(rng.uniform(0.02, 0.045)); cu.bevel_resolution = 3
+                sp_ = cu.splines.new("NURBS"); pts = 6; sp_.points.add(pts - 1)
+                for q in range(pts):
+                    t_ = q / (pts - 1); x = x0 + math.cos(ang) * L_ * t_ + 0.15 * math.sin(t_ * 7); y = y0 + math.sin(ang) * L_ * t_
+                    sp_.points[q].co = (x, y, ground(x, y) + 0.015 + 0.04 * math.sin(t_ * 3.1), 1); sp_.points[q].radius = 1.0 - 0.7 * t_
+                sp_.use_endpoint_u = True; ro_ = bpy.data.objects.new("뿌리", cu); sc.collection.objects.link(ro_); cu.materials.append(m_root)
+            m_fl = [emit(f"앞빛꽃{k}", c, 0.9) for k, c in enumerate(((0.0, 0.8, 1.0), (0.6, 0.2, 1.0), (1.0, 0.2, 0.6)))]
+            m_fcore = emit("꽃술", (1.0, 0.85, 0.4), 3.0)                       # 가운데 꽃술은 더 밝게
+            for k in range(int(opt("--앞빛꽃", "60"))):                        # 빛꽃
+                x, y = spot(); z = ground(x, y); h = float(rng.uniform(0.08, 0.3))
+                bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=0.0035, depth=h, location=(x, y, z + h / 2)); bpy.context.object.data.materials.append(m_fstem)
+                fr_ = float(rng.uniform(0.014, 0.032)); fm_ = m_fl[int(rng.integers(3))]
+                for pk in range(5):                                           # 꽃잎 다섯 장 (납작한 타원이 바깥으로 비스듬히)
+                    ang_ = 2 * math.pi * pk / 5 + float(rng.uniform(0, 0.5))
+                    bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=6, radius=fr_, location=(x + math.cos(ang_) * fr_ * 0.9, y + math.sin(ang_) * fr_ * 0.9, z + h + fr_ * 0.15))
+                    pt_ = bpy.context.object; pt_.scale = (1.0, 0.45, 0.18); pt_.rotation_euler = (0, -0.35, ang_); bpy.ops.object.shade_smooth(); pt_.data.materials.append(fm_)
+                bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=5, radius=fr_ * 0.35, location=(x, y, z + h + fr_ * 0.2)); bpy.context.object.data.materials.append(m_fcore)
+            m_fly = emit("앞반딧불", (1.0, 0.85, 0.45), 8.0)
+            for k in range(int(opt("--앞반딧불", "30"))):                      # 카메라 앞 반딧불 (흐리게 맺힘)
+                y = float(rng.uniform(-STAND + 0.8, 2.5)); x = float(rng.uniform(-2.0, 2.0)); z = gz + float(rng.uniform(0.3, 2.4))
+                if abs(x) < 0.5 and abs(y) < 0.8: continue
+                bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=5, radius=float(rng.uniform(0.006, 0.014)), location=(x, y, z)); bpy.context.object.data.materials.append(m_fly)
         try:                                                               # 풀 (Poly Haven grass_medium_01, CC0)
             f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "models", "polyhaven", "grass_medium_01", "grass_medium_01_1k.blend")
             with bpy.data.libraries.load(f, link=False) as (src, dst): dst.collections = [c for c in src.collections if c.endswith("LOD1")]
@@ -272,8 +283,9 @@ def build(sc, opt):
     def area(name, loc, power, size, col, aim=(0, 0, 1.2)):
         L = bpy.data.objects.new(name, bpy.data.lights.new(name, "AREA")); L.data.energy = power; L.data.size = size; L.data.color = col
         sc.collection.objects.link(L); L.location = V(loc) + V((0, 0, gz)); L.rotation_euler = (V(aim) + V((0, 0, gz)) - L.location).to_track_quat("-Z", "Y").to_euler()
-    area("사진청록", (-1.6, 2.4, 3.4), float(opt("--청록빛", "260")), 1.2, (0.35, 1.0, 0.8))
-    area("사진보라", (1.8, 2.0, 2.2), float(opt("--보라빛", "220")), 1.0, (0.75, 0.45, 1.0))
+    if opt("--소품", "숲") == "숲":                                     # (스팀펑크 빛은 스팀펑크소품.py 에서)
+        area("사진청록", (-1.6, 2.4, 3.4), float(opt("--청록빛", "260")), 1.2, (0.35, 1.0, 0.8))
+        area("사진보라", (1.8, 2.0, 2.2), float(opt("--보라빛", "220")), 1.0, (0.75, 0.45, 1.0))
     wd = sc.world
     if wd is not None and wd.use_nodes and "Background" in wd.node_tree.nodes: wd.node_tree.nodes["Background"].inputs[0].default_value = (0.004, 0.012, 0.012, 1)
     CAM.update(loc=P0 + V((0, 0, 0)), fwd=fwd, lens=18.0 / fw)
