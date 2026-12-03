@@ -2013,6 +2013,34 @@ if VIDEO:                                                          # 장마다 �
             tg_ = sh_ + V((mix_(1), DY_, mix_(2))); lc_ = C_["loc"] + C_["fwd"] * mix_(4); ln_ = L0 * mix_(3)
             w_ = _ease((mix_(3) - 1.0) / 0.6); tg_ = (lc_ + C_["fwd"] * 7.0) * (1 - w_) + tg_ * w_   # 넓을 땐 사진 방향 그대로 (사람 쪽으로 숙이면 사진 아래 끝 밖의 검은 곳이 보였음), 렌즈를 당길수록 사람 쪽
             cam.location = lc_; cam.data.lens = ln_; cam.rotation_euler = (tg_ - lc_).to_track_quat("-Z", "Y").to_euler(); cam.data.dof.use_dof = False   # 흐림 없음(초점이 두 번 찍을 때 달라지면 배경이 달라 이음매가 보임)
+        if opt("--구도", "") == "벌" and PHOTO is not None:              # 벌의 눈으로 날며 찍기 (사용자 2026-12-03 '벌(bee)의 1인칭 시점으로 날아다니며 촬영', 16:9 유지)
+            #   카메라 길은 '무대' 좌표(여자 = 0,0 · 남자 = --벌남자 x,y)로 정해 두 사람을 따로 찍어도 똑같이 → 가림판으로 합침. 사진 카메라 자리 앞쪽으로만 파고듦(옆·뒤로 돌면 사진이 늘어남)
+            #   벌다움: 낮게 붕붕 떠 있음(초당 7~9번 1~2cm 떨림), 몸이 기울며 돎(롤), 다음 자리로는 휙(빠른 출발·멈춤), 넓은 렌즈, 가까운 것에 초점(얕은 흐림)
+            C_ = PHOTO["CAM"]; sh_ = C_.get("shift", V((0, 0, 0))) + V((0, 0, globals().get("FLOOR", 0.0) if "--앉기" in a else 0.0)); L0 = C_["lens"]
+            c0_ = C_["loc"] - sh_; mx_, my_ = (float(v_) for v_ in opt("--벌남자", "-0.8,-0.15").split(","))
+            T_ = float(opt("--초", "15")); tt_ = (i / FPS) * 15.0 / T_                      # 15초 길을 --초 에 맞춰 늘림
+            BK_ = [  # (초, 벌 자리 x·y·z(땅 위), 보는 곳 x·y·z, 렌즈 배율)
+                (0.0, (c0_.x * 0.6 + mx_ * 0.2, c0_.y + 1.2, 0.55), (mx_ * 0.4, 0.0, 0.9), 1.0),      # 화분 높이에 떠서 두 사람을 멀리
+                (2.6, (mx_ * 0.5, c0_.y + 2.6, 0.22), (mx_ * 0.6, my_, 0.5), 1.0),                    # 젖은 돌바닥을 스치듯 낮게
+                (5.2, (mx_ + 0.15, my_ - 0.75, 1.05), (mx_, my_, 1.15), 0.85),                       # 아코디언 건반 앞으로 휙
+                (7.4, (mx_ + 0.3, my_ - 0.6, 1.25), (mx_ - 0.1, my_, 1.1), 0.85),                    # 바람통 따라 옆으로
+                (9.6, (0.12, -0.6, 0.85), (0.05, -0.05, 0.78), 0.8),                                  # 기타 울림통 앞으로
+                (12.0, (-0.15, -0.75, 1.35), (0.0, 0.0, 1.15), 0.85),                                 # 위로 떠 연주하는 얼굴
+                (15.0, (c0_.x * 0.5 + mx_ * 0.2, c0_.y + 1.6, 1.0), (mx_ * 0.4, 0.0, 0.95), 1.0)]     # 뒤로 물러나 두 사람
+            k_ = 0
+            while k_ < len(BK_) - 2 and tt_ > BK_[k_ + 1][0]: k_ += 1
+            ka_, kb_ = BK_[k_], BK_[k_ + 1]; u_ = min(1.0, max(0.0, (tt_ - ka_[0]) / (kb_[0] - ka_[0])))
+            e_ = _ease(min(1.0, u_ * 1.6)) if k_ not in (0,) else _ease(u_)       # 휙 날아가 일찍 멈추고 남은 시간엔 그 자리에서 맴돎
+            P_ = V(ka_[1]) * (1 - e_) + V(kb_[1]) * e_; Q_ = V(ka_[2]) * (1 - e_) + V(kb_[2]) * e_; z_ = ka_[3] * (1 - e_) + kb_[3] * e_
+            P_ += V((0, 0, 0.12 * math.sin(math.pi * e_))) if (kb_[1][2] - ka_[1][2]) > -0.2 else V((0, 0, 0))   # 옮길 때 살짝 떠올랐다 내려앉음
+            tq_ = i / FPS; hz_ = float(opt("--벌떨림", "1.0"))
+            P_ += V((0.012 * math.sin(2 * math.pi * 7.3 * tq_) + 0.008 * math.sin(2 * math.pi * 3.1 * tq_ + 1.0), 0.006 * math.sin(2 * math.pi * 5.7 * tq_ + 2.0),
+                      0.015 * math.sin(2 * math.pi * 8.9 * tq_ + 0.5) + 0.01 * math.sin(2 * math.pi * 1.3 * tq_))) * hz_
+            Q_ += V((0.02 * math.sin(2 * math.pi * 0.7 * tq_), 0, 0.015 * math.sin(2 * math.pi * 0.9 * tq_ + 1)))
+            vel_ = (V(kb_[1]) - V(ka_[1])) * (6 * u_ * (1 - u_))                                  # 옆으로 날 때 그쪽으로 기울임
+            ROLL[0] = math.radians(max(-18.0, min(18.0, -vel_.x * 9.0)) + 4.0 * math.sin(2 * math.pi * 0.8 * tq_)) * hz_
+            lc_ = P_ + sh_; tg_ = Q_ + sh_; ln_ = L0 * z_
+            apply_cam(lc_, tg_, ln_, float(opt("--조리개", "4.0"))); cam.data.dof.focus_distance = (tg_ - lc_).length; ROLL[0] = 0.0
         if opt("--구도", "") == "영화": l_, t_, ln_, fs_ = film_cam(i / FPS); fo_ = off_ if (l_ - t_).length < 2.2 else offc_; apply_cam(l_ + fo_, t_ + fo_, ln_, fs_)   # 가까운 샷은 인물을 그대로 따라감(걸어오는 인물에 카메라가 묻혔음), 먼 샷만 덜 따라가 걸음이 보이게
         if ORBIT:                                                    # 카메라가 인물 둘레를 한 바퀴 (앞에서 시작해 인물 왼쪽으로 돌아감)
             ARC = float(opt("--오르빗각", "120"))                        # 360 = 한 바퀴. 그보다 작으면 앞쪽에서 ±각/2 만큼 천천히 오감(노래하는 얼굴이 늘 보이게, 사용자 2026-11-29)
@@ -2020,8 +2048,8 @@ if VIDEO:                                                          # 장마다 �
             an += math.radians(float(opt("--오르빗중심", "0")))                 # 가운데 각도 (45 = 인물 왼쪽 앞)
             cam.location = (3.4 * math.sin(an), -3.4 * math.cos(an), 1.35)
             cam.rotation_euler = (V((0, 0, 0.98)) - cam.location).to_track_quat("-Z", "Y").to_euler(); cam.location += offc_
-        if not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론", "사진무빙", "합주"): cam.location = CAMB + offc_
-        if "--카메라이동" in a and not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론", "손", "사진무빙", "합주"):   # 광고처럼 다가가기·물러나기 (사용자 2026-11-30 '촬영 기법은 광고처럼 다이나믹')
+        if not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론", "사진무빙", "합주", "벌"): cam.location = CAMB + offc_
+        if "--카메라이동" in a and not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론", "손", "사진무빙", "합주", "벌"):   # 광고처럼 다가가기·물러나기 (사용자 2026-11-30 '촬영 기법은 광고처럼 다이나믹')
             for seg_ in opt("--카메라이동", "").split(","):                  #   "시작초-끝초:거리1>거리2" 여럿 (거리 = 카메라뒤 m), 구간 안에서 부드럽게(smoothstep)
                 tr_, dd_ = seg_.split(":"); t0_, t1_ = (float(x_) for x_ in tr_.split("-")); d0_, d1_ = (float(x_) for x_ in dd_.split(">"))
                 if t0_ <= i / FPS <= t1_:

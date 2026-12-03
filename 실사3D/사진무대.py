@@ -14,11 +14,13 @@ from mathutils.bvhtree import BVHTree
 
 CAM = {}
 _UPD = [None]
+_UPD2 = [None]
 
 
 def update(t):
-    """영상에서 장마다: 소품 묶음의 움직임(스팀펑크 증기·빛 티끌)"""
+    """영상에서 장마다: 소품 묶음의 움직임(스팀펑크 증기·빛 티끌), 사진 속 네온 깜빡임"""
     if _UPD[0]: _UPD[0](t)
+    if _UPD2[0]: _UPD2[0](t)
 
 
 def prepare(photo, opt):
@@ -395,5 +397,55 @@ def build(sc, opt):
                 if l_.type == "LIGHT" and l_.name != sun_.name: l_.light_linking.receiver_collection = inc_
         bpy.app.handlers.render_pre.append(_ground_only); _ground_only()
         print(f"  진짜 그림자: 땅 밝기의 {SG:.0%} 를 해빛(높이 {math.degrees(el_):.0f}°, 방향 {math.degrees(az_):.0f}°)으로 — 인물이 가린 곳만 어두워짐")
+    # 사진 속 네온사인 깜빡임 (사용자 2026-12-03 '배경의 네온사인은 깜빡이게'): 간판 상자 안 밝고 진한 색 픽셀(+번진 빛)을 무리마다 따로 어둡게 → 영상에서 지직 꺼졌다 켜짐
+    #   --네온깜빡 "x0,y0,x1,y1;..." (사진 위 왼쪽 0 ~ 오른쪽 아래 1, 최대 4무리), 비골목은 기본 4곳 (NEO 간판·파란 간판·초록 세로 간판·작은 분홍 둥근 간판). 같은 무리의 3D 네온 빛(네온분홍·네온청록)도 함께
+    NB_ = opt("--네온깜빡", "0.312,0.322,0.355,0.388;0.262,0.358,0.315,0.400;0.328,0.495,0.348,0.572;0.280,0.478,0.298,0.512" if opt("--소품", "숲") == "비골목" else "")
+    if NB_ and NB_ != "0":
+        W0, H0 = img.size; px_ = np.empty(W0 * H0 * 4, np.float32); img.pixels.foreach_get(px_); px_ = px_.reshape(H0, W0, 4)[::-1, :, :3]   # 위가 0행으로
+        mx_ = px_.max(2); sa_ = (mx_ - px_.min(2)) / np.maximum(mx_, 1e-4); wt_ = np.clip((mx_ - 0.22) / 0.45, 0, 1) * np.clip((sa_ - 0.12) / 0.3, 0, 1)
+        MK = np.zeros((H0, W0, 4), np.float32); MK[..., 3] = 1
+        for k_, bx_ in enumerate(NB_.split(";")[:4]):
+            x0, y0, x1, y1 = (float(v_) for v_ in bx_.split(",")); fe_ = 0.012
+            xs_ = np.clip(np.minimum(np.arange(W0) / W0 - (x0 - fe_), (x1 + fe_) - np.arange(W0) / W0) / (2 * fe_), 0, 1); ys_ = np.clip(np.minimum(np.arange(H0) / H0 - (y0 - fe_), (y1 + fe_) - np.arange(H0) / H0) / (2 * fe_), 0, 1)
+            ch_ = wt_ * ys_[:, None] * xs_[None, :]
+            for _ in range(3): ch_ = (ch_ + np.roll(ch_, 3, 0) + np.roll(ch_, -3, 0) + np.roll(ch_, 3, 1) + np.roll(ch_, -3, 1)) / 5   # 번진 빛까지 부드럽게
+            if k_ < 3: MK[..., k_] = np.maximum(MK[..., k_], np.clip(ch_ * 1.6, 0, 1))
+            else: MK[..., 0] = np.maximum(MK[..., 0], 0); MK[..., 3] = 1 - np.clip(ch_ * 1.6, 0, 1)   # 넷째 무리는 알파(1 - 가림)에
+        nimg_ = bpy.data.images.new("네온가림", W0, H0, alpha=True, float_buffer=False); nimg_.colorspace_settings.name = "Non-Color"; nimg_.pixels.foreach_set(MK[::-1].reshape(-1)); nimg_.pack()
+        NV_ = []
+        for o_ in [ob] + LAYOBS + [bk]:
+            nt = o_.active_material.node_tree
+            if any(n_.name == "네온가림" for n_ in nt.nodes): continue
+            N_ = nt.nodes.new; Lk = nt.links.new; em_ = next(n_ for n_ in nt.nodes if n_.type == "EMISSION"); tx_ = next(n_ for n_ in nt.nodes if n_.type == "TEX_IMAGE")
+            uvn_ = N_("ShaderNodeUVMap"); nx_ = N_("ShaderNodeTexImage"); nx_.name = "네온가림"; nx_.image = nimg_; nx_.extension = "EXTEND"
+            if tx_.inputs["Vector"].is_linked: Lk(tx_.inputs["Vector"].links[0].from_socket, nx_.inputs["Vector"])
+            sp_ = N_("ShaderNodeSeparateColor"); Lk(nx_.outputs["Color"], sp_.inputs[0])
+            iv_ = N_("ShaderNodeMath"); iv_.operation = "SUBTRACT"; iv_.inputs[0].default_value = 1.0; Lk(nx_.outputs["Alpha"], iv_.inputs[1])
+            acc_ = None; vals_ = []
+            for k_, so_ in enumerate((sp_.outputs[0], sp_.outputs[1], sp_.outputs[2], iv_.outputs[0])):
+                vn_ = N_("ShaderNodeValue"); vn_.outputs[0].default_value = 0.0; vals_.append(vn_)
+                mu_ = N_("ShaderNodeMath"); mu_.operation = "MULTIPLY"; Lk(so_, mu_.inputs[0]); Lk(vn_.outputs[0], mu_.inputs[1])
+                if acc_ is None: acc_ = mu_
+                else: ad_ = N_("ShaderNodeMath"); ad_.operation = "ADD"; Lk(acc_.outputs[0], ad_.inputs[0]); Lk(mu_.outputs[0], ad_.inputs[1]); acc_ = ad_
+            dim_ = N_("ShaderNodeMath"); dim_.operation = "SUBTRACT"; dim_.inputs[0].default_value = 1.0; dim_.use_clamp = True; Lk(acc_.outputs[0], dim_.inputs[1])
+            cm_ = N_("ShaderNodeMix"); cm_.data_type = "RGBA"; cm_.blend_type = "MULTIPLY"; cm_.inputs["Factor"].default_value = 1.0
+            Lk(tx_.outputs["Color"], cm_.inputs[6]); Lk(dim_.outputs[0], cm_.inputs[7])
+            for l_ in list(tx_.outputs["Color"].links):
+                if l_.to_node is not cm_: Lk(cm_.outputs[2], l_.to_socket)          # 사진 색을 쓰는 곳(빛남·해빛 받는 면) 모두 깜빡인 색으로
+            NV_.append(vals_)
+        NL_ = {n_: (bpy.data.objects[n_], bpy.data.objects[n_].data.energy) for n_ in ("네온분홍", "네온청록") if n_ in bpy.data.objects}
+        SEED_ = int(opt("--네온씨앗", "7"))
+        def _neon_level(k_, t_):                                         # 0 = 켜짐, 0.85 = 꺼짐. 무리마다 다른 박자: 대개 켜져 있다가 가끔 지직지직, 셋째(초록)는 고장 난 듯 자주
+            r_ = np.random.default_rng(SEED_ * 100 + k_ * 7919 + int(t_ * 12))   # 1/12초 칸마다
+            per_ = (5.5, 7.0, 2.2, 4.0)[k_]; ph_ = (t_ + k_ * 1.7) % per_
+            if ph_ < (0.6, 0.45, 0.9, 0.5)[k_]: return 0.85 if r_.random() < 0.55 else 0.1 * r_.random()   # 깜빡이는 구간
+            return 0.05 * r_.random()                                     # 켜져 있을 땐 아주 살짝 떨림
+        def _neon(t_):
+            lv_ = [_neon_level(k_, t_) for k_ in range(4)]
+            for vals_ in NV_:
+                for k_, vn_ in enumerate(vals_): vn_.outputs[0].default_value = lv_[k_]
+            for n_, (L_, e0_) in NL_.items(): L_.data.energy = e0_ * (1 - (lv_[0] if n_ == "네온분홍" else lv_[1]))
+        _UPD2[0] = _neon; _neon(0.0)
+        print(f"  네온 깜빡임: 사진 간판 {len(NB_.split(';'))}곳 (+3D 네온 빛 {len(NL_)}개)")
     print(f"  사진 무대: 격자 {NX}×{NY}, 설 땅 높이 {gz:+.2f}m, 사진 카메라 {tuple(round(c, 2) for c in P0)} 렌즈 {18.0 / fw:.0f}mm, 화면 아래 끝 땅 y {YB:+.2f}")
     return gz
