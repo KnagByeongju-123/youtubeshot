@@ -379,12 +379,12 @@ def build(ctx):
         return me, tips
     m_mem = bpy.data.materials.new("곤충날개막"); m_mem.use_nodes = True; nt = m_mem.node_tree; bw = nt.nodes["Principled BSDF"]; Lw = nt.links.new
     bw.inputs["Base Color"].default_value = (0.75, 0.42, 0.16, 1); bw.inputs["Metallic"].default_value = 0.35; bw.inputs["Roughness"].default_value = 0.35
-    bw.inputs["Transmission Weight"].default_value = 0.55; bw.inputs["Alpha"].default_value = 0.85
+    bw.inputs["Transmission Weight"].default_value = 0.25; bw.inputs["Alpha"].default_value = 0.92   # (투명하면 살대만 보여 우산살 같았음)
     tcw = N_(nt, "ShaderNodeTexCoord"); vow = N_(nt, "ShaderNodeTexVoronoi"); vow.feature = "DISTANCE_TO_EDGE"; vow.inputs["Scale"].default_value = 9.0; Lw(tcw.outputs["UV"], vow.inputs["Vector"])   # 날개 막의 잔 맥(그물 무늬)
     vmw = N_(nt, "ShaderNodeMapRange"); vmw.inputs["From Min"].default_value = 0.03; vmw.inputs["From Max"].default_value = 0.0; Lw(vow.outputs["Distance"], vmw.inputs["Value"])
     cmw = N_(nt, "ShaderNodeMix"); cmw.data_type = "RGBA"; Lw(vmw.outputs["Result"], cmw.inputs["Factor"]); cmw.inputs[6].default_value = (0.75, 0.42, 0.16, 1); cmw.inputs[7].default_value = (0.25, 0.12, 0.04, 1)
     Lw(cmw.outputs[2], bw.inputs["Base Color"])
-    am = N_(nt, "ShaderNodeMath"); am.operation = "MAXIMUM"; am.inputs[1].default_value = 0.6; Lw(vmw.outputs["Result"], am.inputs[0]); Lw(am.outputs[0], bw.inputs["Alpha"])
+    am = N_(nt, "ShaderNodeMath"); am.operation = "MAXIMUM"; am.inputs[1].default_value = 0.88; Lw(vmw.outputs["Result"], am.inputs[0]); Lw(am.outputs[0], bw.inputs["Alpha"])
     m_eye = plain("곤충눈", (1.0, 0.55, 0.1), 0.2, emit=8.0, ecol=(1.0, 0.5, 0.08))
     def mech_bug(name, size):
         root = bpy.data.objects.new(name, None); sc.collection.objects.link(root)
@@ -402,7 +402,7 @@ def build(ctx):
         for k, sy in ((0, -1), (1, 1), (2, -1), (3, 1)):                  # 다리 (몸 아래로 접힘)
             bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=0.006, depth=0.14, location=(0.04 - (k // 2) * 0.08, sy * 0.05, -0.12)); l_ = part(bpy.context.object, m_dark); l_.rotation_euler = (sy * 0.5, 0.6, 0)
         wings = []
-        for (sx, span, sweep, nsp) in ((0.04, 0.48, (-25, 55), 5), (-0.08, 0.34, (-55, 20), 4)):   # 앞날개(크게)·뒷날개
+        for (sx, span, sweep, nsp) in ((0.04, 0.48, (-25, 55), 6), (-0.08, 0.34, (-55, 20), 5)):   # 앞날개(크게)·뒷날개
             for side in (1, -1):
                 me, tips = wing_mesh(f"{name}날개", span, nsp, sweep); me.materials.append(m_mem); w_ = obj(f"{name}날개", me); w_.parent = root
                 w_.location = (sx, side * 0.06, 0.06); w_.scale = (1, side, 1)
@@ -415,7 +415,7 @@ def build(ctx):
     if opt("--곤충", "0") != "0":
         fw_ = math.tan(math.radians(float(opt("--사진화각", "62"))) / 2); fh_ = fw_ * 1080 / 1920; P0_, F_ = ctx["P0"], ctx["fwd"]
         UP_ = V((1, 0, 0)).cross(F_)
-        for k, (u, v, D, sz, per, amp) in enumerate(((715 / 1920, 485 / 1080, 8.0, 1.9, 9.0, (1.3, 1.0, 0.35)), (1215 / 1920, 455 / 1080, 7.0, 2.1, 11.0, (1.1, 1.2, 0.4)))):   # 사진 속 자리(화소)
+        for k, (u, v, D, sz, per, amp) in enumerate(((715 / 1920, 485 / 1080, 8.0, 1.0, 9.0, (1.3, 1.0, 0.35)), (1215 / 1920, 455 / 1080, 7.0, 1.15, 11.0, (1.1, 1.2, 0.4)))):   # 사진 속 자리(화소)
             d_ = (F_ + V((1, 0, 0)) * ((2 * u - 1) * fw_) + UP_ * ((1 - 2 * v) * fh_)).normalized()
             h_ = ctx["bvh"].ray_cast(P0_, d_)
             if h_[0] is not None: D = min(D, (h_[0] - P0_).length * 0.8)    # 사진 속 나무·톱니보다 앞에
