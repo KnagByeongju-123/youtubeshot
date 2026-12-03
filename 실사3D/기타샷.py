@@ -332,6 +332,8 @@ HAIR = None; _hs = {}
 if "--긴머리끔" not in a:
     _hp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "긴머리.py"); _hs = {"__file__": _hp}; exec(open(_hp, encoding="utf-8").read(), _hs)
     HAIR = _hs["add_long_hair"](os.path.abspath(glb), [o for o in objs if o.type == "MESH" and not o.name.startswith("Icosphere")], arm)
+    _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "옆머리.py"); _ss = {"__file__": _sp}; exec(open(_sp, encoding="utf-8").read(), _ss)   # 묶은 머리 + 옆 잔머리 (<인물>.옆머리.json, 2026-12-03 Rocketbox 07)
+    _ss["add_side_hair"](os.path.abspath(glb), [o for o in objs if o.type == "MESH" and not o.name.startswith("Icosphere")], arm)
 bpy.context.view_layer.update()
 def area(name, loc, power, size, aim=(0, 0, 1.1), color=(1, 1, 1)):
     L = bpy.data.objects.new(name, bpy.data.lights.new(name, "AREA")); L.data.energy = power; L.data.size = size; L.data.color = color; sc.collection.objects.link(L)
