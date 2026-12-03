@@ -1936,6 +1936,7 @@ if VIDEO:                                                          # 장마다 �
             while k_ < len(KEYS_) - 2 and t_ > KEYS_[k_ + 1][0]: k_ += 1
             ka_, kb_ = KEYS_[k_], KEYS_[k_ + 1]; e_ = _ease((t_ - ka_[0]) / max(kb_[0] - ka_[0], 1e-3)); mix_ = lambda j: ka_[j] + (kb_[j] - ka_[j]) * e_
             tg_ = sh_ + V((mix_(1), DY_, mix_(2))); lc_ = C_["loc"] + C_["fwd"] * mix_(4); ln_ = L0 * mix_(3)
+            w_ = _ease((mix_(3) - 1.0) / 0.6); tg_ = (lc_ + C_["fwd"] * 7.0) * (1 - w_) + tg_ * w_   # 넓을 땐 사진 방향 그대로 (사람 쪽으로 숙이면 사진 아래 끝 밖의 검은 곳이 보였음), 렌즈를 당길수록 사람 쪽
             cam.location = lc_; cam.data.lens = ln_; cam.rotation_euler = (tg_ - lc_).to_track_quat("-Z", "Y").to_euler(); cam.data.dof.use_dof = False   # 흐림 없음(초점이 두 번 찍을 때 달라지면 배경이 달라 이음매가 보임)
         if opt("--구도", "") == "영화": l_, t_, ln_, fs_ = film_cam(i / FPS); fo_ = off_ if (l_ - t_).length < 2.2 else offc_; apply_cam(l_ + fo_, t_ + fo_, ln_, fs_)   # 가까운 샷은 인물을 그대로 따라감(걸어오는 인물에 카메라가 묻혔음), 먼 샷만 덜 따라가 걸음이 보이게
         if ORBIT:                                                    # 카메라가 인물 둘레를 한 바퀴 (앞에서 시작해 인물 왼쪽으로 돌아감)
