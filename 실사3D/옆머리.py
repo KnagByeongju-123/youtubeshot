@@ -19,8 +19,9 @@ def _mat(cfg, dye=None):
     out = nt.nodes.new("ShaderNodeOutputMaterial"); h = nt.nodes.new("ShaderNodeBsdfHairPrincipled")
     if dye is None:
         h.parametrization = "MELANIN"; h.inputs["Melanin"].default_value = cfg.get("멜라닌", 0.8); h.inputs["Melanin Redness"].default_value = cfg.get("붉은기", 0.5)
-    else:                                                                    # 브릿지(물들인 한 줄기): 색을 바로 지정
-        h.parametrization = "COLOR"; h.inputs["Color"].default_value = (*dye, 1)
+    else:                                                                    # 브릿지(물들인 한 줄기): 탈색(멜라닌 낮게) + 염색(Tint) — 색을 바로 주면 형광처럼 떠 보였음
+        h.parametrization = "MELANIN"; h.inputs["Melanin"].default_value = cfg.get("브릿지", {}).get("멜라닌", 0.3); h.inputs["Melanin Redness"].default_value = 0.3
+        h.inputs["Tint"].default_value = (*dye, 1)
     h.inputs["Roughness"].default_value = 0.4; h.inputs["Radial Roughness"].default_value = 0.45
     if "model" in h.bl_rna.properties and "HUANG" in h.bl_rna.properties["model"].enum_items.keys(): h.model = "HUANG"
     for k_, v_ in (("Reflection", 0.15), ("Secondary Reflection", 0.4), ("Random Color", 0.1), ("Random Roughness", 0.2)):
@@ -65,8 +66,8 @@ def add_side_hair(glb, objs, arm, cfg=None, seed=5):
                 r = R0 + up_ * rng.normal(0, cfg.get("퍼짐", 0.012) * s) + fw_ * rng.normal(0, 0.004 * s)
                 lo2, no2, _, _ = bvh.find_nearest(Vector(r), 0.05 * s)
                 if lo2 is None: continue
-                r = np.array(lo2); n_ = np.array(no2); off = rng.uniform(0.0015, 0.004) * s
-                p = r + n_ * off; d = np.array([sd * 0.25, -0.15, -1.0]); d /= np.linalg.norm(d)
+                r = np.array(lo2); n_ = np.array(no2); off = rng.uniform(0.002, 0.006) * s
+                p = r + n_ * off; d = np.array([sd * 0.08, -0.1, -1.0]); d /= np.linalg.norm(d)
                 pts = [r.copy(), p.copy()]; Lk = Lb * rng.uniform(0.8, 1.1); ln = 0.0
                 while ln < Lk and len(pts) < 200:
                     g = np.array([sd * 0.04, 0.0, -1.0]); d = d * 0.8 + g * 0.2; d /= np.linalg.norm(d)
@@ -75,9 +76,9 @@ def add_side_hair(glb, objs, arm, cfg=None, seed=5):
                     if lo is not None:
                         lo = np.array(lo); no = np.array(no); v_ = q - lo; dd_ = v_ @ no
                         if dd_ < off: q = lo + no * off                     # 몸 면 안·너무 가까이 → 면 밖 off 거리로
-                        elif dd_ < 0.03 * s: q = q - no * (dd_ - off) * cfg.get("붙음", 0.35)   # 가까우면 얼굴·목 쪽으로 살며시 붙음 (곧게 떨어져 떠 보였음)
+                        elif dd_ < 0.03 * s and q[2] < cz - 0.04 * s: q = q - no * (dd_ - off * 3) * cfg.get("붙음", 0.12)   # 광대 아래에서만 얼굴·목 쪽으로 살며시 (세게 붙이니 피부에 납작하게 그려진 듯했음)
                     if q[1] < face_y + 0.012 * s and abs(q[0] - cx) < rx * 0.88 and q[2] < cz + 0.02 * s:   # 얼굴 앞으로 들어가지 않게 옆으로
-                        q[0] = cx + sd * rx * 0.88
+                        q[0] = q[0] * 0.6 + (cx + sd * rx * 0.88) * 0.4                # 한 번에 옮기면 고리처럼 꺾였음
                     ln += np.linalg.norm(q - p); d = (q - p) / max(np.linalg.norm(q - p), 1e-9); p = q; pts.append(q.copy())
                 P = np.array(pts); seg = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
                 u = np.linspace(0, seg[-1], NP); Q = np.stack([np.interp(u, seg, P[:, i]) for i in range(3)], 1)
