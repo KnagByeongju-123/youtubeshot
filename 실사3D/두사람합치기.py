@@ -17,14 +17,24 @@ def opt(k, d): return float(a[a.index(k) + 1]) if k in a else d
 A, B, O = a[0], a[1], a[2]; CX, BW = opt("--가운데", 0.5), opt("--띠", 0.06)
 WRAP, HAZE, CM, GR = opt("--랩", 0.55), opt("--안개", 0.08), opt("--색맞춤", 0.3), opt("--알갱이", 2.0)
 
-def one(pa, pb, po, seed=0):
+def amask(p):                                                           # 가림판(기타샷 --가림판 m####.png, 사람·악기만 알파) — 회색 그림이면 그 밝기
+    if not p or not os.path.exists(p): return None
+    im = cv2.imread(p, cv2.IMREAD_UNCHANGED).astype(np.float32) / (65535 if cv2.imread(p, cv2.IMREAD_UNCHANGED).dtype == np.uint16 else 255)
+    return im[..., 3] if im.ndim == 3 and im.shape[2] == 4 else (im if im.ndim == 2 else im.mean(2))
+
+def one(pa, pb, po, seed=0, ma=None, mb=None):
     ia, ib = cv2.imread(pa).astype(np.float32) / 255, cv2.imread(pb).astype(np.float32) / 255
     h, w = ia.shape[:2]; x = np.arange(w) / w
     t = np.clip((x - (CX - BW / 2)) / BW, 0, 1); t = t * t * (3 - 2 * t); T = t[None, :, None]
     out = ia * (1 - T) + ib * T                                        # 왼쪽 = A(사람 A 있음), 오른쪽 = B(사람 B 있음)
     bg = ib * (1 - T) + ia * T                                         # 사람 뒤 진짜 배경 (반대쪽 그림)
-    d = np.abs(ia - ib).max(2); d = cv2.GaussianBlur(d, (0, 0), 1.0)
-    m = (d > 0.05).astype(np.uint8)
+    if ma is not None and mb is not None:                              # 가림판이 있으면 (영상: 카메라가 옆으로 돌아 가운데 나눔이 안 맞음) 사람 모양대로
+        A3, B3 = ma[..., None], mb[..., None]
+        out = ia * (1 - B3) + ib * B3; bg = ib * (1 - A3) * (1 - B3) + ib * A3 + ia * B3
+        m = ((np.maximum(ma, mb) > 0.5)).astype(np.uint8)
+    else:
+        d = np.abs(ia - ib).max(2); d = cv2.GaussianBlur(d, (0, 0), 1.0)
+        m = (d > 0.05).astype(np.uint8)
     m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)); m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
     n_, lab, st, _ = cv2.connectedComponentsWithStats(m)                # 작은 얼룩(빛 잡음 차이)은 버림
     keep = np.zeros_like(m)
@@ -51,7 +61,8 @@ def one(pa, pb, po, seed=0):
 if os.path.isdir(A):
     os.makedirs(O, exist_ok=True); n = 0
     for f in sorted(os.listdir(A)):
-        if f.endswith(".png") and os.path.exists(os.path.join(B, f)): one(os.path.join(A, f), os.path.join(B, f), os.path.join(O, f), n); n += 1
+        if f.endswith(".png") and f.startswith("f") and os.path.exists(os.path.join(B, f)):
+            mf = "m" + f[1:]; one(os.path.join(A, f), os.path.join(B, f), os.path.join(O, f), n, amask(os.path.join(A, mf)), amask(os.path.join(B, mf))); n += 1
     print(f"→ {O} ({n}장)")
 else:
     one(A, B, O); print("→", O)

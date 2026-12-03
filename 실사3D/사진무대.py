@@ -313,9 +313,9 @@ def build(sc, opt):
         keep_ = ("빛줄기", "기계곤충", "사진", "햇살", "숲빛", "뒤윤곽", "증기", "빛티끌")   # 두 사람 발밑·몸 앞 소품은 숨김 (압력계가 다리를 가리고 톱니 위에 올라섬)
         nh_ = 0
         for o_ in set(bpy.data.objects) - _before:
-            if o_.type != "MESH" or o_ in [ob] + LAYOBS or any(o_.name.startswith(k_) for k_ in keep_): continue
+            if o_.type not in ("MESH", "CURVE") or o_ in [ob] + LAYOBS or any(o_.name.startswith(k_) for k_ in keep_): continue
             bb_ = [o_.matrix_world @ V(c_) for c_ in o_.bound_box]; x0_, x1_ = min(b.x for b in bb_), max(b.x for b in bb_); y0_, y1_ = min(b.y for b in bb_), max(b.y for b in bb_)
-            if max(x1_ - x0_, y1_ - y0_) > 2.0 or max(o_.dimensions) < 0.03 or min(b.z for b in bb_) > gz + 1.2: continue   # 빛 티끌·이슬 같은 아주 작은 건 그대로        # 큰 관·땅 같은 건 그대로
+            if max(x1_ - x0_, y1_ - y0_) > 3.0 or max(o_.dimensions) < 0.03 or min(b.z for b in bb_) > gz + 1.2: continue   # 빛 티끌·이슬 같은 아주 작은 건 그대로        # 큰 관·땅 같은 건 그대로
             R_ = float(opt("--발밑비움", "0.5")); hit_ = False
             for xx in (-abs(DXP), abs(DXP)):                                # 소품 상자가 사람 둘레 원(앞쪽은 조금 더 넓게)과 겹치면
                 if x0_ < xx + R_ and x1_ > xx - R_ and y0_ < DYP + 0.5 and y1_ > DYP - float(opt("--앞비움", "2.2")): hit_ = True   # 사람 자리 + 카메라 쪽 앞길(높은 카메라라 1~2m 앞 소품이 다리·발을 가렸음)

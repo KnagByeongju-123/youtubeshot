@@ -648,8 +648,10 @@ M_PG = mat("픽가드", (0.045, 0.008, 0.003), 0.55, coat=0.08, wood=((0.012, 0.
 M_PG.node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = 0.15
 M_FRET = mat("프렛", (0.85, 0.83, 0.80), 0.2, 1.0); M_STR = mat("쇠줄", (0.80, 0.80, 0.82), 0.25, 1.0); M_BRONZE = mat("청동줄", (0.78, 0.56, 0.30), 0.3, 1.0)
 M_GOLD = mat("금색줄감개", (0.85, 0.62, 0.28), 0.25, 1.0); M_STRAP = mat("가죽끈", (0.022, 0.011, 0.006), 0.5)
-if GCOL == "스팀펑크":                                                    # 놋쇠 픽가드(살짝 바랜 광), 갈색 가죽끈
-    M_PG = mat("놋쇠픽가드", (0.42, 0.27, 0.09), 0.42, 1.0); M_STRAP = mat("가죽끈", (0.09, 0.04, 0.016), 0.55)
+if GCOL == "스팀펑크":                                                    # 놋쇠 픽가드(어둡고 거친 광 — 밝으면 연둣빛 얼룩처럼 보였음), 갈색 가죽끈
+    M_PG = mat("놋쇠픽가드", (0.26, 0.16, 0.05), 0.55, 1.0); M_STRAP = mat("가죽끈", (0.09, 0.04, 0.016), 0.55)
+    for m_ in (M_TOP, M_SIDE):                                           # 밝은 사진 하늘을 비춰 앞판이 잿빛으로 바랬음 → 광택 약하게
+        b_ = m_.node_tree.nodes["Principled BSDF"]; b_.inputs["Coat Weight"].default_value = 0.2; b_.inputs["Coat Roughness"].default_value = 0.3; b_.inputs["Roughness"].default_value = 0.5; b_.inputs["Specular IOR Level"].default_value = 0.2
 # ── 기타 (로컬: x = 꼬리→머리, y = 위쪽 가장자리 방향, z = 앞판 쪽, 몸통 가운데 원점, 깊이 10cm) ──
 G = bpy.data.objects.new("기타", None); sc.collection.objects.link(G)
 parts = []
@@ -1924,6 +1926,17 @@ if VIDEO:                                                          # 장마다 �
                 lc_ = pv_ + mathutils.Matrix.Rotation(an_, 3, "Z") @ (lc_ - pv_)
             tg_ = lc_ + (W("Chest") + V((0, 0, 0.05)) - lc_).normalized() * 5 * (ln_ - L0) / max(ZM * L0 - L0, 1e-3) + C_["fwd"] * 5 * (1 - (ln_ - L0) / max(ZM * L0 - L0, 1e-3))   # 넓을 땐 사진 방향, 당길수록 인물 가슴 쪽
             apply_cam(lc_, tg_, ln_, float(opt("--조리개", "4.0")))
+        if opt("--구도", "") == "합주" and PHOTO is not None:            # 두 사람 따로 찍어 합치는 사진 무대 영상 (사용자 2026-12-03 스팀펑크 합주, 광고 영상): 카메라를 '무대' 좌표로 정해 두 번 찍어도 똑같이
+            C_ = PHOTO["CAM"]; sh_ = C_.get("shift", V((0, 0, 0))); DX_ = abs(float(opt("--인물옆", "0.75"))); DY_ = float(opt("--인물앞", "0")); L0 = C_["lens"]
+            KEYS_ = [(0.0, 0.0, 1.0, 1.0, 0.0), (5.0, 0.2, 1.05, 1.3, 0.15), (12.0, DX_, 1.3, 2.7, 0.3), (16.5, DX_, 1.3, 2.7, 0.3),   # (초, 보는 곳 x(무대), 높이, 렌즈 배율, 다가감 m)
+                     (21.0, -DX_, 1.3, 2.7, 0.3), (31.0, -DX_ * 0.8, 1.25, 2.6, 0.3), (36.0, 0.0, 1.15, 2.0, 0.2), (44.0, 0.1, 1.1, 2.15, 0.2),
+                     (48.0, DX_ * 0.6, 1.2, 2.3, 0.25), (float(opt("--초", "54.4")), 0.0, 0.9, 1.0, 0.0)]
+            #   곡 B 구간: 아코디언 가락 1~18초 → 넓게에서 4번(아코디언) 가까이 / 기타 가락 18~35초 → 1번(기타) 가까이 / 둘이 함께 35~44초 → 두 사람 (돌거나 많이 다가가면 사진이 늘어나 번졌음 → 렌즈 위주, 다가감 0.3m 까지) / 아코디언 44초~ → 4번 쪽 → 물러나며 넓게 끝
+            t_ = i / FPS; k_ = 0
+            while k_ < len(KEYS_) - 2 and t_ > KEYS_[k_ + 1][0]: k_ += 1
+            ka_, kb_ = KEYS_[k_], KEYS_[k_ + 1]; e_ = _ease((t_ - ka_[0]) / max(kb_[0] - ka_[0], 1e-3)); mix_ = lambda j: ka_[j] + (kb_[j] - ka_[j]) * e_
+            tg_ = sh_ + V((mix_(1), DY_, mix_(2))); lc_ = C_["loc"] + C_["fwd"] * mix_(4); ln_ = L0 * mix_(3)
+            cam.location = lc_; cam.data.lens = ln_; cam.rotation_euler = (tg_ - lc_).to_track_quat("-Z", "Y").to_euler(); cam.data.dof.use_dof = False   # 흐림 없음(초점이 두 번 찍을 때 달라지면 배경이 달라 이음매가 보임)
         if opt("--구도", "") == "영화": l_, t_, ln_, fs_ = film_cam(i / FPS); fo_ = off_ if (l_ - t_).length < 2.2 else offc_; apply_cam(l_ + fo_, t_ + fo_, ln_, fs_)   # 가까운 샷은 인물을 그대로 따라감(걸어오는 인물에 카메라가 묻혔음), 먼 샷만 덜 따라가 걸음이 보이게
         if ORBIT:                                                    # 카메라가 인물 둘레를 한 바퀴 (앞에서 시작해 인물 왼쪽으로 돌아감)
             ARC = float(opt("--오르빗각", "120"))                        # 360 = 한 바퀴. 그보다 작으면 앞쪽에서 ±각/2 만큼 천천히 오감(노래하는 얼굴이 늘 보이게, 사용자 2026-11-29)
@@ -1931,8 +1944,8 @@ if VIDEO:                                                          # 장마다 �
             an += math.radians(float(opt("--오르빗중심", "0")))                 # 가운데 각도 (45 = 인물 왼쪽 앞)
             cam.location = (3.4 * math.sin(an), -3.4 * math.cos(an), 1.35)
             cam.rotation_euler = (V((0, 0, 0.98)) - cam.location).to_track_quat("-Z", "Y").to_euler(); cam.location += offc_
-        if not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론", "사진무빙"): cam.location = CAMB + offc_
-        if "--카메라이동" in a and not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론", "손", "사진무빙"):   # 광고처럼 다가가기·물러나기 (사용자 2026-11-30 '촬영 기법은 광고처럼 다이나믹')
+        if not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론", "사진무빙", "합주"): cam.location = CAMB + offc_
+        if "--카메라이동" in a and not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론", "손", "사진무빙", "합주"):   # 광고처럼 다가가기·물러나기 (사용자 2026-11-30 '촬영 기법은 광고처럼 다이나믹')
             for seg_ in opt("--카메라이동", "").split(","):                  #   "시작초-끝초:거리1>거리2" 여럿 (거리 = 카메라뒤 m), 구간 안에서 부드럽게(smoothstep)
                 tr_, dd_ = seg_.split(":"); t0_, t1_ = (float(x_) for x_ in tr_.split("-")); d0_, d1_ = (float(x_) for x_ in dd_.split(">"))
                 if t0_ <= i / FPS <= t1_:
@@ -1956,7 +1969,7 @@ if VIDEO:                                                          # 장마다 �
             # 사람·악기만의 실루엣(가림판) m####.png 도 찍음 (사용자 2026-11-30 '1번 다리가 배경에 의해 잘리듯 보임' — 빈 무대와의 차이로 찾으면 배경과 색이 비슷한 다리가 빠졌음)
             #   사람·악기·끈 말고는 모두 숨기고, 빈 곳은 투명, 1샘플 → 알파 = 사람 모양
             keep_ = set(id(o_) for o_ in list(objs) + list(parts) + list(globals().get("APARTS", [])))
-            hid_ = [o_ for o_ in sc.objects if o_.type == "MESH" and id(o_) not in keep_ and not o_.hide_render and not any(k_ in o_.name for k_ in ("끈",))]
+            hid_ = [o_ for o_ in sc.objects if o_.type in ("MESH", "CURVE", "SURFACE", "META", "FONT", "VOLUME", "POINTCLOUD", "CURVES") and id(o_) not in keep_ and not o_.hide_render and not any(k_ in o_.name for k_ in ("끈",))]
             for o_ in hid_: o_.hide_render = True
             sp0, dn0, ft0 = sc.cycles.samples, sc.cycles.use_denoising, sc.render.film_transparent; sc.cycles.samples = 1; sc.cycles.use_denoising = False; sc.render.film_transparent = True
             sc.render.filepath = os.path.join(os.path.abspath(folder), f"m{i:04d}.png"); bpy.ops.render.render(write_still=True)
