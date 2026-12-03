@@ -125,7 +125,8 @@ def build(sc, opt):
         rng = np.random.default_rng(5)
         def ground(x, y):
             h_ = bvh.ray_cast(V((x, y, gz + 0.9)), V((0, 0, -1)))          # 땅 바로 위에서 (높은 곳에서 쏘면 사진 속 나뭇가지에 맞아 소품이 공중에 떴음)
-            return float(h_[0].z) if h_[0] is not None and h_[0].z > gz - 0.6 else gz
+            ok_ = h_[0] is not None and gz - 0.6 < h_[0].z < gz + float(opt("--땅위한계", "0.3"))   # 사진 옆쪽은 땅이 아니라 나무·집 겉면이라 소품이 공중에 떴음(스팀펑크 숲) → 너무 높으면 인물 땅 높이로
+            return float(h_[0].z) if ok_ else gz
         def emit(name, col, st):
             mm = bpy.data.materials.new(name); mm.use_nodes = True; b = mm.node_tree.nodes["Principled BSDF"]
             b.inputs["Base Color"].default_value = (*col, 1); b.inputs["Roughness"].default_value = 0.4

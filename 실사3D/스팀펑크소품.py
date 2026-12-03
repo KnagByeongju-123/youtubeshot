@@ -46,7 +46,7 @@ def build(ctx):
         b.inputs["Base Color"].default_value = (*col, 1); b.inputs["Roughness"].default_value = rough; b.inputs["Metallic"].default_value = metal
         if emit > 0: b.inputs["Emission Color"].default_value = (*(ecol or col), 1); b.inputs["Emission Strength"].default_value = emit
         return mm
-    m_copper = [metal_mat(f"구리{k}", c, p, r, k * 3.1) for k, (c, p, r) in enumerate((((0.80, 0.42, 0.22), 0.45, 0.25), ((0.72, 0.52, 0.24), 0.3, 0.35), ((0.62, 0.30, 0.16), 0.55, 0.4)))]
+    m_copper = [metal_mat(f"구리{k}", c, p, r, k * 3.1) for k, (c, p, r) in enumerate((((0.80, 0.42, 0.22), 0.12, 0.2), ((0.72, 0.52, 0.24), 0.05, 0.25), ((0.62, 0.30, 0.16), 0.2, 0.3)))]
     m_brass = metal_mat("놋쇠", (0.85, 0.65, 0.30), 0.15, 0.1, 7.0)
     m_dark = plain("검은쇠", (0.04, 0.035, 0.03), 0.45, metal=1.0)
     # 수정: 유리(빛이 비침) + 속에서 은은한 빛 (빛이 세면 하얗게 바래 — 색은 진하게, 빛은 약하게)
@@ -232,9 +232,9 @@ def build(ctx):
         nz = N_(nt, "ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 2.5; nz.inputs["Detail"].default_value = 6; L(mp.outputs["Vector"], nz.inputs["Vector"])
         ln = N_(nt, "ShaderNodeVectorMath"); ln.operation = "LENGTH"; L(tc.outputs["Object"], ln.inputs[0])
         fo = N_(nt, "ShaderNodeMapRange"); fo.inputs["From Min"].default_value = 1.0; fo.inputs["From Max"].default_value = 0.2; L(ln.outputs["Value"], fo.inputs["Value"])   # 가장자리 옅게
-        nm_ = N_(nt, "ShaderNodeMapRange"); nm_.inputs["From Min"].default_value = 0.42; nm_.inputs["From Max"].default_value = 0.75; L(nz.outputs["Fac"], nm_.inputs["Value"])
+        nm_ = N_(nt, "ShaderNodeMapRange"); nm_.inputs["From Min"].default_value = 0.5; nm_.inputs["From Max"].default_value = 0.8; L(nz.outputs["Fac"], nm_.inputs["Value"])
         mu = N_(nt, "ShaderNodeMath"); mu.operation = "MULTIPLY"; L(fo.outputs["Result"], mu.inputs[0]); L(nm_.outputs["Result"], mu.inputs[1])
-        dn = N_(nt, "ShaderNodeMath"); dn.operation = "MULTIPLY"; dn.inputs[1].default_value = float(opt("--증기", "6")); L(mu.outputs[0], dn.inputs[0]); L(dn.outputs[0], pv.inputs["Density"])
+        dn = N_(nt, "ShaderNodeMath"); dn.operation = "MULTIPLY"; dn.inputs[1].default_value = float(opt("--증기", "2.5")); L(mu.outputs[0], dn.inputs[0]); L(dn.outputs[0], pv.inputs["Density"])
         L(pv.outputs[0], out.inputs["Volume"])
         for q in range(5):
             t = q / 4; c = p + d * size * (0.6 + 3.2 * t) + V((0, 0, size * 2.2 * t * t)); r = size * (0.5 + 1.3 * t)

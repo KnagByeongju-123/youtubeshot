@@ -27,7 +27,7 @@ for shot in SHOTS:
     if shot == "정면": look(P0, P0 + F * 5)
     elif shot == "다가감": look(P0 + F * 0.5 + V((0, 0, 0.03)), P0 + F * 5.5)
     elif shot == "옆": look(P0 + V((0.45, 0.35, -0.05)), P0 + F * 5 + V((-0.15, 0, 0)))
-    elif shot == "낮게": cam.data.lens = C_["lens"] * 0.9; look(P0 + V((0.15, 0.9, -0.95)), P0 + V((0.0, 6.0, -0.2)))
+    elif shot == "낮게": cam.data.lens = C_["lens"] * 0.9; look(P0 + V((0.1, 0.45, -0.4)), P0 + V((0.0, 6.0, -0.1)))   # 0.95m 내리면 사진이 늘어나 번지고 위가 비었음
     elif shot == "매크로" and "hero" in C_:
         hp = C_["hero"]; d = (P0 - hp); d.z = 0; d = d.normalized(); sd = V((d.y, -d.x, 0))
         cam.data.lens = 70; cam.location = hp + d * 0.42 + sd * 0.12 + V((0, 0, 0.04)); look(cam.location, hp + V((0, 0, -0.01)))
