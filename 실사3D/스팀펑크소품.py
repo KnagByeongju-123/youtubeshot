@@ -369,8 +369,10 @@ def build(ctx):
         vs = [V((0, 0, 0))]; fs = []; uv = [(0, 0)]
         for k in range(nsp):
             vs.append(tips[k]); uv.append((k / (nsp - 1), 1))
-            if k < nsp - 1:
-                mid = (tips[k] + tips[k + 1]) * 0.5 * 0.78; vs.append(mid); uv.append(((k + 0.5) / (nsp - 1), 0.78))   # 오목한 뒷전
+            if k < nsp - 1:                                               # 살대 끝 사이 뒷전: 부드럽게 오목한 곡선 (점 하나로 하면 뾰족한 부채처럼 보였음)
+                for q in range(1, 6):
+                    f = q / 6; dip = 1 - 0.2 * math.sin(math.pi * f); mid = (tips[k] * (1 - f) + tips[k + 1] * f) * dip
+                    vs.append(mid); uv.append(((k + f) / (nsp - 1), dip))
         n = len(vs)
         for i in range(1, n - 1): fs.append((0, i, i + 1))
         me = bpy.data.meshes.new(name); me.from_pydata([tuple(v) for v in vs], [], fs); me.update(); ul = me.uv_layers.new(name="UV")
@@ -378,11 +380,11 @@ def build(ctx):
             for li in p.loop_indices: ul.data[li].uv = uv[me.loops[li].vertex_index]
         return me, tips
     m_mem = bpy.data.materials.new("곤충날개막"); m_mem.use_nodes = True; nt = m_mem.node_tree; bw = nt.nodes["Principled BSDF"]; Lw = nt.links.new
-    bw.inputs["Base Color"].default_value = (0.75, 0.42, 0.16, 1); bw.inputs["Metallic"].default_value = 0.35; bw.inputs["Roughness"].default_value = 0.35
-    bw.inputs["Transmission Weight"].default_value = 0.25; bw.inputs["Alpha"].default_value = 0.92   # (투명하면 살대만 보여 우산살 같았음)
+    bw.inputs["Base Color"].default_value = (0.55, 0.28, 0.1, 1); bw.inputs["Metallic"].default_value = 0.45; bw.inputs["Roughness"].default_value = 0.35
+    bw.inputs["Transmission Weight"].default_value = 0.1; bw.inputs["Alpha"].default_value = 0.95   # (투명하면 살대만 보여 우산살 같았음)
     tcw = N_(nt, "ShaderNodeTexCoord"); vow = N_(nt, "ShaderNodeTexVoronoi"); vow.feature = "DISTANCE_TO_EDGE"; vow.inputs["Scale"].default_value = 9.0; Lw(tcw.outputs["UV"], vow.inputs["Vector"])   # 날개 막의 잔 맥(그물 무늬)
     vmw = N_(nt, "ShaderNodeMapRange"); vmw.inputs["From Min"].default_value = 0.03; vmw.inputs["From Max"].default_value = 0.0; Lw(vow.outputs["Distance"], vmw.inputs["Value"])
-    cmw = N_(nt, "ShaderNodeMix"); cmw.data_type = "RGBA"; Lw(vmw.outputs["Result"], cmw.inputs["Factor"]); cmw.inputs[6].default_value = (0.75, 0.42, 0.16, 1); cmw.inputs[7].default_value = (0.25, 0.12, 0.04, 1)
+    cmw = N_(nt, "ShaderNodeMix"); cmw.data_type = "RGBA"; Lw(vmw.outputs["Result"], cmw.inputs["Factor"]); cmw.inputs[6].default_value = (0.55, 0.28, 0.1, 1); cmw.inputs[7].default_value = (0.25, 0.12, 0.04, 1)
     Lw(cmw.outputs[2], bw.inputs["Base Color"])
     am = N_(nt, "ShaderNodeMath"); am.operation = "MAXIMUM"; am.inputs[1].default_value = 0.88; Lw(vmw.outputs["Result"], am.inputs[0]); Lw(am.outputs[0], bw.inputs["Alpha"])
     m_eye = plain("곤충눈", (1.0, 0.55, 0.1), 0.2, emit=8.0, ecol=(1.0, 0.5, 0.08))
