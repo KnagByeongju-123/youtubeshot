@@ -1656,6 +1656,15 @@ def face(t):
             set_shape("AA_VI_07_SS", ss * 0.7 * MS); set_shape("AA_VI_06_CH", ch * 0.7 * MS); set_shape("AA_VI_05_KK", kk * 0.5 * MS)
         else:
             set_shape("MouthOpen", lf[0] * MS); set_shape("MouthWide", lf[1] * MS); set_shape("MouthRound", lf[2] * MS)
+    SIM_ = float(opt("--심취", "0"))
+    if SIM_ > 0:                                                         # 음악에 심취 (사용자 2026-12-03 '얼굴 표정이 음악에 심취'): 눈을 지그시 감고(몇 초 감았다 잠깐 뜸), 안쪽 눈썹을 살짝 올리고, 입술을 살짝 벌린 옅은 미소, 고개를 기타 쪽으로 기울임
+        ph_ = 0.5 + 0.5 * math.sin(2 * math.pi * (t or 0.0) / float(opt("--심취주기", "11")) + 1.2)    # 1 = 깊이 빠짐 (천천히 오르내림)
+        e_ = SIM_ * (min(1.0, ph_ * 1.6) if "--입장면초" not in a else 1.0)
+        set_shape("Blink", max(blink_v(t), feel_eyes(t), 0.82 * min(1.0, max(0.0, (e_ - 0.25) / 0.6))))
+        set_shape("AU_01_InnerBrowRaiser", 0.45 * e_); set_shape("AU_25_LipsPart", 0.22 * e_); set_shape("HB_07_MouthSmile", 0.25 + 0.15 * e_)
+        rot_world("Head", mathutils.Quaternion(V((0, 1, 0)), math.radians(float(opt("--심취갸웃", "7"))) * e_))     # 기타 목 쪽(인물 왼쪽)으로 갸웃
+        rot_world("Head", mathutils.Quaternion(V((1, 0, 0)), math.radians(float(opt("--심취숙임", "6"))) * e_))     # 살짝 숙임
+        return
     set_shape("Blink", max(blink_v(t), feel_eyes(t)))
     if SONGT and t is not None:                                       # 긴 음에서 고개를 살짝 들고 옆으로 조금 기울임 (몸짓 sway 가 장마다 고개를 되돌려 쌓이지 않음)
         e_ = song_feel(t); rot_world("Head", mathutils.Quaternion(V((1, 0, 0)), -math.radians(float(opt("--노래고개", "7"))) * e_))
@@ -2007,7 +2016,7 @@ if VIDEO:                                                          # 장마다 �
         if "--카메라옆" in a: cam.location.x -= float(opt("--카메라옆", "0"))
         if i % 12 == 0: print("찍음", i, "/", N, flush=True)
     SHOTS = []
-if "--입장면초" in a:                                               # 정지 샷에서 그 초의 손·입 모양으로 (확인용)
+if "--입장면초" in a or "--심취" in a:                             # 정지 샷에서 그 초의 손·입 모양으로 (확인용)
     bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE"); hands(float(opt("--입장면초", "0"))); face(float(opt("--입장면초", "0"))); bpy.ops.object.mode_set(mode="OBJECT"); bpy.context.view_layer.update()
 bg(float(opt("--입장면초", "0")))
 OFF_ = V((0, 0, 0))
