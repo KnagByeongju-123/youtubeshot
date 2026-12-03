@@ -54,7 +54,14 @@ if rig:
             if b: b.rotation_mode='XYZ'; b.rotation_euler=[math.radians(sgn*extra.get('arm',-32)) if k==extra.get('axis',2) else 0 for k in range(3)]
     bpy.context.view_layer.update()
 def insert_mul(mat,col,replace=False):
-    nt=mat.node_tree; bsdf=next(n for n in nt.nodes if n.type=='BSDF_PRINCIPLED'); inp=bsdf.inputs['Base Color']
+    nt=mat.node_tree; bsdf=next((n for n in nt.nodes if n.type=='BSDF_PRINCIPLED'),None)
+    if bsdf is None:   # 머리 전용 재질(bob01·short 등, Principled 없음): 색 그림이 나가는 곳마다 곱하기를 끼움
+        for tx in [n for n in nt.nodes if n.type=='TEX_IMAGE']:
+            for l in [l for l in tx.outputs['Color'].links if l.to_node.type!='NORMAL_MAP']:
+                m=nt.nodes.new('ShaderNodeMix'); m.data_type='RGBA'; m.blend_type='MULTIPLY'; m.inputs['Factor'].default_value=1
+                to=l.to_socket; nt.links.remove(l); nt.links.new(tx.outputs['Color'],m.inputs[6]); m.inputs[7].default_value=(*col,1); nt.links.new(m.outputs[2],to)
+        return
+    inp=bsdf.inputs['Base Color']
     if replace or not inp.links:
         for l in list(inp.links): nt.links.remove(l)
         inp.default_value=(*col,1); return
