@@ -48,7 +48,7 @@ def build(sc, opt):
     aa, bb = 1 / NEAR - 1 / FAR, 1 / FAR
     fw = math.tan(FOV / 2); fh = fw * H_ / W_
     fwd = V((0, math.cos(PITCH), math.sin(PITCH))); up = V((0, -math.sin(PITCH), math.cos(PITCH))); rt = V((1, 0, 0))
-    NX, NY = int(opt("--사진격자", "320")), 0; NY = int(NX * H_ / W_)
+    NX, NY = int(opt("--사진격자", "480")), 0; NY = int(NX * H_ / W_)
     ys = np.linspace(0, H_ - 1, NY).astype(int); xs = np.linspace(0, W_ - 1, NX).astype(int)
     TOP = int(NY * float(opt("--위자름", "0")))                             # 맨 위 몇 줄(무대 철골 자국)을 버릴 때 (사진을 미리 잘라 두면 0 — 0.012 는 위에 검은 띠가 남았음)
     def relief(name, image, Dfull, mask=None, alpha=False, brk=99.0):
