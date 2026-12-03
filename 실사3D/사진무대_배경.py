@@ -34,6 +34,17 @@ for shot in SHOTS:
         cam.data.dof.use_dof = True; cam.data.dof.aperture_fstop = 2.8; cam.data.dof.focus_distance = (hp - cam.location).length; cam.data.clip_start = 0.005
     else: continue
     sc.render.filepath = os.path.join(folder, f"{name}_배경_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", sc.render.filepath)
+if "--영상" in a:                                                          # 정면 카메라로 짧은 영상 (곤충 날갯짓·증기·빛 티끌이 움직임, 렌즈만 아주 천천히 당김) — 나눠 찍기: --시작장·--끝장
+    FPS = 24; NF = int(float(opt("--영상", "6")) * FPS); f0, f1 = int(opt("--시작장", "0")), int(opt("--끝장", str(NF - 1))); fd = os.path.join(folder, "영상장"); os.makedirs(fd, exist_ok=True)
+    cam.data.dof.use_dof = False; ZM = float(opt("--줌", "1.08"))
+    for i in range(f0, min(f1, NF - 1) + 1):
+        out = os.path.join(fd, f"{i:04d}.png")
+        if os.path.exists(out): continue
+        t = i / FPS; e = 0.5 - 0.5 * math.cos(math.pi * i / max(NF - 1, 1)); cam.data.lens = C_["lens"] * (1 + (ZM - 1) * e); look(C_["loc"], C_["loc"] + C_["fwd"] * 5)
+        PHOTO["update"](t); sc.render.filepath = out; bpy.ops.render.render(write_still=True); print("장", i, "/", NF)
+    if all(os.path.exists(os.path.join(fd, f"{i:04d}.png")) for i in range(NF)):
+        import subprocess; mp4 = os.path.join(folder, f"{name}_배경영상.mp4")
+        subprocess.call(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS), "-i", os.path.join(fd, "%04d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", mp4]); print("영상", mp4)
 if "--저장안함" not in a:
     look(C_["loc"], C_["loc"] + C_["fwd"] * 5); cam.data.dof.use_dof = False; cam.data.lens = C_["lens"]
     try: bpy.ops.file.pack_all()                                            # 사진·질감을 파일 안에 (다른 컴퓨터에서 열어도 그대로)

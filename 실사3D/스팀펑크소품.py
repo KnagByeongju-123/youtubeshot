@@ -357,6 +357,85 @@ def build(ctx):
         bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=5, radius=float(rng.uniform(0.003, 0.008)), location=(x, y, z)); d_ = bpy.context.object; d_.data.materials.append(m_dust); d_.visible_shadow = False
         DUST.append((d_, V(d_.location), float(rng.uniform(0, 6.3)), float(rng.uniform(0.3, 0.8))))
 
+    # ── 날아다니는 기계 곤충 (사용자 2026-12-03 '날아다니는 곤충은 날게 해야 해'): 사진 속 두 마리를 지운 사진(--곤충 2)과 함께 씀
+    #    놋쇠 공 몸통 + 앞 뾰족 침 + 빛나는 호박색 눈 + 꼬리 침 + 박쥐 날개 같은 구리 날개 두 쌍(살대 + 반투명 막), 날갯짓하며 숲 사이를 빙글빙글
+    BUGS = []
+    def wing_mesh(name, span, nsp, sweep):
+        """날개(왼쪽, +Y 로 뻗음): 뿌리에서 살대 nsp 개가 부채꼴로, 살대 끝 사이 뒷전은 안으로 오목(박쥐 날개)"""
+        tips = []
+        for k in range(nsp):
+            a = math.radians(sweep[0] + (sweep[1] - sweep[0]) * k / (nsp - 1)); L_ = span * (1.0 - 0.35 * (k / (nsp - 1)) ** 1.5)
+            tips.append(V((L_ * math.sin(a), L_ * math.cos(a), 0)))
+        vs = [V((0, 0, 0))]; fs = []; uv = [(0, 0)]
+        for k in range(nsp):
+            vs.append(tips[k]); uv.append((k / (nsp - 1), 1))
+            if k < nsp - 1:
+                mid = (tips[k] + tips[k + 1]) * 0.5 * 0.78; vs.append(mid); uv.append(((k + 0.5) / (nsp - 1), 0.78))   # 오목한 뒷전
+        n = len(vs)
+        for i in range(1, n - 1): fs.append((0, i, i + 1))
+        me = bpy.data.meshes.new(name); me.from_pydata([tuple(v) for v in vs], [], fs); me.update(); ul = me.uv_layers.new(name="UV")
+        for p in me.polygons:
+            for li in p.loop_indices: ul.data[li].uv = uv[me.loops[li].vertex_index]
+        return me, tips
+    m_mem = bpy.data.materials.new("곤충날개막"); m_mem.use_nodes = True; nt = m_mem.node_tree; bw = nt.nodes["Principled BSDF"]; Lw = nt.links.new
+    bw.inputs["Base Color"].default_value = (0.75, 0.42, 0.16, 1); bw.inputs["Metallic"].default_value = 0.35; bw.inputs["Roughness"].default_value = 0.35
+    bw.inputs["Transmission Weight"].default_value = 0.55; bw.inputs["Alpha"].default_value = 0.85
+    tcw = N_(nt, "ShaderNodeTexCoord"); vow = N_(nt, "ShaderNodeTexVoronoi"); vow.feature = "DISTANCE_TO_EDGE"; vow.inputs["Scale"].default_value = 9.0; Lw(tcw.outputs["UV"], vow.inputs["Vector"])   # 날개 막의 잔 맥(그물 무늬)
+    vmw = N_(nt, "ShaderNodeMapRange"); vmw.inputs["From Min"].default_value = 0.03; vmw.inputs["From Max"].default_value = 0.0; Lw(vow.outputs["Distance"], vmw.inputs["Value"])
+    cmw = N_(nt, "ShaderNodeMix"); cmw.data_type = "RGBA"; Lw(vmw.outputs["Result"], cmw.inputs["Factor"]); cmw.inputs[6].default_value = (0.75, 0.42, 0.16, 1); cmw.inputs[7].default_value = (0.25, 0.12, 0.04, 1)
+    Lw(cmw.outputs[2], bw.inputs["Base Color"])
+    am = N_(nt, "ShaderNodeMath"); am.operation = "MAXIMUM"; am.inputs[1].default_value = 0.6; Lw(vmw.outputs["Result"], am.inputs[0]); Lw(am.outputs[0], bw.inputs["Alpha"])
+    m_eye = plain("곤충눈", (1.0, 0.55, 0.1), 0.2, emit=8.0, ecol=(1.0, 0.5, 0.08))
+    def mech_bug(name, size):
+        root = bpy.data.objects.new(name, None); sc.collection.objects.link(root)
+        def part(o_, mat):
+            o_.data.materials.append(mat); o_.parent = root; bpy.ops.object.shade_smooth(); return o_
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, radius=0.12); b_ = part(bpy.context.object, m_brass); b_.scale = (1.35, 1.0, 0.95)   # 몸통 (앞 = +X)
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.118, minor_radius=0.012); r_ = part(bpy.context.object, m_copper[1]); r_.rotation_euler = (0, math.pi / 2, 0); r_.scale = (1, 0.98, 0.93)  # 몸통 띠
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=10, radius=0.065, location=(0.17, 0, 0.03)); part(bpy.context.object, m_copper[0])                 # 머리
+        for sy in (-1, 1):
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=8, radius=0.022, location=(0.205, sy * 0.035, 0.05)); part(bpy.context.object, m_eye)        # 빛나는 눈
+        bpy.ops.mesh.primitive_cone_add(vertices=16, radius1=0.025, depth=0.28, location=(0.36, 0, 0.02)); c_ = part(bpy.context.object, m_brass); c_.rotation_euler = (0, math.pi / 2, 0)   # 앞 침
+        bpy.ops.mesh.primitive_cone_add(vertices=16, radius1=0.05, depth=0.42, location=(-0.33, 0, 0.0)); t_ = part(bpy.context.object, m_copper[2]); t_.rotation_euler = (0, -math.pi / 2, 0)   # 꼬리
+        for k in range(3):                                                # 꼬리 마디 고리
+            bpy.ops.mesh.primitive_torus_add(major_radius=0.042 - k * 0.01, minor_radius=0.008, location=(-0.17 - k * 0.07, 0, 0)); g_ = part(bpy.context.object, m_brass); g_.rotation_euler = (0, math.pi / 2, 0)
+        for k, sy in ((0, -1), (1, 1), (2, -1), (3, 1)):                  # 다리 (몸 아래로 접힘)
+            bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=0.006, depth=0.14, location=(0.04 - (k // 2) * 0.08, sy * 0.05, -0.12)); l_ = part(bpy.context.object, m_dark); l_.rotation_euler = (sy * 0.5, 0.6, 0)
+        wings = []
+        for (sx, span, sweep, nsp) in ((0.04, 0.48, (-25, 55), 5), (-0.08, 0.34, (-55, 20), 4)):   # 앞날개(크게)·뒷날개
+            for side in (1, -1):
+                me, tips = wing_mesh(f"{name}날개", span, nsp, sweep); me.materials.append(m_mem); w_ = obj(f"{name}날개", me); w_.parent = root
+                w_.location = (sx, side * 0.06, 0.06); w_.scale = (1, side, 1)
+                for tp in tips:                                           # 살대 (뿌리 → 끝, 놋쇠 막대)
+                    bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=0.006, depth=tp.length, location=tp * 0.5); sp_ = bpy.context.object
+                    sp_.rotation_euler = V((0, 0, 1)).rotation_difference(tp.normalized()).to_euler(); sp_.data.materials.append(m_copper[1]); sp_.parent = w_
+                wings.append((w_, side, sx > 0))
+        root.scale = (size,) * 3
+        return root, wings
+    if opt("--곤충", "0") != "0":
+        fw_ = math.tan(math.radians(float(opt("--사진화각", "62"))) / 2); fh_ = fw_ * 1080 / 1920; P0_, F_ = ctx["P0"], ctx["fwd"]
+        UP_ = V((1, 0, 0)).cross(F_)
+        for k, (u, v, D, sz, per, amp) in enumerate(((715 / 1920, 485 / 1080, 8.0, 1.9, 9.0, (1.3, 1.0, 0.35)), (1215 / 1920, 455 / 1080, 7.0, 2.1, 11.0, (1.1, 1.2, 0.4)))):   # 사진 속 자리(화소)
+            d_ = (F_ + V((1, 0, 0)) * ((2 * u - 1) * fw_) + UP_ * ((1 - 2 * v) * fh_)).normalized()
+            h_ = ctx["bvh"].ray_cast(P0_, d_)
+            if h_[0] is not None: D = min(D, (h_[0] - P0_).length * 0.8)    # 사진 속 나무·톱니보다 앞에
+            c_ = P0_ + d_ * D; root, wings = mech_bug(f"기계곤충{k}", sz)
+            BUGS.append((root, wings, c_, per, V(amp), k * 2.1))
+        print(f"  기계 곤충 {len(BUGS)}마리 (날갯짓하며 날아다님)")
+    def fly(t):
+        for root, wings, c_, per, amp, ph in BUGS:
+            w = 2 * math.pi / per; a = w * t + ph
+            def pos(a_): return c_ + V((amp.x * math.sin(a_), amp.y * math.sin(2 * a_) * 0.5, amp.z * math.sin(3 * a_ + 0.7)))   # 8자 비행
+            p = pos(a); dp = pos(a + 0.05) - pos(a - 0.05); dpp = pos(a + 0.05) - 2 * p + pos(a - 0.05)
+            yaw = math.atan2(dp.y, dp.x); pitch = -math.atan2(dp.z, math.hypot(dp.x, dp.y)) * 0.7
+            turn = (dp.x * dpp.y - dp.y * dpp.x) / max(dp.length ** 3, 1e-6); roll = max(-0.6, min(0.6, -turn * 0.25))
+            root.location = p + V((0, 0, 0.04 * math.sin(t * 2 * math.pi * 3.0)))   # 날갯짓에 몸이 살짝 오르내림
+            root.rotation_euler = (roll, pitch, yaw)
+            for w_, side, front in wings:
+                fl = math.sin(2 * math.pi * float(opt("--날갯짓", "3.0")) * t + (0 if front else 1.2) + ph)
+                w_.rotation_euler = (side * (0.15 + 0.6 * fl), 0, 0)      # 몸 축(X)을 중심으로 위아래로 침
+    fly(float(opt("--시각", "0.6")))
+
     # ── 빛: 사진처럼 오른쪽 위 뒤에서 따뜻한 햇살, 왼쪽 앞에서 푸르스름한 숲빛 ─────
     sun = bpy.data.objects.new("햇살", bpy.data.lights.new("햇살", "SUN")); sun.data.energy = float(opt("--햇살", "3.5")); sun.data.color = (1.0, 0.86, 0.62); sun.data.angle = math.radians(3)
     sun.rotation_euler = (V((0, 0, 0)) - V((2.5, 6.0, 7.0))).to_track_quat("-Z", "Y").to_euler(); sc.collection.objects.link(sun)
@@ -370,4 +449,5 @@ def build(ctx):
     def update(t):
         for mp in STEAM: mp.inputs["Location"].default_value = (0.0, 0.0, -t * 0.45)   # 증기 무늬가 위로 흘러 피어오름
         for d_, p0, ph, sp in DUST: d_.location = p0 + V((0.05 * math.sin(t * sp + ph), 0.04 * math.cos(t * sp * 0.8 + ph), 0.06 * math.sin(t * sp * 0.6 + ph * 2)))
+        fly(t)
     return update
