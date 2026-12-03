@@ -892,8 +892,9 @@ if SIT:
             o.location = mathutils.Matrix.Rotation(BA, 3, "Z") @ o.location; o.rotation_euler.z += BA
     if opt("--의자", "벤치") == "카페":                                      # 카페 의자 (사용자 2026-12-03 '배경에 있는 테이블을 사용' — 사진 테라스 탁자 옆): 둥근 나무 앉는 판 + 가는 검은 쇠다리 + 둥근 등받이 (벤치 대신)
         for o in [o for o in sc.objects if o.name.startswith("벤치")]: bpy.data.objects.remove(o, do_unlink=True)
-        ccx, ccy = 0.0, (y0 + y1) / 2; RS = 0.21; LH = SEAT - FLOOR - 0.03
-        bpy.ops.mesh.primitive_cylinder_add(vertices=40, radius=RS, depth=0.03, location=(ccx, ccy, SEAT - 0.015)); o = bpy.context.object; o.name = "의자판"; o.data.materials.append(bw)
+        ccy = (W("UpperLeg.L").y + W("UpperLeg.R").y) / 2 + 0.03; ccx = 0.0; RS = 0.22   # 엉덩이 바로 밑 (허벅지 가운데에 두니 의자 판이 허벅지 앞으로 보여 떠 앉은 듯했음)
+        SEAT = HIPZ - float(opt("--카페엉덩이", "0.07")); LH = SEAT - FLOOR - 0.03
+        bpy.ops.mesh.primitive_cylinder_add(vertices=40, radius=RS, depth=0.03, location=(ccx, ccy, SEAT - 0.015)); o = bpy.context.object; o.name = "의자판"; o.data.materials.append(mat("카페의자나무", (0.10, 0.06, 0.035), rough=0.55))
         bpy.ops.object.modifier_add(type="BEVEL"); o.modifiers[-1].width = 0.008; o.modifiers[-1].segments = 2
         for k in range(4):                                                  # 다리 4개 (바깥으로 살짝 벌어짐)
             a_ = math.radians(45 + 90 * k); tx_, ty_ = math.cos(a_), math.sin(a_)
