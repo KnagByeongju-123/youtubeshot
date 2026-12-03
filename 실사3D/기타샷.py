@@ -200,7 +200,8 @@ for o in objs:
 OUTFITS = {"3": ((226, 212, 184), "트위드"), "5": ((172, 128, 84), "울"),       # 5 = 카멜 베이지 (사용자 2026-11-29)
            "6": ((112, 36, 44), "울"), "7": ((188, 140, 48), "울"), "8": ((168, 78, 42), "울"), "9": ((98, 98, 58), "울"), "10": ((96, 62, 42), "울"),
            "11": ((40, 38, 42), "울"), "12": ((84, 84, 88), "울"),
-           "13": ((34, 92, 70), "울")}   # 13 에메랄드 그린 (사용자 2026-12-01: 1번 차콜그레이 울 = 12, 4번 에메랄드 그린 = 13)   # 경건한 검은 계열 (사용자 2026-12-01 '성당 연주, 옷은 검은 계열'): 11 검정 · 12 차콜   # 가을 색 (사용자 2026-11-29): 6 버건디 · 7 머스터드 · 8 테라코타 · 9 올리브 카키 · 10 초콜릿 브라운
+           "13": ((34, 92, 70), "울"),
+           "14": ((122, 70, 38), "울"), "15": ((86, 26, 30), "울"), "16": ((44, 96, 88), "울")}   # 스팀펑크 (사용자 2026-12-03 스팀펑크 숲 합주): 14 구릿빛 갈색 · 15 짙은 와인(옥스블러드) · 16 녹청(구리 녹빛)   # 13 에메랄드 그린 (사용자 2026-12-01: 1번 차콜그레이 울 = 12, 4번 에메랄드 그린 = 13)   # 경건한 검은 계열 (사용자 2026-12-01 '성당 연주, 옷은 검은 계열'): 11 검정 · 12 차콜   # 가을 색 (사용자 2026-11-29): 6 버건디 · 7 머스터드 · 8 테라코타 · 9 올리브 카키 · 10 초콜릿 브라운
 if opt("--의상", "0") in OUTFITS:
     import numpy as np
     col, kind = OUTFITS[opt("--의상", "0")]; done_ = set()
@@ -625,6 +626,18 @@ if GCOL in ("와인", "와인버스트"):                                       
         b_.inputs["Coat Weight"].default_value = float(opt("--기타광택", "0.25")); b_.inputs["Coat Roughness"].default_value = 0.25; b_.inputs["Roughness"].default_value = 0.45
 elif GCOL in ("코아", "코아나무"):                                       # 꿀빛 금색 원목, 진한 나뭇결 + 광택
     M_TOP = mat("코아앞판", (0.42, 0.2, 0.05), 0.3, coat=0.9, wood=((0.2, 0.08, 0.02), 18.0)); M_SIDE = mat("코아옆판", (0.24, 0.1, 0.03), 0.3, coat=0.9, wood=((0.1, 0.04, 0.012), 14.0))
+elif GCOL == "스팀펑크":                                                 # 스팀펑크 (사용자 2026-12-03): 짙은 호두나무 버스트(가운데 꿀빛 → 가장자리 거의 검정) + 놋쇠 픽가드·줄감개
+    M_TOP = mat("호두앞판", (0.2, 0.09, 0.03), 0.32, coat=0.7, wood=((0.07, 0.03, 0.01), 20.0)); nt = M_TOP.node_tree; b_ = nt.nodes["Principled BSDF"]
+    tc = nt.nodes.new("ShaderNodeTexCoord"); mp = nt.nodes.new("ShaderNodeMapping"); mp.inputs["Location"].default_value = (-0.03, 0, 0); mp.inputs["Scale"].default_value = (1 / 0.27, 1 / 0.205, 1)
+    gr = nt.nodes.new("ShaderNodeTexGradient"); gr.gradient_type = "SPHERICAL"; cr = nt.nodes.new("ShaderNodeValToRGB"); el = cr.color_ramp.elements
+    el[0].position = 0.0; el[0].color = (0.012, 0.005, 0.002, 1); el[1].position = 0.6; el[1].color = (0.32, 0.15, 0.045, 1); e2 = el.new(0.22); e2.color = (0.07, 0.025, 0.008, 1)
+    mx = nt.nodes.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.blend_type = "MULTIPLY"; mx.inputs["Factor"].default_value = 1.0
+    lk_ = [l_ for l_ in nt.links if l_.to_socket == b_.inputs["Base Color"]]; wood_ = lk_[0].from_socket if lk_ else None
+    nt.links.new(tc.outputs["Object"], mp.inputs["Vector"]); nt.links.new(mp.outputs["Vector"], gr.inputs["Vector"]); nt.links.new(gr.outputs["Fac"], cr.inputs["Fac"])
+    if wood_ is not None:                                                # 나뭇결을 버스트 색 위에 살짝 (결 색 ÷ 바탕 색 비율로)
+        nt.links.new(cr.outputs["Color"], mx.inputs[6]); nt.links.new(wood_, mx.inputs[7]); mx.inputs["Factor"].default_value = 0.35; nt.links.new(mx.outputs[2], b_.inputs["Base Color"])
+    else: nt.links.new(cr.outputs["Color"], b_.inputs["Base Color"])
+    M_SIDE = mat("호두옆판", (0.03, 0.012, 0.005), 0.3, coat=0.7, wood=((0.012, 0.005, 0.002), 22.0))
 elif GCOL in ("피아노블랙", "블랙골드"):                                   # 거울처럼 반짝이는 검정
     M_TOP = mat("피아노블랙앞판", (0.006, 0.006, 0.007), 0.12, coat=1.0); M_SIDE = mat("피아노블랙옆판", (0.006, 0.006, 0.007), 0.12, coat=1.0)
     for m_ in (M_TOP, M_SIDE): m_.node_tree.nodes["Principled BSDF"].inputs["Coat Roughness"].default_value = 0.02
@@ -635,6 +648,8 @@ M_PG = mat("픽가드", (0.045, 0.008, 0.003), 0.55, coat=0.08, wood=((0.012, 0.
 M_PG.node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = 0.15
 M_FRET = mat("프렛", (0.85, 0.83, 0.80), 0.2, 1.0); M_STR = mat("쇠줄", (0.80, 0.80, 0.82), 0.25, 1.0); M_BRONZE = mat("청동줄", (0.78, 0.56, 0.30), 0.3, 1.0)
 M_GOLD = mat("금색줄감개", (0.85, 0.62, 0.28), 0.25, 1.0); M_STRAP = mat("가죽끈", (0.022, 0.011, 0.006), 0.5)
+if GCOL == "스팀펑크":                                                    # 놋쇠 픽가드(살짝 바랜 광), 갈색 가죽끈
+    M_PG = mat("놋쇠픽가드", (0.42, 0.27, 0.09), 0.42, 1.0); M_STRAP = mat("가죽끈", (0.09, 0.04, 0.016), 0.55)
 # ── 기타 (로컬: x = 꼬리→머리, y = 위쪽 가장자리 방향, z = 앞판 쪽, 몸통 가운데 원점, 깊이 10cm) ──
 G = bpy.data.objects.new("기타", None); sc.collection.objects.link(G)
 parts = []
@@ -1030,6 +1045,9 @@ if ACC:
     A = bpy.data.objects.new("아코디언", None); sc.collection.objects.link(A); APARTS = []
     M_CEL = mat("빨강셀룰로이드", (0.42, 0.012, 0.014), 0.22, coat=0.9); M_BEL = mat("바람통", (0.36, 0.01, 0.014), 0.55)
     M_BELK = mat("바람통모서리", (0.02, 0.02, 0.022), 0.35, 0.6); M_GRL = mat("그릴", (0.75, 0.74, 0.72), 0.3, 1.0)
+    if opt("--아코디언색", "빨강") == "스팀펑크":                        # 스팀펑크 (사용자 2026-12-03): 짙은 갈색 셀룰로이드(거북등 결) · 옥스블러드 가죽 바람통 · 놋쇠 철망·모서리
+        M_CEL = mat("갈색셀룰로이드", (0.06, 0.022, 0.008), 0.22, coat=0.9, wood=((0.025, 0.008, 0.003), 9.0)); M_BEL = mat("바람통", (0.11, 0.025, 0.018), 0.6)
+        M_BELK = mat("바람통모서리", (0.66, 0.46, 0.2), 0.3, 1.0); M_GRL = mat("그릴", (0.7, 0.5, 0.22), 0.3, 1.0)
     M_WK = mat("흰건반", (0.86, 0.84, 0.79), 0.25, coat=0.4); M_BK = mat("검은건반", (0.012, 0.011, 0.012), 0.3, coat=0.4)
     M_BTN = mat("베이스단추", (0.85, 0.83, 0.78), 0.3, coat=0.3); M_ABLK = mat("검은테", (0.015, 0.012, 0.012), 0.4)
     def alink(o, m=None, par=None):
@@ -2156,6 +2174,9 @@ for shot in SHOTS:
         C_ = PHOTO["CAM"]; cam.data.lens = C_["lens"] * (1.5 if shot == "사진가까이" else 1.0)
         cam.location = C_["loc"] + {"사진정면": V((0, 0, 0)), "사진가까이": V((0.6, 1.6, 0.0)), "사진다가감": C_["fwd"] * float(opt("--다가감", "0.9")) + V((0, 0, 0.05)), "사진옆": V((0.45, 0.5, -0.1))}[shot]
         tgt = cam.location + C_["fwd"] * 5 + (V((-0.7, 0, 0.0)) if shot == "사진가까이" else V((0, 0, 0)))
+    elif shot == "사진줌" and PHOTO is not None:                     # 사진 카메라 자리에서 렌즈만 당겨 무대 가운데(두 사람 사이, --인물옆 으로 옮긴 만큼 따라감)를 봄 — 두 사람을 따로 찍어 합칠 때 둘 다 같은 화면
+        C_ = PHOTO["CAM"]; cam.data.lens = C_["lens"] * float(opt("--줌배", "2.3")); cam.location = V(C_["loc"])
+        tgt = C_.get("shift", V((0, 0, 0))) + V((0, 0, float(opt("--줌높이", "1.0"))))
     elif shot in ("매크로", "매크로이슬") and PHOTO is not None and "hero" in PHOTO["CAM"]:
         # 매크로 촬영 (사용자 2026-12-02 '매크로 촬영도 되게'): 주인공 버섯과 이슬에 초점, 뒤 인물·반딧불은 둥글게 흐림
         hp_ = PHOTO["CAM"]["hero"]; dr_ = (V((0, 0, hp_.z)) - hp_); dr_.z = 0; dr_ = dr_.normalized(); sd_ = V((dr_.y, -dr_.x, 0))   # 버섯 → 인물 방향, 옆 방향

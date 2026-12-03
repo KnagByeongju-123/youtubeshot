@@ -438,6 +438,63 @@ def build(ctx):
                 w_.rotation_euler = (side * (0.15 + 0.6 * fl), 0, 0)      # 몸 축(X)을 중심으로 위아래로 침
     fly(float(opt("--시각", "0.6")))
 
+    # ── 빛줄기(빛갈림): 오른쪽 위 뒤 햇살 방향으로 공중에 걸린 옅은 빛기둥 — 연주곡 세기에 따라 밝아졌다 흐려지고 천천히 흔들림 ─────
+    #   (사용자 2026-12-03 '배경의 빛갈림도 연주곡에 따라 서서히 움직이는 것으로', 광고 영상 → 은은하게)
+    #   빛기둥 = 길쭉한 원기둥 속 '빛나는 안개'(부피 발광, 계산이 가벼움) + 흐르는 먼지 결, 양 끝은 옅게 사라짐
+    import json as _js
+    MUS = _js.load(open(opt("--빛박자", ""), encoding="utf-8")) if opt("--빛박자", "") else None
+    ENV = MUS.get("세기", []) if MUS else []; EDT = MUS.get("세기간격", 0.1) if MUS else 0.1
+    SECS = [c["시작초"] for c in MUS.get("구간", [])][1:] if MUS else []; BARS_ = (MUS["박초"] * MUS["박자"]) if MUS else 2.0
+    SUNDIR = V((-0.6, -0.12, -0.8)).normalized()                         # 사진처럼 오른쪽 위에서 왼쪽 아래로 (뒤에서 카메라 쪽으로 향하면 빛기둥이 터널·고리처럼 보였음)
+    RAYS = []
+    def ray_mat(name):
+        """겉면만 쓰는 빛기둥: 가운데(정면으로 보이는 면)는 밝고 둘레로 갈수록 투명 — 부피 안개는 기타샷 렌더에서 고리 무늬(계단)로 보였음"""
+        m_ = bpy.data.materials.new(name); m_.use_nodes = True; nt = m_.node_tree; nt.nodes.clear(); L = nt.links.new
+        out = N_(nt, "ShaderNodeOutputMaterial"); em = N_(nt, "ShaderNodeEmission"); em.inputs["Color"].default_value = (1.0, 0.82, 0.52, 1)
+        tr = N_(nt, "ShaderNodeBsdfTransparent"); ad = N_(nt, "ShaderNodeAddShader")
+        tc = N_(nt, "ShaderNodeTexCoord"); sp_ = N_(nt, "ShaderNodeSeparateXYZ"); L(tc.outputs["Generated"], sp_.inputs[0])
+        e1 = N_(nt, "ShaderNodeMapRange"); e1.inputs["From Min"].default_value = 0.0; e1.inputs["From Max"].default_value = 0.4; L(sp_.outputs["Z"], e1.inputs["Value"])    # 아래 끝 옅게
+        e2 = N_(nt, "ShaderNodeMapRange"); e2.inputs["From Min"].default_value = 1.0; e2.inputs["From Max"].default_value = 0.65; L(sp_.outputs["Z"], e2.inputs["Value"])   # 위 끝 옅게
+        lw = N_(nt, "ShaderNodeLayerWeight"); lw.inputs["Blend"].default_value = 0.5
+        fc = N_(nt, "ShaderNodeMath"); fc.operation = "SUBTRACT"; fc.inputs[0].default_value = 1.0; L(lw.outputs["Facing"], fc.inputs[1])
+        pw = N_(nt, "ShaderNodeMath"); pw.operation = "POWER"; pw.inputs[1].default_value = 2.5; L(fc.outputs[0], pw.inputs[0])                                        # 둘레 부드럽게
+        mp = N_(nt, "ShaderNodeMapping"); L(tc.outputs["Object"], mp.inputs["Vector"]); mp.inputs["Scale"].default_value = (1.0, 1.0, 0.35)
+        nz = N_(nt, "ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 2.0; nz.inputs["Detail"].default_value = 3; L(mp.outputs["Vector"], nz.inputs["Vector"])
+        e4 = N_(nt, "ShaderNodeMapRange"); e4.inputs["From Min"].default_value = 0.3; e4.inputs["From Max"].default_value = 0.7; e4.inputs["To Min"].default_value = 0.4; L(nz.outputs["Fac"], e4.inputs["Value"])
+        m1 = N_(nt, "ShaderNodeMath"); m1.operation = "MULTIPLY"; L(e1.outputs["Result"], m1.inputs[0]); L(e2.outputs["Result"], m1.inputs[1])
+        m2 = N_(nt, "ShaderNodeMath"); m2.operation = "MULTIPLY"; L(m1.outputs[0], m2.inputs[0]); L(pw.outputs[0], m2.inputs[1])
+        m3 = N_(nt, "ShaderNodeMath"); m3.operation = "MULTIPLY"; L(m2.outputs[0], m3.inputs[0]); L(e4.outputs["Result"], m3.inputs[1])
+        st = N_(nt, "ShaderNodeValue"); st.outputs[0].default_value = 1.0
+        m4 = N_(nt, "ShaderNodeMath"); m4.operation = "MULTIPLY"; L(m3.outputs[0], m4.inputs[0]); L(st.outputs[0], m4.inputs[1])
+        L(m4.outputs[0], em.inputs["Strength"]); L(tr.outputs[0], ad.inputs[0]); L(em.outputs[0], ad.inputs[1]); L(ad.outputs[0], out.inputs["Surface"])
+        return m_, st, mp
+    NR = int(opt("--빛줄기", "5")); RB = float(opt("--빛줄기세기", "0.6"))
+    for k in range(NR):
+        u = (k + 0.5) / NR; x0 = -2.6 + 5.4 * u + float(rng.uniform(-0.3, 0.3)); y0 = Y(float(rng.uniform(0.0, 1.8))); z0 = gz + float(rng.uniform(1.2, 2.4))   # 빛기둥이 지나는 한 점(인물 둘레·뒤쪽 공중)
+        ln_ = float(rng.uniform(5.0, 7.0)); rad = float(rng.uniform(0.25, 0.55))
+        bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=rad, depth=ln_, end_fill_type="NOTHING", location=(0, 0, 0)); c_ = bpy.context.object; c_.name = "빛줄기"
+        rm, st, mp = ray_mat(f"빛줄기{k}"); c_.data.materials.append(rm); c_.visible_shadow = False; c_.visible_diffuse = False; c_.visible_glossy = False; c_.visible_transmission = False
+        for p_ in c_.data.polygons: p_.use_smooth = True
+        c_.rotation_mode = "QUATERNION"; q0 = (-SUNDIR).to_track_quat("Z", "Y"); c_.rotation_quaternion = q0
+        piv = V((x0, y0, z0)) - SUNDIR * (ln_ * 0.5); c_.location = piv + SUNDIR * (ln_ * 0.5)   # piv = 빛이 들어오는 위 끝(흔들림 축)
+        RAYS.append((c_, st, mp, piv, ln_, q0, float(rng.uniform(0, 6.3)), float(rng.uniform(0.7, 1.3))))
+    def env_at(t):
+        if not ENV: return 0.5
+        i = t / EDT; i0 = int(max(0, min(len(ENV) - 1, math.floor(i)))); i1 = min(len(ENV) - 1, i0 + 1); f_ = i - math.floor(i)
+        return ENV[i0] * (1 - f_) + ENV[i1] * f_
+    def rays(t):
+        e = env_at(t); sw = 0.0
+        for s0 in SECS:                                                  # 구간이 바뀔 때 빛이 살짝 부풀었다 가라앉음 (2초)
+            d_ = t - s0 + 0.4
+            if 0 < d_ < 2.5: sw = max(sw, math.sin(math.pi * d_ / 2.5))
+        per = BARS_ * 8                                                   # 여덟 마디마다 한 번 천천히 흔들림
+        for c_, st, mp, piv, ln_, q0, ph, sp in RAYS:
+            st.outputs[0].default_value = RB * (0.45 + 0.75 * e + 0.45 * sw) * (0.8 + 0.2 * math.sin(2 * math.pi * t / (per * sp) + ph))
+            ang = math.radians(2.2) * math.sin(2 * math.pi * t / (per * sp) + ph); ax = V((0.3, -0.2, 1.0)).normalized()
+            q = M.Rotation(ang, 4, ax).to_quaternion() @ q0; c_.rotation_quaternion = q
+            c_.location = piv - (q @ V((0, 0, 1))) * (ln_ * 0.5)   # 위 끝(햇살 쪽)을 축으로 돎
+            mp.inputs["Location"].default_value = (0.0, 0.0, t * 0.12)   # 먼지 결이 빛을 따라 천천히 흐름
+        sun.data.energy = float(opt("--햇살", "3.5")) * (0.85 + 0.3 * e + 0.15 * sw)
     # ── 빛: 사진처럼 오른쪽 위 뒤에서 따뜻한 햇살, 왼쪽 앞에서 푸르스름한 숲빛 ─────
     sun = bpy.data.objects.new("햇살", bpy.data.lights.new("햇살", "SUN")); sun.data.energy = float(opt("--햇살", "3.5")); sun.data.color = (1.0, 0.86, 0.62); sun.data.angle = math.radians(3)
     sun.rotation_euler = (V((0, 0, 0)) - V((2.5, 6.0, 7.0))).to_track_quat("-Z", "Y").to_euler(); sc.collection.objects.link(sun)
@@ -451,5 +508,6 @@ def build(ctx):
     def update(t):
         for mp in STEAM: mp.inputs["Location"].default_value = (0.0, 0.0, -t * 0.45)   # 증기 무늬가 위로 흘러 피어오름
         for d_, p0, ph, sp in DUST: d_.location = p0 + V((0.05 * math.sin(t * sp + ph), 0.04 * math.cos(t * sp * 0.8 + ph), 0.06 * math.sin(t * sp * 0.6 + ph * 2)))
-        fly(t)
+        fly(t); rays(t)
+    rays(float(opt("--시각", "0.6")))
     return update

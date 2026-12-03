@@ -179,6 +179,8 @@ if codef:
     secs = [];
     for bi, (ch, who, si) in enumerate(BARS):
         if not secs or secs[-1]["구간"] != si: secs.append({"구간": si, "시작초": round(1.0 + bi * BAR, 3), "가락": who})
-    json.dump({"곡": SONG, "빠르기": BPM, "박초": BT, "박자": BEATS, "길이초": round(DUR, 3), "아르페지오_초당": round(2 / BT, 2), "코드": codes, "구간": secs},
+    mono = (np.abs(L) + np.abs(R)) * 0.5; hop = int(0.1 * SR); env = np.array([np.sqrt(np.mean(mono[i:i + hop] ** 2)) for i in range(0, N - hop, hop)])
+    k_ = np.ones(10) / 10; env = np.convolve(env, k_, "same"); env = np.clip((env - np.percentile(env, 5)) / max(np.percentile(env, 98) - np.percentile(env, 5), 1e-6), 0, 1)   # 1초로 고르게 → 0~1 (빛줄기 세기용)
+    json.dump({"세기간격": 0.1, "세기": [round(float(v), 3) for v in env], "곡": SONG, "빠르기": BPM, "박초": BT, "박자": BEATS, "길이초": round(DUR, 3), "아르페지오_초당": round(2 / BT, 2), "코드": codes, "구간": secs},
               open(codef, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 print(f"→ {out}  {DUR:.1f}초, {BPM} BPM {BEATS}/4, {NB}마디" + (f", 코드표 {codef}" if codef else ""))
