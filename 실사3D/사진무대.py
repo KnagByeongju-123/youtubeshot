@@ -328,7 +328,7 @@ def build(sc, opt):
             bpy.ops.mesh.primitive_plane_add(size=2.0, location=(cx, cy, z2 + 0.004)); sp2 = bpy.context.object; sp2.name = "발밑그림자"; sp2.scale = (scx, scy, 1); sp2.rotation_euler.z = rot
             sp2["그늘"] = k; sp2.data.materials.append(sm_); sp2.visible_shadow = False; sp2.visible_diffuse = False; sp2.visible_glossy = False
         one(xx, yy + 0.02, sx, sy, 0.0, 1.0)
-        if cast and float(opt("--긴그림자", "0.55")) > 0:                 # 주 조명이 앞 왼쪽 위(렘브란트)라 그림자는 뒤 오른쪽으로
+        if cast and float(opt("--긴그림자", "0" if opt("--소품", "숲") == "비골목" else "0.55")) > 0:                 # 주 조명이 앞 왼쪽 위(렘브란트)라 그림자는 뒤 오른쪽으로
             L_ = float(opt("--그림자길이", "0.9")); an_ = math.radians(float(opt("--그림자방향", "45")))
             one(xx + math.sin(an_) * L_ * 0.5, yy + math.cos(an_) * L_ * 0.5, 0.22, L_ * 0.55, -an_, float(opt("--긴그림자", "0.55")))
     DXP = float(opt("--인물옆", "0"))                                     # 두 사람을 따로 찍어 합칠 때(사용자 2026-12-03 아나운서1 기타·4 아코디언): 인물은 그대로 두고 무대·소품·빛·카메라를 통째로 옆으로
@@ -358,5 +358,42 @@ def build(sc, opt):
         CAM["shift"] = sh; bpy.context.view_layer.update(); print(f"  사진 무대: 인물이 무대 x {DXP:+.2f}m 에 서게 무대를 옮김 (땅 높이 차 {dz:+.2f}m)")
     if DXP == 0 and opt("--발그림자", "0") != "0":                       # 한 사람(또는 두 사람 합칠 때 가운데 사람): 그 사람 발밑에도 그림자 (앉으면 의자까지 덮게 크게)
         foot_shadow(0.0, 0.0, gz, *(float(v_) for v_ in opt("--발그림자", "0.42,0.3").split(",")))
+    # 진짜 그림자 (사용자 2026-12-03 '배경과 어울리는 주인공들 그림자가 없는 것 같아'): 사진 판은 스스로 빛나기만 해서 그림자를 못 받음 →
+    #   해빛을 마주 보는 면(땅·인물 뒤 벽)의 밝기 SG 만큼을 '빛을 받는 면'으로 바꾸고, 그 몫을 정확히 채우는 해빛 하나(땅에만 닿음)를 둠 → 가려지지 않은 곳은 사진 그대로,
+    #   인물·의자·기타가 가린 곳만 SG 만큼 어두워짐. 다른 빛(카페 창·가로등·렘브란트)은 땅에 닿지 않게 (사진 밝기가 바뀌지 않게)
+    SG = float(opt("--실그림자", "0.6" if opt("--소품", "숲") == "비골목" else "0"))
+    if SG > 0:
+        el_ = math.radians(float(opt("--실그림자높이", "35"))); az_ = math.radians(float(opt("--실그림자방향", "192")))   # 방향 0 = 빛이 바로 앞(카메라 쪽)에서, + = 왼쪽으로 돎, 180 = 뒤에서
+        #   기본 192 = 뒤 오른쪽 카페 창에서 → 그림자가 젖은 돌길 위로 카메라 쪽(앞)으로 길게 (앞에서 비추면 그림자가 사람 몸 뒤에 숨어 안 보였음). 두 사람을 반씩 합칠 때도 그림자가 제 쪽에 남음
+        sun_ = bpy.data.objects.new("실그림자해", bpy.data.lights.new("실그림자해", "SUN")); sc.collection.objects.link(sun_)
+        sun_.data.energy = math.pi / math.sin(el_); sun_.data.angle = math.radians(float(opt("--실그림자부드럽게", "7")))
+        from_ = V((-math.sin(az_) * math.cos(el_), -math.cos(az_) * math.cos(el_), math.sin(el_)))   # 빛이 오는 쪽
+        sun_.rotation_euler = (-from_).to_track_quat("-Z", "Y").to_euler()
+        rc_ = bpy.data.collections.new("실그림자받는땅")
+        _done_m = set()
+        for o_ in [ob] + LAYOBS + [bk]:                                   # 뒤판(같은 사진 재질)도 해빛을 받아야 밝기가 그대로
+            rc_.objects.link(o_); mt_ = o_.active_material
+            if mt_.name in _done_m: continue
+            _done_m.add(mt_.name); nt = mt_.node_tree; N_ = nt.nodes.new; Lk = nt.links.new
+            em_ = next(n for n in nt.nodes if n.type == "EMISSION"); tx_ = next(n for n in nt.nodes if n.type == "TEX_IMAGE"); B_ = em_.inputs["Strength"].default_value
+            out_ = em_.outputs[0].links[0].to_socket
+            gm_ = N_("ShaderNodeNewGeometry"); dt_ = N_("ShaderNodeVectorMath"); dt_.operation = "DOT_PRODUCT"; dt_.inputs[1].default_value = from_; Lk(gm_.outputs["Normal"], dt_.inputs[0])   # 빛을 마주 보는 정도(cos) — 땅뿐 아니라 인물 뒤 벽·창에도 그림자
+            mr_ = N_("ShaderNodeMapRange"); mr_.inputs["From Min"].default_value = 0.15; mr_.inputs["From Max"].default_value = 0.4; mr_.inputs["To Max"].default_value = SG; Lk(dt_.outputs["Value"], mr_.inputs["Value"])   # 빛을 등진 면은 그대로
+            k1 = N_("ShaderNodeMath"); k1.operation = "MULTIPLY_ADD"; k1.inputs[1].default_value = -B_; k1.inputs[2].default_value = B_; Lk(mr_.outputs["Result"], k1.inputs[0]); Lk(k1.outputs[0], em_.inputs["Strength"])   # 빛나는 몫 B(1-f)
+            cl_ = N_("ShaderNodeMath"); cl_.operation = "MAXIMUM"; cl_.inputs[1].default_value = 0.15; Lk(dt_.outputs["Value"], cl_.inputs[0])
+            dv_ = N_("ShaderNodeMath"); dv_.operation = "DIVIDE"; dv_.inputs[0].default_value = math.sin(el_) * B_; Lk(cl_.outputs[0], dv_.inputs[1])   # 기울어 빛을 덜 받는 면은 그만큼 키워 사진 밝기와 똑같이
+            k2 = N_("ShaderNodeMath"); k2.operation = "MULTIPLY"; Lk(dv_.outputs[0], k2.inputs[1]); Lk(mr_.outputs["Result"], k2.inputs[0])
+            cm_ = N_("ShaderNodeMix"); cm_.data_type = "RGBA"; cm_.blend_type = "MULTIPLY"; cm_.inputs["Factor"].default_value = 1.0
+            Lk(tx_.outputs["Color"], cm_.inputs[6]); Lk(k2.outputs[0], cm_.inputs[7]); df_ = N_("ShaderNodeBsdfDiffuse"); Lk(cm_.outputs[2], df_.inputs["Color"])
+            ad_ = N_("ShaderNodeAddShader"); Lk(em_.outputs[0], ad_.inputs[0]); Lk(df_.outputs[0], ad_.inputs[1]); Lk(ad_.outputs[0], out_)
+        sun_.light_linking.receiver_collection = rc_                     # 해빛은 땅에만 (인물·소품은 이 빛을 안 받음)
+        def _ground_only(*_):                                            # 찍기 직전: 다른 빛은 사진 판 말고 모든 것에만 닿게 (나중에 만든 인물·빛까지 — 사진 밝기가 바뀌지 않게)
+            inc_ = bpy.data.collections.get("실그림자땅말고") or bpy.data.collections.new("실그림자땅말고")
+            for o_ in bpy.data.objects:
+                if o_.type in ("MESH", "CURVE", "SURFACE", "META", "FONT", "CURVES", "POINTCLOUD", "VOLUME") and o_.name not in rc_.objects and o_.name not in inc_.objects: inc_.objects.link(o_)
+            for l_ in bpy.data.objects:
+                if l_.type == "LIGHT" and l_.name != sun_.name: l_.light_linking.receiver_collection = inc_
+        bpy.app.handlers.render_pre.append(_ground_only); _ground_only()
+        print(f"  진짜 그림자: 땅 밝기의 {SG:.0%} 를 해빛(높이 {math.degrees(el_):.0f}°, 방향 {math.degrees(az_):.0f}°)으로 — 인물이 가린 곳만 어두워짐")
     print(f"  사진 무대: 격자 {NX}×{NY}, 설 땅 높이 {gz:+.2f}m, 사진 카메라 {tuple(round(c, 2) for c in P0)} 렌즈 {18.0 / fw:.0f}mm, 화면 아래 끝 땅 y {YB:+.2f}")
     return gz
