@@ -1,4 +1,5 @@
-"""비 오는 밤 유럽 골목 카페 사진 무대의 진짜 3D 소품·빛 (사용자 2026-12-03 '비 오는 골목 카페' 사진 → 기타 치는 Rocketbox Female_Adult_07)
+"""(사용자 2026-12-03: 비는 내리지 않게 → 빗줄기·물결 기본 0, 켜려면 --빗줄기 700 --물결 60)
+비 오는 밤 유럽 골목 카페 사진 무대의 진짜 3D 소품·빛 (사용자 2026-12-03 '비 오는 골목 카페' 사진 → 기타 치는 Rocketbox Female_Adult_07)
   사진무대.py 가 --소품 비골목 일 때 불러 씀 (사진 = 젖은 돌길·카페·가로등·건물, 이 소품 = 카메라 앞 진짜 입체 + 인물에 비치는 빛)
   · 빗줄기: 가늘고 긴 물줄기(빛을 받아 반짝, 거의 투명), 카메라 앞~인물 뒤에 고르게, 영상에서 떨어짐(살짝 비스듬)
   · 젖은 바닥 거울: 인물 둘레 땅에 얇은 물막(반사만, 사진 돌길이 비쳐 보임) → 인물·기타가 젖은 돌길에 비침
@@ -32,7 +33,7 @@ def build(ctx):
     area("네온분홍", (-1.2, 2.6, 2.0), 160 * K, 0.6, (1.0, 0.25, 0.65), aim=(0, 0, 1.4))                  # 뒤 왼쪽 네온 윤곽
     area("네온청록", (1.3, 2.8, 2.2), 120 * K, 0.6, (0.2, 0.9, 0.85), aim=(0, 0, 1.4))                     # 뒤 오른쪽 네온 윤곽
     # ── 젖은 바닥 거울 (얇은 물막: 반사만, 비치지 않는 곳은 투명 → 사진 돌길이 그대로 보임) ──
-    if float(opt("--젖은바닥", "1")) > 0:
+    if float(opt("--젖은바닥", "0")) > 0:
         me = bpy.data.meshes.new("물막"); W_, D0, D1 = 3.2, -2.6, 2.4
         me.from_pydata([(-W_, D0, 0), (W_, D0, 0), (W_, D1, 0), (-W_, D1, 0)], [], [(0, 1, 2, 3)]); me.update()
         wo = obj("물막", me); wo.location.z = gz + 0.003; sd = wo.modifiers.new("잘게", "SUBSURF"); sd.subdivision_type = "SIMPLE"; sd.levels = sd.render_levels = 5
@@ -51,15 +52,15 @@ def build(ctx):
         if hasattr(mm, "blend_method"): mm.blend_method = "HASHED"
     # ── 빗줄기 (빛을 받아 반짝이는 거의 투명한 가는 물줄기) ──
     m_rain = bpy.data.materials.new("빗줄기"); m_rain.use_nodes = True; nt = m_rain.node_tree; nt.nodes.clear(); L = nt.links.new
-    out = N_(nt, "ShaderNodeOutputMaterial"); em = N_(nt, "ShaderNodeEmission"); em.inputs["Color"].default_value = (0.75, 0.82, 1.0, 1); em.inputs["Strength"].default_value = float(opt("--비빛", "1.2"))
+    out = N_(nt, "ShaderNodeOutputMaterial"); em = N_(nt, "ShaderNodeEmission"); em.inputs["Color"].default_value = (0.75, 0.82, 1.0, 1); em.inputs["Strength"].default_value = float(opt("--비빛", "0.45"))
     gs = N_(nt, "ShaderNodeBsdfGlass"); gs.inputs["IOR"].default_value = 1.33; gs.inputs["Roughness"].default_value = 0.0
     tr = N_(nt, "ShaderNodeBsdfTransparent"); a1 = N_(nt, "ShaderNodeAddShader"); L(em.outputs[0], a1.inputs[0]); L(gs.outputs[0], a1.inputs[1])
     mx = N_(nt, "ShaderNodeMixShader"); mx.inputs["Fac"].default_value = 0.35; L(tr.outputs[0], mx.inputs[1]); L(a1.outputs[0], mx.inputs[2]); L(mx.outputs[0], out.inputs["Surface"])
     bpy.ops.mesh.primitive_cylinder_add(vertices=5, radius=1.0, depth=1.0, location=(0, 0, -50)); rme = bpy.context.object.data; bpy.data.objects.remove(bpy.context.object); rme.materials.append(m_rain)
     TILT = V((0.12, 0.05, -1.0)).normalized(); RAIN = []; ZT = 4.2
-    for k in range(int(opt("--빗줄기", "900"))):
-        y = float(rng.uniform(P0.y + 0.7, 4.5)); x = float(rng.uniform(-1.0, 1.0)) * (0.9 + 0.55 * (y - P0.y)); z = gz + float(rng.uniform(0, ZT))
-        o_ = obj("빗줄기", rme); ln = float(rng.uniform(0.18, 0.38)); r_ = float(rng.uniform(0.0006, 0.0011))
+    for k in range(int(opt("--빗줄기", "0"))):
+        y = float(rng.uniform(P0.y + 1.6, 4.5)); x = float(rng.uniform(-1.0, 1.0)) * (0.9 + 0.55 * (y - P0.y)); z = gz + float(rng.uniform(0, ZT))
+        o_ = obj("빗줄기", rme); ln = float(rng.uniform(0.18, 0.38)); r_ = float(rng.uniform(0.00035, 0.0006))
         o_.scale = (r_, r_, ln); o_.rotation_euler = TILT.to_track_quat("-Z", "Y").to_euler(); o_.location = (x, y, z); o_.visible_shadow = False
         RAIN.append((o_, x, y, z - gz, float(rng.uniform(6.5, 8.5))))
     # ── 빗방울 물결 (땅 위에 퍼지는 고리) ──
@@ -69,7 +70,7 @@ def build(ctx):
     b_.inputs["IOR"].default_value = 1.33
     bpy.ops.mesh.primitive_torus_add(major_radius=1.0, minor_radius=0.06, major_segments=24, minor_segments=4, location=(0, 0, -50)); tme = bpy.context.object.data; bpy.data.objects.remove(bpy.context.object); tme.materials.append(m_rip)
     RIP = []
-    for k in range(int(opt("--물결", "60"))):
+    for k in range(int(opt("--물결", "0"))):
         x = float(rng.uniform(-2.2, 2.2)); y = float(rng.uniform(P0.y + 1.2, 2.0))
         if abs(x) < 0.45 and abs(y) < 0.45: continue
         o_ = obj("물결", tme); o_.location = (x, y, gz + 0.004); o_.scale = (0.001, 0.001, 0.002); o_.visible_shadow = False
