@@ -293,9 +293,9 @@ def build(ctx):
     def mound(x, y, r, mat, hair=True):
         z = ground(x, y); bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5, radius=r, location=(x, y, z - r * 0.62)); mo = bpy.context.object; mo.scale = (1.35, 1.0, 0.55)
         d1 = mo.modifiers.new("결", "DISPLACE"); d1.texture = tx_; d1.strength = r * 0.3
-        d2 = mo.modifiers.new("덩이", "DISPLACE"); d2.texture = tx2; d2.strength = r * 0.12
+        d2 = mo.modifiers.new("덩이", "DISPLACE"); d2.texture = tx2; d2.strength = r * 0.16   # 몽글몽글 덩이 (매끈한 공처럼 보이지 않게)
         bpy.ops.object.shade_smooth(); mo.data.materials.append(mat)
-        if hair: hairy(mo, int(900 * r / 0.3), 0.012)
+        if hair and opt("--이끼털", "0") != "0": hairy(mo, int(900 * r / 0.3), 0.012)   # 잔털(입자 털)은 시험에서 몇 m 짜리 초록 줄이 화면을 덮어 기본으로 끔
         return mo
     for x, y, r in ((-0.95, -2.9, 0.4), (0.9, -3.15, 0.45), (-1.9, -1.7, 0.35), (1.9, -2.1, 0.38), (0.55, -0.35, 0.22)):
         mo = mound(x, y, r, m_moss)
