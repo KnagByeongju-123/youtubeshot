@@ -31,7 +31,7 @@ def prepare(photo, opt):
         print("  사진 깊이 재는 중 (Depth Anything V2 Small) ..."); subprocess.check_call([os.path.join(root, ".sd_venv", "bin", "python"), "-I", os.path.join(_HERE, "사진깊이.py"), os.path.abspath(photo), dep])
     if "--층안나눔" in sys.argv: return dep, ""
     lay = os.path.abspath(opt("--층나눔", "")) if opt("--층나눔", "") else base + "_층"
-    if not os.path.exists(os.path.join(lay, "뒤층.png")):
+    if not os.path.exists(os.path.join(lay, "앞층_깊이.npy")):                # (앞층_깊이 없는 예전 층 폴더도 다시 나눔)
         print("  사진 앞층·뒤층 나누는 중 ..."); subprocess.check_call([os.path.join(root, ".supertonic_venv", "bin", "python"), os.path.join(_HERE, "사진층나눔.py"), os.path.abspath(photo), dep, lay, "--경계", opt("--층경계", "0.5")])
     return dep, lay
 
@@ -50,7 +50,7 @@ def build(sc, opt):
     fwd = V((0, math.cos(PITCH), math.sin(PITCH))); up = V((0, -math.sin(PITCH), math.cos(PITCH))); rt = V((1, 0, 0))
     NX, NY = int(opt("--사진격자", "320")), 0; NY = int(NX * H_ / W_)
     ys = np.linspace(0, H_ - 1, NY).astype(int); xs = np.linspace(0, W_ - 1, NX).astype(int)
-    TOP = int(NY * float(opt("--위자름", "0.012")))                        # 맨 위 몇 줄(무대 철골 자국)은 버림
+    TOP = int(NY * float(opt("--위자름", "0")))                             # 맨 위 몇 줄(무대 철골 자국)을 버릴 때 (사진을 미리 잘라 두면 0 — 0.012 는 위에 검은 띠가 남았음)
     def relief(name, image, Dfull, mask=None, alpha=False, brk=99.0):
         """깊이 Dfull 로 사진 판을 입체로. mask 가 있으면 그 안의 면만(가장자리에서 끊김), alpha 면 그림의 투명도로 가장자리를 부드럽게"""
         Dg = np.clip(Dfull[np.ix_(ys, xs)], 0, 1); Mg = None if mask is None else mask[np.ix_(ys, xs)]
@@ -90,7 +90,8 @@ def build(sc, opt):
         bimg = bpy.data.images.load(os.path.join(os.path.abspath(LAY), "뒤층.png")); Db = np.load(os.path.join(os.path.abspath(LAY), "뒤층_깊이.npy"))
         fimg = bpy.data.images.load(os.path.join(os.path.abspath(LAY), "앞층.png")); fm = np.load(os.path.join(os.path.abspath(LAY), "앞층_가림.npy"))
         back_ob, m = relief("사진뒤층", bimg, Db); LAYOBS.append(back_ob)
-        ob, _ = relief("사진앞층", fimg, D, mask=fm, alpha=True, brk=float(opt("--끊김", "1.35")))
+        _fd = os.path.join(os.path.abspath(LAY), "앞층_깊이.npy")                # 가장자리 바깥까지 앞층 깊이로 메운 것 (윤곽이 계단처럼 각지지 않게, 투명도가 윤곽을 그림)
+        ob, _ = relief("사진앞층", fimg, np.load(_fd) if os.path.exists(_fd) else D, mask=fm, alpha=True, brk=float(opt("--끊김", "1.35")))
         print("  사진 무대: 앞층·뒤층으로 나눔")
     else:
         ob, m = relief("사진부조", img, D, brk=float(opt("--끊김", "1.35")))

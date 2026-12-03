@@ -24,6 +24,12 @@ fg = keep
 al = cv2.GaussianBlur(fg.astype(np.float32), (0, 0), 1.2)
 Image.fromarray(np.dstack([im, (al * 255).astype(np.uint8)])).save(os.path.join(out, "앞층.png"))
 np.save(os.path.join(out, "앞층_가림.npy"), fg.astype(np.uint8))
+# 앞층 깊이: 앞층 둘레 바깥은 가장 가까운 앞층 깊이로 채움 — 가장자리 칸에서 깊이가 크게 끊겨 면이 빠지면 기둥·아치 윤곽이 계단처럼 각졌음(성 발코니)
+Df = np.where(fg > 0, D, 0).astype(np.float32); m_ = fg.copy()
+for _ in range(12):
+    Dd = cv2.dilate(Df, np.ones((5, 5), np.uint8)); md = cv2.dilate(m_, np.ones((5, 5), np.uint8))
+    Df = np.where(m_ > 0, Df, Dd); m_ = md
+np.save(os.path.join(out, "앞층_깊이.npy"), np.where(m_ > 0, Df, D).astype(np.float32))
 # 뒤층: 앞층 자리(조금 넓혀서)를 둘레 색으로 메움 — 큰 구멍은 작게 줄여 여러 번 메워 번짐을 줄임
 hole = cv2.dilate(fg, np.ones((9, 9), np.uint8))
 sm = 4; ims = cv2.resize(im, (W // sm, H // sm), interpolation=cv2.INTER_AREA); hs = cv2.resize(hole, (W // sm, H // sm), interpolation=cv2.INTER_NEAREST)
