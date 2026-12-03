@@ -21,7 +21,7 @@ PHOTO["build"](sc, opt)
 C_ = PHOTO["CAM"]; cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.collection.objects.link(cam); sc.camera = cam; cam.data.clip_start = 0.02
 name = os.path.splitext(os.path.basename(photo))[0]
 def look(loc, tgt): cam.location = loc; cam.rotation_euler = (V(tgt) - V(loc)).to_track_quat("-Z", "Y").to_euler()
-SHOTS = opt("--샷", "정면,다가감,옆,낮게,매크로").split(",")
+SHOTS = opt("--샷", "정면,다가감,옆,매크로")   # 낮게: 카메라가 높은 사진(스팀펑크 숲)은 사진 땅 아래가 보여 기본에서 뺌.split(",")
 for shot in SHOTS:
     cam.data.dof.use_dof = False; cam.data.lens = C_["lens"]; P0, F = C_["loc"], C_["fwd"]
     if shot == "정면": look(P0, P0 + F * 5)
@@ -30,7 +30,7 @@ for shot in SHOTS:
     elif shot == "낮게": cam.data.lens = C_["lens"] * 0.9; look(P0 + V((0.1, 0.45, -0.4)), P0 + V((0.1, 0.45, -0.4)) + F * 6)   # 사진과 같은 숙임 (올려다보면 사진 위 빈 하늘이 보였음)   # 0.95m 내리면 사진이 늘어나 번지고 위가 비었음
     elif shot == "매크로" and "hero" in C_:
         hp = C_["hero"]; d = (P0 - hp); d.z = 0; d = d.normalized(); sd = V((d.y, -d.x, 0))
-        cam.data.lens = 50; cam.location = hp + d * 0.7 + sd * 0.25 + V((0, 0, 0.08)); look(cam.location, hp + V((0, 0, -0.01)))
+        cam.data.lens = 50; cam.location = hp + d * 0.65 + sd * 0.2 + V((0, 0, 0.32))   # 위에서 내려다봄 — 낮게 보면 뒤에 사진 앞 끝이 늘어난 줄무늬로 보였음; look(cam.location, hp + V((0, 0, -0.01)))
         cam.data.dof.use_dof = True; cam.data.dof.aperture_fstop = 2.8; cam.data.dof.focus_distance = (hp - cam.location).length; cam.data.clip_start = 0.005
     else: continue
     sc.render.filepath = os.path.join(folder, f"{name}_배경_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", sc.render.filepath)
