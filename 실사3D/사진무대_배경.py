@@ -21,7 +21,7 @@ PHOTO["build"](sc, opt)
 C_ = PHOTO["CAM"]; cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.collection.objects.link(cam); sc.camera = cam; cam.data.clip_start = 0.02
 name = os.path.splitext(os.path.basename(photo))[0]
 def look(loc, tgt): cam.location = loc; cam.rotation_euler = (V(tgt) - V(loc)).to_track_quat("-Z", "Y").to_euler()
-SHOTS = opt("--샷", "정면,다가감,옆,매크로")   # 낮게: 카메라가 높은 사진(스팀펑크 숲)은 사진 땅 아래가 보여 기본에서 뺌.split(",")
+SHOTS = opt("--샷", "정면,다가감,옆,매크로").split(",")   # 낮게: 카메라가 높은 사진(스팀펑크 숲)은 사진 땅 아래가 보여 기본에서 뺌
 for shot in SHOTS:
     cam.data.dof.use_dof = False; cam.data.lens = C_["lens"]; P0, F = C_["loc"], C_["fwd"]
     if shot == "정면": look(P0, P0 + F * 5)
