@@ -141,7 +141,7 @@ for o in bpy.data.objects:
     if l and r:
         for k in kb: k.value = 0.0
         l.value = r.value = 1.0
-        bl = o.shape_key_add(name="Blink", from_mix=True); l.value = r.value = 0.0
+        bl = o.shape_key_add(name="Blink", from_mix=True); l.value = r.value = 0.0; bl.value = 0.0   # 새 키가 켜진 채(1) 저장돼 눈을 감은 얼굴로 나왔음 (2026-12-03 Female_Adult_07)
     print("모양 키", o.name, len(kb))
 bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_morph=True, export_skins=True, export_animations=False, export_image_format="AUTO")
 print("→", dst, os.path.getsize(dst) // 1024, "KB")
