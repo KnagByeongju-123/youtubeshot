@@ -110,7 +110,16 @@ def build(sc, opt):
             return best
     bvh = _B()
     hit = bvh.ray_cast(V((0, 0, 1.2)), V((0, 0, -1)))                  # 인물 자리 땅 (가슴 높이에서 아래로 — 위에서 쏘면 나뭇가지에 맞을 수 있음)
-    gz0 = float(hit[0].z) if hit[0] is not None else 0.0
+    gz0 = float(hit[0].z) if hit[0] is not None else None
+    if gz0 is None:                                                     # 인물 자리 아래에 사진 땅이 없음(사진의 맨 앞 땅이 더 멀리서 시작 — 스팀펑크 숲은 땅이 1.2m 아래, 그대로 두면 소품이 공중에 떴음)
+        zs_ = []                                                        # → 앞쪽(길 가운데)으로 가며 처음 만나는 사진 땅 높이들의 가운데값을 땅으로
+        for yy in np.arange(0.0, 4.0, 0.2):
+            for xx in (-0.3, 0.0, 0.3):
+                h_ = bvh.ray_cast(V((xx, float(yy), 1.2)), V((0, 0, -1)))
+                if h_[0] is not None: zs_.append(float(h_[0].z))
+            if len(zs_) >= 6: break
+        gz0 = float(np.median(zs_)) if zs_ else 0.0
+        print(f"  사진 무대: 인물 자리 밑에 사진 땅이 없어 앞쪽 땅 높이 {gz0:+.2f}m 를 씀")
     # 인물을 옮기지 않고 사진 무대를 옮겨 인물 자리 땅을 높이 0 에 (인물을 내리면 기타끈 자리 등 몸 높이로 정한 것들이 빗나가 멈췄음)
     from mathutils import Matrix as _M
     for o_ in [ob] + LAYOBS: o_.data.transform(_M.Translation((0, 0, -gz0)))   # 점 자체를 옮김 (BVH 는 물체 좌표로 만들어져 위치만 바꾸면 땅 재기가 어긋남)
