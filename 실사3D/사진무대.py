@@ -109,7 +109,8 @@ def build(sc, opt):
                 if h_[0] is not None and (best[0] is None or h_[3] < best[3]): best = h_
             return best
     bvh = _B()
-    hit = bvh.ray_cast(V((0, 0, 1.2)), V((0, 0, -1)))                  # 인물 자리 땅 (가슴 높이에서 아래로 — 위에서 쏘면 나뭇가지에 맞을 수 있음)
+    SX, SY = (float(v_) for v_ in opt("--서는자리", "0,0").split(","))   # 인물이 설 자리(사진 카메라 기준 좌우·앞뒤 m) — 성 발코니처럼 사진 가운데가 난간·먼 풍경이면 바닥 쪽으로 (그 자리가 원점이 됨)
+    hit = bvh.ray_cast(V((SX, SY, 1.2)), V((0, 0, -1)))                  # 인물 자리 땅 (가슴 높이에서 아래로 — 위에서 쏘면 나뭇가지에 맞을 수 있음)
     gz0 = float(hit[0].z) if hit[0] is not None else None
     if gz0 is None:                                                     # 인물 자리 아래에 사진 땅이 없음(사진의 맨 앞 땅이 더 멀리서 시작 — 스팀펑크 숲은 땅이 1.2m 아래, 그대로 두면 소품이 공중에 떴음)
         zs_ = []                                                        # → 앞쪽(길 가운데)으로 가며 처음 만나는 사진 땅 높이들의 가운데값을 땅으로
@@ -122,9 +123,9 @@ def build(sc, opt):
         print(f"  사진 무대: 인물 자리 밑에 사진 땅이 없어 앞쪽 땅 높이 {gz0:+.2f}m 를 씀")
     # 인물을 옮기지 않고 사진 무대를 옮겨 인물 자리 땅을 높이 0 에 (인물을 내리면 기타끈 자리 등 몸 높이로 정한 것들이 빗나가 멈췄음)
     from mathutils import Matrix as _M
-    for o_ in [ob] + LAYOBS: o_.data.transform(_M.Translation((0, 0, -gz0)))   # 점 자체를 옮김 (BVH 는 물체 좌표로 만들어져 위치만 바꾸면 땅 재기가 어긋남)
-    bk.location.z -= gz0
-    P0 = P0 - V((0, 0, gz0)); bpy.context.view_layer.update()
+    for o_ in [ob] + LAYOBS: o_.data.transform(_M.Translation((-SX, -SY, -gz0)))   # 점 자체를 옮김 (BVH 는 물체 좌표로 만들어져 위치만 바꾸면 땅 재기가 어긋남)
+    bk.location -= V((SX, SY, gz0))
+    P0 = P0 - V((SX, SY, gz0)); bpy.context.view_layer.update()
     _db = (fwd - up * fh).normalized()                                  # 화면 아래 끝(가운데)이 땅(높이 0)에 닿는 앞뒤 자리 — 소품을 그보다 앞에 두면 화면 밖
     YB = float(P0.y + _db.y * (-P0.z / _db.z)) if _db.z < -1e-3 else -STAND
     CAM["YB"] = YB
@@ -222,9 +223,9 @@ def build(sc, opt):
                 d_ = bpy.data.objects.new("이슬", dew_me); sc.collection.objects.link(d_); d_.location = vv[i] + nn[i] * r_ * 0.55; d_.scale = (r_, r_, r_ * 0.8)
         DEW = float(opt("--이슬", "1.0"))
         THEME = opt("--소품", "숲")                                       # 소품 묶음: 숲(빛나는 버섯 숲) / 스팀펑크(톱니·수정·구리 관·증기, 실사3D/스팀펑크소품.py)
-        if THEME == "스팀펑크":
-            _sp2 = os.path.join(_HERE, "스팀펑크소품.py"); _SPM = {"__file__": _sp2}; exec(open(_sp2, encoding="utf-8").read(), _SPM)
-            _UPD[0] = _SPM["build"](dict(sc=sc, opt=opt, ground=ground, spot=spot, dew_on=dew_on, rng=rng, gz=gz, STAND=STAND, YB=YB, CAM=CAM, m_root=m_root, tx_=tx_, here=_HERE))
+        if THEME in ("스팀펑크", "가을"):                                  # 가을 = 성 발코니 가을 (실사3D/가을소품.py: 떨어진 잎·장미 넝쿨·햇살)
+            _sp2 = os.path.join(_HERE, {"스팀펑크": "스팀펑크소품.py", "가을": "가을소품.py"}[THEME]); _SPM = {"__file__": _sp2}; exec(open(_sp2, encoding="utf-8").read(), _SPM)
+            _UPD[0] = _SPM["build"](dict(sc=sc, opt=opt, ground=ground, spot=spot, dew_on=dew_on, rng=rng, gz=gz, STAND=STAND, YB=YB, CAM=CAM, m_root=m_root, tx_=tx_, here=_HERE, bvh=bvh, P0=P0, fwd=fwd))
         if THEME == "숲":
             # 주인공 버섯 (매크로 촬영용): 길 바로 왼쪽, 카메라와 인물 사이 — 크고 분홍빛, 이슬 듬뿍
             HX, HY = float(opt("--주인공버섯x", "-0.62")), float(opt("--주인공버섯y", "-1.5")); hz_ = ground(HX, HY); HH, HR = 0.24, 0.13
@@ -282,7 +283,10 @@ def build(sc, opt):
                 y = float(rng.uniform(-STAND + 0.8, 2.5)); x = float(rng.uniform(-2.0, 2.0)); z = gz + float(rng.uniform(0.3, 2.4))
                 if abs(x) < 0.5 and abs(y) < 0.8: continue
                 bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=5, radius=float(rng.uniform(0.006, 0.014)), location=(x, y, z)); bpy.context.object.data.materials.append(m_fly)
-        try:                                                               # 풀 (Poly Haven grass_medium_01, CC0)
+        if THEME == "가을": raise_grass = False
+        else: raise_grass = True
+        try:                                                               # 풀 (Poly Haven grass_medium_01, CC0) — 가을(성 발코니)은 돌바닥이라 안 씀
+            if not raise_grass: raise RuntimeError("가을 무대엔 풀 없음")
             f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "models", "polyhaven", "grass_medium_01", "grass_medium_01_1k.blend")
             with bpy.data.libraries.load(f, link=False) as (src, dst): dst.collections = [c for c in src.collections if c.endswith("LOD1")]
             gr = [o for o in dst.collections[0].objects if o.type == "MESH"]
