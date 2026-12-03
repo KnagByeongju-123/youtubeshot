@@ -311,6 +311,26 @@ def build(sc, opt):
     wd = sc.world
     if wd is not None and wd.use_nodes and "Background" in wd.node_tree.nodes: wd.node_tree.nodes["Background"].inputs[0].default_value = (0.004, 0.012, 0.012, 1)
     CAM.update(loc=P0 + V((0, 0, 0)), fwd=fwd, lens=18.0 / fw)
+    def foot_shadow(xx, yy, z2, sx=0.42, sy=0.3, cast=True):
+        """발밑 부드러운 그림자 (사진은 빛을 안 받아 그림자가 없어 떠 보였음) + 주 조명(앞 왼쪽 위) 반대쪽 뒤 오른쪽으로 길게 옅은 그림자 (사용자 2026-12-03 '그림자만 넣으면 어울리겠어')"""
+        sm_ = bpy.data.materials.get("발밑그림자")
+        if sm_ is None:
+            sm_ = bpy.data.materials.new("발밑그림자"); sm_.use_nodes = True; nt_ = sm_.node_tree; nt_.nodes.clear(); Lk = nt_.links.new
+            o2 = nt_.nodes.new("ShaderNodeOutputMaterial"); mx2 = nt_.nodes.new("ShaderNodeMixShader"); tr2 = nt_.nodes.new("ShaderNodeBsdfTransparent"); em2 = nt_.nodes.new("ShaderNodeEmission")
+            em2.inputs["Color"].default_value = (0.01, 0.008, 0.006, 1); em2.inputs["Strength"].default_value = 0.0
+            tc2 = nt_.nodes.new("ShaderNodeTexCoord"); vm2 = nt_.nodes.new("ShaderNodeVectorMath"); vm2.operation = "LENGTH"; Lk(tc2.outputs["Object"], vm2.inputs[0])
+            mr2 = nt_.nodes.new("ShaderNodeMapRange"); mr2.inputs["From Min"].default_value = 1.0; mr2.inputs["From Max"].default_value = 0.0; mr2.inputs["To Max"].default_value = float(opt("--발밑그늘", "0.75")); Lk(vm2.outputs["Value"], mr2.inputs["Value"])
+            pw2 = nt_.nodes.new("ShaderNodeMath"); pw2.operation = "POWER"; pw2.inputs[1].default_value = 1.6; Lk(mr2.outputs["Result"], pw2.inputs[0])
+            at_ = nt_.nodes.new("ShaderNodeAttribute"); at_.attribute_type = "OBJECT"; at_.attribute_name = "그늘"; mu_ = nt_.nodes.new("ShaderNodeMath"); mu_.operation = "MULTIPLY"
+            Lk(pw2.outputs[0], mu_.inputs[0]); Lk(at_.outputs["Fac"], mu_.inputs[1])
+            Lk(mu_.outputs[0], mx2.inputs[0]); Lk(tr2.outputs[0], mx2.inputs[1]); Lk(em2.outputs[0], mx2.inputs[2]); Lk(mx2.outputs[0], o2.inputs["Surface"])
+        def one(cx, cy, scx, scy, rot, k):
+            bpy.ops.mesh.primitive_plane_add(size=2.0, location=(cx, cy, z2 + 0.004)); sp2 = bpy.context.object; sp2.name = "발밑그림자"; sp2.scale = (scx, scy, 1); sp2.rotation_euler.z = rot
+            sp2["그늘"] = k; sp2.data.materials.append(sm_); sp2.visible_shadow = False; sp2.visible_diffuse = False; sp2.visible_glossy = False
+        one(xx, yy + 0.02, sx, sy, 0.0, 1.0)
+        if cast and float(opt("--긴그림자", "0.55")) > 0:                 # 주 조명이 앞 왼쪽 위(렘브란트)라 그림자는 뒤 오른쪽으로
+            L_ = float(opt("--그림자길이", "0.9")); an_ = math.radians(float(opt("--그림자방향", "45")))
+            one(xx + math.sin(an_) * L_ * 0.5, yy + math.cos(an_) * L_ * 0.5, 0.22, L_ * 0.55, -an_, float(opt("--긴그림자", "0.55")))
     DXP = float(opt("--인물옆", "0"))                                     # 두 사람을 따로 찍어 합칠 때(사용자 2026-12-03 아나운서1 기타·4 아코디언): 인물은 그대로 두고 무대·소품·빛·카메라를 통째로 옆으로
     if DXP != 0:                                                         #   → 사진 속 무대 x=DXP 자리에 선 것처럼, 두 번 찍어도 배경이 한 픽셀도 다르지 않아 반씩 이어 붙일 수 있음
         DYP = float(opt("--인물앞", "0"))                                  # 앞(카메라 쪽, -)으로도 — 사진 속 땅에 누운 톱니를 밟고 선 것처럼 보였음
@@ -327,22 +347,16 @@ def build(sc, opt):
             if hit_:
                 o_.hide_render = True; o_.hide_viewport = True; nh_ += 1
         print(f"  사진 무대: 두 사람 자리 둘레 소품 {nh_}개 숨김")
-        sm_ = bpy.data.materials.new("발밑그림자"); sm_.use_nodes = True; nt_ = sm_.node_tree; nt_.nodes.clear(); Lk = nt_.links.new   # 두 사람 발밑 부드러운 그림자 (사진은 빛을 안 받아 그림자가 없어 떠 보였음, 사용자 2026-12-03)
-        o2 = nt_.nodes.new("ShaderNodeOutputMaterial"); mx2 = nt_.nodes.new("ShaderNodeMixShader"); tr2 = nt_.nodes.new("ShaderNodeBsdfTransparent"); em2 = nt_.nodes.new("ShaderNodeEmission")
-        em2.inputs["Color"].default_value = (0.01, 0.008, 0.006, 1); em2.inputs["Strength"].default_value = 0.0
-        tc2 = nt_.nodes.new("ShaderNodeTexCoord"); vm2 = nt_.nodes.new("ShaderNodeVectorMath"); vm2.operation = "LENGTH"; Lk(tc2.outputs["Object"], vm2.inputs[0])
-        mr2 = nt_.nodes.new("ShaderNodeMapRange"); mr2.inputs["From Min"].default_value = 1.0; mr2.inputs["From Max"].default_value = 0.0; mr2.inputs["To Max"].default_value = float(opt("--발밑그늘", "0.75")); Lk(vm2.outputs["Value"], mr2.inputs["Value"])
-        pw2 = nt_.nodes.new("ShaderNodeMath"); pw2.operation = "POWER"; pw2.inputs[1].default_value = 1.6; Lk(mr2.outputs["Result"], pw2.inputs[0])
-        Lk(pw2.outputs[0], mx2.inputs[0]); Lk(tr2.outputs[0], mx2.inputs[1]); Lk(em2.outputs[0], mx2.inputs[2]); Lk(mx2.outputs[0], o2.inputs["Surface"])
         for xx in (-abs(DXP), abs(DXP)):
             h2 = bvh.ray_cast(V((xx, DYP, gz + 0.9)), V((0, 0, -1))); z2 = float(h2[0].z) if h2[0] is not None and abs(float(h2[0].z) - gz) < 0.3 else gz
-            bpy.ops.mesh.primitive_plane_add(size=2.0, location=(xx, DYP + 0.02, z2 + 0.004)); sp2 = bpy.context.object; sp2.name = "발밑그림자"; sp2.scale = (0.42, 0.3, 1)
-            sp2.data.materials.append(sm_); sp2.visible_shadow = False; sp2.visible_diffuse = False; sp2.visible_glossy = False
+            foot_shadow(xx, DYP, z2)
         G_ = bpy.data.objects.new("무대묶음", None); sc.collection.objects.link(G_)
         for o_ in set(bpy.data.objects) - _before:
             if o_ is not G_ and o_.parent is None: o_.parent = G_
         G_.location = (-DXP, -DYP, -dz); sh = V((-DXP, -DYP, -dz)); CAM["loc"] = CAM["loc"] + sh
         if "hero" in CAM: CAM["hero"] = CAM["hero"] + sh
         CAM["shift"] = sh; bpy.context.view_layer.update(); print(f"  사진 무대: 인물이 무대 x {DXP:+.2f}m 에 서게 무대를 옮김 (땅 높이 차 {dz:+.2f}m)")
+    if DXP == 0 and opt("--발그림자", "0") != "0":                       # 한 사람(또는 두 사람 합칠 때 가운데 사람): 그 사람 발밑에도 그림자 (앉으면 의자까지 덮게 크게)
+        foot_shadow(0.0, 0.0, gz, *(float(v_) for v_ in opt("--발그림자", "0.42,0.3").split(",")))
     print(f"  사진 무대: 격자 {NX}×{NY}, 설 땅 높이 {gz:+.2f}m, 사진 카메라 {tuple(round(c, 2) for c in P0)} 렌즈 {18.0 / fw:.0f}mm, 화면 아래 끝 땅 y {YB:+.2f}")
     return gz
