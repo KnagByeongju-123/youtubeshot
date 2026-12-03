@@ -88,31 +88,46 @@ def build(ctx):
     # ── 난간 위 장미 넝쿨 ─────────────────────────────────
     def petal_mat(name, col):
         mm = bpy.data.materials.new(name); mm.use_nodes = True; nt = mm.node_tree; b = nt.nodes["Principled BSDF"]; L = nt.links.new
-        b.inputs["Base Color"].default_value = (*col, 1); b.inputs["Roughness"].default_value = 0.45; b.inputs["Sheen Weight"].default_value = 0.6; b.inputs["Sheen Tint"].default_value = (1, 1, 1, 1)
-        tl = N_(nt, "ShaderNodeBsdfTranslucent"); tl.inputs["Color"].default_value = (*col, 1); mx = N_(nt, "ShaderNodeMixShader"); mx.inputs["Fac"].default_value = 0.25
+        tc = N_(nt, "ShaderNodeTexCoord"); sp = N_(nt, "ShaderNodeSeparateXYZ"); L(tc.outputs["UV"], sp.inputs[0])
+        cr = N_(nt, "ShaderNodeValToRGB"); e0, e1 = cr.color_ramp.elements; e0.color = (col[0] * 0.35, col[1] * 0.3, col[2] * 0.3, 1); e1.position = 0.7; e1.color = (*col, 1)
+        e2 = cr.color_ramp.elements.new(1.0); e2.color = (min(1, col[0] * 1.15 + 0.05), min(1, col[1] * 1.15 + 0.04), min(1, col[2] * 1.1 + 0.03), 1); L(sp.outputs["X"], cr.inputs["Fac"])   # 밑동 짙게 → 끝 밝게
+        L(cr.outputs["Color"], b.inputs["Base Color"]); b.inputs["Roughness"].default_value = 0.5; b.inputs["Sheen Weight"].default_value = 0.7; b.inputs["Sheen Tint"].default_value = (1, 1, 1, 1)
+        tl = N_(nt, "ShaderNodeBsdfTranslucent"); L(cr.outputs["Color"], tl.inputs["Color"]); mx = N_(nt, "ShaderNodeMixShader"); mx.inputs["Fac"].default_value = 0.25
         out = nt.nodes["Material Output"]; L(b.outputs[0], mx.inputs[1]); L(tl.outputs[0], mx.inputs[2]); L(mx.outputs[0], out.inputs["Surface"])
         return mm
     m_rose = [petal_mat("장미빨강", (0.55, 0.01, 0.02)), petal_mat("장미노랑", (0.95, 0.62, 0.05))]
     m_rleaf = bpy.data.materials.new("장미잎"); m_rleaf.use_nodes = True; brl = m_rleaf.node_tree.nodes["Principled BSDF"]; brl.inputs["Base Color"].default_value = (0.05, 0.14, 0.03, 1); brl.inputs["Roughness"].default_value = 0.35
     m_stem = bpy.data.materials.new("장미줄기"); m_stem.use_nodes = True; m_stem.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.08, 0.1, 0.03, 1)
-    # 꽃잎 한 장: 둥글게 오목한 판 (원점 = 꽃잎 밑동)
-    pv, pf = [], []; NU, NV = 6, 6
-    for i in range(NU + 1):
-        u = i / NU; w = 0.55 * math.sin(math.pi * min(1, u * 0.85 + 0.15))
-        for j in range(NV + 1):
-            v = (j / NV - 0.5) * 2; pv.append((u, v * w, 0.35 * v * v * w + 0.25 * u * u))
-    for i in range(NU):
-        for j in range(NV): a = i * (NV + 1) + j; pf.append((a, a + NV + 1, a + NV + 2, a + 1))
+    # 꽃잎 한 장 (원점 = 꽃잎 밑동, x = 길이, z = 꽃 안쪽): 밑은 좁고 위는 둥글고 넓게, 가로로 오목, 바깥 꽃잎은 끝이 뒤로 말림, 가장자리 살짝 물결
+    #   (처음엔 6×6 판이라 종이접기처럼 각져 보였음 → 촘촘한 격자 + 부드럽게(서브디비전) + 말림)
+    PET = {}
+    def petal_me(cup, roll, ring, mat):
+        if (ring, mat.name) in PET: return PET[(ring, mat.name)]
+        NU, NV = 12, 10; vs, uvs, fs = [], [], []
+        for i in range(NU + 1):
+            u = i / NU; w = 0.5 * math.sin(math.pi * (0.08 + 0.92 * u)) ** 0.55 * (0.45 + 0.55 * u)
+            for j in range(NV + 1):
+                v = (j / NV - 0.5) * 2
+                z = cup * v * v * w + 0.22 * u * u - roll * max(0.0, u - 0.55) ** 2 * 3.0 - roll * 0.8 * abs(v) ** 3 * u + 0.025 * math.sin(v * 7 + ring) * u * u
+                vs.append((u, v * w, z)); uvs.append((u, j / NV))
+        for i in range(NU):
+            for j in range(NV): q = i * (NV + 1) + j; fs.append((q, q + NV + 1, q + NV + 2, q + 1))
+        me = bpy.data.meshes.new("꽃잎"); me.from_pydata(vs, [], fs); me.update(); ul = me.uv_layers.new(name="UV")
+        for p in me.polygons:
+            p.use_smooth = True
+            for li in p.loop_indices: ul.data[li].uv = uvs[me.loops[li].vertex_index]
+        me.materials.append(mat); PET[(ring, mat.name)] = me; return me
     def rose(c, size, mat, up):
         rot0 = V((0, 0, 1)).rotation_difference(up).to_matrix(); n_ = 0
-        for ring, (cnt, tilt, rad) in enumerate(((3, 1.35, 0.15), (5, 1.05, 0.35), (6, 0.7, 0.6), (7, 0.4, 0.85))):   # 안쪽은 오므리고 바깥은 벌어짐
+        for ring, (cnt, tilt, rad, cup, roll) in enumerate(((3, 1.4, 0.12, 0.45, 0.0), (5, 1.15, 0.3, 0.4, 0.0), (6, 0.85, 0.5, 0.32, 0.12), (7, 0.55, 0.72, 0.25, 0.25), (8, 0.3, 0.9, 0.2, 0.35))):   # 안쪽은 오므리고 바깥은 벌어지며 끝이 말림
+            pm = petal_me(cup, roll, ring, mat)
             for k in range(cnt):
-                az = 2 * math.pi * k / cnt + ring * 0.6
-                me = bpy.data.meshes.new("꽃잎"); me.from_pydata(pv, [], pf); me.update(); me.materials.append(mat)
-                for p in me.polygons: p.use_smooth = True
-                o_ = obj("장미꽃잎", me); sz = size * (0.55 + 0.25 * ring)
-                R_ = rot0 @ M.Rotation(az, 3, "Z") @ M.Rotation(-tilt, 3, "Y")
-                o_.matrix_world = M.Translation(c + rot0 @ V((math.cos(az) * rad * size * 0.3, math.sin(az) * rad * size * 0.3, 0))) @ R_.to_4x4() @ M.Diagonal((sz, sz, sz, 1)); n_ += 1
+                az = 2 * math.pi * k / cnt + ring * 0.7 + float(rng.normal(0, 0.12))
+                o_ = obj("장미꽃잎", pm); sz = size * (0.5 + 0.22 * ring) * float(rng.uniform(0.9, 1.1))
+                R_ = rot0 @ M.Rotation(az, 3, "Z") @ M.Rotation(-tilt - float(rng.normal(0, 0.08)), 3, "Y")
+                o_.matrix_world = M.Translation(c + rot0 @ V((math.cos(az) * rad * size * 0.3, math.sin(az) * rad * size * 0.3, -ring * size * 0.04))) @ R_.to_4x4() @ M.Diagonal((sz, sz, sz, 1))
+                sd = o_.modifiers.new("부드럽게", "SUBSURF"); sd.levels = 0; sd.render_levels = 1; n_ += 1
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=8, radius=size * 0.28, location=c - rot0 @ V((0, 0, size * 0.25))); bpy.context.object.data.materials.append(m_stem)   # 꽃받침
         return n_
     def rleaf(p, d, size):
         me = LM[0].copy(); me.materials.clear(); me.materials.append(m_rleaf); o_ = obj("장미잎", me); o_.location = p
