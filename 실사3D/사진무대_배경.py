@@ -26,11 +26,11 @@ for shot in SHOTS:
     cam.data.dof.use_dof = False; cam.data.lens = C_["lens"]; P0, F = C_["loc"], C_["fwd"]
     if shot == "정면": look(P0, P0 + F * 5)
     elif shot == "다가감": look(P0 + F * 0.5 + V((0, 0, 0.03)), P0 + F * 5.5)
-    elif shot == "옆": look(P0 + V((0.45, 0.35, -0.05)), P0 + F * 5 + V((-0.15, 0, 0)))
-    elif shot == "낮게": cam.data.lens = C_["lens"] * 0.9; look(P0 + V((0.1, 0.45, -0.4)), P0 + V((0.0, 6.0, -0.1)))   # 0.95m 내리면 사진이 늘어나 번지고 위가 비었음
+    elif shot == "옆": look(P0 + V((0.25, 0.3, -0.03)), P0 + F * 5 + V((-0.1, 0, 0)))   # 0.45m 비키면 앞 나뭇가지가 늘어나 번졌음
+    elif shot == "낮게": cam.data.lens = C_["lens"] * 0.9; look(P0 + V((0.1, 0.45, -0.4)), P0 + V((0.1, 0.45, -0.4)) + F * 6)   # 사진과 같은 숙임 (올려다보면 사진 위 빈 하늘이 보였음)   # 0.95m 내리면 사진이 늘어나 번지고 위가 비었음
     elif shot == "매크로" and "hero" in C_:
         hp = C_["hero"]; d = (P0 - hp); d.z = 0; d = d.normalized(); sd = V((d.y, -d.x, 0))
-        cam.data.lens = 70; cam.location = hp + d * 0.42 + sd * 0.12 + V((0, 0, 0.04)); look(cam.location, hp + V((0, 0, -0.01)))
+        cam.data.lens = 50; cam.location = hp + d * 0.7 + sd * 0.25 + V((0, 0, 0.08)); look(cam.location, hp + V((0, 0, -0.01)))
         cam.data.dof.use_dof = True; cam.data.dof.aperture_fstop = 2.8; cam.data.dof.focus_distance = (hp - cam.location).length; cam.data.clip_start = 0.005
     else: continue
     sc.render.filepath = os.path.join(folder, f"{name}_배경_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", sc.render.filepath)
