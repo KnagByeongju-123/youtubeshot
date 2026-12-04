@@ -75,21 +75,32 @@ def fix_layers():
         top.data.update()
     if top is not None and len(items)>1 and not extra.get("넣어입기"):
         import bmesh
+        HUG=set()
         hem=min((top.matrix_world@v.co).z for v in top.data.vertices)+float(extra.get("허리자름여유",0.07))
         for s in items[1:]:
             o=mesh_of(s)
             if o is None or o.data.shape_keys: continue
             M=o.matrix_world; b=bmesh.new(); b.from_mesh(o.data)
             dv=[v for v in b.verts if (M@v.co).z>hem]
+            # 남는 허리(윗옷 밑단 1cm 위 ~ 자르는 높이)는 몸에 바짝(3mm) 붙여 윗옷을 뚫지 않게
+            tb=bvh(bm); lo=hem-float(extra.get("허리자름여유",0.07))+0.01
+            for v in b.verts:
+                p=M@v.co
+                if lo<p.z<=hem:
+                    loc,nr,_,d=tb.find_nearest(p,0.08)
+                    if loc is not None: v.co=M.inverted()@(loc+nr*0.003)
+            globals()['_HUG_LO']=lo
             bmesh.ops.delete(b,geom=dv,context='VERTS'); b.to_mesh(o.data); b.free(); o.data.update(); print("가려진 허리 자름:",s,len(dv))
     for i,s in reversed(list(enumerate(items))):
         o=mesh_of(s)
         if o is None: continue
         under=[bvh(x) for x in [bm]+[mesh_of(u) for u in items[i+1:]] if x is not None]
         M=o.matrix_world; Mi=M.inverted(); n=0
+        LO=globals().get("_HUG_LO") if i>0 else None
         for it in range(3):
             for v in o.data.vertices:
                 p=M@v.co
+                if LO is not None and p.z>LO: continue   # 몸에 붙인 허리는 그대로
                 for tr in under:
                     loc,nr,_,d=tr.find_nearest(p,0.05)
                     if loc is None: continue
