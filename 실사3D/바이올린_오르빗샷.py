@@ -22,6 +22,7 @@ W_, H_ = (int(x) for x in opt("--크기", "640x360").split("x")); sc.render.reso
 sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"; EXP0 = float(opt("--노출", "-0.2"))
 wd = bpy.data.worlds.new("w"); sc.world = wd; wd.use_nodes = True
 RING = opt("--둥근무대", "0") != "0"
+BISTRO = opt("--무대", "사진") == "비스트로"                               # 진짜 3D 파리 거리(실사3D/비스트로무대.py, 사용자 2026-12-04)
 if RING:
     # 둥근 무대 (사용자 2026-12-04 '180도 이상 오르빗, 배경도 둥근 모양으로 주인공 주변을 둘러싸야'): 사진을 반지름 --둘레반지름 m 원통 안쪽에
     #   좌우 뒤집어 가며(거울 이음) --둘레장수 번 둘러 붙임 → 이음매 없이 360° 홀. 사진 아래쪽(사람들)은 --둘레아래자름 만큼 잘라 내고
@@ -58,6 +59,9 @@ if RING:
     mf = bpy.data.materials.new("광택바닥"); mf.use_nodes = True; bf = mf.node_tree.nodes["Principled BSDF"]
     bf.inputs["Base Color"].default_value = (0.10, 0.055, 0.03, 1); bf.inputs["Roughness"].default_value = 0.22; fl_.data.materials.append(mf)
     print(f"둥근 무대: 반지름 {RR}m, 사진 {NT}번 둘러 붙임, 높이 {Z0:.2f}~{Z1:.2f}m")
+elif BISTRO:
+    _bp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "비스트로무대.py"); _BI = {"__file__": _bp}; exec(open(_bp, encoding="utf-8").read(), _BI)
+    _BI["build"](sc, opt)
 else:
     _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "사진무대.py"); PHOTO = {"__file__": _sp}; exec(open(_sp, encoding="utf-8").read(), PHOTO)
     PHOTO["build"](sc, opt); C_ = PHOTO["CAM"]
@@ -124,7 +128,7 @@ if opt("--물결", "0") != "0":
         cm = N("ShaderNodeMix"); cm.data_type = "RGBA"; cm.blend_type = "MULTIPLY"; cm.inputs["Factor"].default_value = 1.0
         cv = N("ShaderNodeCombineColor"); L(lp.outputs["Result"], cv.inputs[0]); L(lp.outputs["Result"], cv.inputs[1]); L(lp.outputs["Result"], cv.inputs[2])
         L(col_src, cm.inputs[6]); L(cv.outputs[0], cm.inputs[7]); L(cm.outputs[2], em.inputs["Color"])
-wd.node_tree.nodes["Background"].inputs[0].default_value = (0.35, 0.27, 0.18, 1); wd.node_tree.nodes["Background"].inputs[1].default_value = 0.25   # 사진 판 밖이 까맣지 않게 따뜻한 빛
+if not BISTRO: wd.node_tree.nodes["Background"].inputs[0].default_value = (0.35, 0.27, 0.18, 1); wd.node_tree.nodes["Background"].inputs[1].default_value = 0.25   # 사진 판 밖이 까맣지 않게 따뜻한 빛
 # ── 인물 불러오기
 with bpy.data.libraries.load(pose) as (f, t): t.objects = list(f.objects)
 for o in t.objects:
@@ -164,7 +168,7 @@ print("눈", EYE[:], "얼굴방향", face[:], "바이올린", VC[:])
 cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.collection.objects.link(cam); sc.camera = cam
 cam.data.lens = float(opt("--렌즈", "50")); cam.data.clip_start = 0.01; cam.data.dof.use_dof = True; cam.data.sensor_width = 36
 az0 = math.atan2(face.x, -face.y)                                        # 얼굴 방향의 방위각 (0 = 사진 카메라 쪽 -y)
-A0, A1 = (math.radians(float(x)) for x in opt("--돌기", "0,360" if RING else "0,35").split(","))   # 둥근 무대면 기본 360° — 끝에 다시 얼굴(사용자 결정 2026-12-04)      # 얼굴 정면 기준 각도
+A0, A1 = (math.radians(float(x)) for x in opt("--돌기", "0,360" if (RING or BISTRO) else "0,35").split(","))   # 둥근 무대면 기본 360° — 끝에 다시 얼굴(사용자 결정 2026-12-04)      # 얼굴 정면 기준 각도
 D0, D1 = float(opt("--시작거리", "1.7")), float(opt("--끝거리", "1.7"))   # 가장 가까이도 상반신(사용자 결정 2026-12-04 '최대 근접은 상반신으로') — 눈에서 빠지는 예전 샷은 --시작거리 0.09
 DM = float(opt("--가운데거리", "2.2"))                                    # 상반신에서 시작하면 돌면서 가운데쯤 조금 물러났다(허리 위까지) 다시 상반신으로
 FAR = D0 >= 0.8
@@ -213,7 +217,7 @@ if opt("--조명", "렘브란트") == "렘브란트":
     _light("보조광", "AREA", KE / float(opt("--보조비", "20")), 2.0, headc + fd * 2.2, headc, (0.85, 0.88, 1.0))
     rd = (-face * 1.0 - right * 0.3 + up_ * 1.0).normalized()
     _light("테두리빛", "AREA", KE * 0.35, 0.6, headc + rd * 1.5, headc + V((0, 0, -0.15)), (1.0, 0.85, 0.65))
-    wd.node_tree.nodes["Background"].inputs[1].default_value = float(opt("--주변빛", "0.04"))
+    if not BISTRO: wd.node_tree.nodes["Background"].inputs[1].default_value = float(opt("--주변빛", "0.04"))
     for o_ in sc.objects:                                                # 배경 사진 판이 주인공을 사방에서 비추면 그림자가 사라짐 → 사진은 보이기·반사만, 빛은 안 줌
         if o_.name.startswith("사진"): o_.visible_diffuse = False
 else:
