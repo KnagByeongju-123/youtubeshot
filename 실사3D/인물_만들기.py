@@ -65,9 +65,17 @@ def fix_layers():
     # 아래옷(뒤에 오는 옷) 중 윗옷 밑단보다 3cm 넘게 위(윗옷에 완전히 가려지는 허리)는 잘라 냄 → 윗옷 밖으로 비치지 않음
     #   (몸에 붙이거나 윗옷을 크게 밀어내는 방법은 점이 남거나 윗옷이 울퉁불퉁해졌음, 2026-12-04)
     top=mesh_of(items[0])
+    # 윗옷 밑단 늘이기(기본 4cm): 아래옷 허리를 넉넉히 덮어 틈·점이 안 보이게 (바지는 다리를 벌리면 허리가 올라옴, 2026-12-04)
+    DROP=float(extra.get("윗옷늘이기",0.04))
+    if top is not None and len(items)>1 and DROP>0:
+        M=top.matrix_world; Mi=M.inverted(); zs=[(M@v.co).z for v in top.data.vertices]; h0=min(zs); z0=h0+0.15
+        for v in top.data.vertices:
+            p=M@v.co
+            if p.z<z0: p.z=z0-(z0-p.z)*(z0-h0+DROP)/(z0-h0); v.co=Mi@p
+        top.data.update()
     if top is not None and len(items)>1 and not extra.get("넣어입기"):
         import bmesh
-        hem=min((top.matrix_world@v.co).z for v in top.data.vertices)+0.03
+        hem=min((top.matrix_world@v.co).z for v in top.data.vertices)+float(extra.get("허리자름여유",0.07))
         for s in items[1:]:
             o=mesh_of(s)
             if o is None or o.data.shape_keys: continue
