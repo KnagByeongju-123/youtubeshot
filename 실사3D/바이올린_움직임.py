@@ -30,6 +30,17 @@ def setup(sc, opt):
     VP = [c.matrix_world @ v.co for c in vio.children if c.type == "MESH" for v in c.data.vertices]
     PIV = min(VP, key=lambda p: (p - hd).length); SCR = max(VP, key=lambda p: (p - PIV).length)
     LAX = (SCR - PIV).normalized(); PAX = LAX.cross(V((0, 0, 1))).normalized()     # 긴 축, 스크롤을 들어 올리는 축
+    # 바이올린 앞으로 기울이기 (사용자 2026-12-04 '바이올린도 조금 앞으로 기울이면 (왼손이 줄을 잡기) 쉬울 것 같은데'): 턱받침을 축으로 긴 축 둘레로
+    #   앞판이 앞(주인공이 보는 쪽)을 조금 더 보게 --앞기울임 15° 돌림 — 활·두 손 목표도 함께
+    FT = math.radians(float(opt("--앞기울임", "15")))
+    if abs(FT) > 1e-4:
+        fwd = (arm.matrix_world.to_3x3() @ V((0, -1, 0))).normalized()
+        top = (vio.matrix_world.to_3x3() @ V((0, -1, 0))).normalized()
+        sgn = 1 if (Matrix.Rotation(0.1, 3, LAX) @ top).dot(fwd) > top.dot(fwd) else -1
+        Rt = Matrix.Translation(PIV) @ Matrix.Rotation(sgn * FT, 4, LAX) @ Matrix.Translation(-PIV)
+        for o in carry: o.matrix_world = Rt @ o.matrix_world
+        bpy.context.view_layer.update(); base = {o.name: o.matrix_world.copy() for o in carry}
+        PAX = LAX.cross(V((0, 0, 1))).normalized()
     TILT = float(opt("--바이올린기울임", "1.0"))
     rest = {b.name: (b.rotation_mode, b.rotation_quaternion.copy(), b.rotation_euler.copy()) for b in pb}
     spines = [b for b in ("spine01", "spine02", "spine03", "spine04", "spine05") if b in pb]
