@@ -6,6 +6,7 @@
      --머리색 0.16,0.11,0.09 (머리 그림에 곱하는 색, 기본 짙은 갈색)
    · --눈썹색 0.25,0.2,0.18 (눈썹 짙게), --피부그림 <png> (립스틱 칠한 피부 그림으로 바꿈)
    · --허리자름 <윗옷 이름>,<아래옷 이름>[,여유m]: 윗옷에 가려지는 아래옷 허리를 잘라 냄
+   · --옷 <옷>+<신발> [--옷색 이름=r,g,b;이름=r,g,b]: 옷을 갈아입힘 (data/clothes 이름, 드레스 묶음 dress01 은 준비.sh 가 받음)
    · --시트 <폴더> <이름>: 앞·왼옆·오른옆·뒤(투명 바탕 560×1120) + 얼굴 가까이 2장(<이름>_얼굴0·1.png)
    사용(저장소 맨 위에서): BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/얼굴형_바꾸기.py -- <원본.blend> <결과.blend> [옵션]"""
 import bpy, sys, os, glob, gzip, math, numpy as np, mathutils
@@ -95,6 +96,19 @@ if opt("--피부그림"):                                              # 립스�
     for m in b.data.materials:
         for n in _walk(m.node_tree): n.image = _new; _n += 1
     print("피부 그림 바꿈:", _n)
+if opt("--옷"):                                                   # --옷 <옷>+<신발>: 지금 옷·신발을 지우고 MPFB 옷(data/clothes)으로 갈아입힘 (사용자 2026-12-04 '옷은 드레스로')
+    HAIRW = HAIRS + ("hair", "bun")
+    KEEP = ("body", "high-poly", "eyebrow", "eyelash", "teeth", "tongue") + HAIRW
+    for o in [o for o in bpy.data.objects if o.type == "MESH" and not any(k in o.name.lower() for k in KEEP)]:
+        print("옷 지움:", o.name); bpy.data.objects.remove(o)
+    for m in [m for m in b.modifiers if m.type == "MASK" and m.name.startswith("Delete.")]: b.modifiers.remove(m)
+    for c_ in opt("--옷").split("+"):
+        HumanService.add_mhclo_asset(f"{DATA}/clothes/{c_}/{c_}.mhclo", b, asset_type="Clothes", subdiv_levels=1, material_type="MAKESKIN"); print("옷 입힘:", c_)
+    for it in (opt("--옷색") or "").split(";"):                     # --옷색 "dress=0.5,0.1,0.15;flats=0.02,0.02,0.02" (옷 그림에 곱하는 색)
+        if "=" in it:
+            k_, v_ = it.split("=")
+            for o in bpy.data.objects:
+                if o.type == "MESH" and k_ in o.name: tint(o, v_)
 if opt("--허리자름"):                                              # --허리자름 <윗옷>,<아래옷>[,여유m]: 윗옷에 가려지는 아래옷 허리를 잘라 냄 (티셔츠 밖으로 바지가 얼룩처럼 비쳐 나옴)
     import bmesh
     v_ = opt("--허리자름").split(","); top_ = next(o for o in bpy.data.objects if o.type == "MESH" and v_[0] in o.name); low_ = next(o for o in bpy.data.objects if o.type == "MESH" and v_[1] in o.name)
@@ -126,5 +140,6 @@ if "--시트" in a:
     fc = mathutils.Vector((0, 0, float(mix()[:, 2].max()) - 0.13))
     for i, ang in enumerate((0, 35)): shot(f"{outdir}/{name}_얼굴{i}.png", fc, ang, 0.42, 800, 800)
     if "--얼굴만" not in a:
+        shot(f"{outdir}/{name}_샷.png", c, 28, H * 1.08, 900, 1600)        # 비스듬한 전신 한 장
         for i, ang in enumerate((0, 90, -90, 180)): shot(f"{outdir}/{name}_{i}.png", c, ang, H * 1.08, 560, 1120)
     print("시트 끝", outdir)
