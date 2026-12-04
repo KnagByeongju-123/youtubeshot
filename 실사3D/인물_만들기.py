@@ -3,7 +3,7 @@
 사용: BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/인물_만들기.py \
         <이름> <머리> <옷> <신발> <결과폴더> '<추가 JSON>'
   머리: bob01 bob02 long01 ponytail01 braid01 short01~04 afro01 (data/hair)
-  옷:   female_elegantsuit01(줄무늬 셔츠+치마, 사무실용) female_casualsuit01·02 female_sportsuit01 male_* (data/clothes)
+  옷:   여러 벌은 + 로 (예 toigo_fisherman_sweater+toigo_long_full_skirt), 옷마다 색은 추가 JSON "옷색". female_elegantsuit01(줄무늬 셔츠+치마, 사무실용) female_casualsuit01·02 female_sportsuit01 male_* (data/clothes)
   신발: shoes01(갈색 구두) shoes03(검은 부츠) shoes04(검은 구두) shoes02·05·06(운동화) — 흰 양말이 붙어 있어 shoes_color 로 함께 칠함
   추가 JSON 예: {"samples":40,"suit_color":[0.012,0.018,0.05],"hair_mul":[0.25,0.2,0.18],"ph":{"age":0.55},
                  "skin":"young_asian_female","gender":"female"}
@@ -40,7 +40,7 @@ if extra.get("mhm"):
     print("mhm 불러옴:",extra["mhm"],info["phenotype"],len(info["targets"]),"개 얼굴 모양")
 info.update({"name":name,"eyes":"high-poly/high-poly.mhclo","eyebrows":f"{extra.get('눈썹','eyebrow001')}/{extra.get('눈썹','eyebrow001')}.mhclo","eyelashes":"eyelashes01/eyelashes01.mhclo",
  "teeth":"teeth_base/teeth_base.mhclo","tongue":"tongue01/tongue01.mhclo","hair":f"{hair}/{hair}.mhclo",
- "clothes":[f"{suit}/{suit}.mhclo",f"{shoes}/{shoes}.mhclo"],"skin_mhmat":f"{extra.get('skin','young_asian_female')}/{extra.get('skin','young_asian_female')}.mhmat",
+ "clothes":[f"{s}/{s}.mhclo" for s in suit.split("+")]+[f"{shoes}/{shoes}.mhclo"],"skin_mhmat":f"{extra.get('skin','young_asian_female')}/{extra.get('skin','young_asian_female')}.mhmat",
  "skin_material_type":"ENHANCED_SSS","rig":"default"})
 st=HumanService.get_default_deserialization_settings(); st["subdiv_levels"]=1
 body=HumanService.deserialize_from_dict(info,st)
@@ -88,7 +88,9 @@ for o in sc.objects:
     if o.type!='MESH' or not o.data.materials: continue
     mat=o.data.materials[0]; n=o.name.lower()
     if hair in n: insert_mul(mat,extra.get('hair_mul',(0.35,0.3,0.28)))
-    if suit in n and 'suit_color' in extra: insert_mul(mat,extra['suit_color'],replace=True)
+    if any(s.lower() in n for s in suit.split("+")) and 'suit_color' in extra: insert_mul(mat,extra['suit_color'],replace=True)
+    for s,col in extra.get('옷색',{}).items():   # 옷마다 색: {"toigo_wool_pants":[0.05,0.08,0.18]} (단색으로 칠함)
+        if s.lower() in n: insert_mul(mat,col,replace=True)
     if shoes in n: insert_mul(mat,extra.get('shoes_color',(0.025,0.025,0.03)),replace=True)
     if 'high-poly' in n:
         for nd in mat.node_tree.nodes:
