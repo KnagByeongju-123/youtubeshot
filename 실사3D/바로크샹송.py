@@ -95,8 +95,8 @@ def violin(f, dur, amp, swell=0.0, trill=None, last=False, slide_from=None):
     if trill is not None:                                            # 트릴: 앞 2/3 동안 위 이웃음과 빠르게 번갈아
         k = (np.floor(t / 0.075) % 2 == 1) & (t < dur * 0.66); fr = np.where(k, trill, fr)
     ph = 2 * np.pi * np.cumsum(fr) / SR; s = np.zeros(n)
-    for h in range(1, int(9000 / f)):
-        s += np.sin(h * ph) / h * (1.0 if h < 6 else 0.8 ** (h - 5))
+    for h in range(1, int(14000 / f)):
+        s += np.sin(h * ph) / h * (1.0 if h < 6 else 0.93 ** (h - 5))
     jit = np.interp(t, np.linspace(0, t[-1] + 1e-3, max(2, int(dur * 12))), rng.normal(1, 0.035, max(2, int(dur * 12))))   # 활 압력 흔들림
     s *= jit
     att = 0.06 if not last else 0.12
@@ -111,9 +111,9 @@ def body(x):
     modes = [(275, 1.0, 18), (405, 0.45, 25), (460, 0.9, 30), (540, 1.0, 30), (650, 0.5, 30), (800, 0.45, 35), (1050, 0.4, 35)]
     for f in r2.uniform(1100, 6000, 70): modes.append((f, 0.35 * (1.6 if 2000 < f < 3200 else 1.0) * r2.uniform(0.4, 1.0), r2.uniform(30, 60)))
     for f, a_, qq in modes: ir += a_ * np.exp(-np.pi * f * t / qq) * np.sin(2 * np.pi * f * t + r2.uniform(0, 6))
-    ir /= np.abs(ir).max(); ir[0] += 1.2                                 # 바로 가는 소리 + 몸통 울림
+    ir /= np.abs(ir).max(); ir[0] += float(opt("--직접음", "3.0"))                                 # 바로 가는 소리 + 몸통 울림
     y = fftconvolve(x, ir)[: len(x)]
-    F = np.fft.rfft(y); f = np.fft.rfftfreq(len(y), 1 / SR); g = 1 / (1 + (f / 8000) ** 4); g[f < 190] *= (f[f < 190] / 190) ** 2
+    F = np.fft.rfft(y); f = np.fft.rfftfreq(len(y), 1 / SR); g = (1 / (1 + (f / 11000) ** 4)) * (1 + float(opt("--밝기", "2.2")) * np.clip((f - 1800) / 2200, 0, 1) * np.clip((13000 - f) / 4000, 0, 1)); g[f < 190] *= (f[f < 190] / 190) ** 2   # 고음 밝게(사용자 2026-12-04)
     y = np.fft.irfft(F * g, len(y)); return y / (np.abs(y).max() + 1e-9) * np.abs(x).max()
 OPEN = [55, 62, 69, 76]                                                  # 빈 줄 G3 D4 A4 E5
 def sympathetic(mi, dur):
