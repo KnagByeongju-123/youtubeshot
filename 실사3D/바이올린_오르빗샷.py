@@ -118,14 +118,14 @@ cam_side = V((0, -1, 0)); EYE = eL if (eL - eR).dot(V((1, 0, 0))) > 0 else eR   
 face = ((eL + eR) / 2 - headc); face.z = 0; face = face.normalized()     # 얼굴이 보는 쪽
 vio = next(o for o in sc.objects if o.name.startswith("바이올린") and o.type == "EMPTY")
 vp_ = [c.matrix_world @ V(b) for c in vio.children for b in c.bound_box]; VC = sum(vp_, V()) / len(vp_)
-CH = V((0.0, 0.0, (MW @ pb["neck01"].head).z - 0.25)).lerp(VC, 0.5)      # 끝 화면 가운데: 가슴과 바이올린 사이
+CH = V((0.0, 0.0, (MW @ pb["neck01"].head).z - 0.12)).lerp(VC, 0.4)      # 끝 화면 가운데: 어깨·바이올린 (상반신이 다 들어오게)
 print("눈", EYE[:], "얼굴방향", face[:], "바이올린", VC[:])
 # ── 카메라 길
 cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.collection.objects.link(cam); sc.camera = cam
 cam.data.lens = float(opt("--렌즈", "50")); cam.data.clip_start = 0.01; cam.data.dof.use_dof = True; cam.data.sensor_width = 36
 az0 = math.atan2(face.x, -face.y)                                        # 얼굴 방향의 방위각 (0 = 사진 카메라 쪽 -y)
 A0, A1 = (math.radians(float(x)) for x in opt("--돌기", "0,35").split(","))      # 얼굴 정면 기준 각도
-D0, D1 = float(opt("--시작거리", "0.09")), float(opt("--끝거리", "2.6"))
+D0, D1 = float(opt("--시작거리", "0.09")), float(opt("--끝거리", "1.7"))   # 끝은 상반신까지(사용자 결정 2026-12-04 '트래킹·줌 샷은 상반신까지만, 기본대로')
 def ease(x): return x * x * (3 - 2 * x)
 def camat(t):
     e = ease(t); u = 1 - (1 - t) ** 2.2                                   # 처음엔 빠르게 빠지다 천천히

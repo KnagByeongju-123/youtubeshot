@@ -35,7 +35,7 @@ def setup(sc, opt):
         if strokes:
             s = next((x for x in reversed(strokes) if x[0] <= t), strokes[0]); t0, d, dr = s
             u = min(1, max(0, (t - t0) / max(d, 1e-3))); span = min(1.0, 0.45 + 0.35 * d / Q)
-            e = u * u * (3 - 2 * u)
+            e = 0.5 - 0.5 * math.cos(math.pi * u)
             # 내림활: 프로그 쪽(+) → 끝 쪽(-) 으로 손이 멀어짐. 위치는 이어지게 가운데를 기준으로 번갈아
             return dr * span * (0.5 - e) * 2 * 0.5
         u = (t / Q) % 2; return math.cos(math.pi * u) * 0.5              # 4분음표마다 방향 바뀜
@@ -43,7 +43,9 @@ def setup(sc, opt):
         p_ = pb[b]; m_, q0, e0 = rest[b]
         if m_ == "QUATERNION": p_.rotation_quaternion = q0 @ q
         else: p_.rotation_mode = m_; p_.rotation_euler = (e0.to_quaternion() @ q).to_euler(m_)
-    def long_note(t):                                                    # 지금 긴 음(1.5박 이상)의 가운데쯤인지 0~1
+    def long_note(t):
+        return sum(_ln(t + d) for d in (-0.4, -0.2, 0, 0.2, 0.4)) / 5
+    def _ln(t):                                                    # 지금 긴 음(1.5박 이상)의 가운데쯤인지 0~1
         if not strokes: return 0.0
         s = next((x for x in reversed(strokes) if x[0] <= t), None)
         if s is None or s[1] < 1.4 * Q: return 0.0
@@ -53,12 +55,13 @@ def setup(sc, opt):
             m_, q0, e0 = rest[b]
             if m_ == "QUATERNION": pb[b].rotation_quaternion = q0
             else: pb[b].rotation_euler = e0
-        # ② 몸 흔들림 (느린 두 사인 + 긴 음에서 앞으로 살짝)
+        # ② 몸 흔들림 — 물결 흐르듯(사용자 2026-12-04 '물결 흐르듯 부드럽게'): 긴 주기 하나의 물결이 허리 → 가슴 → 고개로 조금씩 늦게 전해짐
         ln = long_note(t)
-        side = SW * math.radians(2.2) * math.sin(2 * math.pi * t / 3.7) + SW * math.radians(0.8) * math.sin(2 * math.pi * t / 1.9 + 1)
-        fwd = SW * (math.radians(1.6) * math.sin(2 * math.pi * t / 5.3 + 0.5) + math.radians(2.5) * ln)
-        twist = SW * math.radians(1.5) * math.sin(2 * math.pi * t / 4.4 + 2)
-        for b in spines:
+        for i, b in enumerate(spines[::-1]):                             # spine05(허리) 먼저, spine01(가슴) 나중
+            lag = 0.35 * i
+            side = SW * math.radians(2.4) * math.sin(2 * math.pi * (t - lag) / 4.8)
+            fwd = SW * (math.radians(1.8) * math.sin(2 * math.pi * (t - lag) / 6.4 + 0.6) + math.radians(2.2) * ln)
+            twist = SW * math.radians(1.4) * math.sin(2 * math.pi * (t - lag) / 4.8 + 1.4)
             rot(b, Quaternion((1, 0, 0), fwd / len(spines)) @ Quaternion((0, 0, 1), side / len(spines)) @ Quaternion((0, 1, 0), twist / len(spines)))
         # ④ 숨쉬기
         br = math.sin(2 * math.pi * t / 4.0)
@@ -66,7 +69,8 @@ def setup(sc, opt):
             if b in pb: rot(b, Quaternion((0, 0, 1), math.radians(0.9) * br * (1 if b.endswith("L") else -1)))
         # ③ 고개: 박자보다 느리게, 긴 음에서 조금 더 숙임
         if "head" in pb:
-            rot("head", Quaternion((1, 0, 0), SW * (math.radians(1.5) * math.sin(2 * math.pi * t / 2.9) + math.radians(2.0) * ln)) @ Quaternion((0, 0, 1), SW * math.radians(1.8) * math.sin(2 * math.pi * t / 4.1 + 1.3)))
+            hl = 0.35 * len(spines)                                      # 고개는 물결의 끝 (가슴보다 더 늦게)
+            rot("head", Quaternion((1, 0, 0), SW * (math.radians(1.2) * math.sin(2 * math.pi * (t - hl) / 6.4 + 0.6) + math.radians(1.8) * ln)) @ Quaternion((0, 0, 1), SW * math.radians(1.6) * math.sin(2 * math.pi * (t - hl) / 4.8)))
         # 눈: 긴 음에서 지그시 감기 + 3~5초마다 깜빡임
         blink = 0.0; tb = t % 4.3
         if tb < 0.22: blink = math.sin(math.pi * tb / 0.22)
