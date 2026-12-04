@@ -2010,6 +2010,26 @@ if VIDEO:                                                          # 장마다 �
                 lc_ = pv_ + mathutils.Matrix.Rotation(an_, 3, "Z") @ (lc_ - pv_)
             tg_ = lc_ + (W("Chest") + V((0, 0, 0.05)) - lc_).normalized() * 5 * (ln_ - L0) / max(ZM * L0 - L0, 1e-3) + C_["fwd"] * 5 * (1 - (ln_ - L0) / max(ZM * L0 - L0, 1e-3))   # 넓을 땐 사진 방향, 당길수록 인물 가슴 쪽
             apply_cam(lc_, tg_, ln_, float(opt("--조리개", "4.0")))
+        if opt("--구도", "") == "사진근접" and PHOTO is not None:          # 사진 무대 + 얼굴·눈망울까지 다가가는 1분 카메라 (사용자 2026-12-04 여자모델7 차콜 정장 '상의까지 촬영 제한을 해지하고 눈망울까지도 근접 가능')
+            #   (초, 보는 곳, 화면 세로 m(None = 사진 렌즈 그대로), 앞으로 다가감 m, 조리개). 가까운 장면은 긴 렌즈 + 얕은 흐림 → 뒤 사진이 늘어나도 흐려서 티 안 남. --초 가 60 이 아니면 비율대로
+            C_ = PHOTO["CAM"]; T_ = float(opt("--초", "60")); s_ = (i / FPS) * 60.0 / T_; L0 = C_["lens"]
+            KEYS_ = [(0, "넓게", None, 0.0, 4.0), (7, "가슴", 1.6, 0.3, 4.0), (14, "가슴", 0.95, 0.5, 3.2), (21, "얼굴", 0.45, 0.8, 2.8), (27, "눈", 0.13, 1.2, 2.8), (33, "눈", 0.10, 1.2, 2.8),
+                     (38, "손", 0.5, 0.8, 2.8), (44, "가슴", 0.95, 0.5, 3.2), (50, "얼굴", 0.35, 0.8, 2.8), (55, "가슴", 1.3, 0.4, 3.5), (60, "넓게", None, 0.0, 4.0)]
+            k_ = 0
+            while k_ < len(KEYS_) - 2 and s_ > KEYS_[k_ + 1][0]: k_ += 1
+            ka_, kb_ = KEYS_[k_], KEYS_[k_ + 1]; e_ = _ease(min(1.0, max(0.0, (s_ - ka_[0]) / (kb_[0] - ka_[0]))))
+            lc_ = C_["loc"] + C_["fwd"] * (ka_[3] + (kb_[3] - ka_[3]) * e_)
+            def _pt(nm_):
+                if nm_ == "넓게": return lc_ + C_["fwd"] * 7.0
+                if nm_ == "가슴": return W("Chest") + V((0, 0, 0.05))
+                if nm_ == "얼굴": return W("Head") + V((0, -0.04, 0.09))
+                if nm_ == "눈": return (W("eye.L") + W("eye.R")) / 2 if "eye.L" in PB else W("Head") + V((0, -0.08, 0.1))
+                return W("Hand.R") * 0.5 + W("Hand.L") * 0.5 if nm_ == "손" else W("Chest")
+            def _ln(k): return L0 if k[2] is None else (_pt(k[1]) - lc_).length * 20.25 / k[2]
+            tg_ = _pt(ka_[1]).lerp(_pt(kb_[1]), e_); ln_ = math.exp(math.log(_ln(ka_)) * (1 - e_) + math.log(_ln(kb_)) * e_)
+            apply_cam(lc_, tg_, ln_, ka_[4] + (kb_[4] - ka_[4]) * e_)
+            cam.data.dof.focus_distance = (tg_ - lc_).length if ka_[1] != "넓게" or kb_[1] != "넓게" else cam.data.dof.focus_distance   # 초점 = 보는 곳(눈망울·손)
+            cam.data.clip_start = 0.05
         if opt("--구도", "") == "합주" and PHOTO is not None:            # 두 사람 따로 찍어 합치는 사진 무대 영상 (사용자 2026-12-03 스팀펑크 합주, 광고 영상): 카메라를 '무대' 좌표로 정해 두 번 찍어도 똑같이
             C_ = PHOTO["CAM"]; sh_ = C_.get("shift", V((0, 0, 0))); DX_ = abs(float(opt("--인물옆", "0.75"))); DY_ = float(opt("--인물앞", "0")); L0 = C_["lens"]
             KEYS_ = [(0.0, 0.0, 1.0, 1.0, 0.0), (5.0, 0.2, 1.05, 1.3, 0.15), (12.0, DX_, 1.3, 2.7, 0.3), (16.5, DX_, 1.3, 2.7, 0.3),   # (초, 보는 곳 x(무대), 높이, 렌즈 배율, 다가감 m)
