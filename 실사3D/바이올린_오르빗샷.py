@@ -39,7 +39,9 @@ if opt("--물결", "0") != "0":
                 k = 9; c = np.cumsum(np.pad(m, [(k, k) if i == ax else (0, 0) for i in range(2)], mode="edge"), axis=ax)
                 m = ((np.take(c, range(2 * k, c.shape[ax]), axis=ax) - np.take(c, range(0, c.shape[ax] - 2 * k), axis=ax)) / (2 * k))
         m = np.clip(m * 1.6, 0, 1); out = np.zeros((h, w, 4), np.float32); out[..., 0] = out[..., 1] = out[..., 2] = m; out[..., 3] = 1
-        mi = bpy.data.images.new(img.name + "_물", w, h); mi.pixels.foreach_set(out.ravel()); mi.colorspace_settings.name = "Non-Color"; mi.pack()
+        mi = bpy.data.images.new(img.name + "_물", w, h); mi.pixels.foreach_set(out.ravel()); mi.colorspace_settings.name = "Non-Color"
+        if opt("--물보기", "0") != "0": mi.filepath_raw = os.path.join(folder, img.name + "_물.png"); mi.file_format = "PNG"; mi.save()
+        mi.pack()
         return mi, float(m.mean())
     for mt in list(bpy.data.materials):
         if not mt.use_nodes: continue
@@ -69,9 +71,6 @@ if opt("--물결", "0") != "0":
         cm = N("ShaderNodeMix"); cm.data_type = "RGBA"; cm.blend_type = "MULTIPLY"; cm.inputs["Factor"].default_value = 1.0
         cv = N("ShaderNodeCombineColor"); L(lp.outputs["Result"], cv.inputs[0]); L(lp.outputs["Result"], cv.inputs[1]); L(lp.outputs["Result"], cv.inputs[2])
         L(col_src, cm.inputs[6]); L(cv.outputs[0], cm.inputs[7]); L(cm.outputs[2], em.inputs["Color"])
-    if opt("--물보기", "0") != "0":
-        for im in bpy.data.images:
-            if im.name.endswith("_물"): im.filepath_raw = os.path.join(folder, im.name + ".png"); im.file_format = "PNG"; im.save()
 wd.node_tree.nodes["Background"].inputs[0].default_value = (0.35, 0.27, 0.18, 1); wd.node_tree.nodes["Background"].inputs[1].default_value = 0.25   # 사진 판 밖이 까맣지 않게 따뜻한 빛
 # ── 인물 불러오기
 with bpy.data.libraries.load(pose) as (f, t): t.objects = list(f.objects)
@@ -125,7 +124,7 @@ def camat(t):
 TL = float(opt("--빛때", "0.55")); cL, tL = camat(TL)
 AIM = VC + V((0, 0, float(opt("--빛높이", "0.07"))))                    # 바이올린 몸통 바로 위(바이올린과 얼굴 사이 틈)로 새어 나오게
 ld = (AIM - cL).normalized(); LP = AIM + ld * float(opt("--빛거리", "2.2"))
-bpy.ops.mesh.primitive_uv_sphere_add(radius=float(opt("--해크기", "0.06")), location=LP); sun = bpy.context.object; sun.name = "역광해"
+bpy.ops.mesh.primitive_uv_sphere_add(radius=float(opt("--해크기", "0.1")), location=LP); sun = bpy.context.object; sun.name = "역광해"
 m = bpy.data.materials.new("역광해"); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear()
 em = nt.nodes.new("ShaderNodeEmission"); em.inputs["Color"].default_value = (1.0, 0.78, 0.5, 1); em.inputs["Strength"].default_value = float(opt("--해밝기", "400"))
 oo = nt.nodes.new("ShaderNodeOutputMaterial"); nt.links.new(em.outputs[0], oo.inputs[0]); sun.data.materials.append(m)
@@ -145,7 +144,7 @@ try:
     for g, ty in ((g1, "FOG_GLOW"), (g2, "STREAKS")):
         if hasattr(g, "glare_type"): g.glare_type = ty
         else: g.inputs["Type"].default_value = "Fog Glow" if ty == "FOG_GLOW" else "Streaks"
-    for g, th, mx in ((g1, 1.2, 0.9), (g2, 8.0, 0.12)):
+    for g, th, mx in ((g1, 1.0, 1.0), (g2, 8.0, float(opt("--빛줄기", "0")))):
         for k, v in (("threshold", th), ("mix", mx)):
             if hasattr(g, k): setattr(g, k, v if k == "threshold" else v - 1 if False else v)
         if "Threshold" in g.inputs: g.inputs["Threshold"].default_value = th
@@ -160,9 +159,9 @@ def frame(t, path):
     for tm in WAVE_T: tm.outputs[0].default_value = t * float(opt("--초", "5")) * float(opt("--물결빠르기", "0.35"))
     loc, tgt = camat(t); cam.location = loc; cam.rotation_euler = (tgt - loc).to_track_quat("-Z", "Y").to_euler()
     bpy.context.view_layer.update()
-    fwd = (tgt - loc).normalized(); to = (LP - loc).normalized(); c = fwd.dot(to)
+    fwd = (AIM - loc).normalized(); to = (LP - loc).normalized(); c = fwd.dot(to)   # 빛이 바이올린 틈 바로 뒤에 올수록
     ang = math.degrees(math.acos(max(-1, min(1, c))))
-    k = max(0.0, 1 - ang / float(opt("--번짐각", "12")))                  # 빛이 화면 가운데 가까울수록 환하게
+    k = max(0.0, 1 - ang / float(opt("--번짐각", "7")))                  # 빛이 화면 가운데 가까울수록 환하게
     sc.view_settings.exposure = EXP0 + float(opt("--번짐", "1.2")) * k * k
     fdist = (EYE - loc).length if t < 0.5 else (CH + V((0, -0.1, 0.25)) - loc).length
     cam.data.dof.focus_distance = fdist; cam.data.dof.aperture_fstop = 1.8 + 2.2 * ease(t)
