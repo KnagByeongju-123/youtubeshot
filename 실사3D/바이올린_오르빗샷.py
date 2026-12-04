@@ -149,6 +149,8 @@ for o in list(sc.objects):
     if o.parent is None and o.name in IMP:
         o.matrix_world = R @ o.matrix_world
 bpy.context.view_layer.update()
+if opt("--바이올린재질", "1") != "0":                                     # 실제 같은 바이올린 재질 (사용자 2026-12-04, 실사3D/바이올린재질.py)
+    _vp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "바이올린재질.py"); _VM = {"__file__": _vp}; exec(open(_vp, encoding="utf-8").read(), _VM); _VM["apply"](sc)
 arm = next(o for o in sc.objects if o.type == "ARMATURE"); MW = arm.matrix_world; pb = arm.pose.bones
 eL, eR = eyes_now()
 headc = MW @ pb["head"].head; headc = V((headc.x, headc.y, (eL.z + eR.z) / 2))
@@ -193,8 +195,30 @@ BACK = opt("--역광", "0") != "0"                                         # --�
 if not BACK: sun.hide_render = True
 pl = bpy.data.objects.new("역광빛", bpy.data.lights.new("역광빛", "POINT")); pl.data.energy = float(opt("--역광세기", "900")); pl.data.color = (1.0, 0.8, 0.55)
 pl.data.shadow_soft_size = 0.15; pl.location = LP; sc.collection.objects.link(pl); pl.hide_render = not BACK
-fl = bpy.data.objects.new("얼굴채움", bpy.data.lights.new("얼굴채움", "AREA")); fl.data.energy = float(opt("--채움", "60")); fl.data.size = 1.5; fl.data.color = (1.0, 0.92, 0.85)
-fl.location = headc + V((-0.6, -1.6, 0.4)); fl.rotation_euler = (headc - fl.location).to_track_quat("-Z", "Y").to_euler(); sc.collection.objects.link(fl)
+def _light(nm, kind, energy, size, loc, aim, col):
+    L_ = bpy.data.objects.new(nm, bpy.data.lights.new(nm, kind)); L_.data.energy = energy; L_.data.color = col
+    if kind == "AREA": L_.data.size = size
+    else: L_.data.shadow_soft_size = size
+    L_.location = loc; L_.rotation_euler = (aim - loc).to_track_quat("-Z", "Y").to_euler(); sc.collection.objects.link(L_); return L_
+if opt("--조명", "렘브란트") == "렘브란트":
+    # 렘브란트 조명 (사용자 2026-12-04 '조명은 렘브란트 조명으로 주인공을 비춰줘'): 주인공 기준으로 고정(카메라가 돌아도 빛은 그대로)
+    #  · 주광: 얼굴 정면에서 주인공 오른쪽(바이올린 반대)으로 --주광각 55°, 위로 --주광높이 45°, 작은 창(0.45m) → 뚜렷한 그림자, 반대쪽 뺨에 빛 세모
+    #  · 보조광: 반대쪽 앞에서 아주 약하게(주광의 1/20, 그림자 쪽이 까맣게 뭉개지지만 않게), 머리·어깨 뒤 테두리 빛, 주변(월드) 빛은 낮춤
+    up_ = V((0, 0, 1)); right = face.cross(up_).normalized()
+    ka = math.radians(float(opt("--주광각", "55"))); ke = math.radians(float(opt("--주광높이", "45")))
+    kd = (face * math.cos(ka) + right * math.sin(ka)); kd = (kd * math.cos(ke) + up_ * math.sin(ke)).normalized()
+    KE = float(opt("--주광", "130"))
+    _light("주광", "AREA", KE, 0.45, headc + kd * 1.6, headc + V((0, 0, -0.05)), (1.0, 0.88, 0.72))
+    fd = (face * 0.8 - right * 0.6 + up_ * 0.05).normalized()
+    _light("보조광", "AREA", KE / float(opt("--보조비", "20")), 2.0, headc + fd * 2.2, headc, (0.85, 0.88, 1.0))
+    rd = (-face * 1.0 - right * 0.3 + up_ * 1.0).normalized()
+    _light("테두리빛", "AREA", KE * 0.35, 0.6, headc + rd * 1.5, headc + V((0, 0, -0.15)), (1.0, 0.85, 0.65))
+    wd.node_tree.nodes["Background"].inputs[1].default_value = float(opt("--주변빛", "0.04"))
+    for o_ in sc.objects:                                                # 배경 사진 판이 주인공을 사방에서 비추면 그림자가 사라짐 → 사진은 보이기·반사만, 빛은 안 줌
+        if o_.name.startswith("사진"): o_.visible_diffuse = False
+else:
+    fl = bpy.data.objects.new("얼굴채움", bpy.data.lights.new("얼굴채움", "AREA")); fl.data.energy = float(opt("--채움", "60")); fl.data.size = 1.5; fl.data.color = (1.0, 0.92, 0.85)
+    fl.location = headc + V((-0.6, -1.6, 0.4)); fl.rotation_euler = (headc - fl.location).to_track_quat("-Z", "Y").to_euler(); sc.collection.objects.link(fl)
 print("역광 자리", LP[:])
 # ── 빛 번짐(합성): 안개빛 + 빛줄기
 sc.use_nodes = True; ct = sc.node_tree if hasattr(sc, "node_tree") and sc.node_tree else None

@@ -6,6 +6,7 @@
    ③ 고개·눈: 고개가 박자보다 느리게 기울고, 긴 음에서 눈을 지그시 감았다 뜸(윗눈꺼풀 뼈 orbicularis03), 가끔 깜빡임
    ④ 숨쉬기: 4초 주기로 쇄골·가슴이 아주 살짝 오르내림
    ⑤ 바이올린 기울임: 턱받침을 축으로 스크롤이 몸 물결을 따라 오르내리고 조금 구름(--바이올린기울임 1.0)
+   ⑥ 왼손 운지: 음마다 줄·손가락을 정해 손가락 끝을 그 자리에 누름(실사3D/바이올린_운지.py, --운지 0 이면 끔)
    옵션: --활 <바로크샹송_활.json> --활폭 0.3 --흔들 1.0 --눈감기 1 (모두 0 이면 끔)"""
 import bpy, json, math
 from mathutils import Vector as V, Matrix, Quaternion
@@ -37,7 +38,7 @@ def setup(sc, opt):
     AMP = float(opt("--활폭", "0.3")); SW = float(opt("--흔들", "1.0")); EYE = float(opt("--눈감기", "1.0"))
     Q = 60 / 76.0; strokes = []
     if opt("--활", ""):
-        J = json.load(open(opt("--활", ""), encoding="utf-8")); strokes = [(s["시작"], s["길이"], 1 if s["방향"] == "내림" else -1) for s in J["활"]]
+        J = json.load(open(opt("--활", ""), encoding="utf-8")); strokes = [(s["시작"], s["길이"], 1 if s["방향"] == "내림" else -1, s.get("음", "")) for s in J["활"]]
         Q = J["마디초"] / 3
     END = (strokes[-1][0] + strokes[-1][1]) if strokes else 1e9
     def bow_pos(t):                                                      # 곡이 끝나면 1.5초 동안 활을 가운데로 천천히 되돌림(마지막 샷 오른손이 멀리 뻗어 있지 않게, 사용자 2026-12-04)
@@ -47,7 +48,7 @@ def setup(sc, opt):
         return _bow_pos(t)
     def _bow_pos(t):                                                     # -1(활 끝 쪽) ~ +1(프로그 쪽) 위치
         if strokes:
-            s = next((x for x in reversed(strokes) if x[0] <= t), strokes[0]); t0, d, dr = s
+            s = next((x for x in reversed(strokes) if x[0] <= t), strokes[0]); t0, d, dr = s[:3]
             u = min(1, max(0, (t - t0) / max(d, 1e-3))); span = min(1.0, 0.45 + 0.35 * d / Q)
             e = 0.5 - 0.5 * math.cos(math.pi * u)
             # 내림활: 프로그 쪽(+) → 끝 쪽(-) 으로 손이 멀어짐. 위치는 이어지게 가운데를 기준으로 번갈아
@@ -64,6 +65,12 @@ def setup(sc, opt):
         s = next((x for x in reversed(strokes) if x[0] <= t), None)
         if s is None or s[1] < 1.4 * Q: return 0.0
         u = (t - s[0]) / s[1]; return max(0.0, math.sin(math.pi * min(1, max(0, u))))
+    FING = None                                                          # ⑥ 왼손 운지 (실사3D/바이올린_운지.py, --운지 0 이면 끔)
+    if strokes and opt("--운지", "1") != "0":
+        import os
+        _fp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "바이올린_운지.py") if "__file__" in globals() else "실사3D/바이올린_운지.py"
+        _F = {"__file__": _fp}; exec(open(_fp, encoding="utf-8").read(), _F); FING = _F["setup"](sc, opt, strokes)
+        bpy.context.view_layer.update(); base = {o.name: o.matrix_world.copy() for o in carry}   # 운지가 왼손 자리를 옮겼으면 다시 잼
     def apply(t):
         for b in rest:
             m_, q0, e0 = rest[b]
@@ -105,4 +112,6 @@ def setup(sc, opt):
             if o in bow or o in hand_r: M = Matrix.Translation((E @ D).to_3x3() @ off) @ M
             o.matrix_world = M
         bpy.context.view_layer.update()
+        if FING:
+            FING(t); apply.fing = FING.info
     return apply
