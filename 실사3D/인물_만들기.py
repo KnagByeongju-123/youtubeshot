@@ -62,7 +62,19 @@ def fix_layers():
         oe=o.evaluated_get(dg); me=oe.to_mesh(); M=o.matrix_world
         t=BVHTree.FromPolygons([M@v.co for v in me.vertices],[tuple(p.vertices) for p in me.polygons]); oe.to_mesh_clear(); return t
     MARGIN=float(extra.get("겹침여유",0.006))
-    for i,s in enumerate(items):
+    # 아래옷(뒤에 오는 옷) 중 윗옷 밑단보다 3cm 넘게 위(윗옷에 완전히 가려지는 허리)는 잘라 냄 → 윗옷 밖으로 비치지 않음
+    #   (몸에 붙이거나 윗옷을 크게 밀어내는 방법은 점이 남거나 윗옷이 울퉁불퉁해졌음, 2026-12-04)
+    top=mesh_of(items[0])
+    if top is not None and len(items)>1 and not extra.get("넣어입기"):
+        import bmesh
+        hem=min((top.matrix_world@v.co).z for v in top.data.vertices)+0.03
+        for s in items[1:]:
+            o=mesh_of(s)
+            if o is None or o.data.shape_keys: continue
+            M=o.matrix_world; b=bmesh.new(); b.from_mesh(o.data)
+            dv=[v for v in b.verts if (M@v.co).z>hem]
+            bmesh.ops.delete(b,geom=dv,context='VERTS'); b.to_mesh(o.data); b.free(); o.data.update(); print("가려진 허리 자름:",s,len(dv))
+    for i,s in reversed(list(enumerate(items))):
         o=mesh_of(s)
         if o is None: continue
         under=[bvh(x) for x in [bm]+[mesh_of(u) for u in items[i+1:]] if x is not None]
