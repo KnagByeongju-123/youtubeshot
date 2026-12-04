@@ -9,7 +9,7 @@
    사용: .bpy_venv/bin/python -I 실사3D/바이올린_오르빗샷.py -- <자세.blend> <사진> <폴더> [--초 5] [--시험 0,0.3,0.5,0.7,1] [--시작장 0 --끝장 119]
          [--크기 640x360 (기본, 사용자 2026-12-04 작은 크기)] [--샘플 16] [--돌기 0,50 (얼굴 정면 기준)] [--얼굴방위 -25 (인물을 돌려 세움)] [--빛때 0.55] [--번짐 0.9] [--서는거리 4.6] [--역광 1 (기본 끔)] [--둥근무대 1 (360° 둘레 배경, 오르빗 기본 360°) --둘레반지름 6 --둘레장수 6 --둘레아래자름 0.35] [--움직임 0 (연주 움직임 끔)] [--활 <곡_활.json>] [--곡시작 초] [--고정 0.7 (카메라를 그 자리에 두고 시간만 흐름 — 움직임 샘플용)] [--조리개 1.4,1.8 (시작,끝 — 작을수록 배경 흐림, 사진 무대 늘어짐도 가림)] [--화이트밸런스 0.6 (기본)]
          [--물결 1 --물결세기 0.004 --물결빠르기 0.35 --물수평선 0.45 --물보기 1 (물 자리 그림 저장)]"""
-import bpy, sys, os, math
+import bpy, sys, os, math, json
 from mathutils import Vector as V
 a = sys.argv[sys.argv.index("--") + 1:]
 pose, photo, folder = os.path.abspath(a[0]), os.path.abspath(a[1]), os.path.abspath(a[2]); os.makedirs(folder, exist_ok=True)
@@ -186,6 +186,24 @@ def camat(t):
     el = math.radians(4 + 6 * e)
     off = V((math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el)))
     return tgt + off * d, tgt
+# ── 컷 촬영(사용자 2026-12-04 '전신샷 등 다이나믹 촬영'): --컷 <컷.json> — 곡 악절에 맞춰 컷마다 카메라가 다르게 움직임
+#   컷.json = [{"끝": 초, "대상": ["전신","얼굴"], "방위": [도,도], "높이각": [도,도], "거리": [m,m], "렌즈": [mm,mm], "조리개": f, "흔들림": 0~1}, ...]
+#   방위 0 = 얼굴 정면, 대상 = 전신 · 상반신 · 얼굴 · 바이올린 · 발, 시작은 앞 컷의 끝(첫 컷은 0초)
+CUTS = json.load(open(opt("--컷", ""), encoding="utf-8")) if opt("--컷", "") else None
+SPOT = {"얼굴": (eL + eR) / 2, "상반신": CH, "바이올린": VC, "전신": V((0, 0, headc.z * 0.55)), "발": V((0, 0, 0.35))}
+def cutat(T):
+    s0 = 0.0
+    for i, c in enumerate(CUTS):
+        if T <= c["끝"] or i == len(CUTS) - 1:
+            x = min(1.0, max(0.0, (T - s0) / max(1e-6, c["끝"] - s0))); k = 0.55 * x + 0.45 * ease(x)   # 컷 안에서 멈추지 않고 계속 움직임
+            L = lambda key, d: (c.get(key, [d, d])[0] + (c.get(key, [d, d])[-1] - c.get(key, [d, d])[0]) * k)
+            tg = c.get("대상", ["상반신"]); tgt = SPOT[tg[0]].lerp(SPOT[tg[-1]], k)
+            az = az0 + math.radians(L("방위", 0)); el = math.radians(L("높이각", 6)); d = L("거리", 2.5)
+            sh = c.get("흔들림", 0.0) * 0.012                              # 손에 든 카메라처럼 아주 조금
+            tgt = tgt + V((math.sin(T * 1.7) * sh, math.cos(T * 1.3) * sh, math.sin(T * 2.1 + 1) * sh))
+            off = V((math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el)))
+            return tgt + off * d, tgt, L("렌즈", 50), c.get("조리개", 2.8), i
+        s0 = c["끝"]
 # ── 역광: 빛때(TL)에 카메라→바이올린→빛 한 줄
 TL = float(opt("--빛때", "0.55")); cL, tL = camat(TL)
 AIM = VC + V((0, 0, float(opt("--빛높이", "0.07"))))                    # 바이올린 몸통 바로 위(바이올린과 얼굴 사이 틈)로 새어 나오게
@@ -212,7 +230,7 @@ if opt("--조명", "렘브란트") == "렘브란트":
     ka = math.radians(float(opt("--주광각", "55"))); ke = math.radians(float(opt("--주광높이", "45")))
     kd = (face * math.cos(ka) + right * math.sin(ka)); kd = (kd * math.cos(ke) + up_ * math.sin(ke)).normalized()
     KE = float(opt("--주광", "130"))
-    _light("주광", "AREA", KE, 0.45, headc + kd * 1.6, headc + V((0, 0, -0.05)), (1.0, 0.88, 0.72))
+    _light("주광", "AREA", KE, 0.45, headc + kd * 1.6, headc + V((0, 0, -0.05)), tuple(float(v) for v in opt("--주광색", "1.0,0.88,0.72").split(",")))
     fd = (face * 0.8 - right * 0.6 + up_ * 0.05).normalized()
     _light("보조광", "AREA", KE / float(opt("--보조비", "20")), 2.0, headc + fd * 2.2, headc, (0.85, 0.88, 1.0))
     rd = (-face * 1.0 - right * 0.3 + up_ * 1.0).normalized()
@@ -253,7 +271,11 @@ if opt("--움직임", "1") != "0":
 def frame(t, path):
     for tm in WAVE_T: tm.outputs[0].default_value = t * float(opt("--초", "5")) * float(opt("--물결빠르기", "0.35"))
     if MOVE: MOVE(t * float(opt("--초", "5")) + float(opt("--곡시작", "0")))
-    loc, tgt = camat(float(opt("--고정", "-1")) if float(opt("--고정", "-1")) >= 0 else t); cam.location = loc; cam.rotation_euler = (tgt - loc).to_track_quat("-Z", "Y").to_euler()
+    if CUTS:
+        loc, tgt, lens_, fst_, ci = cutat(t * float(opt("--초", "5"))); cam.data.lens = lens_
+    else:
+        loc, tgt = camat(float(opt("--고정", "-1")) if float(opt("--고정", "-1")) >= 0 else t)
+    cam.location = loc; cam.rotation_euler = (tgt - loc).to_track_quat("-Z", "Y").to_euler()
     bpy.context.view_layer.update()
     fwd = (AIM - loc).normalized(); to = (LP - loc).normalized(); c = fwd.dot(to)   # 빛이 바이올린 틈 바로 뒤에 올수록
     ang = math.degrees(math.acos(max(-1, min(1, c))))
@@ -261,6 +283,7 @@ def frame(t, path):
     sc.view_settings.exposure = EXP0 + (float(opt("--번짐", "1.2")) * k * k if BACK else 0)
     fdist = (EYE - loc).length if t < 0.5 else (CH + V((0, -0.1, 0.25)) - loc).length
     cam.data.dof.focus_distance = fdist; F0, F1 = (float(x) for x in opt("--조리개", "1.4,1.8").split(",")); cam.data.dof.aperture_fstop = F0 + (F1 - F0) * ease(t)   # 작을수록 배경이 흐림
+    if CUTS: cam.data.dof.focus_distance = (tgt - loc).length; cam.data.dof.aperture_fstop = fst_
     sc.render.filepath = path; bpy.ops.render.render(write_still=True)
     print(f"장 t={t:.3f} 빛각 {ang:.1f}° 노출 {sc.view_settings.exposure:+.2f}", flush=True)
 FPS = 24; NF = int(float(opt("--초", "5")) * FPS)

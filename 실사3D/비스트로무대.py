@@ -102,16 +102,31 @@ def build(sc, opt):
     for o in roots: o.matrix_world = M @ o.matrix_world
     # 하늘: HDR + 해
     wd = sc.world or bpy.data.worlds.new("w"); sc.world = wd; wd.use_nodes = True; nt = wd.node_tree; nt.nodes.clear()
-    env = nt.nodes.new("ShaderNodeTexEnvironment"); env.image = bpy.data.images.load(os.path.join(SRC, "san_giuseppe_bridge_4k.hdr"))
+    sky = opt("--하늘파일", "")                                           # 노을: --하늘파일 models/받은자료/하늘/venice_sunset_4k.hdr (Poly Haven CC0, 사용자 2026-12-04 '노을 진 저녁')
+    env = nt.nodes.new("ShaderNodeTexEnvironment"); env.image = bpy.data.images.load(sky if sky else os.path.join(SRC, "san_giuseppe_bridge_4k.hdr"))
     mp = nt.nodes.new("ShaderNodeMapping"); tc = nt.nodes.new("ShaderNodeTexCoord"); nt.links.new(tc.outputs["Generated"], mp.inputs["Vector"])
-    mp.inputs["Rotation"].default_value[2] = math.radians(float(opt("--하늘방위", "0"))); nt.links.new(mp.outputs[0], env.inputs["Vector"])
+    hz = float(opt("--하늘방위", "0"))
+    if opt("--하늘해맞춤", "0") != "0": hz = float(opt("--해방위", "-40")) - 90   # HDR 가운데(해)를 해 빛 방향에 맞춤
+    mp.inputs["Rotation"].default_value[2] = math.radians(hz); nt.links.new(mp.outputs[0], env.inputs["Vector"])
     bg = nt.nodes.new("ShaderNodeBackground"); bg.inputs["Strength"].default_value = float(opt("--하늘밝기", "1.0")); nt.links.new(env.outputs["Color"], bg.inputs["Color"])
     nt.links.new(bg.outputs[0], nt.nodes.new("ShaderNodeOutputWorld").inputs["Surface"])
     if float(opt("--해세기", "3.0")) > 0:
         sun = bpy.data.objects.new("해", bpy.data.lights.new("해", "SUN")); sc.collection.objects.link(sun)
-        sun.data.energy = float(opt("--해세기", "3.0")); sun.data.angle = math.radians(2.0); sun.data.color = (1.0, 0.93, 0.82)
+        sun.data.energy = float(opt("--해세기", "3.0")); sun.data.angle = math.radians(2.0); sun.data.color = tuple(float(v) for v in opt("--해색", "1.0,0.93,0.82").split(","))
         el, az = math.radians(float(opt("--해높이", "35"))), math.radians(float(opt("--해방위", "-40")))
         sun.rotation_euler = (math.pi / 2 - el, 0, az)
+    lamp = float(opt("--불빛", "1"))                                      # 가로등·창문 불빛 세기 배율(저녁엔 키움)
+    if lamp != 1:
+        n_ = 0
+        for o in col.objects:
+            for sl in getattr(o, "material_slots", []):
+                m = sl.material
+                if m and m.use_nodes and not m.get("불빛됨"):
+                    for nd in m.node_tree.nodes:
+                        if nd.type == "BSDF_PRINCIPLED" and nd.inputs["Emission Color"].is_linked:
+                            nd.inputs["Emission Strength"].default_value = lamp; n_ += 1
+                    m["불빛됨"] = 1
+        print("불빛 재질", n_, "개 ×", lamp)
     print("비스트로 무대: 자리", (x, y), "방위", math.degrees(rz))
     return 0.0
 
