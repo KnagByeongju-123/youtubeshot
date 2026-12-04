@@ -110,6 +110,13 @@ def setup(sc, opt, strokes):
     if ik2 is not None and "lowerarm01.L" in pb and TWMAX > 0:
         c1 = pb["lowerarm01.L"].constraints.new("IK"); c1.target = ik2.target; c1.pole_target = ik2.pole_target; c1.pole_angle = ik2.pole_angle
         c1.chain_count = max(1, ik2.chain_count - 1); c1.iterations = ik2.iterations; ik2.mute = True; FREE_TW = True
+    # 팔목이 가늘어 보이는 것 막기 (사용자 2026-12-04 '어떤 각도로 보면 팔목이 가늘게 보임'): 아래팔을 100° 넘게 비틀면 보통 변형(선형 섞기)은
+    #   살이 수건 짜듯 조여 가늘어짐 → 뼈대 변형의 '부피 유지'(이중 사원수)를 켬 (--부피유지 0 이면 끔)
+    if FREE_TW and opt("--부피유지", "1") != "0":
+        for o_ in sc.objects:
+            if o_.type != "MESH": continue
+            for md in o_.modifiers:
+                if md.type == "ARMATURE" and md.object == arm: md.use_deform_preserve_volume = True
     HAND = opt("--손모양", "사진")                                          # 하늘 = 손바닥 위(기본), 줄방향 = 예전(손등 마디 줄을 줄 방향으로)
     tgtL = sc.objects.get("손목표L"); poleL = sc.objects.get("팔꿈치L")
     if HAND == "사진" and poleL is not None:                              # 사진처럼 팔꿈치를 바이올린 밑으로 더 내려 아래팔이 가파르게 올라오게
