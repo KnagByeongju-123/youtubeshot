@@ -358,6 +358,32 @@ def build(sc, opt):
         G_.location = (-DXP, -DYP, -dz); sh = V((-DXP, -DYP, -dz)); CAM["loc"] = CAM["loc"] + sh
         if "hero" in CAM: CAM["hero"] = CAM["hero"] + sh
         CAM["shift"] = sh; bpy.context.view_layer.update(); print(f"  사진 무대: 인물이 무대 x {DXP:+.2f}m 에 서게 무대를 옮김 (땅 높이 차 {dz:+.2f}m)")
+    NB_ = int(opt("--떠있는공", "0"))
+    if NB_ > 0:                                                          # 무중력으로 떠 있는 작은 색 공들 (사용자 2026-12-04 '작은 다양한 색들의 공들이 공중에 무중력으로 떠있는 것도') — 영상에선 천천히 둥실둥실
+        rb_ = np.random.default_rng(int(opt("--공씨앗", "3")))
+        HEX_ = opt("--공색", "F49AA0,9BD3F0,A8E2C4,F8E08A,C7B5EC,F7B98C,FFFFFF,F5A7D0").split(",")
+        def lin_(h): return tuple(((int(h[i:i + 2], 16) / 255 + 0.055) / 1.055) ** 2.4 for i in (0, 2, 4))
+        mats_ = []
+        for h_ in HEX_:
+            m_ = bpy.data.materials.new("떠있는공_" + h_); m_.use_nodes = True; b_ = m_.node_tree.nodes["Principled BSDF"]
+            b_.inputs["Base Color"].default_value = (*lin_(h_), 1); b_.inputs["Roughness"].default_value = 0.22
+            if "Coat Weight" in b_.inputs: b_.inputs["Coat Weight"].default_value = 0.6
+            mats_.append(m_)
+        balls_ = []; tries_ = 0
+        while len(balls_) < NB_ and tries_ < NB_ * 50:
+            tries_ += 1
+            x_, y_, z_ = float(rb_.uniform(-2.6, 2.6)), float(rb_.uniform(-2.0, 2.6)), float(rb_.uniform(0.2, 2.7))
+            if abs(x_) < 0.8 and -1.1 < y_ < 1.0 and z_ < 1.95: continue        # 사람·기타·의자 자리는 비움
+            r_ = float(rb_.uniform(0.025, 0.085)) * (1.5 if y_ > 1.2 else 1.0)
+            bpy.ops.mesh.primitive_uv_sphere_add(radius=r_, segments=32, ring_count=16, location=(x_, y_, gz + z_)); b_ = bpy.context.object; b_.name = "떠있는공"
+            bpy.ops.object.shade_smooth(); b_.data.materials.append(mats_[int(rb_.integers(len(mats_)))])
+            balls_.append((b_, V(b_.location), float(rb_.uniform(0, 6.28)), float(rb_.uniform(0.03, 0.08))))
+        print(f"  떠 있는 공 {len(balls_)}개")
+        def float_(t):
+            for b_, p_, ph_, am_ in balls_:
+                b_.location = p_ + V((0.025 * math.sin(0.45 * t + ph_), 0.02 * math.cos(0.38 * t + ph_ * 1.3), am_ * math.sin(0.6 * t + ph_)))
+        prev_ = _UPD2[0]
+        _UPD2[0] = (lambda t, p=prev_: (p(t) if p else None, float_(t)))
     if DXP == 0 and opt("--발그림자", "0") != "0":                       # 한 사람(또는 두 사람 합칠 때 가운데 사람): 그 사람 발밑에도 그림자 (앉으면 의자까지 덮게 크게)
         foot_shadow(0.0, 0.0, gz, *(float(v_) for v_ in opt("--발그림자", "0.42,0.3").split(",")))
     # 진짜 그림자 (사용자 2026-12-03 '배경과 어울리는 주인공들 그림자가 없는 것 같아'): 사진 판은 스스로 빛나기만 해서 그림자를 못 받음 →
