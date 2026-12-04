@@ -1033,6 +1033,22 @@ def thumb_sweep(sd, s):
     k1 = float(opt("--엄지뿌리", "0.25")); pn = palm_now(sd)
     rot_world(f"Thumb1.{sd}", mathutils.Quaternion(pn, THUMB_SIGN * THUMB_ANG * s * k1))
     if f"Thumb2.{sd}" in PB: rot_world(f"Thumb2.{sd}", mathutils.Quaternion(pn, THUMB_SIGN * THUMB_ANG * s * (1 - k1)))
+def thumb_tip_local(sd):
+    """엄지 끝(Thumb3 끝)의 기타 로컬 좌표 (y = 줄을 가로지르는 방향, + 쪽이 6번 굵은 줄)"""
+    bpy.context.view_layer.update(); nm = f"Thumb3.{sd}"
+    return G.matrix_world.inverted() @ (MW @ PB[nm].tail) if nm in PB else None
+def thumb_strings(sd, s):
+    """엄지 쓸기 + 엄지 끝이 기타 줄 범위 밖으로 나가지 않게 (사용자 2026-12-04 '아르페지오 때 오른손 엄지는 기타줄을 벗어나지 않은 위치에, 지금은 많이 벗어남'):
+       6번 줄(y≈0.025) 바깥 --엄지한계(기본 0.028) 를 넘으면 쓸기를 안쪽으로 조금씩 되돌림, 1번 줄 쪽(-0.025)도 넘지 않게"""
+    lim = float(opt("--엄지한계", "0.028")); thumb_sweep(sd, s); cur = s
+    for _ in range(10):
+        p = thumb_tip_local(sd)
+        if p is None or -0.025 <= p.y <= lim: break
+        nxt = cur + (0.2 if p.y > lim else -0.2)
+        if nxt > 1.0 or nxt < -1.0: break
+        thumb_sweep(sd, -cur); thumb_sweep(sd, nxt); cur = nxt
+    if "--엄지보기" in a:
+        p = thumb_tip_local(sd); print(f"엄지끝 y={p.y:.3f} z={p.z:.3f} 쓸기 {s:+.2f}→{cur:+.2f}" if p else "엄지 뼈 없음")
 def hands(t=None):
     """t=None: 정지 샷. t(초): 오른손은 위아래로 줄을 긁고(초당 STRUM 번 왕복), 왼손은 1초마다 코드를 바꿈"""
     ch0_name = ch1_name = ""
@@ -1061,7 +1077,7 @@ def hands(t=None):
         #   평소엔 손가락에서 벌어져(바깥) 베이스 줄 위에 있다가, 칠 때 손바닥 면을 따라 검지 쪽(안쪽)으로 쓸어내려 줄을 튕기고 천천히 돌아감
         tq = t * NOTE; tph = tq - int(tq); thumb_on = seq[int(tq) % len(seq)] == "Thumb"
         sw = (-1.0 + 2.0 * min(tph / 0.25, 1.0) ** 1.5) if (thumb_on and tph < 0.25) else (1.0 - 2.0 * min((tph - 0.25) / 0.6, 1.0) if thumb_on else -1.0)
-        thumb_sweep("R", sw)
+        thumb_strings("R", sw)
         if pl > 0 and fn != "Thumb": curl("R", 0.0, only=(fn,), per={fn: PLUCK * pl})
     else:
         # 스트로크: 손가락을 거의 펴서 줄 위에 살짝 얹고 위아래로 긁음 — 사용자 '오므리지 말고 줄에 살짝 얹은 느낌, 자연스럽게 펴'
