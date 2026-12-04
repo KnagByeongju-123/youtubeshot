@@ -613,7 +613,9 @@ dg = bpy.context.evaluated_depsgraph_get(); BODY = []; FLOOR0 = 9.0
 for o in objs:
     if o.type != "MESH" or o.name.startswith("Icosphere"): continue
     me = o.evaluated_get(dg).to_mesh(); mw = np.array(o.matrix_world); co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", co)
-    co = co.reshape(-1, 3) @ mw[:3, :3].T + mw[:3, 3]; FLOOR0 = min(FLOOR0, float(co[:, 2].min())); BODY.append(co[(co[:, 2] > 0.6) & (co[:, 2] < 1.6) & (np.abs(co[:, 0]) < 0.35)])
+    co = co.reshape(-1, 3) @ mw[:3, :3].T + mw[:3, 3]; FLOOR0 = min(FLOOR0, float(co[:, 2].min()))
+    if not any(k_ in o.name.lower() for k_ in ("bob", "hair", "ponytail", "braid", "eyebrow", "eyelash", "high-poly", "teeth", "tongue")):   # 따로 된 머리카락 물체는 몸으로 안 셈 (MPFB 단발 끝을 어깨 위로 읽어 기타끈이 공중에 떴음, 2026-12-04)
+        BODY.append(co[(co[:, 2] > 0.6) & (co[:, 2] < 1.6) & (np.abs(co[:, 0]) < 0.35)])
     o.evaluated_get(dg).to_mesh_clear()
 BODY = np.concatenate(BODY); wm = (BODY[:, 2] > 0.88) & (BODY[:, 2] < 1.08) & (np.abs(BODY[:, 0]) < 0.16); front = float(BODY[wm, 1].min())
 def body_front(x, z, back=False):                                   # 그 자리(x, 높이) 몸 앞면 y (back=True 면 등 쪽 뒷면 y, 몸이 없으면 None)
