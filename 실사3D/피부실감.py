@@ -235,7 +235,7 @@ AUTO_MODELS = {"여자아나운서1", "여자아나운서4", "여자아나운서
 
 def apply_all(glb, mats=None, strength=1.0, tone=1.0, blush=1.0):
     """촬영 도구용 한 번에: 피부결 + 피부톤 + 혈색(<인물>.혈색.json 이 있으면). mats = 인물 재질만 (배경 사진 재질이 피부로 잘못 잡히지 않게)"""
-    if model_key(glb) not in AUTO_MODELS:
+    if model_key(glb) not in AUTO_MODELS or "마네킹" in os.path.basename(glb):   # 마네킹(한 색)은 피부 아님
         print("  피부 실감: 원래 피부 그대로 (", os.path.basename(glb), ")"); return
     apply_skin(strength, mats=mats, tone=tone)
     bj = blush_json_path(glb)

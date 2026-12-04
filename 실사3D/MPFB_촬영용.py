@@ -11,6 +11,7 @@
    --피부그림 <png> (사용자 2026-12-04 '입술 선홍빛, 최신 립스틱'): 몸 피부 그림을 바꿔 끼움 — 실사3D/립스틱.py 로 입술을 칠한 그림
      (원래 그림 꺼내기: --피부그림꺼내기 <png> 를 주면 저장만 하고 끝)
    --모양 "mouth-upperlip-volume-incr=0,mouth-lowerlip-volume-incr=0.05" (사용자 2026-12-04 '입술이 너무 도톰함'): 몸 모양 키(MakeHuman 얼굴 조절) 값을 바꿈
+   --옷벗기 (사용자 2026-12-04 '테스트로 의상없는 단색 마네킹처럼'): 옷·신발을 지우고 옷 밑을 숨기던 몸 가림(MASK Delete.*)도 뺌 → 그다음 마네킹_만들기.py 로 한 색
    --별스티커 (사용자 2026-12-04 '얼굴에 빛나는 은색 별 빛 스티커' → '검은색 별무리 스티커가 낫겠어'): 왼쪽 광대(앞머리에 안 가린 쪽)에 검은 별무리 7개
      (반짝이는 검은 에나멜, --별색 은색 = 예전 은색 별 3개) — 머리 뼈에 붙고, 표정(웃음 등)마다 볼을 따라 움직임
      자리·크기 --별자리 0.047,1.512(옆 m, 높이 m) --별크기 0.0075
@@ -52,6 +53,13 @@ FACE = {"Blink": {"eyeBlinkLeft": 1, "eyeBlinkRight": 1},
         "MouthOpen": {"jawOpen": 0.6}, "MouthWide": {"mouthStretchLeft": 0.6, "mouthStretchRight": 0.6, "jawOpen": 0.1},
         "MouthRound": {"mouthFunnel": 0.6, "jawOpen": 0.15}, "AU_18_LipPuckerer": {"mouthPucker": 1}, "AU_22_LipFunneler": {"mouthFunnel": 1},
         "AK_32_MouthFunnel": {"mouthFunnel": 0.7}, "AU_24_LipPressor": {"mouthPressLeft": 0.8, "mouthPressRight": 0.8}}
+if "--옷벗기" in a:
+    KEEP = ("body", "high-poly", "eyebrow", "eyelash", "teeth", "tongue", "bob", "hair", "ponytail", "braid", "short0", "long0", "afro")
+    for o in [o for o in bpy.data.objects if o.type == "MESH" and not any(k in o.name.lower() for k in KEEP)]:
+        print("옷 지움:", o.name); bpy.data.objects.remove(o)
+    for o in bpy.data.objects:
+        if o.type == "MESH":
+            for m in [m for m in o.modifiers if m.type == "MASK" and m.name.startswith("Delete.")]: o.modifiers.remove(m)
 if "--모양" in a:
     _bd = next(o for o in bpy.data.objects if o.name.endswith(".body")); _kb = _bd.data.shape_keys.key_blocks
     for it in a[a.index("--모양") + 1].split(","):
