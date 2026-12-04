@@ -2013,8 +2013,10 @@ if VIDEO:                                                          # 장마다 �
         if opt("--구도", "") == "사진근접" and PHOTO is not None:          # 사진 무대 + 얼굴·눈망울까지 다가가는 1분 카메라 (사용자 2026-12-04 여자모델7 차콜 정장 '상의까지 촬영 제한을 해지하고 눈망울까지도 근접 가능')
             #   (초, 보는 곳, 화면 세로 m(None = 사진 렌즈 그대로), 앞으로 다가감 m, 조리개). 가까운 장면은 긴 렌즈 + 얕은 흐림 → 뒤 사진이 늘어나도 흐려서 티 안 남. --초 가 60 이 아니면 비율대로
             C_ = PHOTO["CAM"]; T_ = float(opt("--초", "60")); s_ = (i / FPS) * 60.0 / T_; L0 = C_["lens"]
-            KEYS_ = [(0, "넓게", None, 0.0, 4.0), (7, "가슴", 1.6, 0.3, 4.0), (14, "가슴", 0.95, 0.5, 3.2), (21, "얼굴", 0.45, 0.8, 2.8), (27, "눈", 0.13, 1.2, 2.8), (33, "눈", 0.10, 1.2, 2.8),
-                     (38, "손", 0.5, 0.8, 2.8), (44, "가슴", 0.95, 0.5, 3.2), (50, "얼굴", 0.35, 0.8, 2.8), (55, "가슴", 1.3, 0.4, 3.5), (60, "넓게", None, 0.0, 4.0)]
+            #   다가감은 0 — 사진 카메라 자리에서 렌즈만 (앞으로 1m 넘게 나가면 사진 깊이 판(탁자)이 인물 앞을 가려 흐린 탁자만 보였음)
+            DK_ = float(opt("--근접다가감", "0"))
+            KEYS_ = [(0, "넓게", None, 0.0, 4.0), (7, "가슴", 1.6, 0.3 * DK_, 4.0), (14, "가슴", 0.95, 0.5 * DK_, 3.2), (21, "얼굴", 0.45, 0.8 * DK_, 2.8), (27, "눈", 0.13, DK_, 2.8), (33, "눈", 0.10, DK_, 2.8),
+                     (38, "손", 0.5, 0.8 * DK_, 2.8), (44, "가슴", 0.95, 0.5 * DK_, 3.2), (50, "얼굴", 0.35, 0.8 * DK_, 2.8), (55, "가슴", 1.3, 0.4 * DK_, 3.5), (60, "넓게", None, 0.0, 4.0)]
             k_ = 0
             while k_ < len(KEYS_) - 2 and s_ > KEYS_[k_ + 1][0]: k_ += 1
             ka_, kb_ = KEYS_[k_], KEYS_[k_ + 1]; e_ = _ease(min(1.0, max(0.0, (s_ - ka_[0]) / (kb_[0] - ka_[0]))))
@@ -2028,6 +2030,12 @@ if VIDEO:                                                          # 장마다 �
             def _ln(k): return L0 if k[2] is None else (_pt(k[1]) - lc_).length * 20.25 / k[2]
             tg_ = _pt(ka_[1]).lerp(_pt(kb_[1]), e_); ln_ = math.exp(math.log(_ln(ka_)) * (1 - e_) + math.log(_ln(kb_)) * e_)
             apply_cam(lc_, tg_, ln_, ka_[4] + (kb_[4] - ka_[4]) * e_)
+            if "--디버그카메라" in a:
+                bpy.context.view_layer.update(); hm_ = [o for o in sc.objects if o.type == "MESH" and "body" in o.name.lower()]
+                print("  카메라", tuple(round(v, 3) for v in lc_), "보는곳", tuple(round(v, 3) for v in tg_), "렌즈", round(ln_, 1), "눈", tuple(round(v, 3) for v in W("eye.L")),
+                      "몸", [tuple(round(v, 2) for v in (o.matrix_world @ V(o.bound_box[0]))) + tuple(round(v, 2) for v in (o.matrix_world @ V(o.bound_box[6]))) for o in hm_][:2])
+                from bpy_extras.object_utils import world_to_camera_view as _w2c
+                print("  눈 화면 자리", tuple(round(v, 3) for v in _w2c(sc, cam, W("eye.L"))), "카메라 실제", tuple(round(v, 3) for v in cam.matrix_world.translation), cam.data.lens, cam.data.sensor_width, cam.data.sensor_fit)
             cam.data.dof.focus_distance = (tg_ - lc_).length if ka_[1] != "넓게" or kb_[1] != "넓게" else cam.data.dof.focus_distance   # 초점 = 보는 곳(눈망울·손)
             cam.data.clip_start = 0.05
         if opt("--구도", "") == "합주" and PHOTO is not None:            # 두 사람 따로 찍어 합치는 사진 무대 영상 (사용자 2026-12-03 스팀펑크 합주, 광고 영상): 카메라를 '무대' 좌표로 정해 두 번 찍어도 똑같이
