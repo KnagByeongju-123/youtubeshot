@@ -4,7 +4,8 @@
      긴 음은 부풀었다 잦아듦(메사 디 보체), 마침 앞 음엔 떤꾸밈음(트릴), 둘째 A 는 꾸밈을 더함
    · 하프시코드: 밝은 줄 튕김(카플러스-스트롱) 왼손 베이스 + 오른손 화음 펼침, 첼로: 마디 첫 박 베이스를 길게
    · 활 방향 바뀜 시각을 <결과>_활.json 에 적음(연주 움직임에 씀: 음마다 활이 내려가고·올라감)
-   사용: .supertonic_venv/bin/python 실사3D/바로크샹송.py <결과.wav> [--빠르기 76] [--반복 1]"""
+   사용: .supertonic_venv/bin/python 실사3D/바로크샹송.py <결과.wav> [--곡 바로크|고엽풍] [--빠르기 76(고엽풍 64)] [--반복 1]
+   고엽풍: 쓸쓸한 가을 샹송(사사조 4/4, 새로 지은 가락, 나일론 기타 반주, 바이올린 포르타멘토)"""
 import sys, json
 import numpy as np, soundfile as sf
 from scipy.signal import fftconvolve, butter, sosfilt
@@ -47,14 +48,48 @@ CODA = [("Gm", [("Bb4", 1, ""), ("G4", 1, ""), ("E5", 1, "")]), ("A7", [("C#5", 
 INTRO = [("Dm", []), ("A7", [])]
 SONG = (INTRO + A + A2 + B + A[:7] + CODA) * 1
 REP = int(opt("--반복", "1")); SONG = INTRO + (A + A2 + B + A[:7]) * REP + CODA
-QUAL = {"": (0, 4, 7), "m": (0, 3, 7), "7": (0, 4, 7, 10)}
+BEATS = 3; STYLE = "바로크"
+# ── 고엽풍 (사용자 2026-12-04 '고엽 느낌의 샹송'): 쓸쓸한 가을 샹송 — 사사조 4/4 느리게, 화음이 5도씩 내려가는 흐름(ii-V-I, 재즈·샹송에 흔한 진행)
+#    가락은 새로 지음('고엽' 가락을 옮기지 않음). 반주는 나일론 기타(베이스 1·3박, 화음 2·4박), 바이올린은 음 사이를 살짝 미끄러짐(포르타멘토)
+if opt("--곡", "바로크") == "고엽풍":
+    BEATS = 4; STYLE = "고엽풍"; BPM = float(opt("--빠르기", "64")); Q = 60 / BPM
+    P1 = [("Cm7", [("r", 1, ""), ("G4", .5, ""), ("A4", .5, ""), ("Bb4", 1, ""), ("C5", 1, "")]),
+          ("F7", [("A4", 2, ""), ("F4", 1, ""), ("Eb5", 1, "")]),
+          ("Bbmaj7", [("D5", 3, ""), ("C5", .5, ""), ("Bb4", .5, "")]),
+          ("Ebmaj7", [("G4", 2, ""), ("r", .5, ""), ("Bb4", .5, ""), ("D5", .5, ""), ("Eb5", .5, "")]),
+          ("Am7b5", [("C5", 1.5, ""), ("Bb4", .5, ""), ("A4", 1, ""), ("Eb5", 1, "")]),
+          ("D7", [("D5", 1, ""), ("C5", .5, ""), ("Bb4", .5, ""), ("A4", 1, ""), ("F#4", 1, "")]),
+          ("Gm", [("G4", 3, ""), ("Bb4", .5, ""), ("A4", .5, "")]),
+          ("Gm", [("G4", 4, "")])]
+    P2 = [("Cm7", [("r", .5, ""), ("Eb5", .5, ""), ("D5", .5, ""), ("C5", .5, ""), ("G5", 2, "")]),
+          ("F7", [("F5", 1.5, ""), ("Eb5", .5, ""), ("C5", 1, ""), ("A4", 1, "")]),
+          ("Bbmaj7", [("Bb4", 1, ""), ("D5", 1, ""), ("F5", 2, "")]),
+          ("Ebmaj7", [("G5", 2, ""), ("F5", 1, ""), ("Eb5", 1, "")]),
+          ("Am7b5", [("Eb5", 1.5, ""), ("D5", .5, ""), ("C5", 1, ""), ("A4", 1, "")]),
+          ("D7", [("F#4", 1, ""), ("A4", 1, ""), ("C5", 1, ""), ("Eb5", 1, "")]),
+          ("Gm", [("D5", 2, ""), ("Bb4", 1, ""), ("A4", 1, "")]),
+          ("Gm", [("G4", 4, "")])]
+    P3 = [("Am7b5", [("C5", 2, ""), ("Eb5", 1, ""), ("D5", 1, "")]),
+          ("D7", [("C5", 1, ""), ("A4", 1, ""), ("F#4", 1, ""), ("D4", 1, "")]),
+          ("Gm", [("G4", 1.5, ""), ("A4", .5, ""), ("Bb4", 1, ""), ("D5", 1, "")]),
+          ("Gm", [("G5", 3, ""), ("F5", 1, "")]),
+          ("Cm7", [("Eb5", 1.5, ""), ("D5", .5, ""), ("C5", 1, ""), ("Bb4", 1, "")]),
+          ("F7", [("A4", 1, ""), ("C5", 1, ""), ("F5", 1, ""), ("Eb5", 1, "")]),
+          ("Bbmaj7", [("D5", 3, ""), ("C5", 1, "")]),
+          ("Ebmaj7", [("Bb4", 2, ""), ("G4", 2, "")])]
+    END = [("Am7b5", [("A4", 1, ""), ("C5", 1, ""), ("Eb5", 1.5, ""), ("D5", .5, "")]),
+           ("D7", [("C5", 2, "t"), ("F#4", 2, "")]), ("Gm", [("G4", 4, "")]), ("Gm", [])]
+    SONG = [("Am7b5", []), ("D7", [])] + (P1 + P2 + P3) * REP + END
+QUAL = {"": (0, 4, 7), "m": (0, 3, 7), "7": (0, 4, 7, 10), "m7": (0, 3, 7, 10), "maj7": (0, 4, 7, 11), "m7b5": (0, 3, 6, 10)}
 def chord(c):
     r = c[:2] if len(c) > 1 and c[1] in "b#" else c[:1]; R = m(r + "2"); return R, [R + i for i in QUAL[c[len(r):]]]
 # ── 소리
-def violin(f, dur, amp, swell=0.0, trill=None, last=False):
+def violin(f, dur, amp, swell=0.0, trill=None, last=False, slide_from=None):
     n = int(SR * (dur + 0.12)); t = np.arange(n) / SR
-    vd = np.clip((t - 0.18) / 0.35, 0, 1) * 0.0055                   # 늦게 시작하는 비브라토
+    vd = np.clip((t - 0.18) / 0.35, 0, 1) * (0.0075 if STYLE == "고엽풍" else 0.0055)   # 늦게 시작하는 비브라토 (고엽풍은 조금 깊게)
     fr = f * (1 + vd * np.sin(2 * np.pi * 5.6 * t + rng.uniform(0, 6)))
+    if slide_from:                                                    # 포르타멘토: 앞 음에서 미끄러져 올라오거나 내려옴
+        fr = fr * (slide_from / f) ** np.clip(1 - t / 0.09, 0, 1)
     if trill is not None:                                            # 트릴: 앞 2/3 동안 위 이웃음과 빠르게 번갈아
         k = (np.floor(t / 0.075) % 2 == 1) & (t < dur * 0.66); fr = np.where(k, trill, fr)
     ph = 2 * np.pi * np.cumsum(fr) / SR; s = np.zeros(n)
@@ -76,29 +111,42 @@ def harpsi(f, dur, amp):
         v = buf[i % N]; o[i] = v; buf[i % N] = 0.9985 * (0.85 * v + 0.15 * buf[(i + 1) % N])
     o += 0.3 * np.roll(o, int(SR / f / 2))                           # 두 줄(8피트+) 섞인 쇳빛
     return o * amp * np.minimum(1, np.arange(n) / 40)
+def guitar(f, dur, amp, bright=0.35):                                 # 나일론 기타 (부드러운 줄 튕김)
+    n = int(SR * min(dur + 1.0, 3.0)); N = max(2, int(SR / f)); buf = rng.uniform(-1, 1, N)
+    for _ in range(3): buf = np.convolve(buf, [bright, 1 - bright], "same")
+    o = np.empty(n)
+    for i in range(n): v = buf[i % N]; o[i] = v; buf[i % N] = 0.996 * 0.5 * (v + buf[(i + 1) % N])
+    return o * amp * np.minimum(1, np.arange(n) / (0.006 * SR)) ** 1.5
 def cello(f, dur, amp):
     n = int(SR * (dur + 0.15)); t = np.arange(n) / SR; ph = 2 * np.pi * np.cumsum(f * (1 + 0.003 * np.clip(t - 0.3, 0, 1) * np.sin(2 * np.pi * 5 * t))) / SR
     s = sum(np.sin(h * ph) / h for h in range(1, int(4000 / f)))
     env = np.minimum(1, t / 0.12) * np.clip((dur + 0.1 - t) / 0.15, 0, 1)
     return sosfilt(butter(2, 2200, fs=SR, output="sos"), s) * env * amp
 # ── 늘어놓기
-BAR = 3 * Q; TOTAL = len(SONG) * BAR + 3.5
+BAR = BEATS * Q; TOTAL = len(SONG) * BAR + 3.5
 V = np.zeros(int(SR * TOTAL)); H = np.zeros_like(V); C = np.zeros_like(V); BOWS = []
 def put(buf, t0, sig):
     i = int(t0 * SR); j = min(len(buf), i + len(sig)); buf[i:j] += sig[: j - i]
-bowdir = 1
+bowdir = 1; prev = 0
 for bi, (ch, notes) in enumerate(SONG):
     t0 = bi * BAR; R, tones = chord(ch)
-    put(H, t0, harpsi(hz(R), BAR, 0.5)); put(H, t0, harpsi(hz(R + 12), BAR, 0.22))
-    for k, b in enumerate((1, 1.5, 2, 2.5)):                         # 오른손 화음 펼침 (2·3박에 8분음표로)
-        put(H, t0 + b * Q, harpsi(hz(tones[(k + 1) % len(tones)] + 24), Q, 0.16))
-    put(C, t0, cello(hz(R + 12 if R + 12 < 50 else R), BAR * 0.95, 0.35))
+    if STYLE == "고엽풍":                                            # 기타: 1박 베이스(뿌리음) · 3박 베이스(5도) · 2·4박 화음 셋을 살짝 흩어 쳐서
+        put(H, t0, guitar(hz(R + 12), 2 * Q, 0.55)); put(H, t0 + 2 * Q, guitar(hz(R + 19 if R + 19 < 52 else R + 7), 2 * Q, 0.45))
+        for b in (1, 3):
+            for k, tn in enumerate(tones[1:4]): put(H, t0 + b * Q + k * 0.018, guitar(hz(tn + 24), Q, 0.2))
+        put(C, t0, cello(hz(R + 12 if R + 12 < 50 else R), BAR * 0.95, 0.22))
+    else:
+        put(H, t0, harpsi(hz(R), BAR, 0.5)); put(H, t0, harpsi(hz(R + 12), BAR, 0.22))
+        for k, b in enumerate((1, 1.5, 2, 2.5)):                     # 오른손 화음 펼침 (2·3박에 8분음표로)
+            put(H, t0 + b * Q, harpsi(hz(tones[(k + 1) % len(tones)] + 24), Q, 0.16))
+        put(C, t0, cello(hz(R + 12 if R + 12 < 50 else R), BAR * 0.95, 0.35))
     p = t0; last_bar = bi == len(SONG) - 1
     for ni, (nm, d, orn) in enumerate(notes):
         if nm == "r": p += d * Q; continue
         mi = m(nm); dur = d * Q
         tr = hz(mi + (1 if nm[0] in "EB" else 2)) if orn == "t" else None
-        sig = violin(hz(mi), dur * (0.97 if d < 1 else 0.99), 0.32 * (1.15 if bi % 8 in (3, 7) else 1.0), swell=0.25 if d >= 1.5 else 0.0, trill=tr, last=last_bar)
+        sl = hz(prev) if STYLE == "고엽풍" and prev and abs(mi - prev) >= 3 and rng.random() < 0.6 else None
+        sig = violin(hz(mi), dur * (0.97 if d < 1 else 0.99), 0.32 * (1.15 if bi % 8 in (3, 7) else 1.0), swell=0.25 if d >= 1.5 else 0.0, trill=tr, last=last_bar, slide_from=sl); prev = mi
         if orn == "o":                                               # 모르덴트: 음-아래음-음 빠르게
             lo = violin(hz(mi - 2), 0.07, 0.3); sig[:len(lo)] = sig[:len(lo)] * np.linspace(0.3, 1, len(lo)) + lo * 0.6
         put(V, p, sig); BOWS.append({"시작": round(p, 3), "길이": round(dur, 3), "방향": "내림" if bowdir > 0 else "올림", "음": nm}); bowdir *= -1; p += dur
@@ -109,5 +157,5 @@ wet = np.stack([fftconvolve(mix[:, c], ir[:, c])[: len(mix)] for c in range(2)],
 y = mix * 0.78 + wet * 0.32; y = y / np.abs(y).max() * 0.89
 fade = int(2.5 * SR); y[-fade:] *= np.linspace(1, 0, fade)[:, None]
 sf.write(out, y.astype(np.float32), SR)
-json.dump({"빠르기": BPM, "마디초": round(BAR, 4), "마디수": len(SONG), "활": BOWS}, open(out.rsplit(".", 1)[0] + "_활.json", "w", encoding="utf-8"), ensure_ascii=False, indent=0)
+json.dump({"빠르기": BPM, "마디초": round(BAR, 4), "박자": BEATS, "마디수": len(SONG), "활": BOWS}, open(out.rsplit(".", 1)[0] + "_활.json", "w", encoding="utf-8"), ensure_ascii=False, indent=0)
 print(f"끝: {out} {len(y) / SR:.1f}초, 마디 {len(SONG)}, 활 바뀜 {len(BOWS)}")
