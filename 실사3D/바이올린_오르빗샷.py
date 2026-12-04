@@ -166,7 +166,8 @@ A0, A1 = (math.radians(float(x)) for x in opt("--돌기", "0,200" if RING else "
 D0, D1 = float(opt("--시작거리", "0.09")), float(opt("--끝거리", "1.7"))   # 끝은 상반신까지(사용자 결정 2026-12-04 '트래킹·줌 샷은 상반신까지만, 기본대로')
 def ease(x): return x * x * (3 - 2 * x)
 def camat(t):
-    e = ease(t); u = 1 - (1 - t) ** 2.2                                   # 처음엔 빠르게 빠지다 천천히
+    e = ease(t); u = 1 - (1 - t) ** (3.0 if RING else 2.2)              # 처음엔 빠르게 빠지다 천천히
+    if RING: e = ease(min(1.0, max(0.0, (t - 0.22) / 0.78)))             # 둥근 무대: 충분히 빠진 뒤에 돌기 시작(가까이서 돌면 바이올린이 렌즈를 가림)
     d = D0 * (D1 / D0) ** u
     tgt = EYE.lerp(CH, ease(min(1, t * 1.6)))
     az = az0 + A0 + (A1 - A0) * e
