@@ -4,7 +4,7 @@
      긴 음은 부풀었다 잦아듦(메사 디 보체), 마침 앞 음엔 떤꾸밈음(트릴), 둘째 A 는 꾸밈을 더함
    · 하프시코드: 밝은 줄 튕김(카플러스-스트롱) 왼손 베이스 + 오른손 화음 펼침, 첼로: 마디 첫 박 베이스를 길게
    · 활 방향 바뀜 시각을 <결과>_활.json 에 적음(연주 움직임에 씀: 음마다 활이 내려가고·올라감)
-   사용: .supertonic_venv/bin/python 실사3D/바로크샹송.py <결과.wav> [--곡 바로크|고엽풍] [--빠르기 76(고엽풍 64)] [--반복 1] [--길이 1분 (고엽풍)]
+   사용: .supertonic_venv/bin/python 실사3D/바로크샹송.py <결과.wav> [--곡 바로크|고엽풍] [--빠르기 76(고엽풍 64)] [--반복 1] [--길이 1분 (고엽풍)] [--바이올린 고급(기본)|보통]
    고엽풍: 쓸쓸한 가을 샹송(사사조 4/4, 새로 지은 가락, 나일론 기타 반주, 바이올린 포르타멘토)"""
 import sys, json
 import numpy as np, soundfile as sf
@@ -86,10 +86,12 @@ QUAL = {"": (0, 4, 7), "m": (0, 3, 7), "7": (0, 4, 7, 10), "m7": (0, 3, 7, 10), 
 def chord(c):
     r = c[:2] if len(c) > 1 and c[1] in "b#" else c[:1]; R = m(r + "2"); return R, [R + i for i in QUAL[c[len(r):]]]
 # ── 소리
+HQ = opt("--바이올린", "고급") == "고급"                                # 고급(기본) | 보통
 def violin(f, dur, amp, swell=0.0, trill=None, last=False, slide_from=None):
-    n = int(SR * (dur + 0.12)); t = np.arange(n) / SR
+    n = int(SR * (dur + (0.45 if HQ else 0.12))); t = np.arange(n) / SR
     vd = np.clip((t - 0.18) / 0.35, 0, 1) * (0.0075 if STYLE == "고엽풍" else 0.0055)   # 늦게 시작하는 비브라토 (고엽풍은 조금 깊게)
-    fr = f * (1 + vd * np.sin(2 * np.pi * 5.6 * t + rng.uniform(0, 6)))
+    vr = rng.uniform(5.2, 5.9) if HQ else 5.6                         # 음마다 비브라토 빠르기가 조금씩 다름
+    fr = f * (1 + vd * (0.85 if HQ else 1.0) * np.sin(2 * np.pi * vr * t + rng.uniform(0, 6)))
     if slide_from:                                                    # 포르타멘토: 앞 음에서 미끄러져 올라오거나 내려옴
         fr = fr * (slide_from / f) ** np.clip(1 - t / 0.09, 0, 1)
     if trill is not None:                                            # 트릴: 앞 2/3 동안 위 이웃음과 빠르게 번갈아
@@ -100,16 +102,23 @@ def violin(f, dur, amp, swell=0.0, trill=None, last=False, slide_from=None):
     jit = np.interp(t, np.linspace(0, t[-1] + 1e-3, max(2, int(dur * 12))), rng.normal(1, 0.035, max(2, int(dur * 12))))   # 활 압력 흔들림
     s *= jit
     att = 0.06 if not last else 0.12
-    env = np.minimum(1, t / att) ** 0.7 * np.clip((dur + 0.08 - t) / 0.1, 0, 1)
+    env = np.minimum(1, t / att) ** 0.7 * (np.clip((dur + 0.08 - t) / 0.1, 0, 1) if not HQ else np.where(t < dur, 1.0, np.exp(-np.maximum(0, t - dur) / 0.09)))   # 고급: 활을 떼도 줄이 잠깐 더 울림
     if swell > 0: env *= 1 + swell * np.sin(np.pi * np.clip(t / dur, 0, 1))      # 긴 음은 부풀었다 잦아듦
-    bow = sosfilt(butter(2, [2500, 7000], "band", fs=SR, output="sos"), rng.standard_normal(n)) * 0.05
+    bow = sosfilt(butter(2, [2500, 7000], "band", fs=SR, output="sos"), rng.standard_normal(n)) * (0.03 if HQ else 0.05)
     return (s + bow * (0.6 + 0.4 * np.exp(-t / 0.08))) * env * amp
 def body(x):
     """바이올린 몸통 울림 (사용자 2026-12-04 '바이올린 특유의 울림'): 실제 바이올린 몸통처럼 공명 모드 여럿의 충격응답을 만들어 줄 소리에 덧씌움
        — 공기 울림 A0(약 275Hz)·나무 판 B1-/B1+(460·540Hz)·C 모드, 1~5kHz 촘촘한 모드(브리지 언덕 2~3kHz 강조). 모드마다 천천히 잦아듦(Q 15~60)"""
-    n = int(0.35 * SR); t = np.arange(n) / SR; ir = np.zeros(n); r2 = np.random.default_rng(3)
+    n = int((0.6 if HQ else 0.35) * SR); t = np.arange(n) / SR; ir = np.zeros(n); r2 = np.random.default_rng(3)
     modes = [(275, 1.0, 18), (405, 0.45, 25), (460, 0.9, 30), (540, 1.0, 30), (650, 0.5, 30), (800, 0.45, 35), (1050, 0.4, 35)]
-    for f in r2.uniform(1100, 6000, 70): modes.append((f, 0.35 * (1.6 if 2000 < f < 3200 else 1.0) * r2.uniform(0.4, 1.0), r2.uniform(30, 60)))
+    if HQ:
+        # 고급 바이올린(사용자 2026-12-04 '고급 바이올린 울림처럼'): 낮은 공기 울림·나무 울림이 굵고(A0·B1 크게), 1~1.6kHz 콧소리는 적고,
+        #   2.2~3.6kHz '노래하는 울림'이 크고, 모드가 촘촘하고 오래 울림(Q 높음) → 비브라토 때 배음이 모드 사이를 지나며 반짝임
+        modes = [(278, 1.4, 22), (410, 0.5, 30), (465, 1.2, 40), (545, 1.25, 40), (660, 0.55, 40), (790, 0.5, 45), (950, 0.4, 45)]
+        for f in r2.uniform(1000, 7000, 200):
+            w = 0.35 * (0.55 if 1000 < f < 1600 else 1.9 if 2200 < f < 3600 else 1.0) * r2.uniform(0.4, 1.0); modes.append((f, w, r2.uniform(45, 95)))
+    else:
+        for f in r2.uniform(1100, 6000, 70): modes.append((f, 0.35 * (1.6 if 2000 < f < 3200 else 1.0) * r2.uniform(0.4, 1.0), r2.uniform(30, 60)))
     for f, a_, qq in modes: ir += a_ * np.exp(-np.pi * f * t / qq) * np.sin(2 * np.pi * f * t + r2.uniform(0, 6))
     ir /= np.abs(ir).max(); ir[0] += float(opt("--직접음", "3.0"))                                 # 바로 가는 소리 + 몸통 울림
     y = fftconvolve(x, ir)[: len(x)]
