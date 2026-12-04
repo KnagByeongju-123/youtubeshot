@@ -58,6 +58,54 @@ if MODE == "안개":
         glow = cv2.GaussianBlur(base, (0, 0), 35)                             # 안개는 주변 불빛을 머금음 (밤 장면: 회청색 + 불빛 색)
         fogc = 0.55 * np.clip(glow * 1.7, 0, 255) + 0.45 * np.array([150, 140, 128], np.float32) * (0.75 + 0.5 * fz[..., None])
         save(k, base * (1 - fa) + fogc * fa)
+elif MODE == "붕괴":
+    # 사용자 2026-12-04 '기존 건물은 부서지듯 흘러내리고, 새로운 건물이 솟아나는 전환': 덩어리마다
+    #   ① 옛 건물이 조각(울퉁불퉁한 벽돌 덩이)마다 조금씩 다른 때에 떨어지기 시작해 중력처럼 빨라지며 아래로 쏟아져 내림 (아래쪽 조각부터 먼저 무너짐)
+    #   ② 바닥에서 먼지가 피어오름 ③ 빈자리에 새 건물이 땅에서 밀려 올라오듯 솟아남(끝에 살짝 넘쳤다 자리 잡음) ④ 먼지가 가라앉음
+    NB = int(opt("--덩어리", "5")); ORD = [int(x) for x in opt("--순서", ",".join(map(str, range(NB)))).split(",")]
+    DUR = float(opt("--덩어리초", "2.6")); GAP = float(opt("--간격초", "1.2"))
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    wob = cv2.resize(rng.random((8, 3)).astype(np.float32), (w, h), interpolation=cv2.INTER_CUBIC); xn = xx / w + 0.04 * (wob - 0.5)
+    edges = np.linspace(0, 1, NB + 1); bid = np.clip(np.searchsorted(edges[1:-1], xn), 0, NB - 1)   # 화소마다 어느 덩어리인지 (경계 구불구불)
+    # 조각: 작은 격자 칸을 잡음으로 흔들어 울퉁불퉁한 덩이로, 덩이마다 무너지는 때가 다름
+    CS = max(10, w // 70); jit = cv2.resize(rng.random((h // CS + 2, w // CS + 2)).astype(np.float32), (w, h), interpolation=cv2.INTER_CUBIC)
+    cx = ((xx + 14 * (jit - 0.5)) // CS).astype(np.int32); cy = ((yy + 14 * (jit - 0.5)) // CS).astype(np.int32)
+    cell = rng.random((h // CS + 4, w // CS + 4)).astype(np.float32); cr = cell[np.clip(cy + 1, 0, cell.shape[0] - 1), np.clip(cx + 1, 0, cell.shape[1] - 1)]
+    start = 0.05 + 0.25 * (1 - yy / h) * 0.6 + 0.22 * cr                     # 아래 조각이 먼저, 덩이마다 흩어져서
+    def field(scale, big=1.6):
+        gh, gw = max(2, int(h * big / scale)), max(2, int(w * big / scale))
+        return cv2.resize(rng.random((gh, gw)).astype(np.float32), (int(w * big), int(h * big)), interpolation=cv2.INTER_CUBIC)
+    OCT = [(field(s), s, g) for s, g in ((200, 0.5), (90, 0.3), (40, 0.15), (18, 0.07))]
+    def fbm(t):
+        acc = np.zeros((h, w), np.float32)
+        for f_, s_, g_ in OCT:
+            dx = int((t * 25 * (200 / s_) ** 0.3) % (f_.shape[1] - w)); dy = int((t * 30) % (f_.shape[0] - h)); acc += f_[f_.shape[0] - h - dy:f_.shape[0] - dy, dx:dx + w] * g_
+        return (acc - 0.5) / 0.6 + 0.5
+    sky = cv2.GaussianBlur((A[: h // 6].mean(axis=(0, 1)) * 0.5 + B[: h // 6].mean(axis=(0, 1)) * 0.5), (1, 1), 0).reshape(1, 1, 3)
+    behind = np.broadcast_to(sky, (h, w, 3)) * (1 - 0.5 * yy[..., None] / h)   # 무너진 뒤 잠깐 보이는 하늘(위는 하늘색, 아래로 갈수록 어둡게)
+    DUSTC = np.array([118, 128, 138], np.float32)                           # 먼지 색 (BGR, 흙먼지 회갈색)
+    T_ALL = GAP * (NB - 1) + DUR; NF = int(round(T_ALL * FPS)) + 1
+    for k in range(NF):
+        t = k / FPS; fz = fbm(t); U = np.full((h, w), -1.0, np.float32)
+        for slot, b in enumerate(ORD): U[bid == b] = (t - slot * GAP) / DUR    # 화소마다 그 덩어리의 진행
+        # ① 옛 건물 무너짐: 조각마다 start 뒤부터 중력처럼 아래로 (0.55 진행이면 다 떨어짐)
+        fu = np.clip((U / 0.55 - start) / 0.5, 0, None); dy = fu * fu * h * 1.3
+        sx = xx + 6 * (fz - 0.5) * np.minimum(fu, 1) * 4; syA = yy - dy
+        fallA = cv2.remap(A, sx, syA, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+        okA = ((syA >= 0) & (U < 0.75)).astype(np.float32) * np.where(U <= 0, 1.0, np.clip(1 - fu * 0.35, 0, 1))
+        okA = np.where(U <= 0, 1.0, okA)
+        # ③ 새 건물 솟아남: 0.45~0.95 진행에서 아래에서 위로 (끝에 2% 넘쳤다 자리 잡음)
+        v = np.clip((U - 0.45) / 0.5, 0, 1); rise = (1 - ease(v)) * h * 0.9 - np.sin(np.pi * np.clip((v - 0.75) / 0.25, 0, 1)) * h * 0.012
+        syB = yy + rise; riseB = cv2.remap(B, xx, syB, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+        okB = ((syB < h) & (v > 0)).astype(np.float32); okB = np.where(U >= 1, 1.0, okB)
+        fr = behind * 1.0; fr = fr * (1 - okB[..., None]) + riseB * okB[..., None]; fr = fr * (1 - okA[..., None]) + fallA * okA[..., None]
+        # ② 먼지: 무너질 때 아래에서 피어올라 솟아날 때까지, 위로 갈수록 옅게
+        dd = np.sin(np.pi * np.clip((U - 0.1) / 0.85, 0, 1)) ** 0.7
+        hgt = np.clip((yy / h - (0.95 - 0.55 * dd)) / 0.35, 0, 1)            # 먼지가 올라온 높이
+        da = np.clip(dd * hgt * (0.55 + 1.1 * (fz - 0.5)) * 1.25, 0, 0.92)
+        da = cv2.GaussianBlur(da, (0, 0), 6)[..., None]
+        fr = fr * (1 - da) + (DUSTC * (0.7 + 0.6 * fz[..., None]) * 0.5 + cv2.GaussianBlur(fr, (0, 0), 25) * 0.5) * da
+        save(k, fr)
 else:
     sc = 960.0 / w; ga = cv2.cvtColor(cv2.resize(A, None, fx=sc, fy=sc).astype(np.uint8), cv2.COLOR_BGR2GRAY); gb = cv2.cvtColor(cv2.resize(B, None, fx=sc, fy=sc).astype(np.uint8), cv2.COLOR_BGR2GRAY)
     dis = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
