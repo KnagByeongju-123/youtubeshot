@@ -534,7 +534,14 @@ if "--배경벽" in a:
         L_(ft.outputs["Color"], fe.inputs["Color"]); L_(ft.outputs["Color"], dm.inputs[6]); L_(dm.outputs[2], fdf.inputs["Color"])
         L_(fe.outputs[0], fad.inputs[0]); L_(fdf.outputs[0], fad.inputs[1]); L_(fad.outputs[0], fo.inputs["Surface"])
         fd.data.materials.append(fm)
-if opt("--조명", "렘브란트") in ("무대", "없음"): pass   # 없음 = 스튜디오 빛 없이 무대 소품의 빛만 (사용자 2026-12-03 비 골목 — 무대 조명의 바닥판이 분홍 얼룩으로 보였음)
+if opt("--조명", "렘브란트") in ("무대", "없음"):   # 없음 = 스튜디오 빛 없이 무대 소품의 빛만 (사용자 2026-12-03 비 골목 — 무대 조명의 바닥판이 분홍 얼룩으로 보였음)
+    if "--렘브란트빛" in a:                                              # 사진 무대 밤 장면에서 주인공에게만 렘브란트 조명 (사용자 2026-12-04 '주인공 쪽에는 렘브란트 조명') — 사진(배경)은 스스로 빛나는 재질이라 영향 없음
+        #   주광 = 얼굴 기준 카메라 쪽 45°·위 45° 작은 광원(또렷한 그림자 → 그늘진 뺨에 빛 삼각형), 따뜻한 색(카페 창 불빛에서 온 빛처럼), 보조광 없음(그늘은 어둡게), 반대쪽 뒤에서 아주 약한 윤곽광
+        RB_ = float(opt("--렘브란트빛", "120")); sd_ = -1 if opt("--렘브란트방향", "오른") == "왼" else 1; fz_ = 1.42 if "--앉기" in a else 1.5; dk_ = 2.2
+        cf_ = V((PHOTO["CAM"]["fwd"].x, PHOTO["CAM"]["fwd"].y, 0)).normalized() if PHOTO and "CAM" in PHOTO else V((0, 1, 0)); cr_ = V((cf_.y, -cf_.x, 0)).normalized()          # 카메라가 보는 방향 · 카메라 오른쪽
+        hz_ = dk_ * math.cos(math.radians(45)); kp_ = (-cf_ * math.cos(math.radians(45)) + cr_ * sd_ * math.sin(math.radians(45))).normalized() * hz_ + V((0, 0, fz_ + dk_ * math.sin(math.radians(45))))
+        area("렘브란트주광", tuple(kp_), RB_, 0.6, aim=(0, 0, fz_ - 0.05), color=(1.0, 0.86, 0.68))
+        rp_ = cf_ * 1.6 - cr_ * sd_ * 1.0 + V((0, 0, fz_ + 1.0)); area("렘브란트윤곽", tuple(rp_), RB_ * 0.35, 0.8, aim=(0, 0, fz_), color=(0.7, 0.8, 1.0))
 elif opt("--조명", "렘브란트") == "가을":
     # 흐린 가을 숲: 빛은 대부분 사진(HDR)에서, 얼굴 쪽에 따뜻한 큰 부드러운 빛 하나(오후 햇살 느낌, --빛 세기·--빛방향)
     KA = math.radians(float(opt("--빛방향", "-35"))); LK = float(opt("--빛", "100"))   # 사용자 2026-12-01 '조명을 좀 더 낮춰, 얼굴이 너무 밝음' (예전 450)
@@ -2090,6 +2097,11 @@ if VIDEO:                                                          # 장마다 �
                 tg_ = tg_ + V((amp_ * (math.sin(t_ * 1.7) + 0.5 * math.sin(t_ * 4.1 + 1)), 0, amp_ * (math.sin(t_ * 2.3 + 2) + 0.4 * math.sin(t_ * 5.3))))
             ROLL[0] = math.radians(mx_(4))
             apply_cam(lc_, tg_, ln_, mx_(5))
+            if "--디버그카메라" in a:
+                bpy.context.view_layer.update(); from bpy_extras.object_utils import world_to_camera_view as _w2c
+                dg_ = bpy.context.evaluated_depsgraph_get(); d_ = W("Head") - cam.matrix_world.translation; hit_ = sc.ray_cast(dg_, cam.matrix_world.translation, d_.normalized(), distance=d_.length)
+                print("  [다이나믹] 컷", k_, mode_, "e", round(e_, 2), "카메라", tuple(round(v, 2) for v in lc_), "보는곳", tuple(round(v, 2) for v in tg_), "렌즈", round(ln_, 1),
+                      "머리 화면", tuple(round(v, 2) for v in _w2c(sc, cam, W("Head"))), "가림", hit_[0] and (hit_[4].name, round((hit_[1] - cam.matrix_world.translation).length, 2)), "머리거리", round(d_.length, 2))
             if A_[0] == "넓게" and B_[0] == "넓게": cam.data.dof.use_dof = False      # 넓은 장면은 흐림 없음, 나머지 초점은 얼굴(apply_cam)
             ROLL[0] = 0.0; cam.data.clip_start = 0.05
         if opt("--구도", "") == "합주" and PHOTO is not None:            # 두 사람 따로 찍어 합치는 사진 무대 영상 (사용자 2026-12-03 스팀펑크 합주, 광고 영상): 카메라를 '무대' 좌표로 정해 두 번 찍어도 똑같이
@@ -2176,8 +2188,8 @@ if VIDEO:                                                          # 장마다 �
             an += math.radians(float(opt("--오르빗중심", "0")))                 # 가운데 각도 (45 = 인물 왼쪽 앞)
             cam.location = (3.4 * math.sin(an), -3.4 * math.cos(an), 1.35)
             cam.rotation_euler = (V((0, 0, 0.98)) - cam.location).to_track_quat("-Z", "Y").to_euler(); cam.location += offc_
-        if not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론", "사진무빙", "합주", "벌", "영화컷"): cam.location = CAMB + offc_
-        if "--카메라이동" in a and not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론", "손", "사진무빙", "합주", "벌", "영화컷"):   # 광고처럼 다가가기·물러나기 (사용자 2026-11-30 '촬영 기법은 광고처럼 다이나믹')
+        if not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론", "사진무빙", "합주", "벌", "영화컷", "다이나믹", "사진근접"): cam.location = CAMB + offc_
+        if "--카메라이동" in a and not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론", "손", "사진무빙", "합주", "벌", "영화컷", "다이나믹", "사진근접"):   # 광고처럼 다가가기·물러나기 (사용자 2026-11-30 '촬영 기법은 광고처럼 다이나믹')
             for seg_ in opt("--카메라이동", "").split(","):                  #   "시작초-끝초:거리1>거리2" 여럿 (거리 = 카메라뒤 m), 구간 안에서 부드럽게(smoothstep)
                 tr_, dd_ = seg_.split(":"); t0_, t1_ = (float(x_) for x_ in tr_.split("-")); d0_, d1_ = (float(x_) for x_ in dd_.split(">"))
                 if t0_ <= i / FPS <= t1_:
