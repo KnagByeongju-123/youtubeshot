@@ -5,6 +5,7 @@
    ② 몸 흔들림: 척추(spine01~05)를 천천히 좌우·앞뒤로(긴 음·마디 첫 박에 살짝 숙임) — 바이올린·왼손·활도 가슴뼈를 따라 같이 움직임
    ③ 고개·눈: 고개가 박자보다 느리게 기울고, 긴 음에서 눈을 지그시 감았다 뜸(윗눈꺼풀 뼈 orbicularis03), 가끔 깜빡임
    ④ 숨쉬기: 4초 주기로 쇄골·가슴이 아주 살짝 오르내림
+   ⑤ 바이올린 기울임: 턱받침을 축으로 스크롤이 몸 물결을 따라 오르내리고 조금 구름(--바이올린기울임 1.0)
    옵션: --활 <바로크샹송_활.json> --활폭 0.3 --흔들 1.0 --눈감기 1 (모두 0 이면 끔)"""
 import bpy, json, math
 from mathutils import Vector as V, Matrix, Quaternion
@@ -22,6 +23,13 @@ def setup(sc, opt):
     fr = G("프로그").matrix_world.translation if G("프로그") else c
     if (fr - c).dot(bdir) < 0: bdir = -bdir                              # bdir = 프로그(손) 쪽
     base = {o.name: o.matrix_world.copy() for o in carry}
+    # ⑤ 바이올린 기울임 (사용자 2026-12-04 '연주 시 몸 움직임에 따라 바이올린도 기울어지듯이'): 턱받침(머리에 가장 가까운 끝)을 축으로
+    #    머리 쪽 끝 → 스크롤 쪽이 오르내리고(숙이면 내려감, 긴 음·끝맺음에서 올라감), 긴 축으로 조금 구름 — 활·두 손이 함께 따라감
+    vio = G("바이올린"); hd = arm.matrix_world @ pb["head"].head
+    VP = [c.matrix_world @ v.co for c in vio.children if c.type == "MESH" for v in c.data.vertices]
+    PIV = min(VP, key=lambda p: (p - hd).length); SCR = max(VP, key=lambda p: (p - PIV).length)
+    LAX = (SCR - PIV).normalized(); PAX = LAX.cross(V((0, 0, 1))).normalized()     # 긴 축, 스크롤을 들어 올리는 축
+    TILT = float(opt("--바이올린기울임", "1.0"))
     rest = {b.name: (b.rotation_mode, b.rotation_quaternion.copy(), b.rotation_euler.copy()) for b in pb}
     spines = [b for b in ("spine01", "spine02", "spine03", "spine04", "spine05") if b in pb]
     chest = "spine01" if "spine01" in pb else spines[-1]                 # MPFB: spine01 이 가슴 위쪽
@@ -81,9 +89,14 @@ def setup(sc, opt):
         # 가슴뼈를 따라 바이올린·왼손·활·오른손 목표를 옮김
         C1 = arm.matrix_world @ pb[chest].matrix; D = C1 @ C0.inverted()
         off = bdir * (AMP * bow_pos(t))                                    # ① 활 긋기
+        ln_ = long_note(t); hl = 0.35 * len(spines) + 0.2               # 몸 물결보다 조금 더 늦게
+        pitch = TILT * (math.radians(3.5) * math.sin(2 * math.pi * (t - hl) / 6.4 + 0.6 + math.pi) + math.radians(3.0) * ln_)   # 앞으로 숙이면 스크롤이 내려감
+        roll = TILT * math.radians(2.5) * math.sin(2 * math.pi * (t - hl) / 4.8 + 0.8)
+        p_ = D @ PIV; R3 = (Matrix.Rotation(pitch, 3, D.to_3x3() @ PAX) @ Matrix.Rotation(roll, 3, D.to_3x3() @ LAX)).to_4x4()
+        E = Matrix.Translation(p_) @ R3 @ Matrix.Translation(-p_)
         for o in carry:
-            M = D @ base[o.name]
-            if o in bow or o in hand_r: M = Matrix.Translation(D.to_3x3() @ off) @ M
+            M = E @ D @ base[o.name]
+            if o in bow or o in hand_r: M = Matrix.Translation((E @ D).to_3x3() @ off) @ M
             o.matrix_world = M
         bpy.context.view_layer.update()
     return apply
