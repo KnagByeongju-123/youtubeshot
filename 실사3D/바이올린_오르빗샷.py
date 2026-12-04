@@ -110,7 +110,7 @@ print("눈", EYE[:], "얼굴방향", face[:], "바이올린", VC[:])
 cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.collection.objects.link(cam); sc.camera = cam
 cam.data.lens = float(opt("--렌즈", "50")); cam.data.clip_start = 0.01; cam.data.dof.use_dof = True; cam.data.sensor_width = 36
 az0 = math.atan2(face.x, -face.y)                                        # 얼굴 방향의 방위각 (0 = 사진 카메라 쪽 -y)
-A0, A1 = (math.radians(float(x)) for x in opt("--돌기", "0,50").split(","))      # 얼굴 정면 기준 각도
+A0, A1 = (math.radians(float(x)) for x in opt("--돌기", "0,35").split(","))      # 얼굴 정면 기준 각도
 D0, D1 = float(opt("--시작거리", "0.09")), float(opt("--끝거리", "2.6"))
 def ease(x): return x * x * (3 - 2 * x)
 def camat(t):
@@ -123,7 +123,8 @@ def camat(t):
     return tgt + off * d, tgt
 # ── 역광: 빛때(TL)에 카메라→바이올린→빛 한 줄
 TL = float(opt("--빛때", "0.55")); cL, tL = camat(TL)
-ld = (tL - cL).normalized(); LP = tL + ld * float(opt("--빛거리", "2.2"))          # 그 순간 화면 한가운데, 인물 뒤
+AIM = VC + V((0, 0, float(opt("--빛높이", "0.07"))))                    # 바이올린 몸통 바로 위(바이올린과 얼굴 사이 틈)로 새어 나오게
+ld = (AIM - cL).normalized(); LP = AIM + ld * float(opt("--빛거리", "2.2"))
 bpy.ops.mesh.primitive_uv_sphere_add(radius=float(opt("--해크기", "0.06")), location=LP); sun = bpy.context.object; sun.name = "역광해"
 m = bpy.data.materials.new("역광해"); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear()
 em = nt.nodes.new("ShaderNodeEmission"); em.inputs["Color"].default_value = (1.0, 0.78, 0.5, 1); em.inputs["Strength"].default_value = float(opt("--해밝기", "400"))
@@ -141,10 +142,10 @@ try:
         ct = bpy.data.node_groups.new("합성", "CompositorNodeTree"); sc.compositing_node_group = ct
     ct.nodes.clear(); rl = ct.nodes.new("CompositorNodeRLayers")
     g1 = ct.nodes.new("CompositorNodeGlare"); g2 = ct.nodes.new("CompositorNodeGlare")
-    for g, ty in ((g1, "FOG_GLOW"), (g2, "GHOSTS")):
+    for g, ty in ((g1, "FOG_GLOW"), (g2, "STREAKS")):
         if hasattr(g, "glare_type"): g.glare_type = ty
-        else: g.inputs["Type"].default_value = "Fog Glow" if ty == "FOG_GLOW" else "Ghosts"
-    for g, th, mx in ((g1, 1.2, 0.9), (g2, 4.0, 0.3)):
+        else: g.inputs["Type"].default_value = "Fog Glow" if ty == "FOG_GLOW" else "Streaks"
+    for g, th, mx in ((g1, 1.2, 0.9), (g2, 8.0, 0.12)):
         for k, v in (("threshold", th), ("mix", mx)):
             if hasattr(g, k): setattr(g, k, v if k == "threshold" else v - 1 if False else v)
         if "Threshold" in g.inputs: g.inputs["Threshold"].default_value = th
@@ -162,7 +163,7 @@ def frame(t, path):
     fwd = (tgt - loc).normalized(); to = (LP - loc).normalized(); c = fwd.dot(to)
     ang = math.degrees(math.acos(max(-1, min(1, c))))
     k = max(0.0, 1 - ang / float(opt("--번짐각", "12")))                  # 빛이 화면 가운데 가까울수록 환하게
-    sc.view_settings.exposure = EXP0 + float(opt("--번짐", "1.6")) * k * k
+    sc.view_settings.exposure = EXP0 + float(opt("--번짐", "1.2")) * k * k
     fdist = (EYE - loc).length if t < 0.5 else (CH + V((0, -0.1, 0.25)) - loc).length
     cam.data.dof.focus_distance = fdist; cam.data.dof.aperture_fstop = 1.8 + 2.2 * ease(t)
     sc.render.filepath = path; bpy.ops.render.render(write_still=True)
