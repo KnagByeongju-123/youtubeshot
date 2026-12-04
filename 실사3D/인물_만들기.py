@@ -45,6 +45,40 @@ info.update({"name":name,"eyes":"high-poly/high-poly.mhclo","eyebrows":f"{extra.
 st=HumanService.get_default_deserialization_settings(); st["subdiv_levels"]=1
 body=HumanService.deserialize_from_dict(info,st)
 sc=bpy.context.scene
+# 옷 겹침 고치기(사용자 2026-12-04 버스킹 옷: 스웨터 가슴으로 살이, 티셔츠로 바지 허리가 비쳐 나옴):
+#   '+' 로 이은 옷은 앞의 것이 바깥 — 각 옷 점이 몸·뒤에 오는 옷보다 안쪽이면 그 겉면 바깥으로 '겹침여유'(m) 만큼 밀어냄
+def fix_layers():
+    from mathutils.bvhtree import BVHTree
+    items=suit.split("+")
+    def mesh_of(nm): return next((o for o in sc.objects if o.type=='MESH' and o.name.lower().endswith(nm.lower())),None)
+    bm=next((o for o in sc.objects if o.type=='MESH' and o.name.endswith('.body')),None)
+    off=[]
+    for o in [bm]+[mesh_of(s) for s in items]:
+        if o is None: continue
+        for m in o.modifiers:
+            if m.type in ('MASK','SUBSURF') and m.show_viewport: m.show_viewport=False; off.append(m)
+    dg=bpy.context.evaluated_depsgraph_get()
+    def bvh(o):
+        oe=o.evaluated_get(dg); me=oe.to_mesh(); M=o.matrix_world
+        t=BVHTree.FromPolygons([M@v.co for v in me.vertices],[tuple(p.vertices) for p in me.polygons]); oe.to_mesh_clear(); return t
+    MARGIN=float(extra.get("겹침여유",0.006))
+    for i,s in enumerate(items):
+        o=mesh_of(s)
+        if o is None: continue
+        under=[bvh(x) for x in [bm]+[mesh_of(u) for u in items[i+1:]] if x is not None]
+        M=o.matrix_world; Mi=M.inverted(); n=0
+        for it in range(3):
+            for v in o.data.vertices:
+                p=M@v.co
+                for tr in under:
+                    loc,nr,_,d=tr.find_nearest(p,0.05)
+                    if loc is None: continue
+                    sd=(p-loc).dot(nr)
+                    if sd<MARGIN: p=p+nr*(MARGIN-sd); n+=1
+                v.co=Mi@p
+        o.data.update(); print("겹침 고침:",s,n)
+    for m in off: m.show_viewport=True
+if "+" in suit or extra.get("겹침고치기"): fix_layers()
 # 표정(ARKit 얼굴 움직임 faceunits01, CC0): "표정":{"eyeSquintLeft":0.4,...} 또는 "표정":"미소눈" (사용자 2026-12-03 '눈은 미소띤 눈으로')
 #   Left 로 끝나는 이름은 Right 도 같은 값. 속눈썹·눈썹·이도 같이 움직이게 interpolate
 EXPR={"미소눈":{"eyeSquintLeft":0.45,"cheekSquintLeft":0.4,"eyeBlinkLeft":0.12}}
