@@ -64,13 +64,22 @@ def setup(sc, opt):
             k = min(1.0, (t - END) / 1.5); k = 0.5 - 0.5 * math.cos(math.pi * k)
             return _bow_pos(END) * (1 - k)
         return _bow_pos(t)
-    def _bow_pos(t):                                                     # -1(활 끝 쪽) ~ +1(프로그 쪽) 위치
-        if strokes:
-            s = next((x for x in reversed(strokes) if x[0] <= t), strokes[0]); t0, d, dr = s[:3]
-            u = min(1, max(0, (t - t0) / max(d, 1e-3))); span = min(1.0, 0.45 + 0.35 * d / Q)
-            e = 0.5 - 0.5 * math.cos(math.pi * u)
-            # 내림활: 프로그 쪽(+) → 끝 쪽(-) 으로 손이 멀어짐. 위치는 이어지게 가운데를 기준으로 번갈아
-            return dr * span * (0.5 - e) * 2 * 0.5
+    # 활 긋기 계획 (사용자 2026-12-04 '음에 맞도록 활이 제대로 움직이게'): 예전엔 ① 내림활인데 손이 바이올린 쪽으로 다가옴(방향이 거꾸로)
+    #   ② 음 길이가 바뀌는 곳마다 활이 한 프레임에 2~3cm 씩 튐(음마다 가운데 기준으로 따로 계산해서) 이었음.
+    #   지금: 음마다 앞 음이 끝난 자리에서 이어서 시작, 내림활 = 손이 바이올린에서 멀어짐(+), 올림활 = 다가옴(-), 긴 음일수록 활을 길게 씀, 쉼표에선 멈춤
+    PLAN = []; LIMB = 0.5
+    if strokes:
+        p_ = None
+        for (t0, d, dr, *_r) in strokes:
+            L = min(1.0, 0.45 + 0.35 * d / Q)
+            if p_ is None: p_ = -dr * L / 2
+            e_ = max(-LIMB, min(LIMB, p_ + dr * L)); PLAN.append((t0, d, p_, e_)); p_ = e_
+    def _bow_pos(t):                                                     # -0.5(손이 바이올린 가까이 = 프로그 근처가 줄에) ~ +0.5(손이 멀리 = 활 끝 쪽이 줄에)
+        if PLAN:
+            if t <= PLAN[0][0]: return PLAN[0][2]
+            s = next(x for x in reversed(PLAN) if x[0] <= t); t0, d, a_, b_ = s
+            u = min(1, max(0, (t - t0) / max(d, 1e-3))); e = 0.5 - 0.5 * math.cos(math.pi * u)
+            return a_ + (b_ - a_) * e
         u = (t / Q) % 2; return math.cos(math.pi * u) * 0.5              # 4분음표마다 방향 바뀜
     def rot(b, q):
         p_ = pb[b]; m_, q0, e0 = rest[b]
@@ -179,5 +188,5 @@ def setup(sc, opt):
                 Pm = FING.PW(); print("활보기 t=%.2f c1-활털선 %.1fmm" % (t, dd.length * 1000), {k: [tuple(round(x, 3) for x in Pm @ v) for v in FING.STR[k]] for k in "GE"}, "up", tuple(round(x, 2) for x in u1), "b1", tuple(round(x, 2) for x in b1))
         if FING:
             FING(t); apply.fing = FING.info
-    apply.FING = FING
+    apply.FING = FING; apply.bow_pos = bow_pos; apply.AMP = AMP
     return apply

@@ -226,8 +226,10 @@ def setup(sc, opt, strokes):
                 pass
             else:
                 reach(0, M @ STR["G"][1] + along * float(opt("--엄지자리", "0.03")) - eside * 0.006 - front * float(opt("--엄지아래", "0.016")))
+        errs = {}
         for f in (1, 2, 3, 4):
-            err = max(err, reach(f, to_world(lerp(T0[f], T1[f], u))))
-        bpy.context.view_layer.update(); info["err"] = err; info["now"] = now
+            errs[f] = reach(f, to_world(lerp(T0[f], T1[f], u))); err = max(err, errs[f])
+        bpy.context.view_layer.update(); info["err"] = err; info["now"] = now; info["errs"] = errs
+        info["perr"] = errs.get(now[2], 0.0) if now else 0.0             # 지금 음을 누르는 손가락의 오차
     apply.info = info; apply.STR = STR; apply.PW = PW; apply.frame_dirs = frame_dirs; apply.notes = notes
     return apply
