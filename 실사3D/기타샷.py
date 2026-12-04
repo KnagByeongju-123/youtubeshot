@@ -1038,17 +1038,22 @@ def thumb_tip_local(sd):
     bpy.context.view_layer.update(); nm = f"Thumb3.{sd}"
     return G.matrix_world.inverted() @ (MW @ PB[nm].tail) if nm in PB else None
 def thumb_strings(sd, s):
-    """엄지 쓸기 + 엄지 끝이 기타 줄 범위 밖으로 나가지 않게 (사용자 2026-12-04 '아르페지오 때 오른손 엄지는 기타줄을 벗어나지 않은 위치에, 지금은 많이 벗어남'):
-       6번 줄(y≈0.025) 바깥 --엄지한계(기본 0.028) 를 넘으면 쓸기를 안쪽으로 조금씩 되돌림, 1번 줄 쪽(-0.025)도 넘지 않게"""
-    lim = float(opt("--엄지한계", "0.028")); thumb_sweep(sd, s); cur = s
-    for _ in range(10):
-        p = thumb_tip_local(sd)
-        if p is None or -0.025 <= p.y <= lim: break
-        nxt = cur + (0.2 if p.y > lim else -0.2)
-        if nxt > 1.0 or nxt < -1.0: break
-        thumb_sweep(sd, -cur); thumb_sweep(sd, nxt); cur = nxt
+    """엄지가 기타 줄 위에 있게 (사용자 2026-12-04 '아르페지오 때 오른손 엄지는 기타줄을 벗어나지 않은 위치에, 지금은 많이 벗어남'):
+       재 보니 엄지 끝이 6번 줄 바깥 2.6cm·줄 위 2.4cm 에 떠 있었음(쓸기만으로는 못 고침) → 엄지 세 마디를 차례로 돌려(CCD)
+       엄지 끝을 줄 바로 위 목표점에 붙임. 쓸기 s = -1(쉼: 6번 줄 위) … +1(튕겨 내려감: 4번 줄 쪽)"""
+    nm = f"Thumb3.{sd}"
+    if nm not in PB: thumb_sweep(sd, s); return
+    p0 = thumb_tip_local(sd); u = (s + 1) / 2
+    ys = float(opt("--엄지줄", "0.024")); tgt_l = V((p0.x, ys - 0.016 * u, ZT + 0.0125 + float(opt("--엄지높이", "0.006"))))
+    tgt = G.matrix_world @ tgt_l
+    for _ in range(4):
+        for b, w in ((f"Thumb3.{sd}", 1.0), (f"Thumb2.{sd}", 0.8), (f"Thumb1.{sd}", 0.35)):
+            bpy.context.view_layer.update(); tip = MW @ PB[nm].tail; h = MW @ PB[b].head
+            v1, v2 = tip - h, tgt - h
+            if v1.length < 1e-5 or v2.length < 1e-5: continue
+            q = v1.rotation_difference(v2); ang = min(q.angle * w, math.radians(35)); rot_world(b, mathutils.Quaternion(q.axis, ang))
     if "--엄지보기" in a:
-        p = thumb_tip_local(sd); print(f"엄지끝 y={p.y:.3f} z={p.z:.3f} 쓸기 {s:+.2f}→{cur:+.2f}" if p else "엄지 뼈 없음")
+        p = thumb_tip_local(sd); print(f"엄지끝 y={p.y:.3f} z={p.z:.3f} (목표 y={tgt_l.y:.3f} z={tgt_l.z:.3f}, 처음 y={p0.y:.3f} z={p0.z:.3f})")
 def hands(t=None):
     """t=None: 정지 샷. t(초): 오른손은 위아래로 줄을 긁고(초당 STRUM 번 왕복), 왼손은 1초마다 코드를 바꿈"""
     ch0_name = ch1_name = ""
