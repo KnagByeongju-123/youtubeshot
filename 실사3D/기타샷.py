@@ -3,7 +3,7 @@
    팔은 손목 목표점 + 팔꿈치 방향으로 두 마디 IK(직접 계산), 손은 손가락 방향·손바닥 방향을 맞추고 손가락 굽힘
    사용: .bpy_venv/bin/python -I 실사3D/기타샷.py <인물.glb> <결과폴더> [--크기 1080x1440] [--샘플 48] [--키 1.62] [--샷 전신,상반신] [--의상 3(아이보리 트위드)] [--손목꺾임 30]
          두 사람 합주: --영상 ... --카메라옆 ±0.8 --카메라뒤 5 --렌즈 50 --카메라봄 0.98 (사람마다 따로 찍어 합침)
-         영상: --영상 [--초 4] [--시작장 0 --끝장 96] [--오른손 스트로크|아르페지오] [--기타색 나무|선버스트|블랙] [--긁기 2.0(초당 왕복)] [--음 5(아르페지오 초당 음)] → 폴더/f0000.png …"""
+         영상: --영상 [--초 4] [--시작장 0 --끝장 96] [--오른손 스트로크|아르페지오] [--기타색 나무|선버스트|블랙|와인|코아|스팀펑크|피아노블랙|라벤더|민트|크림|피치|하늘|레몬|핑크|#16진수] [--끈색 EFE6D2] [--긁기 2.0(초당 왕복)] [--음 5(아르페지오 초당 음)] → 폴더/f0000.png …"""
 import bpy, sys, os, math, mathutils
 V = mathutils.Vector
 a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
@@ -683,6 +683,11 @@ elif GCOL == "스팀펑크":                                                 # �
 elif GCOL in ("피아노블랙", "블랙골드"):                                   # 거울처럼 반짝이는 검정
     M_TOP = mat("피아노블랙앞판", (0.006, 0.006, 0.007), 0.12, coat=1.0); M_SIDE = mat("피아노블랙옆판", (0.006, 0.006, 0.007), 0.12, coat=1.0)
     for m_ in (M_TOP, M_SIDE): m_.node_tree.nodes["Principled BSDF"].inputs["Coat Roughness"].default_value = 0.02
+PASTEL_G = {"라벤더": "C9B8EC", "민트": "A8DEC6", "크림": "F3EAD6", "피치": "F7C1A0", "하늘": "A9D4F0", "레몬": "F8E38E", "핑크": "F4B6C8"}   # 파스텔 기타 (사용자 2026-12-04 '기타 색상도 배경·복장과 어울리는 색으로')
+def _lin(h): h = h.lstrip("#"); return tuple(((int(h[i:i + 2], 16) / 255 + 0.055) / 1.055) ** 2.4 for i in (0, 2, 4))
+if GCOL in PASTEL_G or GCOL.startswith("#"):                               # 칠한 파스텔 몸통(새틴 광택), 옆판은 같은 색 조금 짙게 — --기타색 민트 또는 --기타색 '#A8DEC6'
+    c_ = _lin(PASTEL_G.get(GCOL, GCOL)); M_TOP = mat("파스텔앞판", c_, 0.32, coat=0.5); M_SIDE = mat("파스텔옆판", tuple(x * 0.8 for x in c_), 0.32, coat=0.5)
+    for m_ in (M_TOP, M_SIDE): m_.node_tree.nodes["Principled BSDF"].inputs["Coat Roughness"].default_value = 0.12
 M_NECK = mat("마호가니목", (0.15, 0.05, 0.016), 0.35, coat=0.4, wood=((0.10, 0.032, 0.01), 30.0))
 M_FB = mat("흑단지판", (0.012, 0.007, 0.005), 0.6)
 M_BLACK = mat("울림구멍", (0.004, 0.003, 0.003), 0.9); M_CREAM = mat("상아", (0.80, 0.74, 0.60), 0.35); M_ROS = mat("로제트", (0.04, 0.018, 0.008), 0.4)
@@ -694,6 +699,8 @@ if GCOL == "스팀펑크":                                                    # 
     M_PG = mat("놋쇠픽가드", (0.26, 0.16, 0.05), 0.55, 1.0); M_STRAP = mat("가죽끈", (0.09, 0.04, 0.016), 0.55)
     for m_ in (M_TOP, M_SIDE):                                           # 밝은 사진 하늘을 비춰 앞판이 잿빛으로 바랬음 → 광택 약하게
         b_ = m_.node_tree.nodes["Principled BSDF"]; b_.inputs["Coat Weight"].default_value = 0.2; b_.inputs["Coat Roughness"].default_value = 0.3; b_.inputs["Roughness"].default_value = 0.5; b_.inputs["Specular IOR Level"].default_value = 0.2
+if GCOL in PASTEL_G or GCOL.startswith("#"):                                # 파스텔 기타: 흰 진주빛 픽가드, 끈은 --끈색(기본 크림)
+    M_PG = mat("흰픽가드", (0.82, 0.81, 0.79), 0.35, coat=0.3); M_STRAP = mat("천끈", _lin(opt("--끈색", "EFE6D2")), 0.7)
 # ── 기타 (로컬: x = 꼬리→머리, y = 위쪽 가장자리 방향, z = 앞판 쪽, 몸통 가운데 원점, 깊이 10cm) ──
 G = bpy.data.objects.new("기타", None); sc.collection.objects.link(G)
 parts = []
