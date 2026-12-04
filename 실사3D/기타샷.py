@@ -1046,8 +1046,8 @@ def thumb_strings(sd, s):
     p0 = thumb_tip_local(sd); u = (s + 1) / 2
     ys = float(opt("--엄지줄", "0.024")); tgt_l = V((p0.x, ys - 0.016 * u, ZT + 0.0125 + float(opt("--엄지높이", "0.006"))))
     tgt = G.matrix_world @ tgt_l
-    for _ in range(4):
-        for b, w in ((f"Thumb3.{sd}", 1.0), (f"Thumb2.{sd}", 0.8), (f"Thumb1.{sd}", 0.35)):
+    for _ in range(int(opt("--엄지반복", "8"))):
+        for b, w in ((f"Thumb3.{sd}", 1.0), (f"Thumb2.{sd}", 0.9), (f"Thumb1.{sd}", float(opt("--엄지뿌리무게", "0.7")))):
             bpy.context.view_layer.update(); tip = MW @ PB[nm].tail; h = MW @ PB[b].head
             v1, v2 = tip - h, tgt - h
             if v1.length < 1e-5 or v2.length < 1e-5: continue
