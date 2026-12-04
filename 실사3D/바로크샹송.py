@@ -132,10 +132,19 @@ def violin(f, dur, amp, swell=0.0, trill=None, last=False, slide_from=None):
 #    음마다 가장 가까운 녹음을 골라(±2반음 안) 높이를 맞춰 늘이고 줄임, p·f 를 세기에 따라 섞음. 이음줄 안의 음은 첫소리(활 대는 소리)를 건너뛰고 앞 음과 겹쳐 이어 붙임
 #    받기: models/받은자료/VSCO2_바이올린/ (실사3D.md '녹음 바이올린' 참고, 깃에 안 올림)
 import os as _os
-REC = opt("--바이올린", "고급") == "녹음"; _RS = {}
+REC = opt("--바이올린", "녹음") == "녹음"; _RS = {}                        # 기본 = 실제 녹음(사용자 결정 2026-12-04 'B1 으로'), 예전 계산한 소리는 --바이올린 고급
+_VD = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "models", "받은자료", "VSCO2_바이올린")
+if REC and not _os.path.isdir(_VD) or REC and not _os.listdir(_VD):        # 새 서버: 녹음 30개(약 75MB)만 골라 받음
+    import subprocess as _sp, tempfile as _tf, shutil as _sh
+    _tmp = _tf.mkdtemp(); print("녹음 바이올린 받는 중 (VSCO 2 CE, CC0)…")
+    _sp.run(["git", "clone", "-q", "--depth", "1", "--filter=blob:none", "--no-checkout", "https://github.com/sgossner/vsco-2-ce", _tmp], check=True, env={**_os.environ, "GIT_LFS_SKIP_SMUDGE": "1"})
+    _sp.run(["git", "-C", _tmp, "sparse-checkout", "set", "Strings/Solo Violin/Arco Vib"], check=True); _sp.run(["git", "-C", _tmp, "checkout", "-q", "HEAD"], check=True)
+    _os.makedirs(_VD, exist_ok=True)
+    for _f in _os.listdir(_os.path.join(_tmp, "Strings", "Solo Violin", "Arco Vib")): _sh.copy(_os.path.join(_tmp, "Strings", "Solo Violin", "Arco Vib", _f), _VD)
+    _sh.rmtree(_tmp, ignore_errors=True)
 if REC:
     import glob as _gl
-    for _f in _gl.glob(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "models", "받은자료", "VSCO2_바이올린", "*.wav")):
+    for _f in _gl.glob(_os.path.join(_VD, "*.wav")):
         _nm = _os.path.basename(_f).split("_"); _d, _sr = sf.read(_f); _d = _d.mean(1) if _d.ndim > 1 else _d
         _on = int(np.argmax(np.abs(_d) > 0.02 * np.abs(_d).max())); _RS.setdefault(m(_nm[2]), {})[_nm[3][0]] = _d[max(0, _on - int(0.005 * _sr)):]
     if not _RS: raise SystemExit("녹음 바이올린 자료가 없음: models/받은자료/VSCO2_바이올린/ (VSCO-2-CE Strings/Solo Violin/Arco Vib)")
