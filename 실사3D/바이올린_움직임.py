@@ -54,6 +54,21 @@ def setup(sc, opt):
     chest = "spine01" if "spine01" in pb else spines[-1]                 # MPFB: spine01 이 가슴 위쪽
     C0 = (arm.matrix_world @ pb[chest].matrix).copy()
     ELW = float(opt("--어깨부드럽게", "0.3"))                              # 팔꿈치 목표를 앞뒤 몇 초 섞을지(0 = 끔)
+    WAIST = float(opt("--허리", "1.8"))                                    # 허리 흔들림 배율(예전 1.0)
+    # ⑧ 표정 (사용자 2026-12-04 '표정도 바뀌면서'): MPFB 얼굴 움직임(ARKit faceunits01, CC0)을 몸·눈썹에 넣고 곡을 따라 바꿈 —
+    #    높은 음이 이어지는 밝은 대목 = 미소가 짙어지고 눈썹이 올라감, 긴 음 = 안쪽 눈썹을 올리며 몰입(눈은 ③이 지그시 감음), 낮은 대목 = 살짝 진지하게(눈썹 내림·입 다묾)
+    FACE = []
+    if opt("--표정", "1") != "0":
+        try:
+            body_ = next(o for o in sc.objects if o.type == "MESH" and o.name.endswith(".body"))
+            if not (body_.data.shape_keys and "mouthSmileLeft" in body_.data.shape_keys.key_blocks):
+                import addon_utils; addon_utils.enable("bl_ext.user_default.mpfb", default_set=True)
+                from bl_ext.user_default.mpfb.services.faceservice import FaceService
+                FaceService.load_targets(body_, load_microsoft_visemes=False, load_arkit_faceunits=True); FaceService.interpolate_targets(body_)
+            FACE = [o for o in sc.objects if o.type == "MESH" and o.data.shape_keys and "browInnerUp" in o.data.shape_keys.key_blocks]
+            print("표정 켬:", [o.name for o in FACE])
+        except Exception as e_: print("표정 건너뜀:", e_)
+    SMILE = float(opt("--미소", "0.5"))
     AMP = float(opt("--활폭", "0.3")); SW = float(opt("--흔들", "1.0")); EYE = float(opt("--눈감기", "1.0"))
     Q = 60 / 76.0; strokes = []; J = None
     if opt("--활", ""):
@@ -140,6 +155,29 @@ def setup(sc, opt):
                 c_, b_, u_ = bow_frame(s0); c1 = c_.lerp(c1, u); b1 = b_.lerp(b1, u).normalized(); u1 = u_.lerp(u1, u); u1 = (u1 - b1 * u1.dot(b1)).normalized()
             return c1, b1, u1
         nonlocal_b0c[0] = b0; BOWFIT = (c0, b0, u0, bow_now)
+    _NM = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
+    def _midi(nm):
+        try: return 12 * (int(nm[-1]) + 1) + _NM[nm[0]] + nm[1:-1].count("#") - nm[1:-1].count("b")
+        except Exception: return None
+    PIT = [(s_[0], s_[1], _midi(s_[3])) for s_ in strokes if _midi(s_[3]) is not None]
+    def bright(t):                                                       # 앞뒤 1.5초 음 높이 평균 → 0(G4 아래) ~ 1(G5 위)
+        ws = [(1 - abs(t0 + d / 2 - t) / 1.5, mi) for t0, d, mi in PIT if abs(t0 + d / 2 - t) < 1.5]
+        if not ws: return 0.3
+        av = sum(w * mi for w, mi in ws) / sum(w for w, _ in ws); return max(0.0, min(1.0, (av - 67) / 12))
+    def set_face(t, ln):
+        E = sum(bright(t + d) for d in (-0.6, -0.3, 0, 0.3, 0.6)) / 5   # 천천히 바뀌게
+        wob = 0.5 + 0.5 * math.sin(2 * math.pi * t / 7.3 + 0.7)
+        sm = SMILE * (0.25 + 0.65 * E) * (0.85 + 0.15 * wob) * (1 - 0.35 * ln)
+        val = {"mouthSmileLeft": sm, "mouthSmileRight": sm * 0.92, "cheekSquintLeft": 0.45 * sm, "cheekSquintRight": 0.42 * sm,
+               "eyeSquintLeft": 0.25 * sm, "eyeSquintRight": 0.25 * sm,
+               "browInnerUp": min(1, 0.55 * ln + 0.25 * E), "browOuterUpLeft": 0.3 * E, "browOuterUpRight": 0.3 * E,
+               "browDownLeft": 0.3 * max(0, 0.4 - E), "browDownRight": 0.3 * max(0, 0.4 - E),
+               "mouthPressLeft": 0.35 * max(0, 0.5 - E), "mouthPressRight": 0.35 * max(0, 0.5 - E)}
+        for o in FACE:
+            kb = o.data.shape_keys.key_blocks
+            for k, v in val.items():
+                if k in kb: kb[k].value = v
+    apply_face = set_face
     def apply(t):
         for b in rest:
             m_, q0, e0 = rest[b]
@@ -152,7 +190,8 @@ def setup(sc, opt):
             side = SW * math.radians(2.4) * math.sin(2 * math.pi * (t - lag) / 4.8)
             fwd = SW * (math.radians(1.8) * math.sin(2 * math.pi * (t - lag) / 6.4 + 0.6) + math.radians(2.2) * ln)
             twist = SW * math.radians(1.4) * math.sin(2 * math.pi * (t - lag) / 4.8 + 1.4)
-            rot(b, Quaternion((1, 0, 0), fwd / len(spines)) @ Quaternion((0, 0, 1), side / len(spines)) @ Quaternion((0, 1, 0), twist / len(spines)))
+            w_ = WAIST if b in ("spine05", "spine04") else 1.0              # 허리(아래 등뼈) 더 크게 (사용자 2026-12-04 '연주 시 허리 움직임도 조금 더')
+            rot(b, Quaternion((1, 0, 0), w_ * fwd / len(spines)) @ Quaternion((0, 0, 1), w_ * side / len(spines)) @ Quaternion((0, 1, 0), w_ * twist / len(spines)))
         # ④ 숨쉬기
         br = math.sin(2 * math.pi * t / 4.0)
         for b in ("clavicle.L", "clavicle.R"):
@@ -167,6 +206,7 @@ def setup(sc, opt):
         close = max(EYE * 0.75 * ln, blink * EYE)
         for b in ("orbicularis03.L", "orbicularis03.R"):
             if b in pb: rot(b, Quaternion((1, 0, 0), math.radians(float(opt("--눈꺼풀각", "28"))) * close))
+        if FACE: set_face(t, ln)
         bpy.context.view_layer.update()
         # 가슴뼈를 따라 바이올린·왼손·활·오른손 목표를 옮김
         C1 = arm.matrix_world @ pb[chest].matrix; D = C1 @ C0.inverted()
