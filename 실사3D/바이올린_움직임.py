@@ -39,7 +39,13 @@ def setup(sc, opt):
     if opt("--활", ""):
         J = json.load(open(opt("--활", ""), encoding="utf-8")); strokes = [(s["시작"], s["길이"], 1 if s["방향"] == "내림" else -1) for s in J["활"]]
         Q = J["마디초"] / 3
-    def bow_pos(t):                                                      # -1(활 끝 쪽) ~ +1(프로그 쪽) 위치
+    END = (strokes[-1][0] + strokes[-1][1]) if strokes else 1e9
+    def bow_pos(t):                                                      # 곡이 끝나면 1.5초 동안 활을 가운데로 천천히 되돌림(마지막 샷 오른손이 멀리 뻗어 있지 않게, 사용자 2026-12-04)
+        if t > END:
+            k = min(1.0, (t - END) / 1.5); k = 0.5 - 0.5 * math.cos(math.pi * k)
+            return _bow_pos(END) * (1 - k)
+        return _bow_pos(t)
+    def _bow_pos(t):                                                     # -1(활 끝 쪽) ~ +1(프로그 쪽) 위치
         if strokes:
             s = next((x for x in reversed(strokes) if x[0] <= t), strokes[0]); t0, d, dr = s
             u = min(1, max(0, (t - t0) / max(d, 1e-3))); span = min(1.0, 0.45 + 0.35 * d / Q)

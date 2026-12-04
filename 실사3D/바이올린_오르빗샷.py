@@ -163,13 +163,19 @@ cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.c
 cam.data.lens = float(opt("--렌즈", "50")); cam.data.clip_start = 0.01; cam.data.dof.use_dof = True; cam.data.sensor_width = 36
 az0 = math.atan2(face.x, -face.y)                                        # 얼굴 방향의 방위각 (0 = 사진 카메라 쪽 -y)
 A0, A1 = (math.radians(float(x)) for x in opt("--돌기", "0,360" if RING else "0,35").split(","))   # 둥근 무대면 기본 360° — 끝에 다시 얼굴(사용자 결정 2026-12-04)      # 얼굴 정면 기준 각도
-D0, D1 = float(opt("--시작거리", "0.09")), float(opt("--끝거리", "1.7"))   # 끝은 상반신까지(사용자 결정 2026-12-04 '트래킹·줌 샷은 상반신까지만, 기본대로')
+D0, D1 = float(opt("--시작거리", "1.7")), float(opt("--끝거리", "1.7"))   # 가장 가까이도 상반신(사용자 결정 2026-12-04 '최대 근접은 상반신으로') — 눈에서 빠지는 예전 샷은 --시작거리 0.09
+DM = float(opt("--가운데거리", "2.2"))                                    # 상반신에서 시작하면 돌면서 가운데쯤 조금 물러났다(허리 위까지) 다시 상반신으로
+FAR = D0 >= 0.8
 def ease(x): return x * x * (3 - 2 * x)
 def camat(t):
     e = ease(t); u = 1 - (1 - t) ** (3.0 if RING else 2.2)              # 처음엔 빠르게 빠지다 천천히
-    if RING: e = ease(min(1.0, max(0.0, (t - 0.22) / 0.78)))             # 둥근 무대: 충분히 빠진 뒤에 돌기 시작(가까이서 돌면 바이올린이 렌즈를 가림)
-    d = D0 * (D1 / D0) ** u
-    tgt = EYE.lerp(CH, ease(min(1, t * 1.6)))
+    if RING and not FAR: e = ease(min(1.0, max(0.0, (t - 0.22) / 0.78)))   # 눈에서 시작할 때: 충분히 빠진 뒤에 돌기 시작(가까이서 돌면 바이올린이 렌즈를 가림)
+    if FAR:
+        d = D0 + (D1 - D0) * ease(t) + (DM - min(D0, D1)) * math.sin(math.pi * e)
+        tgt = CH
+    else:
+        d = D0 * (D1 / D0) ** u
+        tgt = EYE.lerp(CH, ease(min(1, t * 1.6)))
     az = az0 + A0 + (A1 - A0) * e
     el = math.radians(4 + 6 * e)
     off = V((math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el)))
