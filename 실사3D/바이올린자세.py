@@ -1,7 +1,7 @@
 """MPFB 인물 .blend 에 바이올린 연주 자세(서서, 왼어깨에 바이올린·오른손 활) 시험 샷 (사용자 2026-12-04 '기타보다 바이올린 연주자세가 나을듯, 무료 3D 로 테스트')
    바이올린: OpenGameArt 'Violin'(MikeeUSA, GPL 2.0 — 개인 소장용 시험, 수익 영상엔 쓰지 않음) models/받은자료/바이올린/violin_mikeeusa.blend + 직접 만든 활
    팔은 IK(손목 목표점)로, 고개는 왼쪽으로 돌려 턱받침 쪽으로 숙임. 손가락은 살짝 오므림만(운지 아님)
-   사용: .bpy_venv/bin/python -I 실사3D/바이올린자세.py -- <인물.blend> <결과폴더> <이름> [--샘플 48] [--저장 <결과.blend>]"""
+   사용: .bpy_venv/bin/python -I 실사3D/바이올린자세.py -- <인물.blend> <결과폴더> <이름> [--샘플 48] [--저장 <결과.blend>] [--장수 0 (확인 샷 없이 저장만)]"""
 import bpy, sys, os, math
 from mathutils import Vector as V, Matrix, Quaternion
 a = sys.argv[sys.argv.index("--") + 1:]
@@ -99,7 +99,7 @@ def shot(tag, tgt, ang, dist, rx, ry, h=0.0):
     sc.render.resolution_x, sc.render.resolution_y = rx, ry; sc.render.filepath = f"{outdir}/{name}_{tag}.png"; bpy.ops.render.render(write_still=True)
 up = V((0.08, -0.1, neck.z - 0.06))
 for tag, ang in [("앞", 0), ("왼앞", 40), ("오른앞", -40), ("왼옆", 90)][:int(opt("--장수", "4"))]: shot("상반신_" + tag, up, ang, 1.55, 800, 800, 0.05)
-shot("오른손", frog, -35, 0.75, 800, 800, 0.25)
+if int(opt("--장수", "4")) > 0: shot("오른손", frog, -35, 0.75, 800, 800, 0.25)
 if "--전신" in a: shot("전신", V((0, 0, 0.85)), 25, 6.0, 900, 1600, 0.2)
 if opt("--저장"): bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(opt("--저장")))
 print("끝")
