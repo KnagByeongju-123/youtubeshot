@@ -16,7 +16,7 @@
     F 슬픈 왈츠 (58 BPM, 3/4, Dm A7 Dm D7 Gm C7 F A7 Dm)
     G 라멘토 (56 BPM, Am E7 Am A7 Dm Am E7 Am — 가락 음마다 반음 아래에서 미끄러져 올라 탄식하듯)
     H 파스텔 소풍 (사용자 2026-12-04 여자모델7 파스텔 무대 '연주곡을 만들고'): 120 BPM, C Am F G7 | C (5마디 = 10초, 마지막은 한 번 쓸어내림) —
-      밝고 귀여운 C 장조, 기타 아르페지오 + 기타로 치는 통통 튀는 가락(한 옥타브 위 오르골이 살짝 겹침), 떠 있는 공처럼 반짝이는 풍경, 벌레 소리 없음
+      밝고 귀여운 C 장조, 기타 아르페지오 + 기타로 치는 통통 튀는 가락 — 순수 기타만(사용자 '연주곡은 순수 기타 연주만', 오르골·풍경·벌레 없음)
 사용: python 실사3D/숲길음악.py <결과.wav> [<코드표.json>] [--곡 A] [--박자 75] [--길이 32]
 """
 import sys, wave, json
@@ -27,7 +27,7 @@ def opt(k, d): return float(a[a.index(k) + 1]) if k in a else d
 SONG = a[a.index("--곡") + 1] if "--곡" in a else "A"
 BPM = opt("--박자", {"A": 75, "B": 88, "C": 66, "D": 60, "E": 63, "F": 58, "G": 56, "H": 120}[SONG]); BEATS = 3 if SONG in ("C", "F") else 4
 SR = 44100; BT = 60.0 / BPM; BAR = BEATS * BT; NBAR = {"A": 10, "B": 12, "C": 12, "D": 9, "E": 9, "F": 10, "G": 9, "H": 5}[SONG]
-GONLY = SONG in ("D", "E", "F", "G"); DUR = opt("--길이", NBAR * BAR)   # 기타만인 곡(D~G): 풍경·오르골·벌레 없음, 울림 길게
+GONLY = SONG in ("D", "E", "F", "G", "H"); DUR = opt("--길이", NBAR * BAR)   # 기타만인 곡(D~G): 풍경·오르골·벌레 없음, 울림 길게
 N = int(SR * DUR); rng = np.random.default_rng(21)
 L = np.zeros(N); R = np.zeros(N)
 
@@ -138,9 +138,8 @@ for i, bar in enumerate(range(MEL0, min(nbar - 1, MEL0 + len(MEL)))):
                 add(pluck(mtof(m), 0.7, MG * (0.85 + 0.25 * rng.random()) * (1 - 0.35 * r / nrep), 0.55), bar * BAR + b * BT + r * 0.11 + rng.uniform(-0.006, 0.006), 0.75, pan=0.2)
         else:
             add(INST(mtof(m), d * BT + (1.5 if INST is not flute else 0.05), MG), bar * BAR + b * BT + 0.01, 0.75, pan=0.25)
-            if SONG == "H": add(celesta(mtof(m + 12), d * BT + 0.8, 0.07), bar * BAR + b * BT + 0.012, 0.7, pan=0.4)   # 한 옥타브 위 오르골을 살짝
 if SONG == "H":                                                       # 끝 마디: 가락 마지막 음(도)을 길게
-    add(gmel(mtof(84), 3.0, 0.4), (nbar - 1) * BAR + 0.15, 0.75, pan=0.25); add(celesta(mtof(96), 2.5, 0.08), (nbar - 1) * BAR + 0.16, 0.7, pan=0.4)
+    add(gmel(mtof(84), 3.0, 0.4), (nbar - 1) * BAR + 0.15, 0.75, pan=0.25)
 def harmonic(f, dur=4.0, vel=0.12):                               # 기타 하모닉스: 거의 순음, 길게 맑게
     n = int(dur * SR); t = np.arange(n) / SR
     return (np.sin(2 * np.pi * f * t) + 0.08 * np.sin(4 * np.pi * f * t)) * np.exp(-t * 0.9) * np.minimum(1, t / 0.004) * vel
