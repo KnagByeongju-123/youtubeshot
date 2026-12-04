@@ -7,7 +7,8 @@
      빛이 화면 가운데 가까울수록 노출을 올려 화면이 환해졌다가(--번짐) 카메라가 돌면서 빛이 화면 밖으로 나감. 빛 번짐(글레어)은 합성 단계
    · 사진 무대는 정면 근처에서만 자연스러움(옆으로 많이 돌면 사진 판 끝이 보임) → 돌기는 ±40° 안쪽, 얕은 초점으로 뒤를 흐림
    사용: .bpy_venv/bin/python -I 실사3D/바이올린_오르빗샷.py -- <자세.blend> <사진> <폴더> [--초 5] [--시험 0,0.3,0.5,0.7,1] [--시작장 0 --끝장 119]
-         [--크기 1280x720] [--샘플 16] [--돌기 0,50 (얼굴 정면 기준)] [--얼굴방위 -25 (인물을 돌려 세움)] [--빛때 0.55] [--번짐 0.9] [--서는거리 4.6]"""
+         [--크기 1280x720] [--샘플 16] [--돌기 0,50 (얼굴 정면 기준)] [--얼굴방위 -25 (인물을 돌려 세움)] [--빛때 0.55] [--번짐 0.9] [--서는거리 4.6]
+         [--물결 1 --물결세기 0.004 --물결빠르기 0.35 --물수평선 0.45 --물보기 1 (물 자리 그림 저장)]"""
 import bpy, sys, os, math
 from mathutils import Vector as V
 a = sys.argv[sys.argv.index("--") + 1:]
@@ -22,6 +23,55 @@ sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium H
 wd = bpy.data.worlds.new("w"); sc.world = wd; wd.use_nodes = True
 _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "사진무대.py"); PHOTO = {"__file__": _sp}; exec(open(_sp, encoding="utf-8").read(), PHOTO)
 PHOTO["build"](sc, opt); C_ = PHOTO["CAM"]
+# ── 물결 (사용자 2026-12-04 '물결은 실제 물결처럼 일렁이면 좋겠어'): 사진 판 그림에서 물(푸른빛·지평선 아래)을 골라
+#    그 자리만 시간에 따라 흐르는 가로로 긴 잡음으로 그림 좌표를 살짝 흔듦(위아래 위주) + 반짝임 밝기도 조금 일렁임
+WAVE_T = []
+if opt("--물결", "0") != "0":
+    import numpy as np
+    HZ = float(opt("--물수평선", "0.45")); AMP = float(opt("--물결세기", "0.004"))
+    def water_mask(img):
+        w, h = img.size; px = np.empty(w * h * 4, np.float32); img.pixels.foreach_get(px); px = px.reshape(h, w, 4)
+        r, g, b, a = px[..., 0], px[..., 1], px[..., 2], px[..., 3]
+        m = ((b > r + 0.03) & (b >= g - 0.03) & ((r + g + b) / 3 > 0.18) & (a > 0.5)).astype(np.float32)
+        m[int(h * (1 - HZ)):, :] = 0                                     # 블렌더 그림은 아래에서 위로 → 위쪽(하늘) 지움
+        for ax in (0, 1):                                                # 부드럽게(상자 흐림 2번)
+            for _ in range(2):
+                k = 9; c = np.cumsum(np.pad(m, [(k, k) if i == ax else (0, 0) for i in range(2)], mode="edge"), axis=ax)
+                m = ((np.take(c, range(2 * k, c.shape[ax]), axis=ax) - np.take(c, range(0, c.shape[ax] - 2 * k), axis=ax)) / (2 * k))
+        m = np.clip(m * 1.6, 0, 1); out = np.zeros((h, w, 4), np.float32); out[..., 0] = out[..., 1] = out[..., 2] = m; out[..., 3] = 1
+        mi = bpy.data.images.new(img.name + "_물", w, h); mi.pixels.foreach_set(out.ravel()); mi.colorspace_settings.name = "Non-Color"; mi.pack()
+        return mi, float(m.mean())
+    for mt in list(bpy.data.materials):
+        if not mt.use_nodes: continue
+        nt = mt.node_tree; tx = next((n for n in nt.nodes if n.type == "TEX_IMAGE" and n.image and not n.image.name.endswith("_물")), None)
+        if tx is None or not any(o.active_material == mt for o in sc.objects if o.type == "MESH"): continue
+        if not mt.name.startswith("사진"): continue
+        mi, frac = water_mask(tx.image); print("물결", mt.name, f"물 {frac*100:.1f}%")
+        if frac < 0.005: continue
+        N = nt.nodes.new; L = nt.links.new
+        uv = N("ShaderNodeUVMap"); uv.uv_map = "UV"
+        if tx.inputs["Vector"].is_linked: src = tx.inputs["Vector"].links[0].from_socket
+        else: src = uv.outputs["UV"]
+        mk = N("ShaderNodeTexImage"); mk.image = mi; mk.extension = "EXTEND"; L(src, mk.inputs["Vector"])
+        tm = N("ShaderNodeValue"); tm.name = "물결시간"; WAVE_T.append(tm)
+        sc_ = N("ShaderNodeMapping"); sc_.inputs["Scale"].default_value = (6.0, 55.0, 1.0); L(src, sc_.inputs["Vector"])   # 가로로 긴 물결
+        nz = N("ShaderNodeTexNoise"); nz.noise_dimensions = "4D"; nz.inputs["Scale"].default_value = 1.0; nz.inputs["Detail"].default_value = 3; nz.inputs["Roughness"].default_value = 0.55
+        L(sc_.outputs["Vector"], nz.inputs["Vector"]); L(tm.outputs[0], nz.inputs["W"])
+        sub = N("ShaderNodeVectorMath"); sub.operation = "SUBTRACT"; sub.inputs[1].default_value = (0.5, 0.5, 0.5); L(nz.outputs["Color"], sub.inputs[0])
+        mul = N("ShaderNodeVectorMath"); mul.operation = "MULTIPLY"; mul.inputs[1].default_value = (AMP * 0.35, AMP, 0); L(sub.outputs[0], mul.inputs[0])
+        msk = N("ShaderNodeVectorMath"); msk.operation = "SCALE"; L(mul.outputs[0], msk.inputs[0]); L(mk.outputs["Color"], msk.inputs["Scale"])
+        add = N("ShaderNodeVectorMath"); add.operation = "ADD"; L(src, add.inputs[0]); L(msk.outputs[0], add.inputs[1]); L(add.outputs[0], tx.inputs["Vector"])
+        # 반짝임: 물 자리 밝기를 같은 잡음으로 ±12%
+        em = next(n for n in nt.nodes if n.type == "EMISSION"); col_src = em.inputs["Color"].links[0].from_socket
+        mr = N("ShaderNodeMapRange"); mr.inputs["To Min"].default_value = 0.88; mr.inputs["To Max"].default_value = 1.15; L(nz.outputs["Fac"], mr.inputs["Value"])
+        mr.inputs["From Min"].default_value = 0.3; mr.inputs["From Max"].default_value = 0.7
+        lp = N("ShaderNodeMix"); lp.data_type = "FLOAT"; lp.inputs["A"].default_value = 1.0; L(mk.outputs["Color"], lp.inputs["Factor"]); L(mr.outputs["Result"], lp.inputs["B"])
+        cm = N("ShaderNodeMix"); cm.data_type = "RGBA"; cm.blend_type = "MULTIPLY"; cm.inputs["Factor"].default_value = 1.0
+        cv = N("ShaderNodeCombineColor"); L(lp.outputs["Result"], cv.inputs[0]); L(lp.outputs["Result"], cv.inputs[1]); L(lp.outputs["Result"], cv.inputs[2])
+        L(col_src, cm.inputs[6]); L(cv.outputs[0], cm.inputs[7]); L(cm.outputs[2], em.inputs["Color"])
+    if opt("--물보기", "0") != "0":
+        for im in bpy.data.images:
+            if im.name.endswith("_물"): im.filepath_raw = os.path.join(folder, im.name + ".png"); im.file_format = "PNG"; im.save()
 wd.node_tree.nodes["Background"].inputs[0].default_value = (0.35, 0.27, 0.18, 1); wd.node_tree.nodes["Background"].inputs[1].default_value = 0.25   # 사진 판 밖이 까맣지 않게 따뜻한 빛
 # ── 인물 불러오기
 with bpy.data.libraries.load(pose) as (f, t): t.objects = list(f.objects)
@@ -106,6 +156,7 @@ try:
 except Exception as ex: print("빛 번짐 실패(무시):", ex)
 # ── 한 장 찍기
 def frame(t, path):
+    for tm in WAVE_T: tm.outputs[0].default_value = t * float(opt("--초", "5")) * float(opt("--물결빠르기", "0.35"))
     loc, tgt = camat(t); cam.location = loc; cam.rotation_euler = (tgt - loc).to_track_quat("-Z", "Y").to_euler()
     bpy.context.view_layer.update()
     fwd = (tgt - loc).normalized(); to = (LP - loc).normalized(); c = fwd.dot(to)
