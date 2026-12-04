@@ -1,7 +1,8 @@
 """MPFB 인물 .blend 의 옷 색·재질 바꾸기 (사용자 2026-12-04 '옷의 재질, 색상을 무대와 어울리게')
    옷 그림의 밝기 무늬(주름·박음질)는 남기고 색만 새로 칠한 그림을 만들어 넣음 + 천 재질(거칠기·sheen 보송함)
    사용: .bpy_venv/bin/python -I 실사3D/옷색_바꾸기.py <인물.blend> <결과.blend> '{"t-shirt":"#C8B6E8","pants":"#EFE6D2","boots":"#F2F0EC"}' [--거칠기 0.85] [--보송 0.35]
-   키 = 물체 이름에 들어 있는 낱말(소문자), 색 = sRGB 16진수"""
+   키 = 물체 이름에 들어 있는 낱말(소문자), 색 = sRGB 16진수
+   --천만 : 그림에서 어둡고 무채색인 천 부분만 칠함(흰 셔츠·빨간 넥타이·단추처럼 밝거나 색이 진한 곳은 그대로)"""
 import bpy, sys, json
 import numpy as np
 a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
@@ -28,6 +29,9 @@ for o in bpy.data.objects:
             lum = 0.75 + 0.25 * np.clip(lum, 0, 1.2)                 # 무늬는 옅게만 남김
             new = bpy.data.images.new(m.name + "_새색", w, h, alpha=True)
             out = np.empty_like(px); out[:, :3] = np.clip(lum[:, None] * c[None, :], 0, 1); out[:, 3] = px[:, 3]
+            if "--천만" in a:                                          # 천(어둡고 무채색)만 칠하고 흰 셔츠·색 넥타이·단추는 그대로 (사용자 2026-12-04 정장 2번 차콜)
+                mx_, mn_ = px[:, :3].max(1), px[:, :3].min(1); keep = (mx_ > 0.6) | ((mx_ - mn_) / (mx_ + 1e-4) > 0.3)
+                out[keep, :3] = px[keep, :3]
             new.pixels[:] = out.ravel(); new.pack()
             for l in list(bs.inputs["Base Color"].links): nt.links.remove(l)
             t2 = nt.nodes.new("ShaderNodeTexImage"); t2.image = new
