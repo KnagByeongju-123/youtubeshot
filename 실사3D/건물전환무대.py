@@ -6,6 +6,7 @@
   · 새 건물 빛(해 셋)은 새 건물만 받음(빛 연결) — 연주자 렘브란트 빛은 그대로
   · 땅 줄 아래는 보이지 않게(재질이 뿌리 좌표로 땅 아래면 투명) — 앞 길 사진이 가리기도 함
 불러 쓰기: 사진무대.py --건물전환 (--건물자리 311,120,402,380 --건물무너짐 24.55 --건물솟음 26.15 --건물거리 16.5)
+  음악에 맞춤: --코드표 <곡_코드.json> --건물마디 18 [--솟음마디 1.2] → 그 마디 첫 박에 무너지고 1.2마디 뒤 솟음 (초 대신 마디)
 준비(OpenCV, .supertonic_venv): python 실사3D/건물전환무대.py --준비 <사진> <폴더> <x0,y0,x1,y1>
 """
 import sys, os, math
@@ -66,6 +67,12 @@ def build(sc, opt, P0, PITCH, fw, fh, W_, H_, folder):
     from mathutils import Vector as V, Euler
     X0, Y0, X1, Y1 = (float(v) for v in opt("--건물자리", "311,120,402,380").split(","))
     TC, TR = float(opt("--건물무너짐", "24.55")), float(opt("--건물솟음", "26.15")); RISE = float(opt("--솟는초", "2.4"))
+    if opt("--건물마디", "") and opt("--코드표", ""):                            # 음악에 맞춤: 코드표의 N번째 마디(0부터) 첫 박에 무너지기 시작, --솟음마디(기본 1.2) 마디 뒤에 솟음
+        import json
+        _cd = json.load(open(opt("--코드표", ""), encoding="utf-8"))["코드"]; _bm = int(opt("--건물마디", "18"))
+        _bar = (_cd[1]["시작초"] - _cd[0]["시작초"]) if len(_cd) > 1 else 2.0
+        TC = _cd[min(_bm, len(_cd) - 1)]["시작초"]; TR = TC + float(opt("--솟음마디", "1.2")) * _bar
+        print(f"  건물 전환: 음악 {_bm}번째 마디 {TC:.2f}초에 무너짐 → {TR:.2f}초에 솟음")
     DR_ = float(opt("--건물거리", "16.5")); k = DR_ / D
     TW, TH = 2 * fw, 2 * fh
     def to3(px, py, y=D): return V(((px / W_ - 0.5) * TW * y, y, (0.5 - py / H_) * TH * y))
