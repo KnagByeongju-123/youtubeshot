@@ -5,6 +5,7 @@
    · --머리 long01: 지금 머리를 지우고 MPFB 머리(data/hair: bob01 bob02 long01 ponytail01 braid01 short01~04)를 바뀐 두상에 맞춰 새로 입힘
      --머리색 0.16,0.11,0.09 (머리 그림에 곱하는 색, 기본 짙은 갈색)
    · --눈썹색 0.25,0.2,0.18 (눈썹 짙게), --피부그림 <png> (립스틱 칠한 피부 그림으로 바꿈)
+   · --허리자름 <윗옷 이름>,<아래옷 이름>[,여유m]: 윗옷에 가려지는 아래옷 허리를 잘라 냄
    · --시트 <폴더> <이름>: 앞·왼옆·오른옆·뒤(투명 바탕 560×1120) + 얼굴 가까이 2장(<이름>_얼굴0·1.png)
    사용(저장소 맨 위에서): BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/얼굴형_바꾸기.py -- <원본.blend> <결과.blend> [옵션]"""
 import bpy, sys, os, glob, gzip, math, numpy as np, mathutils
@@ -81,9 +82,9 @@ if opt("--눈썹색"):                                                # 눈썹�
     for o in bpy.data.objects:
         if o.type == "MESH" and "eyebrow" in o.name.lower():
             tint(o, opt("--눈썹색")); print("눈썹 색", o.name)
-            nt_ = o.data.materials[0].node_tree                      # 눈썹 그림이 옅어(투명) 거의 안 보임 → 불투명도를 3배로
+            nt_ = o.data.materials[0].node_tree                      # 눈썹 그림이 옅어(투명) 거의 안 보임 → 불투명도를 키움(기본 1.6배, 3배는 그린 선처럼 보였음)
             for l in [l for l in nt_.links if l.to_socket.name == "Alpha" and l.to_node.type == 'BSDF_PRINCIPLED']:
-                m_ = nt_.nodes.new('ShaderNodeMath'); m_.operation = 'MULTIPLY'; m_.use_clamp = True; m_.inputs[1].default_value = float(opt("--눈썹진하기", 3))
+                m_ = nt_.nodes.new('ShaderNodeMath'); m_.operation = 'MULTIPLY'; m_.use_clamp = True; m_.inputs[1].default_value = float(opt("--눈썹진하기", 1.6))
                 fs, ts = l.from_socket, l.to_socket; nt_.links.remove(l); nt_.links.new(fs, m_.inputs[0]); nt_.links.new(m_.outputs[0], ts)
 if opt("--피부그림"):                                              # 립스틱 칠한 피부 그림으로 바꿈 (꺼내기: MPFB_촬영용.py --피부그림꺼내기, 칠하기: 립스틱.py)
     def _walk(nt):
@@ -94,6 +95,12 @@ if opt("--피부그림"):                                              # 립스�
     for m in b.data.materials:
         for n in _walk(m.node_tree): n.image = _new; _n += 1
     print("피부 그림 바꿈:", _n)
+if opt("--허리자름"):                                              # --허리자름 <윗옷>,<아래옷>[,여유m]: 윗옷에 가려지는 아래옷 허리를 잘라 냄 (티셔츠 밖으로 바지가 얼룩처럼 비쳐 나옴)
+    import bmesh
+    v_ = opt("--허리자름").split(","); top_ = next(o for o in bpy.data.objects if o.type == "MESH" and v_[0] in o.name); low_ = next(o for o in bpy.data.objects if o.type == "MESH" and v_[1] in o.name)
+    hem = min((top_.matrix_world @ v.co).z for v in top_.data.vertices) + (float(v_[2]) if len(v_) > 2 else 0.03)
+    bm = bmesh.new(); bm.from_mesh(low_.data); kill = [v for v in bm.verts if (low_.matrix_world @ v.co).z > hem]
+    bmesh.ops.delete(bm, geom=kill, context='VERTS'); bm.to_mesh(low_.data); bm.free(); low_.data.update(); print("허리 자름", low_.name, len(kill), "점, 높이", round(hem, 3))
 bpy.ops.file.pack_all()
 bpy.ops.wm.save_as_mainfile(filepath=dst); print("저장", dst)
 if "--시트" in a:
