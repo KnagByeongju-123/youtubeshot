@@ -5,6 +5,8 @@
    · --머리 long01: 지금 머리를 지우고 MPFB 머리(data/hair: bob01 bob02 long01 ponytail01 braid01 short01~04)를 바뀐 두상에 맞춰 새로 입힘
      --머리색 0.16,0.11,0.09 (머리 그림에 곱하는 색, 기본 짙은 갈색)
    · --눈썹색 0.25,0.2,0.18 (눈썹 짙게), --피부그림 <png> (립스틱 칠한 피부 그림으로 바꿈)
+   · --허리자름 <윗옷 이름>,<아래옷 이름>[,여유m]: 윗옷에 가려지는 아래옷 허리를 잘라 냄
+   · --옷 <옷>+<신발> [--옷색 이름=r,g,b;이름=r,g,b]: 옷을 갈아입힘 (data/clothes 이름, 드레스 묶음 dress01 은 준비.sh 가 받음)
    · --시트 <폴더> <이름>: 앞·왼옆·오른옆·뒤(투명 바탕 560×1120) + 얼굴 가까이 2장(<이름>_얼굴0·1.png)
    사용(저장소 맨 위에서): BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/얼굴형_바꾸기.py -- <원본.blend> <결과.blend> [옵션]"""
 import bpy, sys, os, glob, gzip, math, numpy as np, mathutils
@@ -46,9 +48,11 @@ def tint(o, colstr):
                 m = nt.nodes.new('ShaderNodeMix'); m.data_type = 'RGBA'; m.blend_type = 'MULTIPLY'; m.inputs['Factor'].default_value = 1
                 to = l.to_socket; nt.links.remove(l); nt.links.new(tx.outputs['Color'], m.inputs[6]); m.inputs[7].default_value = (*col, 1); nt.links.new(m.outputs[2], to)
 HAIRS = ("bob", "long0", "ponytail", "braid", "short0", "afro")
+def is_hair(o):   # MPFB 가 붙인 종류 표시(Hair)로 구분 — 커스텀 머리는 이름에 hair·bob 이 없을 수 있음(2번 머리가 안 지워져 새 머리와 겹쳤음)
+    return any(isinstance(o[k], str) and o[k].lower() == "hair" for k in o.keys()) or any(h in o.name.lower() for h in HAIRS + ("hair",))
 newhair = opt("--머리")
 if newhair:
-    for o in [o for o in bpy.data.objects if o.type == "MESH" and any(h in o.name.lower() for h in HAIRS)]:
+    for o in [o for o in bpy.data.objects if o.type == "MESH" and is_hair(o)]:
         print("머리 지움:", o.name); bpy.data.objects.remove(o)
 P0 = mix()
 if opt("--모양"):
@@ -81,9 +85,9 @@ if opt("--눈썹색"):                                                # 눈썹�
     for o in bpy.data.objects:
         if o.type == "MESH" and "eyebrow" in o.name.lower():
             tint(o, opt("--눈썹색")); print("눈썹 색", o.name)
-            nt_ = o.data.materials[0].node_tree                      # 눈썹 그림이 옅어(투명) 거의 안 보임 → 불투명도를 3배로
+            nt_ = o.data.materials[0].node_tree                      # 눈썹 그림이 옅어(투명) 거의 안 보임 → 불투명도를 키움(기본 1.6배, 3배는 그린 선처럼 보였음)
             for l in [l for l in nt_.links if l.to_socket.name == "Alpha" and l.to_node.type == 'BSDF_PRINCIPLED']:
-                m_ = nt_.nodes.new('ShaderNodeMath'); m_.operation = 'MULTIPLY'; m_.use_clamp = True; m_.inputs[1].default_value = float(opt("--눈썹진하기", 3))
+                m_ = nt_.nodes.new('ShaderNodeMath'); m_.operation = 'MULTIPLY'; m_.use_clamp = True; m_.inputs[1].default_value = float(opt("--눈썹진하기", 1.6))
                 fs, ts = l.from_socket, l.to_socket; nt_.links.remove(l); nt_.links.new(fs, m_.inputs[0]); nt_.links.new(m_.outputs[0], ts)
 if opt("--피부그림"):                                              # 립스틱 칠한 피부 그림으로 바꿈 (꺼내기: MPFB_촬영용.py --피부그림꺼내기, 칠하기: 립스틱.py)
     def _walk(nt):
@@ -94,6 +98,25 @@ if opt("--피부그림"):                                              # 립스�
     for m in b.data.materials:
         for n in _walk(m.node_tree): n.image = _new; _n += 1
     print("피부 그림 바꿈:", _n)
+if opt("--옷"):                                                   # --옷 <옷>+<신발>: 지금 옷·신발을 지우고 MPFB 옷(data/clothes)으로 갈아입힘 (사용자 2026-12-04 '옷은 드레스로')
+    HAIRW = HAIRS + ("hair", "bun")
+    KEEP = ("body", "high-poly", "eyebrow", "eyelash", "teeth", "tongue") + HAIRW
+    for o in [o for o in bpy.data.objects if o.type == "MESH" and not is_hair(o) and not any(k in o.name.lower() for k in KEEP)]:
+        print("옷 지움:", o.name); bpy.data.objects.remove(o)
+    for m in [m for m in b.modifiers if m.type == "MASK" and m.name.startswith("Delete.")]: b.modifiers.remove(m)
+    for c_ in opt("--옷").split("+"):
+        HumanService.add_mhclo_asset(f"{DATA}/clothes/{c_}/{c_}.mhclo", b, asset_type="Clothes", subdiv_levels=1, material_type="MAKESKIN"); print("옷 입힘:", c_)
+    for it in (opt("--옷색") or "").split(";"):                     # --옷색 "dress=0.5,0.1,0.15;flats=0.02,0.02,0.02" (옷 그림에 곱하는 색)
+        if "=" in it:
+            k_, v_ = it.split("=")
+            for o in bpy.data.objects:
+                if o.type == "MESH" and k_ in o.name: tint(o, v_)
+if opt("--허리자름"):                                              # --허리자름 <윗옷>,<아래옷>[,여유m]: 윗옷에 가려지는 아래옷 허리를 잘라 냄 (티셔츠 밖으로 바지가 얼룩처럼 비쳐 나옴)
+    import bmesh
+    v_ = opt("--허리자름").split(","); top_ = next(o for o in bpy.data.objects if o.type == "MESH" and v_[0] in o.name); low_ = next(o for o in bpy.data.objects if o.type == "MESH" and v_[1] in o.name)
+    hem = min((top_.matrix_world @ v.co).z for v in top_.data.vertices) + (float(v_[2]) if len(v_) > 2 else 0.03)
+    bm = bmesh.new(); bm.from_mesh(low_.data); kill = [v for v in bm.verts if (low_.matrix_world @ v.co).z > hem]
+    bmesh.ops.delete(bm, geom=kill, context='VERTS'); bm.to_mesh(low_.data); bm.free(); low_.data.update(); print("허리 자름", low_.name, len(kill), "점, 높이", round(hem, 3))
 bpy.ops.file.pack_all()
 bpy.ops.wm.save_as_mainfile(filepath=dst); print("저장", dst)
 if "--시트" in a:
@@ -119,5 +142,6 @@ if "--시트" in a:
     fc = mathutils.Vector((0, 0, float(mix()[:, 2].max()) - 0.13))
     for i, ang in enumerate((0, 35)): shot(f"{outdir}/{name}_얼굴{i}.png", fc, ang, 0.42, 800, 800)
     if "--얼굴만" not in a:
+        shot(f"{outdir}/{name}_샷.png", c, 28, H * 1.08, 900, 1600)        # 비스듬한 전신 한 장
         for i, ang in enumerate((0, 90, -90, 180)): shot(f"{outdir}/{name}_{i}.png", c, ang, H * 1.08, 560, 1120)
     print("시트 끝", outdir)

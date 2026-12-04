@@ -1036,6 +1036,27 @@ def thumb_sweep(sd, s):
     k1 = float(opt("--엄지뿌리", "0.25")); pn = palm_now(sd)
     rot_world(f"Thumb1.{sd}", mathutils.Quaternion(pn, THUMB_SIGN * THUMB_ANG * s * k1))
     if f"Thumb2.{sd}" in PB: rot_world(f"Thumb2.{sd}", mathutils.Quaternion(pn, THUMB_SIGN * THUMB_ANG * s * (1 - k1)))
+def thumb_tip_local(sd):
+    """엄지 끝(Thumb3 끝)의 기타 로컬 좌표 (y = 줄을 가로지르는 방향, + 쪽이 6번 굵은 줄)"""
+    bpy.context.view_layer.update(); nm = f"Thumb3.{sd}"
+    return G.matrix_world.inverted() @ (MW @ PB[nm].tail) if nm in PB else None
+def thumb_strings(sd, s):
+    """엄지가 기타 줄 위에 있게 (사용자 2026-12-04 '아르페지오 때 오른손 엄지는 기타줄을 벗어나지 않은 위치에, 지금은 많이 벗어남'):
+       재 보니 엄지 끝이 6번 줄 바깥 2.6cm·줄 위 2.4cm 에 떠 있었음(쓸기만으로는 못 고침) → 엄지 세 마디를 차례로 돌려(CCD)
+       엄지 끝을 줄 바로 위 목표점에 붙임. 쓸기 s = -1(쉼: 6번 줄 위) … +1(튕겨 내려감: 4번 줄 쪽)"""
+    nm = f"Thumb3.{sd}"
+    if nm not in PB: thumb_sweep(sd, s); return
+    p0 = thumb_tip_local(sd); u = (s + 1) / 2
+    ys = float(opt("--엄지줄", "0.024")); tgt_l = V((p0.x, ys - 0.016 * u, ZT + 0.0125 + float(opt("--엄지높이", "0.006"))))
+    tgt = G.matrix_world @ tgt_l
+    for _ in range(int(opt("--엄지반복", "8"))):
+        for b, w in ((f"Thumb3.{sd}", 1.0), (f"Thumb2.{sd}", 0.9), (f"Thumb1.{sd}", float(opt("--엄지뿌리무게", "0.7")))):
+            bpy.context.view_layer.update(); tip = MW @ PB[nm].tail; h = MW @ PB[b].head
+            v1, v2 = tip - h, tgt - h
+            if v1.length < 1e-5 or v2.length < 1e-5: continue
+            q = v1.rotation_difference(v2); ang = min(q.angle * w, math.radians(35)); rot_world(b, mathutils.Quaternion(q.axis, ang))
+    if "--엄지보기" in a:
+        p = thumb_tip_local(sd); print(f"엄지끝 y={p.y:.3f} z={p.z:.3f} (목표 y={tgt_l.y:.3f} z={tgt_l.z:.3f}, 처음 y={p0.y:.3f} z={p0.z:.3f})")
 def hands(t=None):
     """t=None: 정지 샷. t(초): 오른손은 위아래로 줄을 긁고(초당 STRUM 번 왕복), 왼손은 1초마다 코드를 바꿈"""
     ch0_name = ch1_name = ""
@@ -1064,7 +1085,7 @@ def hands(t=None):
         #   평소엔 손가락에서 벌어져(바깥) 베이스 줄 위에 있다가, 칠 때 손바닥 면을 따라 검지 쪽(안쪽)으로 쓸어내려 줄을 튕기고 천천히 돌아감
         tq = t * NOTE; tph = tq - int(tq); thumb_on = seq[int(tq) % len(seq)] == "Thumb"
         sw = (-1.0 + 2.0 * min(tph / 0.25, 1.0) ** 1.5) if (thumb_on and tph < 0.25) else (1.0 - 2.0 * min((tph - 0.25) / 0.6, 1.0) if thumb_on else -1.0)
-        thumb_sweep("R", sw)
+        thumb_strings("R", sw)
         if pl > 0 and fn != "Thumb": curl("R", 0.0, only=(fn,), per={fn: PLUCK * pl})
     else:
         # 스트로크: 손가락을 거의 펴서 줄 위에 살짝 얹고 위아래로 긁음 — 사용자 '오므리지 말고 줄에 살짝 얹은 느낌, 자연스럽게 펴'

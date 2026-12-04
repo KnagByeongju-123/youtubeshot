@@ -3,7 +3,7 @@
               "가락": [[음(MIDI, 0=쉼), 길이(한박 단위)], ...] (첫 마디 못갖춘마디면 앞에 쉼표로 채움), "화음": ["F", "C7", ...] (마디마다, "-" = 없음)}
    반주: 마디 첫 박에 베이스, 나머지는 화음 음을 손가락으로 하나씩(6/8 = 베이스-3도-5도-베이스(5도)-3도-5도, 3/4 = 쿵-짝-짝 아르페지오)
    아코디언: 가락을 한 옥타브 아래로 여리게 따라 부름(--아코디언 0 이면 없음), 둘째 판(--반복 2)엔 조금 더 크게
-   사용: python 실사3D/샹송기타곡.py <악보.json> <결과.wav> [--마디 0-8] [--반복 1] [--전주 2] [--아코디언 0.35] [--코드기록 <json>] [--이조 0]"""
+   사용: python 실사3D/샹송기타곡.py <악보.json> <결과.wav> [--마디 0-8] [--반복 1] [--전주 2] [--아코디언 0.35] [--코드기록 <json>] [--이조 0] [--기타 고급(기본)|보통 (줄 소리)] [--기타울림 고급(기본)|보통 (몸통 울림)]"""
 import sys, json
 import numpy as np, soundfile as sf
 a = sys.argv[1:]; song = json.load(open(a[0], encoding="utf-8")); out = a[1]
@@ -25,6 +25,11 @@ def pluck(f, dur, amp, bright=0.3):
     for i in range(n):
         v = buf[i % N]; o[i] = v; buf[i % N] = dec * 0.5 * (v + buf[(i + 1) % N])
     return o * np.minimum(1, np.arange(n) / (0.008 * SR)) ** 1.5             # 튕기는 순간을 부드럽게 (2ms 는 '탁' 하는 딸깍 소리가 났음, 사용자 2026-11-29)
+GQ = opt("--기타", "고급") == "고급"                                     # 기타는 고급 소리가 기본(사용자 2026-12-04 '기타가 고급이면 내는 특유의 소리를 기억해 두라') = 실사3D/고급기타.py, 예전 소리는 --기타 보통
+GB = opt("--기타울림", "고급") == "고급"                                  # 기타 몸통 울림은 고급 울림이 기본(사용자 2026-12-04 '고급이 있으면 그 울림을 기타 기본에') — 줄 소리는 --기타 로 고름
+import os as _os; _G = {}; exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "고급기타.py"), encoding="utf-8").read(), _G)
+if GQ:
+    def pluck(f, dur, amp, bright=0.3): return _G["pluck_hq"](f, dur, amp, bright)
 def accordion(m, dur, vol):
     n = int(dur * SR); t = np.arange(n) / SR; vib = 1 + 0.004 * np.sin(2 * np.pi * 5.5 * t); s = 0
     for det in (0.0, 0.0045, -0.003):
@@ -63,7 +68,7 @@ for r in range(REP):
     t += (b1 - b0) * BAR * U
 # 몸통 울림 + 잔향
 body = np.zeros(int(0.03 * SR)); body[0] = 1; body[int(0.007 * SR)] = 0.25; body[int(0.013 * SR)] = 0.12
-mix = np.convolve(mix, body)[:len(mix)]
+mix = _G["guitar_body"](mix) if GB else np.convolve(mix, body)[:len(mix)]
 # 잔향: 띄엄띄엄 메아리를 몇 번 겹치면 '탁탁탁' 하고 끊겨 들렸음(사용자 2026-11-29) → 고르게 퍼지며 잦아드는 울림(1.6초, 높은 소리는 빨리 사라짐)
 ir_n = int(1.6 * SR); ti = np.arange(ir_n) / SR; ir = rng.normal(0, 1, ir_n) * np.exp(-ti / 0.38) * np.minimum(1, ti / 0.02)
 for _ in range(4): ir = np.convolve(ir, np.ones(5) / 5, "same")

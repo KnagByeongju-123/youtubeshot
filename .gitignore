@@ -85,3 +85,8 @@ _sam_job.json
 # three.js 애니(애니3D): 부품은 npm 으로 다시 받음
 애니3D/node_modules/
 애니3D/package-lock.json
+
+# 사진 무대 깊이·층 계산 결과(다시 만들 수 있는 큰 임시 자료)
+실사3D/배경그림/**/*_깊이.npy
+실사3D/배경그림/**/*_깊이.png
+실사3D/배경그림/**/*_층/

@@ -1,0 +1,271 @@
+"""바이올린 연주자 오르빗 샷 (사용자 2026-12-04 '눈동자 앞에서 트래킹 아웃되면서 오르빗으로 주인공 비춤, 무대는 블렌더로 파리 배경,
+   바이올린 사이로 빛이 들어오는 역광 촬영, 빛이 살짝 카메라로 비쳐 환해졌다가 빛이 카메라를 벗어나는 샷')
+   · 무대: 실사3D/사진무대.py 사진 입체 무대(소품 없이) — 사진 카메라 앞 --서는거리 m 가 인물 자리(원점)
+   · 인물: 바이올린자세.py --저장 으로 만든 .blend 를 통째로 불러옴(뼈·IK·바이올린·활)
+   · 카메라: 눈 앞 --시작거리 m 에서 시작 → 뒤로 빠지며(가속 없이 부드럽게) 인물 둘레를 --돌기 도 만큼 돌아 상반신·전신으로
+   · 역광: 카메라가 --빛때 (0~1) 일 때 '카메라 → 바이올린 → 빛' 이 한 줄이 되는 자리에 작은 해(빛 구슬 + 점광) → 바이올린 뒤에서 빛이 새고,
+     빛이 화면 가운데 가까울수록 노출을 올려 화면이 환해졌다가(--번짐) 카메라가 돌면서 빛이 화면 밖으로 나감. 빛 번짐(글레어)은 합성 단계
+   · 사진 무대는 정면 근처에서만 자연스러움(옆으로 많이 돌면 사진 판 끝이 보임) → 돌기는 ±40° 안쪽, 얕은 초점으로 뒤를 흐림
+   사용: .bpy_venv/bin/python -I 실사3D/바이올린_오르빗샷.py -- <자세.blend> <사진> <폴더> [--초 5] [--시험 0,0.3,0.5,0.7,1] [--시작장 0 --끝장 119]
+         [--크기 640x360 (기본, 사용자 2026-12-04 작은 크기)] [--샘플 16] [--돌기 0,50 (얼굴 정면 기준)] [--얼굴방위 -25 (인물을 돌려 세움)] [--빛때 0.55] [--번짐 0.9] [--서는거리 4.6] [--역광 1 (기본 끔)] [--둥근무대 1 (360° 둘레 배경, 오르빗 기본 360°) --둘레반지름 6 --둘레장수 6 --둘레아래자름 0.35] [--움직임 0 (연주 움직임 끔)] [--활 <곡_활.json>] [--곡시작 초] [--고정 0.7 (카메라를 그 자리에 두고 시간만 흐름 — 움직임 샘플용)] [--조리개 1.4,1.8 (시작,끝 — 작을수록 배경 흐림, 사진 무대 늘어짐도 가림)] [--화이트밸런스 0.6 (기본)]
+         [--물결 1 --물결세기 0.004 --물결빠르기 0.35 --물수평선 0.45 --물보기 1 (물 자리 그림 저장)]"""
+import bpy, sys, os, math
+from mathutils import Vector as V
+a = sys.argv[sys.argv.index("--") + 1:]
+pose, photo, folder = os.path.abspath(a[0]), os.path.abspath(a[1]), os.path.abspath(a[2]); os.makedirs(folder, exist_ok=True)
+def opt(k, d): return a[a.index(k) + 1] if k in a else d
+a += ["--무대사진", photo, "--소품", "없음", "--앞소품", "0", "--긴그림자", "0"]
+bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene
+sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = int(opt("--샘플", "16")); sc.cycles.use_denoising = True
+sc.cycles.max_bounces = 6
+W_, H_ = (int(x) for x in opt("--크기", "640x360").split("x")); sc.render.resolution_x, sc.render.resolution_y = W_, H_
+sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"; EXP0 = float(opt("--노출", "-0.2"))
+wd = bpy.data.worlds.new("w"); sc.world = wd; wd.use_nodes = True
+RING = opt("--둥근무대", "0") != "0"
+if RING:
+    # 둥근 무대 (사용자 2026-12-04 '180도 이상 오르빗, 배경도 둥근 모양으로 주인공 주변을 둘러싸야'): 사진을 반지름 --둘레반지름 m 원통 안쪽에
+    #   좌우 뒤집어 가며(거울 이음) --둘레장수 번 둘러 붙임 → 이음매 없이 360° 홀. 사진 아래쪽(사람들)은 --둘레아래자름 만큼 잘라 내고
+    #   그 아래는 광택 나무 바닥 원판. 얕은 초점으로 흐리면 되풀이가 잘 안 보임
+    import numpy as np
+    RR = float(opt("--둘레반지름", "6.0")); NT = int(opt("--둘레장수", "6")) // 2 * 2; CUT = float(opt("--둘레아래자름", "0.35"))
+    img = bpy.data.images.load(photo); iw, ih = img.size; Z0, Z1 = float(opt("--둘레아래", "0.6")), 0.0
+    arc = 2 * math.pi * RR / NT; Z1 = Z0 + arc * ih * (1 - CUT) / iw * float(opt("--둘레높이배", "1.15"))
+    SEG = 40 * NT; vs, fs, uvs = [], [], []
+    for i in range(SEG + 1):
+        ang = 2 * math.pi * i / SEG; u = (i / SEG) * NT; u = u % 2; u = u if u <= 1 else 2 - u    # 거울 이음
+        for z, v in ((Z0, CUT), (Z1, 1.0)): vs.append((RR * math.sin(ang), -RR * math.cos(ang), z)); uvs.append((u, v))
+    for i in range(SEG): fs.append((2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1))
+    me = bpy.data.meshes.new("둘레"); me.from_pydata(vs, [], fs); ul = me.uv_layers.new(name="UV")
+    for p_ in me.polygons:
+        for li in p_.loop_indices: ul.data[li].uv = uvs[me.loops[li].vertex_index]
+    ob = bpy.data.objects.new("사진둘레", me); sc.collection.objects.link(ob); ob.visible_shadow = False
+    m_ = bpy.data.materials.new("사진둘레"); m_.use_nodes = True; nt = m_.node_tree; nt.nodes.clear()
+    tx = nt.nodes.new("ShaderNodeTexImage"); tx.image = img; tx.extension = "EXTEND"
+    em = nt.nodes.new("ShaderNodeEmission"); em.inputs["Strength"].default_value = float(opt("--사진밝기", "1.0"))
+    nt.links.new(tx.outputs["Color"], em.inputs["Color"]); nt.links.new(em.outputs[0], nt.nodes.new("ShaderNodeOutputMaterial").inputs["Surface"]); me.materials.append(m_)
+    # 둘레 아래 띠(바닥~사진 아랫단): 사진 아랫줄 색을 늘림
+    me2 = bpy.data.meshes.new("둘레아래"); vs2, fs2, uv2 = [], [], []
+    for i in range(SEG + 1):
+        ang = 2 * math.pi * i / SEG; u = (i / SEG) * NT % 2; u = u if u <= 1 else 2 - u
+        for z in (0.0, Z0): vs2.append((RR * math.sin(ang), -RR * math.cos(ang), z)); uv2.append((u, CUT))
+    for i in range(SEG): fs2.append((2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1))
+    me2.from_pydata(vs2, [], fs2); ul2 = me2.uv_layers.new(name="UV")
+    for p_ in me2.polygons:
+        for li in p_.loop_indices: ul2.data[li].uv = uv2[me2.loops[li].vertex_index]
+    me2.materials.append(m_); ob2 = bpy.data.objects.new("사진둘레아래", me2); sc.collection.objects.link(ob2); ob2.visible_shadow = False
+    # 바닥: 광택 나무 원판
+    bpy.ops.mesh.primitive_circle_add(vertices=96, radius=RR + 0.05, fill_type="NGON", location=(0, 0, 0)); fl_ = bpy.context.object; fl_.name = "바닥"
+    mf = bpy.data.materials.new("광택바닥"); mf.use_nodes = True; bf = mf.node_tree.nodes["Principled BSDF"]
+    bf.inputs["Base Color"].default_value = (0.10, 0.055, 0.03, 1); bf.inputs["Roughness"].default_value = 0.22; fl_.data.materials.append(mf)
+    print(f"둥근 무대: 반지름 {RR}m, 사진 {NT}번 둘러 붙임, 높이 {Z0:.2f}~{Z1:.2f}m")
+else:
+    _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "사진무대.py"); PHOTO = {"__file__": _sp}; exec(open(_sp, encoding="utf-8").read(), PHOTO)
+    PHOTO["build"](sc, opt); C_ = PHOTO["CAM"]
+# ── 배경 화이트밸런스 (사용자 2026-12-04 '배경은 화이트밸런스를 조절해도 됨'): 사진 판 색의 평균을 회색 쪽으로 --화이트밸런스 만큼 당김
+#    (오페라홀 사진은 주황빛이 강함 → 0.6 정도면 금빛은 남고 누런 기가 빠짐). 0 = 그대로, 1 = 완전 회색 평균
+WB = float(opt("--화이트밸런스", "0.6"))                                  # 기본 0.6 (사용자 2026-12-04)
+if WB > 0:
+    import numpy as np
+    for mt in list(bpy.data.materials):
+        if not (mt.use_nodes and mt.name.startswith("사진")): continue
+        nt = mt.node_tree; tx = next((n for n in nt.nodes if n.type == "TEX_IMAGE"), None); em = next((n for n in nt.nodes if n.type == "EMISSION"), None)
+        if tx is None or em is None or not em.inputs["Color"].is_linked: continue
+        w, h = tx.image.size; px = np.empty(w * h * 4, np.float32); tx.image.pixels.foreach_get(px); px = px.reshape(-1, 4)
+        px = px[px[:, 3] > 0.5][:, :3]; mean = px.mean(axis=0); g = mean.mean()
+        tint = [(1 - WB) + WB * g / max(1e-3, c) for c in mean]; print("화이트밸런스", mt.name, [round(x, 2) for x in mean], "→ 곱", [round(x, 2) for x in tint])
+        src = em.inputs["Color"].links[0].from_socket
+        mx = nt.nodes.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.blend_type = "MULTIPLY"; mx.inputs["Factor"].default_value = 1.0
+        mx.inputs[7].default_value = (*tint, 1); nt.links.new(src, mx.inputs[6]); nt.links.new(mx.outputs[2], em.inputs["Color"])
+# ── 물결 (사용자 2026-12-04 '물결은 실제 물결처럼 일렁이면 좋겠어'): 사진 판 그림에서 물(푸른빛·지평선 아래)을 골라
+#    그 자리만 시간에 따라 흐르는 가로로 긴 잡음으로 그림 좌표를 살짝 흔듦(위아래 위주) + 반짝임 밝기도 조금 일렁임
+WAVE_T = []
+if opt("--물결", "0") != "0":
+    import numpy as np
+    HZ = float(opt("--물수평선", "0.45")); AMP = float(opt("--물결세기", "0.004"))
+    def water_mask(img):
+        w, h = img.size; px = np.empty(w * h * 4, np.float32); img.pixels.foreach_get(px); px = px.reshape(h, w, 4)
+        r, g, b, a = px[..., 0], px[..., 1], px[..., 2], px[..., 3]
+        m = ((b > r + 0.03) & (b >= g - 0.03) & ((r + g + b) / 3 > 0.18) & (a > 0.5)).astype(np.float32)
+        m[int(h * (1 - HZ)):, :] = 0                                     # 블렌더 그림은 아래에서 위로 → 위쪽(하늘) 지움
+        for ax in (0, 1):                                                # 부드럽게(상자 흐림 2번)
+            for _ in range(2):
+                k = 9; c = np.cumsum(np.pad(m, [(k, k) if i == ax else (0, 0) for i in range(2)], mode="edge"), axis=ax)
+                m = ((np.take(c, range(2 * k, c.shape[ax]), axis=ax) - np.take(c, range(0, c.shape[ax] - 2 * k), axis=ax)) / (2 * k))
+        m = np.clip(m * 1.6, 0, 1); out = np.zeros((h, w, 4), np.float32); out[..., 0] = out[..., 1] = out[..., 2] = m; out[..., 3] = 1
+        mi = bpy.data.images.new(img.name + "_물", w, h); mi.pixels.foreach_set(out.ravel()); mi.colorspace_settings.name = "Non-Color"
+        if opt("--물보기", "0") != "0": mi.filepath_raw = os.path.join(folder, img.name + "_물.png"); mi.file_format = "PNG"; mi.save()
+        mi.pack()
+        return mi, float(m.mean())
+    for mt in list(bpy.data.materials):
+        if not mt.use_nodes: continue
+        nt = mt.node_tree; tx = next((n for n in nt.nodes if n.type == "TEX_IMAGE" and n.image and not n.image.name.endswith("_물")), None)
+        if tx is None or not any(o.active_material == mt for o in sc.objects if o.type == "MESH"): continue
+        if not mt.name.startswith("사진"): continue
+        mi, frac = water_mask(tx.image); print("물결", mt.name, f"물 {frac*100:.1f}%")
+        if frac < 0.005: continue
+        N = nt.nodes.new; L = nt.links.new
+        uv = N("ShaderNodeUVMap"); uv.uv_map = "UV"
+        if tx.inputs["Vector"].is_linked: src = tx.inputs["Vector"].links[0].from_socket
+        else: src = uv.outputs["UV"]
+        mk = N("ShaderNodeTexImage"); mk.image = mi; mk.extension = "EXTEND"; L(src, mk.inputs["Vector"])
+        tm = N("ShaderNodeValue"); tm.name = "물결시간"; WAVE_T.append(tm)
+        sc_ = N("ShaderNodeMapping"); sc_.inputs["Scale"].default_value = (6.0, 55.0, 1.0); L(src, sc_.inputs["Vector"])   # 가로로 긴 물결
+        nz = N("ShaderNodeTexNoise"); nz.noise_dimensions = "4D"; nz.inputs["Scale"].default_value = 1.0; nz.inputs["Detail"].default_value = 3; nz.inputs["Roughness"].default_value = 0.55
+        L(sc_.outputs["Vector"], nz.inputs["Vector"]); L(tm.outputs[0], nz.inputs["W"])
+        sub = N("ShaderNodeVectorMath"); sub.operation = "SUBTRACT"; sub.inputs[1].default_value = (0.5, 0.5, 0.5); L(nz.outputs["Color"], sub.inputs[0])
+        mul = N("ShaderNodeVectorMath"); mul.operation = "MULTIPLY"; mul.inputs[1].default_value = (AMP * 0.35, AMP, 0); L(sub.outputs[0], mul.inputs[0])
+        msk = N("ShaderNodeVectorMath"); msk.operation = "SCALE"; L(mul.outputs[0], msk.inputs[0]); L(mk.outputs["Color"], msk.inputs["Scale"])
+        add = N("ShaderNodeVectorMath"); add.operation = "ADD"; L(src, add.inputs[0]); L(msk.outputs[0], add.inputs[1]); L(add.outputs[0], tx.inputs["Vector"])
+        # 반짝임: 물 자리 밝기를 같은 잡음으로 ±12%
+        em = next(n for n in nt.nodes if n.type == "EMISSION"); col_src = em.inputs["Color"].links[0].from_socket
+        mr = N("ShaderNodeMapRange"); mr.inputs["To Min"].default_value = 0.88; mr.inputs["To Max"].default_value = 1.15; L(nz.outputs["Fac"], mr.inputs["Value"])
+        mr.inputs["From Min"].default_value = 0.3; mr.inputs["From Max"].default_value = 0.7
+        lp = N("ShaderNodeMix"); lp.data_type = "FLOAT"; lp.inputs["A"].default_value = 1.0; L(mk.outputs["Color"], lp.inputs["Factor"]); L(mr.outputs["Result"], lp.inputs["B"])
+        cm = N("ShaderNodeMix"); cm.data_type = "RGBA"; cm.blend_type = "MULTIPLY"; cm.inputs["Factor"].default_value = 1.0
+        cv = N("ShaderNodeCombineColor"); L(lp.outputs["Result"], cv.inputs[0]); L(lp.outputs["Result"], cv.inputs[1]); L(lp.outputs["Result"], cv.inputs[2])
+        L(col_src, cm.inputs[6]); L(cv.outputs[0], cm.inputs[7]); L(cm.outputs[2], em.inputs["Color"])
+wd.node_tree.nodes["Background"].inputs[0].default_value = (0.35, 0.27, 0.18, 1); wd.node_tree.nodes["Background"].inputs[1].default_value = 0.25   # 사진 판 밖이 까맣지 않게 따뜻한 빛
+# ── 인물 불러오기
+with bpy.data.libraries.load(pose) as (f, t): t.objects = list(f.objects)
+for o in t.objects:
+    if o is None or o.type in ("CAMERA", "LIGHT"): continue
+    sc.collection.objects.link(o)
+bpy.context.view_layer.update()
+from mathutils import Matrix
+def eyes_now():
+    bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get()
+    e = next(o for o in sc.objects if o.type == "MESH" and o.name.endswith("high-poly")); ev = e.evaluated_get(dg); me = ev.to_mesh()
+    P = [e.matrix_world @ v.co for v in me.vertices]; ev.to_mesh_clear()
+    c = sum(P, V()) / len(P); ax = max(range(3), key=lambda i: max(p[i] for p in P) - min(p[i] for p in P))   # 두 눈이 벌어진 축으로 나눔
+    A = [p for p in P if p[ax] > c[ax]]; B = [p for p in P if p[ax] <= c[ax]]
+    return sum(A, V()) / len(A), sum(B, V()) / len(B)
+def facedir():
+    a_ = next(o for o in sc.objects if o.type == "ARMATURE"); h = a_.matrix_world @ a_.pose.bones["head"].head
+    e1, e2 = eyes_now(); f = (e1 + e2) / 2 - h; f.z = 0; return f.normalized()
+f0 = facedir(); want = math.radians(float(opt("--얼굴방위", "-25")))      # 얼굴이 사진 카메라(-y)에서 몇 도 돌아 보게 할지
+rot = want - math.atan2(f0.x, -f0.y); R = Matrix.Rotation(rot, 4, "Z")
+IMP = {o.name for o in t.objects if o is not None and o.type not in ("CAMERA", "LIGHT")}
+for o in list(sc.objects):
+    if o.parent is None and o.name in IMP:
+        o.matrix_world = R @ o.matrix_world
+bpy.context.view_layer.update()
+if opt("--바이올린재질", "1") != "0":                                     # 실제 같은 바이올린 재질 (사용자 2026-12-04, 실사3D/바이올린재질.py)
+    _vp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "바이올린재질.py"); _VM = {"__file__": _vp}; exec(open(_vp, encoding="utf-8").read(), _VM); _VM["apply"](sc)
+arm = next(o for o in sc.objects if o.type == "ARMATURE"); MW = arm.matrix_world; pb = arm.pose.bones
+eL, eR = eyes_now()
+headc = MW @ pb["head"].head; headc = V((headc.x, headc.y, (eL.z + eR.z) / 2))
+cam_side = V((0, -1, 0)); EYE = eL if (eL - eR).dot(V((1, 0, 0))) > 0 else eR   # 사진 카메라 쪽(+x 쪽 = 바이올린 반대) 눈
+face = ((eL + eR) / 2 - headc); face.z = 0; face = face.normalized()     # 얼굴이 보는 쪽
+vio = next(o for o in sc.objects if o.name.startswith("바이올린") and o.type == "EMPTY")
+vp_ = [c.matrix_world @ V(b) for c in vio.children for b in c.bound_box]; VC = sum(vp_, V()) / len(vp_)
+CH = V((0.0, 0.0, (MW @ pb["neck01"].head).z - 0.12)).lerp(VC, 0.4)      # 끝 화면 가운데: 어깨·바이올린 (상반신이 다 들어오게)
+print("눈", EYE[:], "얼굴방향", face[:], "바이올린", VC[:])
+# ── 카메라 길
+cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.collection.objects.link(cam); sc.camera = cam
+cam.data.lens = float(opt("--렌즈", "50")); cam.data.clip_start = 0.01; cam.data.dof.use_dof = True; cam.data.sensor_width = 36
+az0 = math.atan2(face.x, -face.y)                                        # 얼굴 방향의 방위각 (0 = 사진 카메라 쪽 -y)
+A0, A1 = (math.radians(float(x)) for x in opt("--돌기", "0,360" if RING else "0,35").split(","))   # 둥근 무대면 기본 360° — 끝에 다시 얼굴(사용자 결정 2026-12-04)      # 얼굴 정면 기준 각도
+D0, D1 = float(opt("--시작거리", "1.7")), float(opt("--끝거리", "1.7"))   # 가장 가까이도 상반신(사용자 결정 2026-12-04 '최대 근접은 상반신으로') — 눈에서 빠지는 예전 샷은 --시작거리 0.09
+DM = float(opt("--가운데거리", "2.2"))                                    # 상반신에서 시작하면 돌면서 가운데쯤 조금 물러났다(허리 위까지) 다시 상반신으로
+FAR = D0 >= 0.8
+def ease(x): return x * x * (3 - 2 * x)
+def camat(t):
+    e = ease(t); u = 1 - (1 - t) ** (3.0 if RING else 2.2)              # 처음엔 빠르게 빠지다 천천히
+    if RING and not FAR: e = ease(min(1.0, max(0.0, (t - 0.22) / 0.78)))   # 눈에서 시작할 때: 충분히 빠진 뒤에 돌기 시작(가까이서 돌면 바이올린이 렌즈를 가림)
+    if FAR:
+        d = D0 + (D1 - D0) * ease(t) + (DM - min(D0, D1)) * math.sin(math.pi * e)
+        tgt = CH
+    else:
+        d = D0 * (D1 / D0) ** u
+        tgt = EYE.lerp(CH, ease(min(1, t * 1.6)))
+    az = az0 + A0 + (A1 - A0) * e
+    el = math.radians(4 + 6 * e)
+    off = V((math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el)))
+    return tgt + off * d, tgt
+# ── 역광: 빛때(TL)에 카메라→바이올린→빛 한 줄
+TL = float(opt("--빛때", "0.55")); cL, tL = camat(TL)
+AIM = VC + V((0, 0, float(opt("--빛높이", "0.07"))))                    # 바이올린 몸통 바로 위(바이올린과 얼굴 사이 틈)로 새어 나오게
+ld = (AIM - cL).normalized(); LP = AIM + ld * float(opt("--빛거리", "2.2"))
+bpy.ops.mesh.primitive_uv_sphere_add(radius=float(opt("--해크기", "0.1")), location=LP); sun = bpy.context.object; sun.name = "역광해"
+m = bpy.data.materials.new("역광해"); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear()
+em = nt.nodes.new("ShaderNodeEmission"); em.inputs["Color"].default_value = (1.0, 0.78, 0.5, 1); em.inputs["Strength"].default_value = float(opt("--해밝기", "400"))
+oo = nt.nodes.new("ShaderNodeOutputMaterial"); nt.links.new(em.outputs[0], oo.inputs[0]); sun.data.materials.append(m)
+sun.visible_shadow = False
+BACK = opt("--역광", "0") != "0"                                         # --역광 0: 역광 빛 없이(사용자 2026-12-04 '빛은 역광으로 안 비쳐도 됨')
+if not BACK: sun.hide_render = True
+pl = bpy.data.objects.new("역광빛", bpy.data.lights.new("역광빛", "POINT")); pl.data.energy = float(opt("--역광세기", "900")); pl.data.color = (1.0, 0.8, 0.55)
+pl.data.shadow_soft_size = 0.15; pl.location = LP; sc.collection.objects.link(pl); pl.hide_render = not BACK
+def _light(nm, kind, energy, size, loc, aim, col):
+    L_ = bpy.data.objects.new(nm, bpy.data.lights.new(nm, kind)); L_.data.energy = energy; L_.data.color = col
+    if kind == "AREA": L_.data.size = size
+    else: L_.data.shadow_soft_size = size
+    L_.location = loc; L_.rotation_euler = (aim - loc).to_track_quat("-Z", "Y").to_euler(); sc.collection.objects.link(L_); return L_
+if opt("--조명", "렘브란트") == "렘브란트":
+    # 렘브란트 조명 (사용자 2026-12-04 '조명은 렘브란트 조명으로 주인공을 비춰줘'): 주인공 기준으로 고정(카메라가 돌아도 빛은 그대로)
+    #  · 주광: 얼굴 정면에서 주인공 오른쪽(바이올린 반대)으로 --주광각 55°, 위로 --주광높이 45°, 작은 창(0.45m) → 뚜렷한 그림자, 반대쪽 뺨에 빛 세모
+    #  · 보조광: 반대쪽 앞에서 아주 약하게(주광의 1/20, 그림자 쪽이 까맣게 뭉개지지만 않게), 머리·어깨 뒤 테두리 빛, 주변(월드) 빛은 낮춤
+    up_ = V((0, 0, 1)); right = face.cross(up_).normalized()
+    ka = math.radians(float(opt("--주광각", "55"))); ke = math.radians(float(opt("--주광높이", "45")))
+    kd = (face * math.cos(ka) + right * math.sin(ka)); kd = (kd * math.cos(ke) + up_ * math.sin(ke)).normalized()
+    KE = float(opt("--주광", "130"))
+    _light("주광", "AREA", KE, 0.45, headc + kd * 1.6, headc + V((0, 0, -0.05)), (1.0, 0.88, 0.72))
+    fd = (face * 0.8 - right * 0.6 + up_ * 0.05).normalized()
+    _light("보조광", "AREA", KE / float(opt("--보조비", "20")), 2.0, headc + fd * 2.2, headc, (0.85, 0.88, 1.0))
+    rd = (-face * 1.0 - right * 0.3 + up_ * 1.0).normalized()
+    _light("테두리빛", "AREA", KE * 0.35, 0.6, headc + rd * 1.5, headc + V((0, 0, -0.15)), (1.0, 0.85, 0.65))
+    wd.node_tree.nodes["Background"].inputs[1].default_value = float(opt("--주변빛", "0.04"))
+    for o_ in sc.objects:                                                # 배경 사진 판이 주인공을 사방에서 비추면 그림자가 사라짐 → 사진은 보이기·반사만, 빛은 안 줌
+        if o_.name.startswith("사진"): o_.visible_diffuse = False
+else:
+    fl = bpy.data.objects.new("얼굴채움", bpy.data.lights.new("얼굴채움", "AREA")); fl.data.energy = float(opt("--채움", "60")); fl.data.size = 1.5; fl.data.color = (1.0, 0.92, 0.85)
+    fl.location = headc + V((-0.6, -1.6, 0.4)); fl.rotation_euler = (headc - fl.location).to_track_quat("-Z", "Y").to_euler(); sc.collection.objects.link(fl)
+print("역광 자리", LP[:])
+# ── 빛 번짐(합성): 안개빛 + 빛줄기
+sc.use_nodes = True; ct = sc.node_tree if hasattr(sc, "node_tree") and sc.node_tree else None
+try:
+    if ct is None:
+        ct = bpy.data.node_groups.new("합성", "CompositorNodeTree"); sc.compositing_node_group = ct
+    ct.nodes.clear(); rl = ct.nodes.new("CompositorNodeRLayers")
+    g1 = ct.nodes.new("CompositorNodeGlare"); g2 = ct.nodes.new("CompositorNodeGlare")
+    for g, ty in ((g1, "FOG_GLOW"), (g2, "STREAKS")):
+        if hasattr(g, "glare_type"): g.glare_type = ty
+        else: g.inputs["Type"].default_value = "Fog Glow" if ty == "FOG_GLOW" else "Streaks"
+    for g, th, mx in ((g1, 1.0, 1.0), (g2, 8.0, float(opt("--빛줄기", "0")))):
+        for k, v in (("threshold", th), ("mix", mx)):
+            if hasattr(g, k): setattr(g, k, v if k == "threshold" else v - 1 if False else v)
+        if "Threshold" in g.inputs: g.inputs["Threshold"].default_value = th
+        if "Strength" in g.inputs: g.inputs["Strength"].default_value = mx
+    out = ct.nodes.new("CompositorNodeComposite") if hasattr(bpy.types, "CompositorNodeComposite") else ct.nodes.new("NodeGroupOutput")
+    if out.bl_idname == "NodeGroupOutput": ct.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+    ct.links.new(rl.outputs["Image"], g1.inputs["Image"]); ct.links.new(g1.outputs["Image"], g2.inputs["Image"]); ct.links.new(g2.outputs["Image"], out.inputs[0])
+    print("빛 번짐 켬")
+except Exception as ex: print("빛 번짐 실패(무시):", ex)
+# ── 연주 움직임 (사용자 2026-12-04, 실사3D/바이올린_움직임.py: 활 긋기·몸 흔들림·고개와 눈·숨쉬기)
+MOVE = None
+if opt("--움직임", "1") != "0":
+    _mp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "바이올린_움직임.py"); _M = {"__file__": _mp}; exec(open(_mp, encoding="utf-8").read(), _M)
+    MOVE = _M["setup"](sc, opt)
+# ── 한 장 찍기
+def frame(t, path):
+    for tm in WAVE_T: tm.outputs[0].default_value = t * float(opt("--초", "5")) * float(opt("--물결빠르기", "0.35"))
+    if MOVE: MOVE(t * float(opt("--초", "5")) + float(opt("--곡시작", "0")))
+    loc, tgt = camat(float(opt("--고정", "-1")) if float(opt("--고정", "-1")) >= 0 else t); cam.location = loc; cam.rotation_euler = (tgt - loc).to_track_quat("-Z", "Y").to_euler()
+    bpy.context.view_layer.update()
+    fwd = (AIM - loc).normalized(); to = (LP - loc).normalized(); c = fwd.dot(to)   # 빛이 바이올린 틈 바로 뒤에 올수록
+    ang = math.degrees(math.acos(max(-1, min(1, c))))
+    k = max(0.0, 1 - ang / float(opt("--번짐각", "7")))                  # 빛이 화면 가운데 가까울수록 환하게
+    sc.view_settings.exposure = EXP0 + (float(opt("--번짐", "1.2")) * k * k if BACK else 0)
+    fdist = (EYE - loc).length if t < 0.5 else (CH + V((0, -0.1, 0.25)) - loc).length
+    cam.data.dof.focus_distance = fdist; F0, F1 = (float(x) for x in opt("--조리개", "1.4,1.8").split(",")); cam.data.dof.aperture_fstop = F0 + (F1 - F0) * ease(t)   # 작을수록 배경이 흐림
+    sc.render.filepath = path; bpy.ops.render.render(write_still=True)
+    print(f"장 t={t:.3f} 빛각 {ang:.1f}° 노출 {sc.view_settings.exposure:+.2f}", flush=True)
+FPS = 24; NF = int(float(opt("--초", "5")) * FPS)
+if opt("--시험", ""):
+    for x in opt("--시험", "").split(","): frame(float(x), os.path.join(folder, f"시험_{float(x):.2f}.png"))
+else:
+    fd = os.path.join(folder, "장"); os.makedirs(fd, exist_ok=True)
+    for i in range(int(opt("--시작장", "0")), min(int(opt("--끝장", str(NF - 1))), NF - 1) + 1):
+        out_ = os.path.join(fd, f"{i:04d}.png")
+        if os.path.exists(out_): continue
+        frame(i / (NF - 1), out_)
+print("끝")
