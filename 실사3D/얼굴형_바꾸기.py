@@ -48,9 +48,11 @@ def tint(o, colstr):
                 m = nt.nodes.new('ShaderNodeMix'); m.data_type = 'RGBA'; m.blend_type = 'MULTIPLY'; m.inputs['Factor'].default_value = 1
                 to = l.to_socket; nt.links.remove(l); nt.links.new(tx.outputs['Color'], m.inputs[6]); m.inputs[7].default_value = (*col, 1); nt.links.new(m.outputs[2], to)
 HAIRS = ("bob", "long0", "ponytail", "braid", "short0", "afro")
+def is_hair(o):   # MPFB 가 붙인 종류 표시(Hair)로 구분 — 커스텀 머리는 이름에 hair·bob 이 없을 수 있음(2번 머리가 안 지워져 새 머리와 겹쳤음)
+    return any(isinstance(o[k], str) and o[k].lower() == "hair" for k in o.keys()) or any(h in o.name.lower() for h in HAIRS + ("hair",))
 newhair = opt("--머리")
 if newhair:
-    for o in [o for o in bpy.data.objects if o.type == "MESH" and any(h in o.name.lower() for h in HAIRS)]:
+    for o in [o for o in bpy.data.objects if o.type == "MESH" and is_hair(o)]:
         print("머리 지움:", o.name); bpy.data.objects.remove(o)
 P0 = mix()
 if opt("--모양"):
@@ -99,7 +101,7 @@ if opt("--피부그림"):                                              # 립스�
 if opt("--옷"):                                                   # --옷 <옷>+<신발>: 지금 옷·신발을 지우고 MPFB 옷(data/clothes)으로 갈아입힘 (사용자 2026-12-04 '옷은 드레스로')
     HAIRW = HAIRS + ("hair", "bun")
     KEEP = ("body", "high-poly", "eyebrow", "eyelash", "teeth", "tongue") + HAIRW
-    for o in [o for o in bpy.data.objects if o.type == "MESH" and not any(k in o.name.lower() for k in KEEP)]:
+    for o in [o for o in bpy.data.objects if o.type == "MESH" and not is_hair(o) and not any(k in o.name.lower() for k in KEEP)]:
         print("옷 지움:", o.name); bpy.data.objects.remove(o)
     for m in [m for m in b.modifiers if m.type == "MASK" and m.name.startswith("Delete.")]: b.modifiers.remove(m)
     for c_ in opt("--옷").split("+"):
