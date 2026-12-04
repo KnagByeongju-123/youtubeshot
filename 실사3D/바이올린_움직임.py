@@ -54,7 +54,7 @@ def setup(sc, opt):
     chest = "spine01" if "spine01" in pb else spines[-1]                 # MPFB: spine01 이 가슴 위쪽
     C0 = (arm.matrix_world @ pb[chest].matrix).copy()
     AMP = float(opt("--활폭", "0.3")); SW = float(opt("--흔들", "1.0")); EYE = float(opt("--눈감기", "1.0"))
-    Q = 60 / 76.0; strokes = []
+    Q = 60 / 76.0; strokes = []; J = None
     if opt("--활", ""):
         J = json.load(open(opt("--활", ""), encoding="utf-8")); strokes = [(s["시작"], s["길이"], 1 if s["방향"] == "내림" else -1, s.get("음", "")) for s in J["활"]]
         Q = J["마디초"] / 3
@@ -70,7 +70,13 @@ def setup(sc, opt):
     PLAN = []; LIMB = 0.5
     if strokes:
         p_ = None
-        for (t0, d, dr, *_r) in strokes:
+        # 이음줄(활.json '활묶음' 이 같은 음들, 사용자 2026-12-04 '연주자처럼'): 여러 음을 활 한 번에 — 묶음 전체를 한 번의 긋기로 계획
+        GR = [g_.get("활묶음", i_) for i_, g_ in enumerate(J["활"])] if J else list(range(len(strokes)))
+        merged = []
+        for i_, (t0, d, dr, *_r) in enumerate(strokes):
+            if merged and GR[i_] == merged[-1][3]: merged[-1][1] = t0 + d - merged[-1][0]
+            else: merged.append([t0, d, dr, GR[i_]])
+        for (t0, d, dr, _g) in merged:
             L = min(1.0, 0.45 + 0.35 * d / Q)
             if p_ is None: p_ = -dr * L / 2
             e_ = max(-LIMB, min(LIMB, p_ + dr * L)); PLAN.append((t0, d, p_, e_)); p_ = e_

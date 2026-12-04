@@ -128,6 +128,32 @@ def violin(f, dur, amp, swell=0.0, trill=None, last=False, slide_from=None):
     if swell > 0: env *= 1 + swell * np.sin(np.pi * np.clip(t / dur, 0, 1))      # 긴 음은 부풀었다 잦아듦
     bow = sosfilt(butter(2, [2500, 7000], "band", fs=SR, output="sos"), rng.standard_normal(n)) * (0.03 if HQ else 0.05)
     return (s + bow * (0.6 + 0.4 * np.exp(-t / 0.08))) * env * amp
+# ── 실제 녹음 바이올린 (사용자 2026-12-04 '1번: 바이올린 소리를 실제 녹음으로'): VSCO 2 Community Edition 독주 바이올린 Arco Vib(CC0, 3도 간격 G3~C7, 여림 p·셈 f)
+#    음마다 가장 가까운 녹음을 골라(±2반음 안) 높이를 맞춰 늘이고 줄임, p·f 를 세기에 따라 섞음. 이음줄 안의 음은 첫소리(활 대는 소리)를 건너뛰고 앞 음과 겹쳐 이어 붙임
+#    받기: models/받은자료/VSCO2_바이올린/ (실사3D.md '녹음 바이올린' 참고, 깃에 안 올림)
+import os as _os
+REC = opt("--바이올린", "고급") == "녹음"; _RS = {}
+if REC:
+    import glob as _gl
+    for _f in _gl.glob(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "models", "받은자료", "VSCO2_바이올린", "*.wav")):
+        _nm = _os.path.basename(_f).split("_"); _d, _sr = sf.read(_f); _d = _d.mean(1) if _d.ndim > 1 else _d
+        _on = int(np.argmax(np.abs(_d) > 0.02 * np.abs(_d).max())); _RS.setdefault(m(_nm[2]), {})[_nm[3][0]] = _d[max(0, _on - int(0.005 * _sr)):]
+    if not _RS: raise SystemExit("녹음 바이올린 자료가 없음: models/받은자료/VSCO2_바이올린/ (VSCO-2-CE Strings/Solo Violin/Arco Vib)")
+def violin_rec(mi, dur, amp, legato=False, trill=None, last=False):
+    k = min(_RS, key=lambda x: abs(x - mi)); ratio = 2 ** ((mi - k) / 12)
+    rel = 0.35 if last else 0.16; skip = 0.12 if legato else 0.0; n = int(SR * (dur + rel))
+    vel = float(np.clip((amp - 0.22) / 0.2, 0, 1))
+    def take(src):
+        pos = (skip * SR + np.arange(n) * ratio); pos = np.minimum(pos, len(src) - 2)
+        return np.interp(pos, np.arange(len(src)), src)
+    smp = _RS[k]; x = take(smp.get("p", smp.get("f"))) * (1 - vel) + take(smp.get("f", smp.get("p"))) * vel
+    if trill is not None:                                              # 트릴: 위 이웃음 녹음과 0.075초씩 번갈아
+        k2 = min(_RS, key=lambda x_: abs(x_ - (mi + 2))); r2 = 2 ** ((mi + 2 - k2) / 12); s2 = _RS[k2].get("p")
+        y2 = np.interp(np.minimum(0.15 * SR + np.arange(n) * r2, len(s2) - 2), np.arange(len(s2)), s2)
+        t_ = np.arange(n) / SR; sw = (np.floor(t_ / 0.075) % 2 == 1) & (t_ < dur * 0.66); x = np.where(sw, y2 * np.abs(x).max() / (np.abs(y2).max() + 1e-9), x)
+    t = np.arange(n) / SR; env = np.where(t < dur, 1.0, np.exp(-(t - dur) / (rel / 3)))
+    if legato: env *= np.minimum(1, t / 0.04)                          # 이음줄: 앞 음과 40ms 겹쳐 매끄럽게
+    return x * env * amp * 1.6
 def body(x):
     """바이올린 몸통 울림 (사용자 2026-12-04 '바이올린 특유의 울림'): 실제 바이올린 몸통처럼 공명 모드 여럿의 충격응답을 만들어 줄 소리에 덧씌움
        — 공기 울림 A0(약 275Hz)·나무 판 B1-/B1+(460·540Hz)·C 모드, 1~5kHz 촘촘한 모드(브리지 언덕 2~3kHz 강조). 모드마다 천천히 잦아듦(Q 15~60)"""
@@ -182,13 +208,37 @@ def cello(f, dur, amp):
 SOLO = opt("--반주", "없음") == "없음"                                # 바이올린 독주가 기본(사용자 2026-12-04 '바이올린 독주로'), 기타·첼로·하프시코드 반주는 --반주 있음
 if SOLO:
     while SONG and not SONG[0][1]: SONG = SONG[1:]                   # 독주는 반주만 있던 여는 마디를 뺌
-BAR = BEATS * Q; TOTAL = len(SONG) * BAR + 3.5
+# ── 연주 표현 (사용자 2026-12-04 '2번: 연주자처럼'): --표현 1
+#    이음줄: 한 마디 안 8분음표(반 박 이하) 2~4개를 활 한 번에(활 방향 안 바뀜, 활.json 의 '활묶음' 같은 번호),
+#    셈여림: 4마디 프레이즈마다 점점 커졌다(셋째 마디) 끝에서 잦아듦, 늦추기: 프레이즈 끝 마디 6%·곡 끝 두 마디 12·25% 느리게
+EXPR = opt("--표현", "0") == "1"
+BAR = BEATS * Q
+BF = [1.0] * len(SONG)
+if EXPR:
+    for bi in range(len(SONG)):
+        if bi % 4 == 3: BF[bi] = 1.06
+    for k_, f_ in ((2, 1.12), (1, 1.25)):
+        if len(SONG) >= k_ + 1 and SONG[-k_][1]: BF[-k_] = f_
+    if not SONG[-1][1] and len(SONG) >= 3: BF[-2], BF[-3] = 1.25, 1.12
+BS = np.concatenate([[0], np.cumsum([BAR * f_ for f_ in BF])])            # 마디 시작 시각
+TOTAL = BS[-1] + 3.5
 V = np.zeros(int(SR * TOTAL)); H = np.zeros_like(V); C = np.zeros_like(V); BOWS = []
+def phrase_amp(bi, frac):                                             # 4마디 프레이즈 안 위치(0~4) → 세기 배율
+    if not EXPR: return 1.0
+    x = (bi % 4 + frac) / 4; return 0.82 + 0.3 * np.sin(np.pi * min(1, x / 0.8)) ** 1.2 if x < 0.8 else 0.82 + 0.3 * (1 - (x - 0.8) / 0.2) * 0.6
+def slur_groups(notes):                                               # 마디 안 음들의 활묶음 번호
+    g = []; cur = -1; run = 0
+    for i_, (nm, d, orn) in enumerate(notes):
+        short = d <= 0.5 and nm != "r" and orn == ""
+        if EXPR and short and run > 0 and run < 4 and g and notes[i_ - 1][1] <= 0.5 and notes[i_ - 1][0] != "r": run += 1
+        else: cur += 1; run = 1 if short else 0
+        g.append(cur)
+    return g
 def put(buf, t0, sig):
     i = int(t0 * SR); j = min(len(buf), i + len(sig)); buf[i:j] += sig[: j - i]
-bowdir = 1; prev = 0
+bowdir = 1; prev = 0; GID = 0
 for bi, (ch, notes) in enumerate(SONG):
-    t0 = bi * BAR; R, tones = chord(ch)
+    t0 = BS[bi]; R, tones = chord(ch); Qb = Q * BF[bi]; grp = slur_groups(notes); lastg = None
     if SOLO: pass
     elif STYLE == "고엽풍":                                            # 기타: 1박 베이스(뿌리음) · 3박 베이스(5도) · 2·4박 화음 셋을 살짝 흩어 쳐서
         put(H, t0, guitar(hz(R + 12), 2 * Q, 0.55)); put(H, t0 + 2 * Q, guitar(hz(R + 19 if R + 19 < 52 else R + 7), 2 * Q, 0.45))
@@ -200,17 +250,29 @@ for bi, (ch, notes) in enumerate(SONG):
         for k, b in enumerate((1, 1.5, 2, 2.5)):                     # 오른손 화음 펼침 (2·3박에 8분음표로)
             put(H, t0 + b * Q, harpsi(hz(tones[(k + 1) % len(tones)] + 24), Q, 0.16))
         put(C, t0, cello(hz(R + 12 if R + 12 < 50 else R), BAR * 0.95, 0.35))
-    p = t0; last_bar = bi == len(SONG) - 1
+    p = t0; last_bar = bi == len(SONG) - 1; beat = 0.0
     for ni, (nm, d, orn) in enumerate(notes):
-        if nm == "r": p += d * Q; continue
-        mi = m(nm); dur = d * Q
-        tr = hz(mi + (1 if nm[0] in "EB" else 2)) if orn == "t" else None
-        sl = hz(prev) if STYLE == "고엽풍" and prev and abs(mi - prev) >= 3 and rng.random() < 0.6 else None
-        sig = violin(hz(mi), dur * (0.97 if d < 1 else 0.99), 0.32 * (1.15 if bi % 8 in (3, 7) else 1.0), swell=0.25 if d >= 1.5 else 0.0, trill=tr, last=last_bar, slide_from=sl); prev = mi
-        if orn == "o":                                               # 모르덴트: 음-아래음-음 빠르게
-            lo = violin(hz(mi - 2), 0.07, 0.3); sig[:len(lo)] = sig[:len(lo)] * np.linspace(0.3, 1, len(lo)) + lo * 0.6
-        put(V, p, sig); put(V, p, sympathetic(mi, dur)); BOWS.append({"시작": round(p, 3), "길이": round(dur, 3), "방향": "내림" if bowdir > 0 else "올림", "음": nm}); bowdir *= -1; p += dur
-V = body(V)
+        if nm == "r": p += d * Qb; beat += d; continue
+        mi = m(nm); dur = d * Qb
+        legato = EXPR and lastg == grp[ni]
+        if not legato and lastg is not None: bowdir *= -1
+        if lastg is None and BOWS: bowdir *= -1
+        lastg = grp[ni]; GID += 0 if legato else 1
+        amp = 0.32 * (1.15 if bi % 8 in (3, 7) else 1.0) * phrase_amp(bi, beat / BEATS)
+        if REC:
+            sig = violin_rec(mi, dur * (0.97 if d < 1 and not EXPR else 1.0), amp * (1.0 + (0.12 if d >= 1.5 else 0)), legato=legato, trill=(mi if orn == "t" else None), last=last_bar)
+        else:
+            tr = hz(mi + (1 if nm[0] in "EB" else 2)) if orn == "t" else None
+            sl = hz(prev) if STYLE == "고엽풍" and prev and abs(mi - prev) >= 3 and rng.random() < 0.6 else None
+            sig = violin(hz(mi), dur * (0.97 if d < 1 else 0.99), amp, swell=0.25 if d >= 1.5 else 0.0, trill=tr, last=last_bar, slide_from=sl)
+            if orn == "o":                                           # 모르덴트: 음-아래음-음 빠르게
+                lo = violin(hz(mi - 2), 0.07, 0.3); sig[:len(lo)] = sig[:len(lo)] * np.linspace(0.3, 1, len(lo)) + lo * 0.6
+        prev = mi
+        put(V, p - (0.04 if legato and REC else 0), sig)
+        if not REC: put(V, p, sympathetic(mi, dur))
+        BOWS.append({"시작": round(p, 3), "길이": round(dur, 3), "방향": "내림" if bowdir > 0 else "올림", "음": nm, "활묶음": GID}); p += dur; beat += d
+    lastg = None
+V = body(V) if not REC else V                                         # 녹음은 진짜 몸통 울림이 이미 들어 있음
 if STYLE == "고엽풍" and GB: H = _G["guitar_body"](H)
 mix = np.stack([V, V], 1) if SOLO else np.stack([V * 0.95 + H * 0.55 + C * 0.6, V * 0.85 + H * 0.65 + C * 0.55], 1)   # 독주는 가운데, 반주가 있으면 바이올린 조금 왼쪽
 n = int(3.0 * SR); ir = rng.standard_normal((n, 2)) * np.exp(-np.arange(n) / (0.62 * SR))[:, None]; ir[:int(0.03 * SR)] = 0   # 홀 울림 (조금 길게)
@@ -218,6 +280,17 @@ for d_, g_ in ((0.031, 0.5), (0.047, 0.4), (0.063, 0.3)): ir[int(d_ * SR)] += g_
 wet = np.stack([fftconvolve(mix[:, c], ir[:, c])[: len(mix)] for c in range(2)], 1); wet *= np.abs(mix).max() / (np.abs(wet).max() + 1e-9)
 y = mix * 0.74 + wet * 0.38; y = y / np.abs(y).max() * 0.89
 fade = int(2.5 * SR); y[-fade:] *= np.linspace(1, 0, fade)[:, None]
+# ── 유튜브 소리 크기 맞추기 (사용자 2026-12-04 '4번'): 유튜브 기준 -14 LUFS(pyloudnorm, MIT) + 최고 -1dB 넘는 곳만 부드럽게 눌러 줌(리미터). --크기 0 이면 예전처럼
+LU = float(opt("--크기", "-14"))
+if LU < 0:
+    import pyloudnorm as _pl
+    g = 10 ** ((LU - _pl.Meter(SR).integrated_loudness(y)) / 20); y = y * g
+    pk = 10 ** (-1 / 20); a_ = np.abs(y).max(1); need = np.minimum(1, pk / np.maximum(a_, 1e-9))
+    w = int(0.005 * SR)
+    from scipy.ndimage import minimum_filter1d as _mf, uniform_filter1d as _uf
+    gain = _uf(_mf(need, size=8 * w + 1), size=4 * w + 1)                # 앞뒤 20ms 를 미리 보고 부드럽게 줄임
+    y = y * np.minimum(gain, 1)[:, None]; y = np.clip(y, -pk, pk)
+    print("소리 크기: %.1f LUFS (목표 %.0f), 최고 %.2f" % (_pl.Meter(SR).integrated_loudness(y), LU, np.abs(y).max()))
 sf.write(out, y.astype(np.float32), SR)
 json.dump({"빠르기": BPM, "마디초": round(BAR, 4), "박자": BEATS, "마디수": len(SONG), "활": BOWS}, open(out.rsplit(".", 1)[0] + "_활.json", "w", encoding="utf-8"), ensure_ascii=False, indent=0)
 print(f"끝: {out} {len(y) / SR:.1f}초, 마디 {len(SONG)}, 활 바뀜 {len(BOWS)}")
