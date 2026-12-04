@@ -219,12 +219,23 @@ PICKS_800["여자아나운서3"] = [("왼볼", "혈색", 300, 275, 0.024, 0.6), 
              ("왼눈밑", "눈밑", 320, 212, 0.010, 0.55), ("오른눈밑", "눈밑", 482, 212, 0.010, 0.55)]
 
 
-AUTO_MODELS = {"여자아나운서1", "여자아나운서4"}   # 촬영 도구가 자동으로 피부 실감을 입히는 모델 (사용자 2026-12-01 '피부 자동 적용은 1, 4 모델만') — 다른 모델은 원래 피부
+PICKS_800["여자아나운서7"] = [("왼볼", "혈색", 312, 318, 0.027, 0.85), ("오른볼", "혈색", 488, 318, 0.027, 0.85),   # MPFB 7번(사용자 2026-12-04 '피부질감도 기존 모델 참조'), 왼쪽은 앞머리에 가려 머리를 숨기고 찍음
+             ("코끝", "혈색", 400, 282, 0.010, 0.45), ("턱끝", "혈색", 400, 452, 0.015, 0.22),
+             ("왼입꼬리", "혈색", 348, 368, 0.007, 0.25), ("오른입꼬리", "혈색", 452, 368, 0.007, 0.25),
+             ("왼눈밑", "눈밑", 320, 212, 0.010, 0.5), ("오른눈밑", "눈밑", 480, 212, 0.010, 0.5)]
+
+
+def model_key(glb):
+    """파일 이름 → 모델 이름 ('여자아나운서7_라벤더_촬영' → '여자아나운서7': 같은 사람의 옷판·촬영판도 같은 피부)"""
+    return os.path.splitext(os.path.basename(glb))[0].split("_")[0]
+
+
+AUTO_MODELS = {"여자아나운서1", "여자아나운서4", "여자아나운서7"}   # 촬영 도구가 자동으로 피부 실감을 입히는 모델 (사용자 2026-12-01 '피부 자동 적용은 1, 4 모델만', 2026-12-04 7번 더함) — 다른 모델은 원래 피부
 
 
 def apply_all(glb, mats=None, strength=1.0, tone=1.0, blush=1.0):
     """촬영 도구용 한 번에: 피부결 + 피부톤 + 혈색(<인물>.혈색.json 이 있으면). mats = 인물 재질만 (배경 사진 재질이 피부로 잘못 잡히지 않게)"""
-    if os.path.splitext(os.path.basename(glb))[0] not in AUTO_MODELS:
+    if model_key(glb) not in AUTO_MODELS:
         print("  피부 실감: 원래 피부 그대로 (", os.path.basename(glb), ")"); return
     apply_skin(strength, mats=mats, tone=tone)
     bj = blush_json_path(glb)
@@ -265,7 +276,11 @@ if __name__ == "__main__":
     if "--점찍기" in a:
         p, t, lens = shots["얼굴"]; cam.location = p; cam.data.lens = lens
         cam.rotation_euler = (mathutils.Vector(t) - mathutils.Vector(p)).to_track_quat("-Z", "Y").to_euler(); bpy.context.view_layer.update()
-        pick_blush_points(cam, sc, PICKS_800[os.path.splitext(os.path.basename(glb))[0]], 800, 800, blush_json_path(glb))
+        hid_ = [o for o in sc.objects if any(k in o.name.lower() for k in ("bob", "hair", "ponytail", "braid"))]   # 앞머리가 얼굴을 덮은 모델: 머리를 숨기고 피부를 찍음
+        for o in hid_: o.hide_viewport = True
+        bpy.context.view_layer.update()
+        pick_blush_points(cam, sc, PICKS_800[model_key(glb)], 800, 800, blush_json_path(glb))
+        for o in hid_: o.hide_viewport = False
     if "--후만" not in a: render("전")
     apply_skin(S, tone=float(opt("--피부톤", "1.0")))
     BJ = blush_json_path(glb)
