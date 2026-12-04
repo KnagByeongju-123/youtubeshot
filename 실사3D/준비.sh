@@ -24,4 +24,13 @@ for p in hair01 shirts01 pants01 shoes01 dress01; do
   f=$D/${p}_cc0.zip; [ -f $f ] || curl -s -A $UA -L -o $f https://files.makehumancommunity.org/asset_packs/$p/${p}_cc0.zip
   unzip -oq $f -d $DATA
 done
+# 개인 소장용 추가 묶음(사용자 결정 2026-12-04 '수익용이 아님, 개인소장용 → MakeHuman 머리·의상 추가 확보'): CC-BY(만든이 표시) 묶음 포함, 약 1GB
+#   bash 실사3D/준비.sh 개인용  으로 돌릴 때만 받음. 번호·이름은 실사3D/커스텀자료/이름표.txt
+if [ "$1" = "개인용" ]; then
+  for x in hair02_ccby hair03_ccby dress02_cc-by dress03_cc-by skirts01_cc0 skirts02_cc-by suits01_cc0 suits02_cc0 suits03_cc-by shirts02_ccby shirts03_ccby pants02_ccby pants03_ccby shoes02_ccby shoes03_ccby eyebrows01_cc0 eyelashes01_cc0; do
+    p=${x%%_*}; f=$D/$x.zip; [ -f $f ] || curl -s -A $UA -L -o $f https://files.makehumancommunity.org/asset_packs/$p/$x.zip
+    unzip -oq $f -d $DATA
+  done
+  mkdir -p models/받은자료/바이올린; [ -f models/받은자료/바이올린/violin_mikeeusa.blend ] || curl -s -o models/받은자료/바이올린/violin_mikeeusa.blend https://opengameart.org/sites/default/files/violin_mikeeusa.blend
+fi
 echo "준비 끝: $DATA"
