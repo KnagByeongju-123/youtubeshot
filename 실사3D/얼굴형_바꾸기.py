@@ -1,0 +1,123 @@
+"""MPFB 인물 .blend 의 얼굴형(모양 키)과 머리 모양을 바꿔 새 인물로 저장 + 캐릭터 시트
+   (사용자 2026-12-04 '여자모델7번의 얼굴을 좀더 예쁘게, 머리스타일과 얼굴형을 바꿔 여자모델8번으로')
+   · --모양 "head-oval=0.5,chin-width-decr=0.6": 몸 모양 키 값을 바꿈. 없는 키는 MPFB target 파일에서 새로 만듦.
+     눈썹·속눈썹·눈·이·혀·옷깃은 가까운 몸 점이 움직인 만큼 따라감(둥근두상.py 와 같은 방법)
+   · --머리 long01: 지금 머리를 지우고 MPFB 머리(data/hair: bob01 bob02 long01 ponytail01 braid01 short01~04)를 바뀐 두상에 맞춰 새로 입힘
+     --머리색 0.16,0.11,0.09 (머리 그림에 곱하는 색, 기본 짙은 갈색)
+   · --눈썹색 0.25,0.2,0.18 (눈썹 짙게), --피부그림 <png> (립스틱 칠한 피부 그림으로 바꿈)
+   · --시트 <폴더> <이름>: 앞·왼옆·오른옆·뒤(투명 바탕 560×1120) + 얼굴 가까이 2장(<이름>_얼굴0·1.png)
+   사용(저장소 맨 위에서): BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/얼굴형_바꾸기.py -- <원본.blend> <결과.blend> [옵션]"""
+import bpy, sys, os, glob, gzip, math, numpy as np, mathutils
+a = sys.argv[sys.argv.index("--") + 1:]
+src, dst = a[0], a[1]
+def opt(k, d=None): return a[a.index(k) + 1] if k in a else d
+import addon_utils; addon_utils.enable('bl_ext.user_default.mpfb', default_set=True)
+from bl_ext.user_default.mpfb.services.humanservice import HumanService
+RES = os.environ['BLENDER_USER_RESOURCES']
+TG = RES + "/extensions/user_default/mpfb/data/targets/"
+DATA = RES + "/extensions/.user/user_default/mpfb/data"
+bpy.ops.wm.open_mainfile(filepath=src)
+sc = bpy.context.scene
+b = next(o for o in bpy.data.objects if o.type == "MESH" and o.name.endswith(".body")); kb = b.data.shape_keys.key_blocks
+pre = b.name[:-5]
+def co(k): return np.array([x.co for x in k.data])
+def mix():
+    P = co(kb["Basis"])
+    for k in kb[1:]:
+        if k.value: P = P + k.value * (co(k) - co(k.relative_key))
+    return P
+def read_target(name):
+    f = glob.glob(TG + "*/" + name + ".target.gz"); assert f, ("target 없음", name)
+    d = np.zeros((len(b.data.vertices), 3))
+    for l in gzip.open(f[0], "rt"):
+        if not l.strip() or l.startswith("#"): continue
+        i, x, y, z = l.split()
+        if int(i) < len(d): d[int(i)] = (float(x), -float(z), float(y))
+    return d * 0.1
+def tint(o, colstr):
+    col = tuple(float(x) for x in colstr.split(",")); nt = o.data.materials[0].node_tree
+    bsdf = next((n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'), None)
+    if bsdf is not None and bsdf.inputs['Base Color'].links:
+        s_ = bsdf.inputs['Base Color'].links[0].from_socket; m = nt.nodes.new('ShaderNodeMix'); m.data_type = 'RGBA'; m.blend_type = 'MULTIPLY'; m.inputs['Factor'].default_value = 1
+        nt.links.new(s_, m.inputs[6]); m.inputs[7].default_value = (*col, 1); nt.links.new(m.outputs[2], bsdf.inputs['Base Color'])
+    else:
+        for tx in [n for n in nt.nodes if n.type == 'TEX_IMAGE']:
+            for l in [l for l in tx.outputs['Color'].links if l.to_node.type != 'NORMAL_MAP']:
+                m = nt.nodes.new('ShaderNodeMix'); m.data_type = 'RGBA'; m.blend_type = 'MULTIPLY'; m.inputs['Factor'].default_value = 1
+                to = l.to_socket; nt.links.remove(l); nt.links.new(tx.outputs['Color'], m.inputs[6]); m.inputs[7].default_value = (*col, 1); nt.links.new(m.outputs[2], to)
+HAIRS = ("bob", "long0", "ponytail", "braid", "short0", "afro")
+newhair = opt("--머리")
+if newhair:
+    for o in [o for o in bpy.data.objects if o.type == "MESH" and any(h in o.name.lower() for h in HAIRS)]:
+        print("머리 지움:", o.name); bpy.data.objects.remove(o)
+P0 = mix()
+if opt("--모양"):
+    B = co(kb["Basis"])
+    for it in opt("--모양").split(","):
+        k_, v_ = it.split("="); k_ = k_.strip(); v_ = float(v_)
+        if k_ not in kb:
+            D_ = read_target(k_); k = b.shape_key_add(name=k_, from_mix=False)
+            for i, v in enumerate(k.data): v.co = B[i] + D_[i]
+            kb = b.data.shape_keys.key_blocks; print("모양 키 새로:", k_)
+        print("모양", k_, round(kb[k_].value, 3), "→", v_); kb[k_].value = v_
+    P1 = mix(); D = P1 - P0
+    print("최대 움직임(m)", round(float(np.linalg.norm(D, axis=1).max()), 4))
+    kd = mathutils.kdtree.KDTree(len(P0))
+    for i, p in enumerate(P0): kd.insert(p, i)
+    kd.balance()
+    for o in bpy.data.objects:
+        if o.type != "MESH" or o is b: continue
+        mv = 0
+        for v in o.data.vertices:
+            nb = kd.find_n(v.co, 6); w = np.array([1 / (d + 1e-4) for _, _, d in nb]); dd = np.array([D[i] for _, i, _ in nb])
+            dv = (w[:, None] * dd).sum(0) / w.sum(); v.co += mathutils.Vector(dv); mv = max(mv, float(np.linalg.norm(dv)))
+        o.data.update(); print("따라감", o.name, round(mv, 4))
+if newhair:
+    bpy.context.view_layer.update()
+    h = HumanService.add_mhclo_asset(f"{DATA}/hair/{newhair}/{newhair}.mhclo", b, asset_type="Hair", subdiv_levels=1, material_type="MAKESKIN")
+    print("머리 입힘:", h.name if h else h)
+    tint(next(o for o in bpy.data.objects if o.type == "MESH" and newhair in o.name.lower()), opt("--머리색", "0.16,0.11,0.09"))
+if opt("--눈썹색"):                                                # 눈썹이 흐리면 짙게: 눈썹 그림에 곱하는 색 (예 0.25,0.2,0.18)
+    for o in bpy.data.objects:
+        if o.type == "MESH" and "eyebrow" in o.name.lower():
+            tint(o, opt("--눈썹색")); print("눈썹 색", o.name)
+            nt_ = o.data.materials[0].node_tree                      # 눈썹 그림이 옅어(투명) 거의 안 보임 → 불투명도를 3배로
+            for l in [l for l in nt_.links if l.to_socket.name == "Alpha" and l.to_node.type == 'BSDF_PRINCIPLED']:
+                m_ = nt_.nodes.new('ShaderNodeMath'); m_.operation = 'MULTIPLY'; m_.use_clamp = True; m_.inputs[1].default_value = float(opt("--눈썹진하기", 3))
+                fs, ts = l.from_socket, l.to_socket; nt_.links.remove(l); nt_.links.new(fs, m_.inputs[0]); nt_.links.new(m_.outputs[0], ts)
+if opt("--피부그림"):                                              # 립스틱 칠한 피부 그림으로 바꿈 (꺼내기: MPFB_촬영용.py --피부그림꺼내기, 칠하기: 립스틱.py)
+    def _walk(nt):
+        for n in nt.nodes:
+            if n.type == "TEX_IMAGE" and n.image and "diffuse" in n.image.name.lower(): yield n
+            elif n.type == "GROUP" and n.node_tree: yield from _walk(n.node_tree)
+    _new = bpy.data.images.load(os.path.abspath(opt("--피부그림"))); _new.pack(); _n = 0
+    for m in b.data.materials:
+        for n in _walk(m.node_tree): n.image = _new; _n += 1
+    print("피부 그림 바꿈:", _n)
+bpy.ops.file.pack_all()
+bpy.ops.wm.save_as_mainfile(filepath=dst); print("저장", dst)
+if "--시트" in a:
+    i_ = a.index("--시트"); outdir, name = a[i_ + 1], a[i_ + 2]; os.makedirs(outdir, exist_ok=True)
+    for o in list(bpy.data.objects):
+        if o.type in ("CAMERA", "LIGHT"): bpy.data.objects.remove(o)
+    meshes = [o for o in sc.objects if o.type == 'MESH' and not o.hide_render]
+    pts = [o.matrix_world @ mathutils.Vector(c) for o in meshes for c in o.bound_box]
+    z0 = min(p.z for p in pts); z1 = max(p.z for p in pts); H = z1 - z0; c = mathutils.Vector((0, 0, z0 + H / 2))
+    w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True; bg = w.node_tree.nodes["Background"]; bg.inputs[0].default_value = (1, 1, 1, 1); bg.inputs[1].default_value = 0.5
+    sc.render.film_transparent = True
+    cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); sc.collection.objects.link(cam); sc.camera = cam
+    cam.data.type = 'ORTHO'
+    for nm, loc, en in (("key", (-2, -3, 3), 350), ("fill", (3, -2, 2), 120), ("back", (0, 4, 3), 250)):
+        L = bpy.data.objects.new(nm, bpy.data.lights.new(nm, "AREA")); L.data.energy = en; L.data.size = 3; L.location = loc
+        L.rotation_euler = (c - L.location).to_track_quat('-Z', 'Y').to_euler(); sc.collection.objects.link(L)
+    sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = int(opt("--샘플", 48)); sc.cycles.use_denoising = True
+    def shot(path, ctr, ang, scale, rx, ry):
+        t = math.radians(ang); cam.data.ortho_scale = scale
+        cam.location = (ctr.x + 10 * math.sin(t), ctr.y - 10 * math.cos(t), ctr.z)
+        cam.rotation_euler = (ctr - cam.location).to_track_quat('-Z', 'Y').to_euler()
+        sc.render.resolution_x = rx; sc.render.resolution_y = ry; sc.render.filepath = path; bpy.ops.render.render(write_still=True)
+    fc = mathutils.Vector((0, 0, float(mix()[:, 2].max()) - 0.13))
+    for i, ang in enumerate((0, 35)): shot(f"{outdir}/{name}_얼굴{i}.png", fc, ang, 0.42, 800, 800)
+    if "--얼굴만" not in a:
+        for i, ang in enumerate((0, 90, -90, 180)): shot(f"{outdir}/{name}_{i}.png", c, ang, H * 1.08, 560, 1120)
+    print("시트 끝", outdir)
