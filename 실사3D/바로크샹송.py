@@ -4,7 +4,7 @@
      긴 음은 부풀었다 잦아듦(메사 디 보체), 마침 앞 음엔 떤꾸밈음(트릴), 둘째 A 는 꾸밈을 더함
    · 하프시코드: 밝은 줄 튕김(카플러스-스트롱) 왼손 베이스 + 오른손 화음 펼침, 첼로: 마디 첫 박 베이스를 길게
    · 활 방향 바뀜 시각을 <결과>_활.json 에 적음(연주 움직임에 씀: 음마다 활이 내려가고·올라감)
-   사용: .supertonic_venv/bin/python 실사3D/바로크샹송.py <결과.wav> [--곡 바로크|고엽풍] [--빠르기 76(고엽풍 64)] [--반복 1]
+   사용: .supertonic_venv/bin/python 실사3D/바로크샹송.py <결과.wav> [--곡 바로크|고엽풍] [--빠르기 76(고엽풍 64)] [--반복 1] [--길이 1분 (고엽풍)]
    고엽풍: 쓸쓸한 가을 샹송(사사조 4/4, 새로 지은 가락, 나일론 기타 반주, 바이올린 포르타멘토)"""
 import sys, json
 import numpy as np, soundfile as sf
@@ -80,6 +80,8 @@ if opt("--곡", "바로크") == "고엽풍":
     END = [("Am7b5", [("A4", 1, ""), ("C5", 1, ""), ("Eb5", 1.5, ""), ("D5", .5, "")]),
            ("D7", [("C5", 2, "t"), ("F#4", 2, "")]), ("Gm", [("G4", 4, "")]), ("Gm", [])]
     SONG = [("Am7b5", []), ("D7", [])] + (P1 + P2 + P3) * REP + END
+    if opt("--길이", "") == "1분":                                     # 1분판 (사용자 2026-12-04 '1분으로 연주곡'): 여는 마디 1 + 첫 가락 8 + 둘째 가락 6 + 끝맺음 3
+        BPM = float(opt("--빠르기", "70")); Q = 60 / BPM; SONG = [("D7", [])] + P1 + P2[:6] + END[:3]
 QUAL = {"": (0, 4, 7), "m": (0, 3, 7), "7": (0, 4, 7, 10), "m7": (0, 3, 7, 10), "maj7": (0, 4, 7, 11), "m7b5": (0, 3, 6, 10)}
 def chord(c):
     r = c[:2] if len(c) > 1 and c[1] in "b#" else c[:1]; R = m(r + "2"); return R, [R + i for i in QUAL[c[len(r):]]]
@@ -95,16 +97,35 @@ def violin(f, dur, amp, swell=0.0, trill=None, last=False, slide_from=None):
     ph = 2 * np.pi * np.cumsum(fr) / SR; s = np.zeros(n)
     for h in range(1, int(9000 / f)):
         s += np.sin(h * ph) / h * (1.0 if h < 6 else 0.8 ** (h - 5))
+    jit = np.interp(t, np.linspace(0, t[-1] + 1e-3, max(2, int(dur * 12))), rng.normal(1, 0.035, max(2, int(dur * 12))))   # 활 압력 흔들림
+    s *= jit
     att = 0.06 if not last else 0.12
     env = np.minimum(1, t / att) ** 0.7 * np.clip((dur + 0.08 - t) / 0.1, 0, 1)
     if swell > 0: env *= 1 + swell * np.sin(np.pi * np.clip(t / dur, 0, 1))      # 긴 음은 부풀었다 잦아듦
     bow = sosfilt(butter(2, [2500, 7000], "band", fs=SR, output="sos"), rng.standard_normal(n)) * 0.05
     return (s + bow * (0.6 + 0.4 * np.exp(-t / 0.08))) * env * amp
-def body(x):                                                         # 바이올린 몸통 울림 (주파수 모양 곱)
-    F = np.fft.rfft(x); f = np.fft.rfftfreq(len(x), 1 / SR)
-    g = 0.25 + sum(a_ * np.exp(-((f - c) / w) ** 2) for c, w, a_ in ((280, 60, 1.0), (450, 90, 0.9), (1000, 300, 0.35), (2800, 900, 0.8), (4500, 1200, 0.3)))
-    g *= 1 / (1 + (f / 7000) ** 4); g[f < 180] *= (f[f < 180] / 180) ** 2
-    return np.fft.irfft(F * g, len(x))
+def body(x):
+    """바이올린 몸통 울림 (사용자 2026-12-04 '바이올린 특유의 울림'): 실제 바이올린 몸통처럼 공명 모드 여럿의 충격응답을 만들어 줄 소리에 덧씌움
+       — 공기 울림 A0(약 275Hz)·나무 판 B1-/B1+(460·540Hz)·C 모드, 1~5kHz 촘촘한 모드(브리지 언덕 2~3kHz 강조). 모드마다 천천히 잦아듦(Q 15~60)"""
+    n = int(0.35 * SR); t = np.arange(n) / SR; ir = np.zeros(n); r2 = np.random.default_rng(3)
+    modes = [(275, 1.0, 18), (405, 0.45, 25), (460, 0.9, 30), (540, 1.0, 30), (650, 0.5, 30), (800, 0.45, 35), (1050, 0.4, 35)]
+    for f in r2.uniform(1100, 6000, 70): modes.append((f, 0.35 * (1.6 if 2000 < f < 3200 else 1.0) * r2.uniform(0.4, 1.0), r2.uniform(30, 60)))
+    for f, a_, qq in modes: ir += a_ * np.exp(-np.pi * f * t / qq) * np.sin(2 * np.pi * f * t + r2.uniform(0, 6))
+    ir /= np.abs(ir).max(); ir[0] += 1.2                                 # 바로 가는 소리 + 몸통 울림
+    y = fftconvolve(x, ir)[: len(x)]
+    F = np.fft.rfft(y); f = np.fft.rfftfreq(len(y), 1 / SR); g = 1 / (1 + (f / 8000) ** 4); g[f < 190] *= (f[f < 190] / 190) ** 2
+    y = np.fft.irfft(F * g, len(y)); return y / (np.abs(y).max() + 1e-9) * np.abs(x).max()
+OPEN = [55, 62, 69, 76]                                                  # 빈 줄 G3 D4 A4 E5
+def sympathetic(mi, dur):
+    """공명 울림: 누른 음이 빈 줄과 같은 음·5도·옥타브면 그 빈 줄이 함께 울려 여운이 남음"""
+    n = int(SR * (dur + 1.6)); t = np.arange(n) / SR; o = np.zeros(n)
+    for os_ in OPEN:
+        iv = (mi - os_) % 12
+        if iv in (0, 7) and mi >= os_:
+            k = 1 if iv == 0 else 1
+            f = hz(os_) * (2 if iv == 0 and mi - os_ >= 12 else 1) * (1.5 if iv == 7 else 1)
+            o += np.sin(2 * np.pi * f * t) * np.minimum(1, t / 0.15) * np.exp(-np.maximum(0, t - dur) / 0.7) * (0.08 if iv == 0 else 0.04)
+    return o
 def harpsi(f, dur, amp):
     n = int(SR * min(dur + 1.2, 3.0)); N = max(2, int(SR / f)); buf = rng.uniform(-1, 1, N); o = np.empty(n)
     for i in range(n):                                               # 밝게 튕기는 줄 (깃털 채로 뜯음)
@@ -149,12 +170,13 @@ for bi, (ch, notes) in enumerate(SONG):
         sig = violin(hz(mi), dur * (0.97 if d < 1 else 0.99), 0.32 * (1.15 if bi % 8 in (3, 7) else 1.0), swell=0.25 if d >= 1.5 else 0.0, trill=tr, last=last_bar, slide_from=sl); prev = mi
         if orn == "o":                                               # 모르덴트: 음-아래음-음 빠르게
             lo = violin(hz(mi - 2), 0.07, 0.3); sig[:len(lo)] = sig[:len(lo)] * np.linspace(0.3, 1, len(lo)) + lo * 0.6
-        put(V, p, sig); BOWS.append({"시작": round(p, 3), "길이": round(dur, 3), "방향": "내림" if bowdir > 0 else "올림", "음": nm}); bowdir *= -1; p += dur
+        put(V, p, sig); put(V, p, sympathetic(mi, dur)); BOWS.append({"시작": round(p, 3), "길이": round(dur, 3), "방향": "내림" if bowdir > 0 else "올림", "음": nm}); bowdir *= -1; p += dur
 V = body(V)
 mix = np.stack([V * 0.95 + H * 0.55 + C * 0.6, V * 0.85 + H * 0.65 + C * 0.55], 1)   # 바이올린 조금 왼쪽, 하프시코드 조금 오른쪽
-n = int(2.4 * SR); ir = rng.standard_normal((n, 2)) * np.exp(-np.arange(n) / (0.5 * SR))[:, None]; ir[:int(0.025 * SR)] = 0   # 홀 울림
+n = int(3.0 * SR); ir = rng.standard_normal((n, 2)) * np.exp(-np.arange(n) / (0.62 * SR))[:, None]; ir[:int(0.03 * SR)] = 0   # 홀 울림 (조금 길게)
+for d_, g_ in ((0.031, 0.5), (0.047, 0.4), (0.063, 0.3)): ir[int(d_ * SR)] += g_ * 40                                         # 이른 되울림
 wet = np.stack([fftconvolve(mix[:, c], ir[:, c])[: len(mix)] for c in range(2)], 1); wet *= np.abs(mix).max() / (np.abs(wet).max() + 1e-9)
-y = mix * 0.78 + wet * 0.32; y = y / np.abs(y).max() * 0.89
+y = mix * 0.74 + wet * 0.38; y = y / np.abs(y).max() * 0.89
 fade = int(2.5 * SR); y[-fade:] *= np.linspace(1, 0, fade)[:, None]
 sf.write(out, y.astype(np.float32), SR)
 json.dump({"빠르기": BPM, "마디초": round(BAR, 4), "박자": BEATS, "마디수": len(SONG), "활": BOWS}, open(out.rsplit(".", 1)[0] + "_활.json", "w", encoding="utf-8"), ensure_ascii=False, indent=0)
