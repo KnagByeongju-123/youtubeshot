@@ -21,7 +21,7 @@
       비 오는 밤 창가처럼 차분한 A 단조, 낮은 쪽에서 천천히 오르내리는 아르페지오 + 빗방울처럼 내려앉는 기타 가락, 순수 기타만
     J 빗속의 샹송 (사용자 2026-12-04 '연주곡 샹송도' → '틱틱 소리 삭제', '연주는 1분'): 108 BPM 3/4 왈츠, 36마디 = 1분 — A(D 단조 12마디) · B(F 장조 12마디) · A'(가락 한 옥타브 위 장식 + 끝맺음)
       파리 골목 카페의 샹송 느낌: 1박 낮은 뿌리음 + 2·3박 부드러운 분산 화음(짧게 긁는 '짝짝'은 틱틱 들려 뺌) 위에 D 단조 가락(C# 이끎음), 순수 기타만
-사용: python 실사3D/숲길음악.py <결과.wav> [<코드표.json>] [--곡 A] [--박자 75] [--길이 32]
+사용: python 실사3D/숲길음악.py <결과.wav> [<코드표.json>] [--곡 A] [--박자 75] [--길이 32] [--음색 어쿠스틱|나일론 (I·J 기본 어쿠스틱)]
 """
 import sys, wave, json
 import numpy as np
@@ -48,12 +48,21 @@ def lp(x, fc):
 def hp(x, fc): return x - lp(x, fc)
 def mtof(m): return 440.0 * 2 ** ((m - 69) / 12)
 
-def pluck(f, dur, vel=0.5, bright=0.4):                      # 나일론 기타 줄
-    n = int(dur * SR); P = max(2, int(round(SR / f)))
-    y = np.zeros(n); y[:P] = lp(rng.uniform(-1, 1, P), 1000 + 3000 * bright)
-    damp = 0.4986 + 0.001 * bright
-    for i in range(P, n): y[i] = damp * (y[i - P] + y[i - P + 1])
-    t = np.arange(n) / SR
+TONE = a[a.index("--음색") + 1] if "--음색" in a else ("어쿠스틱" if SONG in ("I", "J") else "나일론")   # 사용자 2026-12-04 '어쿠스틱 기타음이 나을 듯' → I·J 는 쇠줄 어쿠스틱
+def _ks(f, n, exc, damp):                                    # 카플러스-스트롱 줄 (P-1 칸씩 한꺼번에 계산 — 한 칸씩 돌면 1분 곡이 느림)
+    P = max(2, int(round(SR / f))); y = np.zeros(n); y[:min(P, n)] = exc[:min(P, n)]; s_ = P
+    while s_ < n:
+        e_ = min(n, s_ + P - 1); y[s_:e_] = damp * (y[s_ - P:e_ - P] + y[s_ - P + 1:e_ - P + 1]); s_ = e_
+    return y
+def pluck(f, dur, vel=0.5, bright=0.4):                      # 기타 줄: 나일론(부드럽고 짧게) / 어쿠스틱(쇠줄: 밝은 피크 소리, 길게 울림, 나무 몸통 울림)
+    n = int(dur * SR); P = max(2, int(round(SR / f))); t = np.arange(n) / SR
+    if TONE == "어쿠스틱":
+        exc = lp(rng.uniform(-1, 1, P), 3500 + 4500 * bright)
+        y = _ks(f, n, exc, 0.4994 + 0.0003 * bright) + 0.5 * _ks(f * 1.0012, n, lp(rng.uniform(-1, 1, P), 3000 + 4000 * bright), 0.4993)   # 쇠줄 두 겹 살짝 어긋나 반짝임
+        pick = lp(hp(rng.uniform(-1, 1, n), 1500), 5000) * np.exp(-t * 300) * 0.05    # 피크가 줄에 닿는 소리 — 아주 작게 (크면 틱틱 들림, 사용자 2026-12-04)
+        body = 0.85 * y + 0.35 * hp(y, 1800) * np.exp(-t * 2.5) + 0.3 * lp(y, 220) + pick   # 높은 쇳소리는 천천히 사라지고, 낮은 나무 몸통 울림
+        return body * np.minimum(1, t / 0.0015) * np.clip((dur - t) / 0.15, 0, 1) * vel * 0.8
+    y = _ks(f, n, lp(rng.uniform(-1, 1, P), 1000 + 3000 * bright), 0.4986 + 0.001 * bright)
     body = lp(y, 2200) + 0.12 * hp(y, 2200) * np.exp(-t * 9)
     return body * np.clip((dur - t) / 0.15, 0, 1) * vel
 
