@@ -365,6 +365,9 @@ if opt("--무대", "") == "사진":   # 사진 한 장을 깊이로 입체 무�
     _pb = set(bpy.data.objects); _gz = PHOTO["build"](sc, opt); PHOTO["objs"] = [o_ for o_ in set(bpy.data.objects) - _pb if o_.parent is None]
     for r in roots: r.location.z += _gz
     bpy.context.view_layer.update()
+if opt("--무대", "") == "비스트로":   # 비스트로 3D 세트장(CC BY 4.0) 밤 테라스 앞 (사용자 2026-12-04 '2번 테라스에서 밤으로', '기타연주로') — 실사3D/비스트로무대.py, --자리 테라스|테라스옆
+    _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "비스트로무대.py"); _bs = {"__file__": _sp, "__name__": "비스트로무대"}; exec(open(_sp, encoding="utf-8").read(), _bs)
+    _bs["load"](sc, opt("--자리", "테라스"), night="--낮" not in a); bpy.context.view_layer.update()
 # 가닥 머리(사용자 2026-12-01): <인물>.긴머리.json 이 있는 GLB 만 (지금은 여자아나운서2 — 예전 5번은 2026-12-03 사용자 결정으로 브릿지 모델(Rocketbox Female_Adult_07)로 교체) — 실사3D/긴머리.py, 바람은 FPV 샷에서 blow()
 HAIR = None; _hs = {}
 if "--긴머리끔" not in a:
