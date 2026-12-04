@@ -229,5 +229,5 @@ def setup(sc, opt, strokes):
         for f in (1, 2, 3, 4):
             err = max(err, reach(f, to_world(lerp(T0[f], T1[f], u))))
         bpy.context.view_layer.update(); info["err"] = err; info["now"] = now
-    apply.info = info
+    apply.info = info; apply.STR = STR; apply.PW = PW; apply.frame_dirs = frame_dirs; apply.notes = notes
     return apply

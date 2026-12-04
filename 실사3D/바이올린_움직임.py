@@ -42,6 +42,13 @@ def setup(sc, opt):
         bpy.context.view_layer.update(); base = {o.name: o.matrix_world.copy() for o in carry}
         PAX = LAX.cross(V((0, 0, 1))).normalized()
     TILT = float(opt("--바이올린기울임", "1.0"))
+    # ⓪ 오른손이 활을 쥐는 손 모양 (한 번만 — 손과 활은 늘 함께 움직임)
+    try:
+        import os; _H = {"__file__": os.path.join(os.path.dirname(os.path.abspath(__file__)), "바이올린_활손.py") if "__file__" in globals() else "실사3D/바이올린_활손.py"}
+        exec(open(_H["__file__"], encoding="utf-8").read(), _H); _H["setup"](sc, opt)
+        bpy.context.view_layer.update()
+        for o_ in hand_r: base[o_.name] = o_.matrix_world.copy()
+    except Exception as e_: print("활손 건너뜀:", e_)
     rest = {b.name: (b.rotation_mode, b.rotation_quaternion.copy(), b.rotation_euler.copy()) for b in pb}
     spines = [b for b in ("spine01", "spine02", "spine03", "spine04", "spine05") if b in pb]
     chest = "spine01" if "spine01" in pb else spines[-1]                 # MPFB: spine01 이 가슴 위쪽
@@ -82,6 +89,41 @@ def setup(sc, opt):
         _fp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "바이올린_운지.py") if "__file__" in globals() else "실사3D/바이올린_운지.py"
         _F = {"__file__": _fp}; exec(open(_fp, encoding="utf-8").read(), _F); FING = _F["setup"](sc, opt, strokes)
         bpy.context.view_layer.update(); base = {o.name: o.matrix_world.copy() for o in carry}   # 운지가 왼손 자리를 옮겼으면 다시 잼
+    # ⑦ 활이 지금 음의 줄 위에 (사용자 2026-12-04 '오른손 활과 현의 줄 위 위치 체크' — 재 보니 활털이 네 줄 모두보다 10~13mm 밑(몸통 쪽)을 지나가고
+    #    줄이 바뀌어도 활 각도가 그대로였음): 음마다 줄을 정해(운지와 같은 규칙) 활털을 그 줄 위(브리지에서 --활자리 3cm, 지판 끝과 브리지 사이)에 얹고,
+    #    활을 긴 축 둘레로 줄마다 다르게 기울임 — G +22°(손이 높이) · D +8° · A -8° · E -22°(손이 낮게). 줄이 바뀌기 0.08초 전부터 부드럽게 넘어감.
+    #    활대·활털·프로그와 오른손 목표(손목·손 방향·팔꿈치)를 한 덩어리로 옮김 → 오른손은 계속 프로그를 쥔 채 따라감
+    BOWFIT = None; nonlocal_b0c = [bdir]
+    if FING is not None and opt("--활맞춤", "1") != "0" and G("활털"):
+        from mathutils.geometry import intersect_line_line
+        hM = base["활털"]; zs = [v.co.z for v in G("활털").data.vertices]; e0, e1 = hM @ V((0, 0, min(zs))), hM @ V((0, 0, max(zs)))
+        frp = base["프로그"].translation if G("프로그") else e1
+        if (e1 - frp).length > (e0 - frp).length: e0, e1 = e1, e0          # e1 = 프로그 쪽 끝
+        b0 = (e1 - e0).normalized(); PWm = FING.PW(); brA, nutA = FING.STR["A"]
+        c0 = intersect_line_line(e0, e1, PWm @ brA, PWm @ nutA)[0]
+        al0, es0, fr0 = FING.frame_dirs(); u0 = (fr0 - b0 * fr0.dot(b0)).normalized()
+        ANG = {"G": 22.0, "D": 8.0, "A": -8.0, "E": -22.0}; BK = float(opt("--활기울임배", "1.0"))
+        _ch, _mi = _F["choose"], _F["midi"]; bnotes = [(n_[0], _ch(_mi(n_[1]))[0]) for n_ in FING.notes]
+        SPOT = float(opt("--활자리", "0.03")); HR = float(opt("--활털높이", "0.003"))
+        def bow_frame(st):                                              # 줄 st 위에 얹힌 활의 (닿는 점, 활 방향(프로그 쪽), 위)
+            al, es, fr = FING.frame_dirs(); Pm = FING.PW(); br, nut = FING.STR[st]; br, nut = Pm @ br, Pm @ nut
+            flat = es if es.dot(nonlocal_b0c[0]) > 0 else -es                        # 프로그 쪽을 보는 가로 방향
+            q1 = Quaternion(al, math.radians(ANG[st] * BK)); b1 = q1 @ flat
+            if (ANG[st] > 0) != (b1.dot(fr) > flat.dot(fr)): b1 = Quaternion(al, -math.radians(ANG[st] * BK)) @ flat   # G 줄 = 프로그(손) 쪽이 위로
+            up = (fr - b1 * fr.dot(b1)).normalized()
+            return br + (nut - br).normalized() * SPOT + up * HR, b1, up
+        def bow_now(t):
+            k = -1
+            for i, (t0, _) in enumerate(bnotes):
+                if t0 - 0.08 <= t: k = i
+                else: break
+            s1 = bnotes[k][1] if k >= 0 else "A"; s0 = bnotes[k - 1][1] if k >= 1 else s1
+            u = 1.0 if k < 0 else min(1.0, max(0.0, (t - (bnotes[k][0] - 0.08)) / 0.08)); u = u * u * (3 - 2 * u)
+            c1, b1, u1 = bow_frame(s1)
+            if s0 != s1 and u < 1:
+                c_, b_, u_ = bow_frame(s0); c1 = c_.lerp(c1, u); b1 = b_.lerp(b1, u).normalized(); u1 = u_.lerp(u1, u); u1 = (u1 - b1 * u1.dot(b1)).normalized()
+            return c1, b1, u1
+        nonlocal_b0c[0] = b0; BOWFIT = (c0, b0, u0, bow_now)
     def apply(t):
         for b in rest:
             m_, q0, e0 = rest[b]
@@ -120,9 +162,22 @@ def setup(sc, opt):
         E = Matrix.Translation(p_) @ R3 @ Matrix.Translation(-p_)
         for o in carry:
             M = E @ D @ base[o.name]
-            if o in bow or o in hand_r: M = Matrix.Translation((E @ D).to_3x3() @ off) @ M
+            if (o in bow or o in hand_r) and not BOWFIT: M = Matrix.Translation((E @ D).to_3x3() @ off) @ M
             o.matrix_world = M
         bpy.context.view_layer.update()
+        if BOWFIT:
+            nonlocal_b0c[0] = ((E @ D).to_3x3() @ BOWFIT[1]).normalized()
+            c0w = (E @ D) @ BOWFIT[0]; b0w = nonlocal_b0c[0]; u0w = ((E @ D).to_3x3() @ BOWFIT[2]).normalized()
+            c1, b1, u1 = BOWFIT[3](t)
+            R0 = Matrix((b0w, u0w, b0w.cross(u0w))).transposed(); R1 = Matrix((b1, u1, b1.cross(u1))).transposed()
+            T = Matrix.Translation(c1 + b1 * (AMP * bow_pos(t))) @ (R1 @ R0.inverted()).to_4x4() @ Matrix.Translation(-c0w)
+            for o in bow + hand_r: o.matrix_world = T @ o.matrix_world
+            bpy.context.view_layer.update()
+            if opt("--활보기", "0") == "1":
+                hw = G("활털").matrix_world; za = [v.co.z for v in G("활털").data.vertices]; q0, q1 = hw @ V((0, 0, min(za))), hw @ V((0, 0, max(za)))
+                dd = (c1 - q0) - (q1 - q0).normalized() * (c1 - q0).dot((q1 - q0).normalized())
+                Pm = FING.PW(); print("활보기 t=%.2f c1-활털선 %.1fmm" % (t, dd.length * 1000), {k: [tuple(round(x, 3) for x in Pm @ v) for v in FING.STR[k]] for k in "GE"}, "up", tuple(round(x, 2) for x in u1), "b1", tuple(round(x, 2) for x in b1))
         if FING:
             FING(t); apply.fing = FING.info
+    apply.FING = FING
     return apply
