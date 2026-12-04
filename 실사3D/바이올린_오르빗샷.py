@@ -7,7 +7,7 @@
      빛이 화면 가운데 가까울수록 노출을 올려 화면이 환해졌다가(--번짐) 카메라가 돌면서 빛이 화면 밖으로 나감. 빛 번짐(글레어)은 합성 단계
    · 사진 무대는 정면 근처에서만 자연스러움(옆으로 많이 돌면 사진 판 끝이 보임) → 돌기는 ±40° 안쪽, 얕은 초점으로 뒤를 흐림
    사용: .bpy_venv/bin/python -I 실사3D/바이올린_오르빗샷.py -- <자세.blend> <사진> <폴더> [--초 5] [--시험 0,0.3,0.5,0.7,1] [--시작장 0 --끝장 119]
-         [--크기 640x360 (기본, 사용자 2026-12-04 작은 크기)] [--샘플 16] [--돌기 0,50 (얼굴 정면 기준)] [--얼굴방위 -25 (인물을 돌려 세움)] [--빛때 0.55] [--번짐 0.9] [--서는거리 4.6] [--역광 0]
+         [--크기 640x360 (기본, 사용자 2026-12-04 작은 크기)] [--샘플 16] [--돌기 0,50 (얼굴 정면 기준)] [--얼굴방위 -25 (인물을 돌려 세움)] [--빛때 0.55] [--번짐 0.9] [--서는거리 4.6] [--역광 0] [--조리개 1.8,4.0 (시작,끝 — 작을수록 배경 흐림)]
          [--물결 1 --물결세기 0.004 --물결빠르기 0.35 --물수평선 0.45 --물보기 1 (물 자리 그림 저장)]"""
 import bpy, sys, os, math
 from mathutils import Vector as V
@@ -166,7 +166,7 @@ def frame(t, path):
     k = max(0.0, 1 - ang / float(opt("--번짐각", "7")))                  # 빛이 화면 가운데 가까울수록 환하게
     sc.view_settings.exposure = EXP0 + (float(opt("--번짐", "1.2")) * k * k if BACK else 0)
     fdist = (EYE - loc).length if t < 0.5 else (CH + V((0, -0.1, 0.25)) - loc).length
-    cam.data.dof.focus_distance = fdist; cam.data.dof.aperture_fstop = 1.8 + 2.2 * ease(t)
+    cam.data.dof.focus_distance = fdist; F0, F1 = (float(x) for x in opt("--조리개", "1.8,4.0").split(",")); cam.data.dof.aperture_fstop = F0 + (F1 - F0) * ease(t)   # 작을수록 배경이 흐림
     sc.render.filepath = path; bpy.ops.render.render(write_still=True)
     print(f"장 t={t:.3f} 빛각 {ang:.1f}° 노출 {sc.view_settings.exposure:+.2f}", flush=True)
 FPS = 24; NF = int(float(opt("--초", "5")) * FPS)
