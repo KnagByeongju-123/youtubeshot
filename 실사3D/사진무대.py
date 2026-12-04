@@ -15,12 +15,14 @@ from mathutils.bvhtree import BVHTree
 CAM = {}
 _UPD = [None]
 _UPD2 = [None]
+_UPD3 = [None]
 
 
 def update(t):
     """영상에서 장마다: 소품 묶음의 움직임(스팀펑크 증기·빛 티끌), 사진 속 네온 깜빡임"""
     if _UPD[0]: _UPD[0](t)
     if _UPD2[0]: _UPD2[0](t)
+    if _UPD3[0]: _UPD3[0](t)
 
 
 def prepare(photo, opt):
@@ -96,6 +98,14 @@ def build(sc, opt):
         _fd = os.path.join(os.path.abspath(LAY), "앞층_깊이.npy")                # 가장자리 바깥까지 앞층 깊이로 메운 것 (윤곽이 계단처럼 각지지 않게, 투명도가 윤곽을 그림)
         ob, _ = relief("사진앞층", fimg, np.load(_fd) if os.path.exists(_fd) else D, mask=fm, alpha=True, brk=float(opt("--끊김", "1.35")))
         print("  사진 무대: 앞층·뒤층으로 나눔")
+    elif "--건물전환" in sys.argv:                                          # 길 끝 건물 무너지고 새 건물 솟음 (실사3D/건물전환무대.py): 옛 건물 자리는 투명, 뒤판은 하늘로 메운 그림
+        _BT = {"__file__": os.path.join(_HERE, "건물전환무대.py")}; exec(open(_BT["__file__"], encoding="utf-8").read(), _BT)
+        _btf = _BT["prepare"](opt("--무대사진", ""), opt, _HERE)
+        ob, _ = relief("사진부조", bpy.data.images.load(os.path.join(_btf, "_무대그림.png")), D, alpha=True, brk=float(opt("--끊김", "1.35")))
+        m = bpy.data.materials.new("뒤판그림"); m.use_nodes = True; _nt = m.node_tree; _nt.nodes.clear()
+        _tx = _nt.nodes.new("ShaderNodeTexImage"); _tx.image = bpy.data.images.load(os.path.join(_btf, "_뒤판그림.png")); _tx.extension = "EXTEND"
+        _em = _nt.nodes.new("ShaderNodeEmission"); _em.inputs["Strength"].default_value = float(opt("--사진밝기", "1.0"))
+        _nt.links.new(_tx.outputs["Color"], _em.inputs["Color"]); _nt.links.new(_em.outputs[0], _nt.nodes.new("ShaderNodeOutputMaterial").inputs["Surface"])
     else:
         ob, m = relief("사진부조", img, D, brk=float(opt("--끊김", "1.35")))
     # 뒤 빈 곳을 메우는 먼 판: 같은 사진을 멀리(FAR) 평평하게
@@ -313,6 +323,8 @@ def build(sc, opt):
     wd = sc.world
     if wd is not None and wd.use_nodes and "Background" in wd.node_tree.nodes: wd.node_tree.nodes["Background"].inputs[0].default_value = (0.004, 0.012, 0.012, 1)
     CAM.update(loc=P0 + V((0, 0, 0)), fwd=fwd, lens=18.0 / fw)
+    if "--건물전환" in sys.argv and not LAY:
+        _UPD3[0] = _BT["build"](sc, opt, P0, PITCH, fw, fh, W_, H_, _btf)
     def foot_shadow(xx, yy, z2, sx=0.42, sy=0.3, cast=True):
         """발밑 부드러운 그림자 (사진은 빛을 안 받아 그림자가 없어 떠 보였음) + 주 조명(앞 왼쪽 위) 반대쪽 뒤 오른쪽으로 길게 옅은 그림자 (사용자 2026-12-03 '그림자만 넣으면 어울리겠어')"""
         sm_ = bpy.data.materials.get("발밑그림자")
@@ -426,7 +438,7 @@ def build(sc, opt):
             for o_ in bpy.data.objects:
                 if o_.type in ("MESH", "CURVE", "SURFACE", "META", "FONT", "CURVES", "POINTCLOUD", "VOLUME") and o_.name not in rc_.objects and o_.name not in inc_.objects: inc_.objects.link(o_)
             for l_ in bpy.data.objects:
-                if l_.type == "LIGHT" and l_.name != sun_.name: l_.light_linking.receiver_collection = inc_
+                if l_.type == "LIGHT" and l_.name != sun_.name and not l_.name.startswith("건물전환"): l_.light_linking.receiver_collection = inc_
         bpy.app.handlers.render_pre.append(_ground_only); _ground_only()
         print(f"  진짜 그림자: 땅 밝기의 {SG:.0%} 를 해빛(높이 {math.degrees(el_):.0f}°, 방향 {math.degrees(az_):.0f}°)으로 — 인물이 가린 곳만 어두워짐")
     # 사진 속 네온사인 깜빡임 (사용자 2026-12-03 '배경의 네온사인은 깜빡이게'): 간판 상자 안 밝고 진한 색 픽셀(+번진 빛)을 무리마다 따로 어둡게 → 영상에서 지직 꺼졌다 켜짐
