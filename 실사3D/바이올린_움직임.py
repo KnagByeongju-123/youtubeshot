@@ -53,6 +53,7 @@ def setup(sc, opt):
     spines = [b for b in ("spine01", "spine02", "spine03", "spine04", "spine05") if b in pb]
     chest = "spine01" if "spine01" in pb else spines[-1]                 # MPFB: spine01 이 가슴 위쪽
     C0 = (arm.matrix_world @ pb[chest].matrix).copy()
+    ELW = float(opt("--어깨부드럽게", "0.3"))                              # 팔꿈치 목표를 앞뒤 몇 초 섞을지(0 = 끔)
     AMP = float(opt("--활폭", "0.3")); SW = float(opt("--흔들", "1.0")); EYE = float(opt("--눈감기", "1.0"))
     Q = 60 / 76.0; strokes = []; J = None
     if opt("--활", ""):
@@ -185,8 +186,20 @@ def setup(sc, opt):
             c0w = (E @ D) @ BOWFIT[0]; b0w = nonlocal_b0c[0]; u0w = ((E @ D).to_3x3() @ BOWFIT[2]).normalized()
             c1, b1, u1 = BOWFIT[3](t)
             R0 = Matrix((b0w, u0w, b0w.cross(u0w))).transposed(); R1 = Matrix((b1, u1, b1.cross(u1))).transposed()
-            T = Matrix.Translation(c1 + b1 * (AMP * bow_pos(t))) @ (R1 @ R0.inverted()).to_4x4() @ Matrix.Translation(-c0w)
+            def _T(tt):
+                c_, b_, u_ = BOWFIT[3](tt); R_ = Matrix((b_, u_, b_.cross(u_))).transposed()
+                return Matrix.Translation(c_ + b_ * (AMP * bow_pos(tt))) @ (R_ @ R0.inverted()).to_4x4() @ Matrix.Translation(-c0w)
+            T = _T(t)
+            # 팔꿈치(오른팔 IK 방향 잡이)는 앞뒤 ELW초를 고르게 섞은 자리로 → 활 방향이 바뀌거나 줄을 넘을 때 어깨(위팔) 각도가 덜 꺾임
+            #   (사용자 2026-12-04 '활이 전후진할 때 어깨 각도 움직임은 조금 더 부드럽게'). 손목·손은 그대로 활을 쥠
+            elp = None
+            if ELW > 0 and G("팔꿈치R"):
+                p0 = G("팔꿈치R").matrix_world.translation.copy(); acc_ = V(); ws = 0.0
+                for k in range(-4, 5):
+                    w_ = math.exp(-0.5 * (k / 2.0) ** 2); acc_ += _T(t + ELW * k / 4) @ p0 * w_; ws += w_
+                elp = acc_ / ws
             for o in bow + hand_r: o.matrix_world = T @ o.matrix_world
+            if elp is not None: G("팔꿈치R").matrix_world.translation = elp
             bpy.context.view_layer.update()
             if opt("--활보기", "0") == "1":
                 hw = G("활털").matrix_world; za = [v.co.z for v in G("활털").data.vertices]; q0, q1 = hw @ V((0, 0, min(za))), hw @ V((0, 0, max(za)))
