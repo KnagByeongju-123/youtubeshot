@@ -374,6 +374,12 @@ def build(sc, opt):
             tries_ += 1
             x_, y_, z_ = float(rb_.uniform(-2.6, 2.6)), float(rb_.uniform(-2.0, 2.6)), float(rb_.uniform(0.2, 2.7))
             if abs(x_) < 0.8 and -1.1 < y_ < 1.0 and z_ < 1.95: continue        # 사람·기타·의자 자리는 비움
+            if "loc" in CAM:                                                  # 카메라와 사람(머리·기타) 사이 시선도 비움 (사용자 2026-12-04 시험 영상: 큰 금색 공이 기타 앞을 가렸음)
+                q_ = V((x_, y_, gz + z_)); c_ = V(CAM["loc"]); hit_ = False
+                for t_z in (0.75, 1.05, 1.35):
+                    e_ = V((0, 0, gz + t_z)); d_ = e_ - c_; u_ = max(0.0, min(1.0, (q_ - c_).dot(d_) / d_.length_squared))
+                    if (q_ - (c_ + d_ * u_)).length < 0.55 + 0.6 * u_: hit_ = True
+                if hit_: continue
             r_ = float(rb_.uniform(0.025, 0.085)) * (1.5 if y_ > 1.2 else 1.0)
             bpy.ops.mesh.primitive_uv_sphere_add(radius=r_, segments=32, ring_count=16, location=(x_, y_, gz + z_)); b_ = bpy.context.object; b_.name = "떠있는공"
             bpy.ops.object.shade_smooth(); b_.data.materials.append(mats_[int(rb_.integers(len(mats_)))])
