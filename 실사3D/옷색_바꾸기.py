@@ -38,10 +38,15 @@ for o in bpy.data.objects:
             uv = next((l.from_socket for l in tx.inputs["Vector"].links), None)
             if uv: nt.links.new(uv, t2.inputs["Vector"])
             nt.links.new(t2.outputs["Color"], bs.inputs["Base Color"])
+            if bs.inputs["Alpha"].links:                                # 투명도도 새 그림에서 (glTF 는 색·투명도를 한 그림으로 합쳐, 옛 그림이 이어져 있으면 옛 색이 내보내졌음)
+                for l in list(bs.inputs["Alpha"].links): nt.links.remove(l)
+                nt.links.new(t2.outputs["Alpha"], bs.inputs["Alpha"])
         else:
             for l in list(bs.inputs["Base Color"].links): nt.links.remove(l)
             bs.inputs["Base Color"].default_value = (*c, 1)
         bs.inputs["Roughness"].default_value = ROUGH if key != "boots" else 0.45
-        if "Sheen Weight" in bs.inputs and key != "boots": bs.inputs["Sheen Weight"].default_value = SHEEN
+        if "Sheen Weight" in bs.inputs and key != "boots":
+            bs.inputs["Sheen Weight"].default_value = SHEEN
+            bs.inputs["Sheen Tint"].default_value = (*(c * SHEEN), 1)   # glTF 는 보송함을 '세기 1 × 색'으로 내보냄 → 흰 색이면 짙은 옷(차콜)이 회색으로 바랬음. 옷 색 × 세기로
         print("새 색:", o.name, m.name, cols[key])
 bpy.ops.wm.save_as_mainfile(filepath=dst)
