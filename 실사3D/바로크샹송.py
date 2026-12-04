@@ -4,7 +4,7 @@
      긴 음은 부풀었다 잦아듦(메사 디 보체), 마침 앞 음엔 떤꾸밈음(트릴), 둘째 A 는 꾸밈을 더함
    · 하프시코드: 밝은 줄 튕김(카플러스-스트롱) 왼손 베이스 + 오른손 화음 펼침, 첼로: 마디 첫 박 베이스를 길게
    · 활 방향 바뀜 시각을 <결과>_활.json 에 적음(연주 움직임에 씀: 음마다 활이 내려가고·올라감)
-   사용: .supertonic_venv/bin/python 실사3D/바로크샹송.py <결과.wav> [--곡 고엽풍(기본)|바로크] [--빠르기 76(고엽풍 64, 1분판 70)] [--반복 1] [--길이 1분(기본)|전체 (고엽풍)] [--바이올린 고급(기본)|보통] [--기타 고급(기본)|보통 (줄 소리)] [--기타울림 고급(기본)|보통 (몸통 울림)]
+   사용: .supertonic_venv/bin/python 실사3D/바로크샹송.py <결과.wav> [--곡 고엽풍(기본)|바로크] [--빠르기 76(고엽풍 64, 1분판 70)] [--반복 1] [--길이 1분(기본)|전체 (고엽풍)] [--바이올린 고급(기본)|보통] [--반주 없음(기본, 바이올린 독주)|있음] [--기타 고급(기본)|보통 (줄 소리)] [--기타울림 고급(기본)|보통 (몸통 울림)]
    고엽풍: 쓸쓸한 가을 샹송(사사조 4/4, 새로 지은 가락, 나일론 기타 반주, 바이올린 포르타멘토)"""
 import sys, json
 import numpy as np, soundfile as sf
@@ -157,6 +157,9 @@ def cello(f, dur, amp):
     env = np.minimum(1, t / 0.12) * np.clip((dur + 0.1 - t) / 0.15, 0, 1)
     return sosfilt(butter(2, 2200, fs=SR, output="sos"), s) * env * amp
 # ── 늘어놓기
+SOLO = opt("--반주", "없음") == "없음"                                # 바이올린 독주가 기본(사용자 2026-12-04 '바이올린 독주로'), 기타·첼로·하프시코드 반주는 --반주 있음
+if SOLO:
+    while SONG and not SONG[0][1]: SONG = SONG[1:]                   # 독주는 반주만 있던 여는 마디를 뺌
 BAR = BEATS * Q; TOTAL = len(SONG) * BAR + 3.5
 V = np.zeros(int(SR * TOTAL)); H = np.zeros_like(V); C = np.zeros_like(V); BOWS = []
 def put(buf, t0, sig):
@@ -164,7 +167,8 @@ def put(buf, t0, sig):
 bowdir = 1; prev = 0
 for bi, (ch, notes) in enumerate(SONG):
     t0 = bi * BAR; R, tones = chord(ch)
-    if STYLE == "고엽풍":                                            # 기타: 1박 베이스(뿌리음) · 3박 베이스(5도) · 2·4박 화음 셋을 살짝 흩어 쳐서
+    if SOLO: pass
+    elif STYLE == "고엽풍":                                            # 기타: 1박 베이스(뿌리음) · 3박 베이스(5도) · 2·4박 화음 셋을 살짝 흩어 쳐서
         put(H, t0, guitar(hz(R + 12), 2 * Q, 0.55)); put(H, t0 + 2 * Q, guitar(hz(R + 19 if R + 19 < 52 else R + 7), 2 * Q, 0.45))
         for b in (1, 3):
             for k, tn in enumerate(tones[1:4]): put(H, t0 + b * Q + k * 0.018, guitar(hz(tn + 24), Q, 0.2))
@@ -186,7 +190,7 @@ for bi, (ch, notes) in enumerate(SONG):
         put(V, p, sig); put(V, p, sympathetic(mi, dur)); BOWS.append({"시작": round(p, 3), "길이": round(dur, 3), "방향": "내림" if bowdir > 0 else "올림", "음": nm}); bowdir *= -1; p += dur
 V = body(V)
 if STYLE == "고엽풍" and GB: H = _G["guitar_body"](H)
-mix = np.stack([V * 0.95 + H * 0.55 + C * 0.6, V * 0.85 + H * 0.65 + C * 0.55], 1)   # 바이올린 조금 왼쪽, 하프시코드 조금 오른쪽
+mix = np.stack([V, V], 1) if SOLO else np.stack([V * 0.95 + H * 0.55 + C * 0.6, V * 0.85 + H * 0.65 + C * 0.55], 1)   # 독주는 가운데, 반주가 있으면 바이올린 조금 왼쪽
 n = int(3.0 * SR); ir = rng.standard_normal((n, 2)) * np.exp(-np.arange(n) / (0.62 * SR))[:, None]; ir[:int(0.03 * SR)] = 0   # 홀 울림 (조금 길게)
 for d_, g_ in ((0.031, 0.5), (0.047, 0.4), (0.063, 0.3)): ir[int(d_ * SR)] += g_ * 40                                         # 이른 되울림
 wet = np.stack([fftconvolve(mix[:, c], ir[:, c])[: len(mix)] for c in range(2)], 1); wet *= np.abs(mix).max() / (np.abs(wet).max() + 1e-9)
