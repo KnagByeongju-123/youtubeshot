@@ -7,7 +7,7 @@
      빛이 화면 가운데 가까울수록 노출을 올려 화면이 환해졌다가(--번짐) 카메라가 돌면서 빛이 화면 밖으로 나감. 빛 번짐(글레어)은 합성 단계
    · 사진 무대는 정면 근처에서만 자연스러움(옆으로 많이 돌면 사진 판 끝이 보임) → 돌기는 ±40° 안쪽, 얕은 초점으로 뒤를 흐림
    사용: .bpy_venv/bin/python -I 실사3D/바이올린_오르빗샷.py -- <자세.blend> <사진> <폴더> [--초 5] [--시험 0,0.3,0.5,0.7,1] [--시작장 0 --끝장 119]
-         [--크기 640x360 (기본, 사용자 2026-12-04 작은 크기)] [--샘플 16] [--돌기 0,50 (얼굴 정면 기준)] [--얼굴방위 -25 (인물을 돌려 세움)] [--빛때 0.55] [--번짐 0.9] [--서는거리 4.6] [--역광 1 (기본 끔)] [--조리개 1.4,1.8 (시작,끝 — 작을수록 배경 흐림, 사진 무대 늘어짐도 가림)] [--화이트밸런스 0.6 (기본)]
+         [--크기 640x360 (기본, 사용자 2026-12-04 작은 크기)] [--샘플 16] [--돌기 0,50 (얼굴 정면 기준)] [--얼굴방위 -25 (인물을 돌려 세움)] [--빛때 0.55] [--번짐 0.9] [--서는거리 4.6] [--역광 1 (기본 끔)] [--움직임 0 (연주 움직임 끔)] [--활 <곡_활.json>] [--곡시작 초] [--고정 0.7 (카메라를 그 자리에 두고 시간만 흐름 — 움직임 샘플용)] [--조리개 1.4,1.8 (시작,끝 — 작을수록 배경 흐림, 사진 무대 늘어짐도 가림)] [--화이트밸런스 0.6 (기본)]
          [--물결 1 --물결세기 0.004 --물결빠르기 0.35 --물수평선 0.45 --물보기 1 (물 자리 그림 저장)]"""
 import bpy, sys, os, math
 from mathutils import Vector as V
@@ -171,10 +171,16 @@ try:
     ct.links.new(rl.outputs["Image"], g1.inputs["Image"]); ct.links.new(g1.outputs["Image"], g2.inputs["Image"]); ct.links.new(g2.outputs["Image"], out.inputs[0])
     print("빛 번짐 켬")
 except Exception as ex: print("빛 번짐 실패(무시):", ex)
+# ── 연주 움직임 (사용자 2026-12-04, 실사3D/바이올린_움직임.py: 활 긋기·몸 흔들림·고개와 눈·숨쉬기)
+MOVE = None
+if opt("--움직임", "1") != "0":
+    _mp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "바이올린_움직임.py"); _M = {"__file__": _mp}; exec(open(_mp, encoding="utf-8").read(), _M)
+    MOVE = _M["setup"](sc, opt)
 # ── 한 장 찍기
 def frame(t, path):
     for tm in WAVE_T: tm.outputs[0].default_value = t * float(opt("--초", "5")) * float(opt("--물결빠르기", "0.35"))
-    loc, tgt = camat(t); cam.location = loc; cam.rotation_euler = (tgt - loc).to_track_quat("-Z", "Y").to_euler()
+    if MOVE: MOVE(t * float(opt("--초", "5")) + float(opt("--곡시작", "0")))
+    loc, tgt = camat(float(opt("--고정", "-1")) if float(opt("--고정", "-1")) >= 0 else t); cam.location = loc; cam.rotation_euler = (tgt - loc).to_track_quat("-Z", "Y").to_euler()
     bpy.context.view_layer.update()
     fwd = (AIM - loc).normalized(); to = (LP - loc).normalized(); c = fwd.dot(to)   # 빛이 바이올린 틈 바로 뒤에 올수록
     ang = math.degrees(math.acos(max(-1, min(1, c))))

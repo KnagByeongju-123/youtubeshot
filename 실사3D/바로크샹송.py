@@ -1,0 +1,113 @@
+"""바로크풍 샹송 — 바이올린 + 하프시코드(통주저음) + 첼로 (사용자 2026-12-04 '바이올린 연주곡 샹송을 만들어줘. 18세기 바로크 느낌')
+   새로 지은 곡(라단조 3/4 미뉴에트풍, A-A'-B-A 형식 + 끝맺음). 가락은 아래 MEL 에 음이름으로 적혀 있어 고치기 쉬움.
+   · 바이올린: 톱니파 배음(활로 켜는 소리) + 늦게 시작하는 떨림(비브라토) + 활 잡음 + 몸통 울림(280·450Hz·브리지 2.8kHz 언덕)
+     긴 음은 부풀었다 잦아듦(메사 디 보체), 마침 앞 음엔 떤꾸밈음(트릴), 둘째 A 는 꾸밈을 더함
+   · 하프시코드: 밝은 줄 튕김(카플러스-스트롱) 왼손 베이스 + 오른손 화음 펼침, 첼로: 마디 첫 박 베이스를 길게
+   · 활 방향 바뀜 시각을 <결과>_활.json 에 적음(연주 움직임에 씀: 음마다 활이 내려가고·올라감)
+   사용: .supertonic_venv/bin/python 실사3D/바로크샹송.py <결과.wav> [--빠르기 76] [--반복 1]"""
+import sys, json
+import numpy as np, soundfile as sf
+from scipy.signal import fftconvolve, butter, sosfilt
+a = sys.argv[1:]; out = a[0]
+def opt(k, d): return a[a.index(k) + 1] if k in a else d
+SR = 44100; BPM = float(opt("--빠르기", "76")); Q = 60 / BPM; rng = np.random.default_rng(7)
+NOTE = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
+def m(s):                                                    # "C#5" → MIDI
+    if s == "r": return 0
+    n = NOTE[s[0]]; i = 1
+    while s[i] in "#b": n += 1 if s[i] == "#" else -1; i += 1
+    return n + 12 * (int(s[i:]) + 1)
+hz = lambda n: 440 * 2 ** ((n - 69) / 12)
+# ── 악보: 마디마다 (화음, [(음, 4분음표 길이, 꾸밈)]) 꾸밈: t = 트릴, o = 아래꾸밈음(모르덴트)
+A = [("Dm", [("A4", 1.5, ""), ("Bb4", .5, ""), ("A4", 1, "")]),
+     ("Gm", [("G4", 1, ""), ("F4", .5, ""), ("E4", .5, ""), ("D4", 1, "")]),
+     ("A7", [("E4", 1, ""), ("A4", 1, ""), ("C#5", 1, "")]),
+     ("Dm", [("D5", 1.5, ""), ("C5", .5, ""), ("Bb4", 1, "")]),
+     ("Bb", [("Bb4", 1, ""), ("D5", .5, ""), ("C5", .5, ""), ("Bb4", 1, "")]),
+     ("Gm", [("G4", 1, ""), ("Bb4", 1, ""), ("D5", 1, "")]),
+     ("A7", [("C#5", 1, "t"), ("E5", 1, ""), ("A4", 1, "")]),
+     ("Dm", [("D5", 3, "")])]
+A2 = [("Dm", [("A4", 1.5, "o"), ("Bb4", .5, ""), ("A4", .5, ""), ("F5", .5, "")]),
+      ("Gm", [("G5", 1, ""), ("F5", .5, ""), ("E5", .5, ""), ("D5", 1, "")]),
+      ("A7", [("E5", .5, ""), ("C#5", .5, ""), ("A4", 1, ""), ("G5", 1, "")]),
+      ("Dm", [("F5", 1.5, "o"), ("E5", .5, ""), ("D5", 1, "")]),
+      ("Bb", [("D5", 1, ""), ("F5", .5, ""), ("Eb5", .5, ""), ("D5", 1, "")]),
+      ("Gm", [("Bb4", .5, ""), ("A4", .5, ""), ("G4", 1, ""), ("Bb4", 1, "")]),
+      ("A7", [("A4", 1, ""), ("E5", 1, "t"), ("C#5", 1, "")]),
+      ("Dm", [("D5", 2, ""), ("C5", 1, "")])]                         # 다음 B(바장조)로 이어지는 음
+B = [("F", [("C5", 1, ""), ("F5", 1, ""), ("E5", .5, ""), ("D5", .5, "")]),
+     ("C7", [("C5", 1, ""), ("E5", 1, ""), ("Bb4", 1, "")]),
+     ("F", [("A4", 1.5, ""), ("Bb4", .5, ""), ("C5", 1, "")]),
+     ("Dm", [("D5", 1, ""), ("F5", 1, ""), ("A5", 1, "")]),
+     ("Gm", [("G5", 1.5, ""), ("F5", .5, ""), ("E5", .5, ""), ("D5", .5, "")]),
+     ("C7", [("C5", 1, ""), ("E5", 1, ""), ("G5", 1, "")]),
+     ("F", [("F5", 1.5, ""), ("E5", .5, ""), ("F5", 1, "")]),
+     ("A7", [("E5", 2, "t"), ("C#5", 1, "")])]
+CODA = [("Gm", [("Bb4", 1, ""), ("G4", 1, ""), ("E5", 1, "")]), ("A7", [("C#5", 2, "t"), ("E4", 1, "")]), ("Dm", [("D4", 3, "")])]
+INTRO = [("Dm", []), ("A7", [])]
+SONG = (INTRO + A + A2 + B + A[:7] + CODA) * 1
+REP = int(opt("--반복", "1")); SONG = INTRO + (A + A2 + B + A[:7]) * REP + CODA
+QUAL = {"": (0, 4, 7), "m": (0, 3, 7), "7": (0, 4, 7, 10)}
+def chord(c):
+    r = c[:2] if len(c) > 1 and c[1] in "b#" else c[:1]; R = m(r + "2"); return R, [R + i for i in QUAL[c[len(r):]]]
+# ── 소리
+def violin(f, dur, amp, swell=0.0, trill=None, last=False):
+    n = int(SR * (dur + 0.12)); t = np.arange(n) / SR
+    vd = np.clip((t - 0.18) / 0.35, 0, 1) * 0.0055                   # 늦게 시작하는 비브라토
+    fr = f * (1 + vd * np.sin(2 * np.pi * 5.6 * t + rng.uniform(0, 6)))
+    if trill is not None:                                            # 트릴: 앞 2/3 동안 위 이웃음과 빠르게 번갈아
+        k = (np.floor(t / 0.075) % 2 == 1) & (t < dur * 0.66); fr = np.where(k, trill, fr)
+    ph = 2 * np.pi * np.cumsum(fr) / SR; s = np.zeros(n)
+    for h in range(1, int(9000 / f)):
+        s += np.sin(h * ph) / h * (1.0 if h < 6 else 0.8 ** (h - 5))
+    att = 0.06 if not last else 0.12
+    env = np.minimum(1, t / att) ** 0.7 * np.clip((dur + 0.08 - t) / 0.1, 0, 1)
+    if swell > 0: env *= 1 + swell * np.sin(np.pi * np.clip(t / dur, 0, 1))      # 긴 음은 부풀었다 잦아듦
+    bow = sosfilt(butter(2, [2500, 7000], "band", fs=SR, output="sos"), rng.standard_normal(n)) * 0.05
+    return (s + bow * (0.6 + 0.4 * np.exp(-t / 0.08))) * env * amp
+def body(x):                                                         # 바이올린 몸통 울림 (주파수 모양 곱)
+    F = np.fft.rfft(x); f = np.fft.rfftfreq(len(x), 1 / SR)
+    g = 0.25 + sum(a_ * np.exp(-((f - c) / w) ** 2) for c, w, a_ in ((280, 60, 1.0), (450, 90, 0.9), (1000, 300, 0.35), (2800, 900, 0.8), (4500, 1200, 0.3)))
+    g *= 1 / (1 + (f / 7000) ** 4); g[f < 180] *= (f[f < 180] / 180) ** 2
+    return np.fft.irfft(F * g, len(x))
+def harpsi(f, dur, amp):
+    n = int(SR * min(dur + 1.2, 3.0)); N = max(2, int(SR / f)); buf = rng.uniform(-1, 1, N); o = np.empty(n)
+    for i in range(n):                                               # 밝게 튕기는 줄 (깃털 채로 뜯음)
+        v = buf[i % N]; o[i] = v; buf[i % N] = 0.9985 * (0.85 * v + 0.15 * buf[(i + 1) % N])
+    o += 0.3 * np.roll(o, int(SR / f / 2))                           # 두 줄(8피트+) 섞인 쇳빛
+    return o * amp * np.minimum(1, np.arange(n) / 40)
+def cello(f, dur, amp):
+    n = int(SR * (dur + 0.15)); t = np.arange(n) / SR; ph = 2 * np.pi * np.cumsum(f * (1 + 0.003 * np.clip(t - 0.3, 0, 1) * np.sin(2 * np.pi * 5 * t))) / SR
+    s = sum(np.sin(h * ph) / h for h in range(1, int(4000 / f)))
+    env = np.minimum(1, t / 0.12) * np.clip((dur + 0.1 - t) / 0.15, 0, 1)
+    return sosfilt(butter(2, 2200, fs=SR, output="sos"), s) * env * amp
+# ── 늘어놓기
+BAR = 3 * Q; TOTAL = len(SONG) * BAR + 3.5
+V = np.zeros(int(SR * TOTAL)); H = np.zeros_like(V); C = np.zeros_like(V); BOWS = []
+def put(buf, t0, sig):
+    i = int(t0 * SR); j = min(len(buf), i + len(sig)); buf[i:j] += sig[: j - i]
+bowdir = 1
+for bi, (ch, notes) in enumerate(SONG):
+    t0 = bi * BAR; R, tones = chord(ch)
+    put(H, t0, harpsi(hz(R), BAR, 0.5)); put(H, t0, harpsi(hz(R + 12), BAR, 0.22))
+    for k, b in enumerate((1, 1.5, 2, 2.5)):                         # 오른손 화음 펼침 (2·3박에 8분음표로)
+        put(H, t0 + b * Q, harpsi(hz(tones[(k + 1) % len(tones)] + 24), Q, 0.16))
+    put(C, t0, cello(hz(R + 12 if R + 12 < 50 else R), BAR * 0.95, 0.35))
+    p = t0; last_bar = bi == len(SONG) - 1
+    for ni, (nm, d, orn) in enumerate(notes):
+        if nm == "r": p += d * Q; continue
+        mi = m(nm); dur = d * Q
+        tr = hz(mi + (1 if nm[0] in "EB" else 2)) if orn == "t" else None
+        sig = violin(hz(mi), dur * (0.97 if d < 1 else 0.99), 0.32 * (1.15 if bi % 8 in (3, 7) else 1.0), swell=0.25 if d >= 1.5 else 0.0, trill=tr, last=last_bar)
+        if orn == "o":                                               # 모르덴트: 음-아래음-음 빠르게
+            lo = violin(hz(mi - 2), 0.07, 0.3); sig[:len(lo)] = sig[:len(lo)] * np.linspace(0.3, 1, len(lo)) + lo * 0.6
+        put(V, p, sig); BOWS.append({"시작": round(p, 3), "길이": round(dur, 3), "방향": "내림" if bowdir > 0 else "올림", "음": nm}); bowdir *= -1; p += dur
+V = body(V)
+mix = np.stack([V * 0.95 + H * 0.55 + C * 0.6, V * 0.85 + H * 0.65 + C * 0.55], 1)   # 바이올린 조금 왼쪽, 하프시코드 조금 오른쪽
+n = int(2.4 * SR); ir = rng.standard_normal((n, 2)) * np.exp(-np.arange(n) / (0.5 * SR))[:, None]; ir[:int(0.025 * SR)] = 0   # 홀 울림
+wet = np.stack([fftconvolve(mix[:, c], ir[:, c])[: len(mix)] for c in range(2)], 1); wet *= np.abs(mix).max() / (np.abs(wet).max() + 1e-9)
+y = mix * 0.78 + wet * 0.32; y = y / np.abs(y).max() * 0.89
+fade = int(2.5 * SR); y[-fade:] *= np.linspace(1, 0, fade)[:, None]
+sf.write(out, y.astype(np.float32), SR)
+json.dump({"빠르기": BPM, "마디초": round(BAR, 4), "마디수": len(SONG), "활": BOWS}, open(out.rsplit(".", 1)[0] + "_활.json", "w", encoding="utf-8"), ensure_ascii=False, indent=0)
+print(f"끝: {out} {len(y) / SR:.1f}초, 마디 {len(SONG)}, 활 바뀜 {len(BOWS)}")
