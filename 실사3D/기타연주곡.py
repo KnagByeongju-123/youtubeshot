@@ -1,5 +1,5 @@
 """MIDI 가락을 기타 연주곡(멜로디 + 아르페지오 반주)으로 합성 — 카플러스-스트롱 줄 튕김 + 몸통 울림 + 약한 잔향 (사용자 2026-11-29 '연주곡을 줘', 「위스키다르 가는 길」)
-   사용: python 실사3D/기타연주곡.py <가락.mid> <결과.wav> [--빠르기 84] [--트랙 1] [--북 국악|다르부카|없음] [--북크기 0.8] [--분위기 보통|슬픔] [--이조 -5] [--멜로디 0.45] [--기타 보통(기본)|고급]
+   사용: python 실사3D/기타연주곡.py <가락.mid> <결과.wav> [--빠르기 84] [--트랙 1] [--북 국악|다르부카|없음] [--북크기 0.8] [--분위기 보통|슬픔] [--이조 -5] [--멜로디 0.45] [--기타 보통(기본)|고급 (줄 소리)] [--기타울림 고급(기본)|보통 (몸통 울림)]
    마디(2박)마다 가락 음과 가장 잘 맞는 화음을 골라(G단조 근처) 베이스-화음 8분음표 아르페지오로 깜"""
 import sys
 import numpy as np
@@ -25,8 +25,9 @@ def pluck(f, dur, amp=0.5, bright=0.5):
         v = buf[i % N]; out_[i] = v; buf[i % N] = decay * 0.5 * (v + buf[(i + 1) % N])
     att = np.minimum(1, np.arange(n) / (0.002 * SR)); return out_ * att
 GQ = opt("--기타", "보통") == "고급"                                     # 기본은 예전 기타(사용자 2026-12-04 '기타는 놔두고'), --기타 고급 = 실사3D/고급기타.py
+GB = opt("--기타울림", "고급") == "고급"                                  # 기타 몸통 울림은 고급 울림이 기본(사용자 2026-12-04 '고급이 있으면 그 울림을 기타 기본에') — 줄 소리는 --기타 로 고름
+import os as _os; _G = {}; exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "고급기타.py"), encoding="utf-8").read(), _G)
 if GQ:
-    import os as _os; _G = {}; exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "고급기타.py"), encoding="utf-8").read(), _G)
     _pl0 = pluck
     def pluck(f, dur, amp=0.5, bright=0.5): return _G["pluck_hq"](f, dur, amp, bright)
 mix = np.zeros(int(SR * TOTAL) + SR)
@@ -98,7 +99,7 @@ elif BUK == "다르부카":
             for j in range(4): put((b0 + 1.0 + j * 0.25) * BEAT, tek(DV * (0.5 + 0.15 * j)))
 # 몸통 울림(짧은 되울림 몇 개) + 약한 잔향
 body = np.zeros(int(0.03 * SR)); body[0] = 1; body[int(0.007 * SR)] = 0.25; body[int(0.013 * SR)] = 0.12
-mix = _G["guitar_body"](mix) if GQ else np.convolve(mix, body)[:len(mix)]
+mix = _G["guitar_body"](mix) if GB else np.convolve(mix, body)[:len(mix)]
 rev = np.zeros_like(mix)
 TAPS = ((0.031, 0.25), (0.047, 0.2), (0.071, 0.15), (0.113, 0.1), (0.173, 0.07))
 if SAD: TAPS = TAPS + ((0.23, 0.12), (0.31, 0.1), (0.41, 0.08), (0.53, 0.06), (0.67, 0.045), (0.83, 0.03))   # 길고 깊은 울림

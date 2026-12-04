@@ -4,7 +4,7 @@
      긴 음은 부풀었다 잦아듦(메사 디 보체), 마침 앞 음엔 떤꾸밈음(트릴), 둘째 A 는 꾸밈을 더함
    · 하프시코드: 밝은 줄 튕김(카플러스-스트롱) 왼손 베이스 + 오른손 화음 펼침, 첼로: 마디 첫 박 베이스를 길게
    · 활 방향 바뀜 시각을 <결과>_활.json 에 적음(연주 움직임에 씀: 음마다 활이 내려가고·올라감)
-   사용: .supertonic_venv/bin/python 실사3D/바로크샹송.py <결과.wav> [--곡 바로크|고엽풍] [--빠르기 76(고엽풍 64)] [--반복 1] [--길이 1분 (고엽풍)] [--바이올린 고급(기본)|보통] [--기타 보통(기본)|고급]
+   사용: .supertonic_venv/bin/python 실사3D/바로크샹송.py <결과.wav> [--곡 바로크|고엽풍] [--빠르기 76(고엽풍 64)] [--반복 1] [--길이 1분 (고엽풍)] [--바이올린 고급(기본)|보통] [--기타 보통(기본)|고급 (줄 소리)] [--기타울림 고급(기본)|보통 (몸통 울림)]
    고엽풍: 쓸쓸한 가을 샹송(사사조 4/4, 새로 지은 가락, 나일론 기타 반주, 바이올린 포르타멘토)"""
 import sys, json
 import numpy as np, soundfile as sf
@@ -142,8 +142,8 @@ def harpsi(f, dur, amp):
     o += 0.3 * np.roll(o, int(SR / f / 2))                           # 두 줄(8피트+) 섞인 쇳빛
     return o * amp * np.minimum(1, np.arange(n) / 40)
 GQ = opt("--기타", "보통") == "고급"                                     # 기본은 예전 기타(사용자 2026-12-04 '기타는 놔두고'), --기타 고급 = 실사3D/고급기타.py
-if GQ:
-    import os as _os; _G = {}; exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "고급기타.py"), encoding="utf-8").read(), _G)
+GB = opt("--기타울림", "고급") == "고급"                                  # 기타 몸통 울림은 고급 울림이 기본(사용자 2026-12-04 '고급이 있으면 그 울림을 기타 기본에') — 줄 소리는 --기타 로 고름
+import os as _os; _G = {}; exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "고급기타.py"), encoding="utf-8").read(), _G)
 def guitar(f, dur, amp, bright=0.35):                                 # 나일론 기타 (부드러운 줄 튕김)
     if GQ: return _G["pluck_hq"](f, dur, amp, bright * 0.8)
     n = int(SR * min(dur + 1.0, 3.0)); N = max(2, int(SR / f)); buf = rng.uniform(-1, 1, N)
@@ -185,7 +185,7 @@ for bi, (ch, notes) in enumerate(SONG):
             lo = violin(hz(mi - 2), 0.07, 0.3); sig[:len(lo)] = sig[:len(lo)] * np.linspace(0.3, 1, len(lo)) + lo * 0.6
         put(V, p, sig); put(V, p, sympathetic(mi, dur)); BOWS.append({"시작": round(p, 3), "길이": round(dur, 3), "방향": "내림" if bowdir > 0 else "올림", "음": nm}); bowdir *= -1; p += dur
 V = body(V)
-if STYLE == "고엽풍" and GQ: H = _G["guitar_body"](H)
+if STYLE == "고엽풍" and GB: H = _G["guitar_body"](H)
 mix = np.stack([V * 0.95 + H * 0.55 + C * 0.6, V * 0.85 + H * 0.65 + C * 0.55], 1)   # 바이올린 조금 왼쪽, 하프시코드 조금 오른쪽
 n = int(3.0 * SR); ir = rng.standard_normal((n, 2)) * np.exp(-np.arange(n) / (0.62 * SR))[:, None]; ir[:int(0.03 * SR)] = 0   # 홀 울림 (조금 길게)
 for d_, g_ in ((0.031, 0.5), (0.047, 0.4), (0.063, 0.3)): ir[int(d_ * SR)] += g_ * 40                                         # 이른 되울림
