@@ -7,7 +7,7 @@
      빛이 화면 가운데 가까울수록 노출을 올려 화면이 환해졌다가(--번짐) 카메라가 돌면서 빛이 화면 밖으로 나감. 빛 번짐(글레어)은 합성 단계
    · 사진 무대는 정면 근처에서만 자연스러움(옆으로 많이 돌면 사진 판 끝이 보임) → 돌기는 ±40° 안쪽, 얕은 초점으로 뒤를 흐림
    사용: .bpy_venv/bin/python -I 실사3D/바이올린_오르빗샷.py -- <자세.blend> <사진> <폴더> [--초 5] [--시험 0,0.3,0.5,0.7,1] [--시작장 0 --끝장 119]
-         [--크기 640x360 (기본, 사용자 2026-12-04 작은 크기)] [--샘플 16] [--돌기 0,50 (얼굴 정면 기준)] [--얼굴방위 -25 (인물을 돌려 세움)] [--빛때 0.55] [--번짐 0.9] [--서는거리 4.6] [--역광 1 (기본 끔)] [--움직임 0 (연주 움직임 끔)] [--활 <곡_활.json>] [--곡시작 초] [--고정 0.7 (카메라를 그 자리에 두고 시간만 흐름 — 움직임 샘플용)] [--조리개 1.4,1.8 (시작,끝 — 작을수록 배경 흐림, 사진 무대 늘어짐도 가림)] [--화이트밸런스 0.6 (기본)]
+         [--크기 640x360 (기본, 사용자 2026-12-04 작은 크기)] [--샘플 16] [--돌기 0,50 (얼굴 정면 기준)] [--얼굴방위 -25 (인물을 돌려 세움)] [--빛때 0.55] [--번짐 0.9] [--서는거리 4.6] [--역광 1 (기본 끔)] [--둥근무대 1 (360° 둘레 배경, 오르빗 기본 200°) --둘레반지름 6 --둘레장수 6 --둘레아래자름 0.35] [--움직임 0 (연주 움직임 끔)] [--활 <곡_활.json>] [--곡시작 초] [--고정 0.7 (카메라를 그 자리에 두고 시간만 흐름 — 움직임 샘플용)] [--조리개 1.4,1.8 (시작,끝 — 작을수록 배경 흐림, 사진 무대 늘어짐도 가림)] [--화이트밸런스 0.6 (기본)]
          [--물결 1 --물결세기 0.004 --물결빠르기 0.35 --물수평선 0.45 --물보기 1 (물 자리 그림 저장)]"""
 import bpy, sys, os, math
 from mathutils import Vector as V
@@ -21,8 +21,46 @@ sc.cycles.max_bounces = 6
 W_, H_ = (int(x) for x in opt("--크기", "640x360").split("x")); sc.render.resolution_x, sc.render.resolution_y = W_, H_
 sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"; EXP0 = float(opt("--노출", "-0.2"))
 wd = bpy.data.worlds.new("w"); sc.world = wd; wd.use_nodes = True
-_sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "사진무대.py"); PHOTO = {"__file__": _sp}; exec(open(_sp, encoding="utf-8").read(), PHOTO)
-PHOTO["build"](sc, opt); C_ = PHOTO["CAM"]
+RING = opt("--둥근무대", "0") != "0"
+if RING:
+    # 둥근 무대 (사용자 2026-12-04 '180도 이상 오르빗, 배경도 둥근 모양으로 주인공 주변을 둘러싸야'): 사진을 반지름 --둘레반지름 m 원통 안쪽에
+    #   좌우 뒤집어 가며(거울 이음) --둘레장수 번 둘러 붙임 → 이음매 없이 360° 홀. 사진 아래쪽(사람들)은 --둘레아래자름 만큼 잘라 내고
+    #   그 아래는 광택 나무 바닥 원판. 얕은 초점으로 흐리면 되풀이가 잘 안 보임
+    import numpy as np
+    RR = float(opt("--둘레반지름", "6.0")); NT = int(opt("--둘레장수", "6")) // 2 * 2; CUT = float(opt("--둘레아래자름", "0.35"))
+    img = bpy.data.images.load(photo); iw, ih = img.size; Z0, Z1 = float(opt("--둘레아래", "0.6")), 0.0
+    arc = 2 * math.pi * RR / NT; Z1 = Z0 + arc * ih * (1 - CUT) / iw * float(opt("--둘레높이배", "1.15"))
+    SEG = 40 * NT; vs, fs, uvs = [], [], []
+    for i in range(SEG + 1):
+        ang = 2 * math.pi * i / SEG; u = (i / SEG) * NT; u = u % 2; u = u if u <= 1 else 2 - u    # 거울 이음
+        for z, v in ((Z0, CUT), (Z1, 1.0)): vs.append((RR * math.sin(ang), -RR * math.cos(ang), z)); uvs.append((u, v))
+    for i in range(SEG): fs.append((2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1))
+    me = bpy.data.meshes.new("둘레"); me.from_pydata(vs, [], fs); ul = me.uv_layers.new(name="UV")
+    for p_ in me.polygons:
+        for li in p_.loop_indices: ul.data[li].uv = uvs[me.loops[li].vertex_index]
+    ob = bpy.data.objects.new("사진둘레", me); sc.collection.objects.link(ob); ob.visible_shadow = False
+    m_ = bpy.data.materials.new("사진둘레"); m_.use_nodes = True; nt = m_.node_tree; nt.nodes.clear()
+    tx = nt.nodes.new("ShaderNodeTexImage"); tx.image = img; tx.extension = "EXTEND"
+    em = nt.nodes.new("ShaderNodeEmission"); em.inputs["Strength"].default_value = float(opt("--사진밝기", "1.0"))
+    nt.links.new(tx.outputs["Color"], em.inputs["Color"]); nt.links.new(em.outputs[0], nt.nodes.new("ShaderNodeOutputMaterial").inputs["Surface"]); me.materials.append(m_)
+    # 둘레 아래 띠(바닥~사진 아랫단): 사진 아랫줄 색을 늘림
+    me2 = bpy.data.meshes.new("둘레아래"); vs2, fs2, uv2 = [], [], []
+    for i in range(SEG + 1):
+        ang = 2 * math.pi * i / SEG; u = (i / SEG) * NT % 2; u = u if u <= 1 else 2 - u
+        for z in (0.0, Z0): vs2.append((RR * math.sin(ang), -RR * math.cos(ang), z)); uv2.append((u, CUT))
+    for i in range(SEG): fs2.append((2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1))
+    me2.from_pydata(vs2, [], fs2); ul2 = me2.uv_layers.new(name="UV")
+    for p_ in me2.polygons:
+        for li in p_.loop_indices: ul2.data[li].uv = uv2[me2.loops[li].vertex_index]
+    me2.materials.append(m_); ob2 = bpy.data.objects.new("사진둘레아래", me2); sc.collection.objects.link(ob2); ob2.visible_shadow = False
+    # 바닥: 광택 나무 원판
+    bpy.ops.mesh.primitive_circle_add(vertices=96, radius=RR + 0.05, fill_type="NGON", location=(0, 0, 0)); fl_ = bpy.context.object; fl_.name = "바닥"
+    mf = bpy.data.materials.new("광택바닥"); mf.use_nodes = True; bf = mf.node_tree.nodes["Principled BSDF"]
+    bf.inputs["Base Color"].default_value = (0.10, 0.055, 0.03, 1); bf.inputs["Roughness"].default_value = 0.22; fl_.data.materials.append(mf)
+    print(f"둥근 무대: 반지름 {RR}m, 사진 {NT}번 둘러 붙임, 높이 {Z0:.2f}~{Z1:.2f}m")
+else:
+    _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "사진무대.py"); PHOTO = {"__file__": _sp}; exec(open(_sp, encoding="utf-8").read(), PHOTO)
+    PHOTO["build"](sc, opt); C_ = PHOTO["CAM"]
 # ── 배경 화이트밸런스 (사용자 2026-12-04 '배경은 화이트밸런스를 조절해도 됨'): 사진 판 색의 평균을 회색 쪽으로 --화이트밸런스 만큼 당김
 #    (오페라홀 사진은 주황빛이 강함 → 0.6 정도면 금빛은 남고 누런 기가 빠짐). 0 = 그대로, 1 = 완전 회색 평균
 WB = float(opt("--화이트밸런스", "0.6"))                                  # 기본 0.6 (사용자 2026-12-04)
@@ -124,7 +162,7 @@ print("눈", EYE[:], "얼굴방향", face[:], "바이올린", VC[:])
 cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.collection.objects.link(cam); sc.camera = cam
 cam.data.lens = float(opt("--렌즈", "50")); cam.data.clip_start = 0.01; cam.data.dof.use_dof = True; cam.data.sensor_width = 36
 az0 = math.atan2(face.x, -face.y)                                        # 얼굴 방향의 방위각 (0 = 사진 카메라 쪽 -y)
-A0, A1 = (math.radians(float(x)) for x in opt("--돌기", "0,35").split(","))      # 얼굴 정면 기준 각도
+A0, A1 = (math.radians(float(x)) for x in opt("--돌기", "0,200" if RING else "0,35").split(","))   # 둥근 무대면 기본 200°      # 얼굴 정면 기준 각도
 D0, D1 = float(opt("--시작거리", "0.09")), float(opt("--끝거리", "1.7"))   # 끝은 상반신까지(사용자 결정 2026-12-04 '트래킹·줌 샷은 상반신까지만, 기본대로')
 def ease(x): return x * x * (3 - 2 * x)
 def camat(t):
