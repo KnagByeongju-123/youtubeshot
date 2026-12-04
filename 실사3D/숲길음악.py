@@ -20,7 +20,9 @@
     I 빗방울 세레나데 (사용자 2026-12-04 비 오는 골목 카페 '다른 연주곡을 다른 배경에서'): 72 BPM, Am Dm G7 C | E7 Am (6마디 = 20초) —
       비 오는 밤 창가처럼 차분한 A 단조, 낮은 쪽에서 천천히 오르내리는 아르페지오 + 빗방울처럼 내려앉는 기타 가락, 순수 기타만
     J 빗속의 샹송 (사용자 2026-12-04 '연주곡 샹송도' → '틱틱 소리 삭제', '연주는 1분'): 108 BPM 3/4 왈츠, 36마디 = 1분 — A(D 단조 12마디) · B(F 장조 12마디) · A'(가락 한 옥타브 위 장식 + 끝맺음)
-      파리 골목 카페의 샹송 느낌: 1박 낮은 뿌리음 + 2·3박 부드러운 분산 화음(짧게 긁는 '짝짝'은 틱틱 들려 뺌) 위에 D 단조 가락(C# 이끎음), 순수 기타만
+      파리 골목 카페의 샹송 느낌: 1박 낮은 뿌리음 + 2·3박 (A 구간) 부드러운 스타카토 두 줄 / (B 구간) 분산 화음 위에 D 단조 가락(C# 이끎음), 어쿠스틱(쇠줄) 기타만
+    K 장미 로망스 (사용자 2026-12-04 '백만 송이 장미 곡처럼 유사한 리듬으로'): 112 BPM 4/4, A 단조, 28마디 = 1분 — 남의 가락은 쓰지 않고 '리듬 느낌'만:
+      쿵(1박 뿌리음)·짝(2박 스타카토)·쿵(3박 5도)·짝(4박) 로망스 반주 + 후렴은 '짧게-짧게-길게' 동기를 한 음씩 올리며 되풀이(새로 지은 가락), 어쿠스틱 기타만
 사용: python 실사3D/숲길음악.py <결과.wav> [<코드표.json>] [--곡 A] [--박자 75] [--길이 32] [--음색 어쿠스틱|나일론 (I·J 기본 어쿠스틱)]
 """
 import sys, wave, json
@@ -29,9 +31,9 @@ import numpy as np
 a = sys.argv[1:]; out = a[0]; codef = a[1] if len(a) > 1 and not a[1].startswith("--") else None
 def opt(k, d): return float(a[a.index(k) + 1]) if k in a else d
 SONG = a[a.index("--곡") + 1] if "--곡" in a else "A"
-BPM = opt("--박자", {"A": 75, "B": 88, "C": 66, "D": 60, "E": 63, "F": 58, "G": 56, "H": 120, "I": 72, "J": 108}[SONG]); BEATS = 3 if SONG in ("C", "F", "J") else 4
-SR = 44100; BT = 60.0 / BPM; BAR = BEATS * BT; NBAR = {"A": 10, "B": 12, "C": 12, "D": 9, "E": 9, "F": 10, "G": 9, "H": 5, "I": 6, "J": 36}[SONG]
-GONLY = SONG in ("D", "E", "F", "G", "H", "I", "J"); DUR = opt("--길이", NBAR * BAR)   # 기타만인 곡(D~G): 풍경·오르골·벌레 없음, 울림 길게
+BPM = opt("--박자", {"A": 75, "B": 88, "C": 66, "D": 60, "E": 63, "F": 58, "G": 56, "H": 120, "I": 72, "J": 108, "K": 112}[SONG]); BEATS = 3 if SONG in ("C", "F", "J") else 4
+SR = 44100; BT = 60.0 / BPM; BAR = BEATS * BT; NBAR = {"A": 10, "B": 12, "C": 12, "D": 9, "E": 9, "F": 10, "G": 9, "H": 5, "I": 6, "J": 36, "K": 28}[SONG]
+GONLY = SONG in ("D", "E", "F", "G", "H", "I", "J", "K"); DUR = opt("--길이", NBAR * BAR)   # 기타만인 곡(D~G): 풍경·오르골·벌레 없음, 울림 길게
 N = int(SR * DUR); rng = np.random.default_rng(21)
 L = np.zeros(N); R = np.zeros(N)
 
@@ -48,7 +50,7 @@ def lp(x, fc):
 def hp(x, fc): return x - lp(x, fc)
 def mtof(m): return 440.0 * 2 ** ((m - 69) / 12)
 
-TONE = a[a.index("--음색") + 1] if "--음색" in a else ("어쿠스틱" if SONG in ("I", "J") else "나일론")   # 사용자 2026-12-04 '어쿠스틱 기타음이 나을 듯' → I·J 는 쇠줄 어쿠스틱
+TONE = a[a.index("--음색") + 1] if "--음색" in a else ("어쿠스틱" if SONG in ("I", "J", "K") else "나일론")   # 사용자 2026-12-04 '어쿠스틱 기타음이 나을 듯' → I·J 는 쇠줄 어쿠스틱
 def _ks(f, n, exc, damp):                                    # 카플러스-스트롱 줄 (P-1 칸씩 한꺼번에 계산 — 한 칸씩 돌면 1분 곡이 느림)
     P = max(2, int(round(SR / f))); y = np.zeros(n); y[:min(P, n)] = exc[:min(P, n)]; s_ = P
     while s_ < n:
@@ -57,11 +59,11 @@ def _ks(f, n, exc, damp):                                    # 카플러스-스�
 def pluck(f, dur, vel=0.5, bright=0.4):                      # 기타 줄: 나일론(부드럽고 짧게) / 어쿠스틱(쇠줄: 밝은 피크 소리, 길게 울림, 나무 몸통 울림)
     n = int(dur * SR); P = max(2, int(round(SR / f))); t = np.arange(n) / SR
     if TONE == "어쿠스틱":
-        exc = lp(rng.uniform(-1, 1, P), 3500 + 4500 * bright)
-        y = _ks(f, n, exc, 0.4994 + 0.0003 * bright) + 0.5 * _ks(f * 1.0012, n, lp(rng.uniform(-1, 1, P), 3000 + 4000 * bright), 0.4993)   # 쇠줄 두 겹 살짝 어긋나 반짝임
-        pick = lp(hp(rng.uniform(-1, 1, n), 1500), 5000) * np.exp(-t * 300) * 0.05    # 피크가 줄에 닿는 소리 — 아주 작게 (크면 틱틱 들림, 사용자 2026-12-04)
-        body = 0.85 * y + 0.35 * hp(y, 1800) * np.exp(-t * 2.5) + 0.3 * lp(y, 220) + pick   # 높은 쇳소리는 천천히 사라지고, 낮은 나무 몸통 울림
-        return body * np.minimum(1, t / 0.0015) * np.clip((dur - t) / 0.15, 0, 1) * vel * 0.8
+        #   틱틱 소리 없앰(사용자 2026-12-04 두 번): 피크 잡음 빼고, 처음 튕기는 잡음을 부드럽게(낮은 소리만), 시작 4ms 동안 살며시 커지게
+        exc = lp(lp(rng.uniform(-1, 1, P), 2000 + 2500 * bright), 3000)
+        y = _ks(f, n, exc, 0.4994 + 0.0003 * bright) + 0.5 * _ks(f * 1.0012, n, lp(lp(rng.uniform(-1, 1, P), 1800 + 2200 * bright), 3000), 0.4993)   # 쇠줄 두 겹 살짝 어긋나 반짝임
+        body = 0.9 * y + 0.2 * hp(y, 1800) * np.minimum(1, t / 0.03) * np.exp(-t * 2.5) + 0.3 * lp(y, 220)   # 높은 쇳소리는 천천히 사라지고(처음 30ms 는 눌러 둠), 낮은 나무 몸통 울림
+        return lp(body, 7000) * np.minimum(1, t / 0.004) * np.clip((dur - t) / 0.15, 0, 1) * vel * 0.8
     y = _ks(f, n, lp(rng.uniform(-1, 1, P), 1000 + 3000 * bright), 0.4986 + 0.001 * bright)
     body = lp(y, 2200) + 0.12 * hp(y, 2200) * np.exp(-t * 9)
     return body * np.clip((dur - t) / 0.15, 0, 1) * vel
@@ -89,7 +91,8 @@ PROG = {"A": ["Am", "F", "C", "G7", "Am", "F", "E7", "E7", "Am", "Am"],
         "I": ["Am", "Dm", "G7", "C", "E7", "Am"],
         "J": ["Dm", "Gm", "A7", "Dm", "Dm", "Gm", "C7", "F", "Gm", "Dm", "A7", "Dm",
               "F", "C7", "F", "Dm", "Gm", "C7", "F", "A7", "Dm", "Gm", "A7", "Dm",
-              "Dm", "Gm", "A7", "Dm", "Dm", "Gm", "C7", "F", "Gm", "Dm", "A7", "Dm"]}[SONG]
+              "Dm", "Gm", "A7", "Dm", "Dm", "Gm", "C7", "F", "Gm", "Dm", "A7", "Dm"],
+        "K": ["Am", "E7"] + ["Am", "Dm", "G7", "C", "F", "Dm", "E7", "Am"] * 3 + ["E7", "Am"]}[SONG]
 VOICE = {  # (뿌리음, 아르페지오 음들) 기타 보이싱
     "Am": (45, [52, 57, 60, 64, 69]), "F": (41, [48, 53, 57, 60, 65]), "C": (48, [52, 55, 60, 64, 67]),
     "G7": (43, [50, 55, 59, 62, 65]), "E7": (40, [52, 56, 59, 62, 64]), "Dm": (50, [53, 57, 62, 65, 69]),
@@ -108,8 +111,25 @@ for bar in range(nbar):
     if last:                                                    # 마지막 마디: 천천히 한 번 쓸어내리고 울림
         for k, m in enumerate([root] + notes): add(pluck(mtof(m), 4.5, 0.32, 0.3), t0 + 0.07 * k, 0.9, pan=-0.3 + 0.6 * k / 5)
         continue
+    if SONG == "K":                                               # 로망스 반주: 1박 뿌리음·3박 5도(쿵), 2·4박 부드러운 스타카토 두 줄(짝), 후렴(10~25마디)은 8분 분산 화음을 살짝 얹음
+        add(pluck(mtof(root), 1.8, 0.42, 0.2), t0 + rng.uniform(-0.006, 0.006), 0.85, pan=-0.15)
+        add(pluck(mtof(root + 7 if root + 7 <= 52 else root - 5), 1.8, 0.36, 0.2), t0 + 2 * BT + rng.uniform(-0.006, 0.006), 0.85, pan=-0.1)
+        for b_ in (1, 3):
+            for k, m in enumerate(notes[2:4]):
+                st_ = lp(pluck(mtof(m), 0.28, 0.2, 0.15), 2600); st_ *= np.clip((len(st_) / SR - np.arange(len(st_)) / SR) / 0.07, 0, 1)
+                add(st_, t0 + b_ * BT + 0.016 * k + rng.uniform(-0.005, 0.005), 0.8, pan=-0.1 + 0.2 * k)
+        if 10 <= bar < 26:
+            for k, idx in enumerate([1, 3, 2, 4, 1, 3, 2, 4]):
+                if k % 2 == 1: add(pluck(mtof(notes[idx]), 1.2, 0.12, 0.25), t0 + k * BT / 2 + rng.uniform(-0.008, 0.008), 0.7, pan=-0.3 + 0.15 * idx)
+        continue
     if SONG == "J":                                               # 샹송 왈츠: 1박 낮은 뿌리음, 2·3박은 부드러운 분산 화음 (짧게 끊어 긁은 소리는 '틱틱' 들려 뺌, 사용자 2026-12-04)
         add(pluck(mtof(root), 2.4, 0.42, 0.2), t0 + rng.uniform(-0.008, 0.008), 0.85, pan=-0.15)
+        if bar < 12 or bar >= 24:                                 # A·A' 구간: 2·3박 스타카토(사용자 '스타카토 같은 것도') — 두 줄을 살짝 굴려 짧게 끊되, 끝을 70ms 로 부드럽게 줄여 틱 소리 없이
+            for b_ in (1, 2):
+                for k, m in enumerate(notes[2:4]):
+                    st_ = lp(pluck(mtof(m), 0.3, 0.2 + 0.03 * (b_ == 1), 0.15), 2600); st_ *= np.clip((len(st_) / SR - np.arange(len(st_)) / SR) / 0.07, 0, 1)
+                    add(st_, t0 + b_ * BT + 0.018 * k + rng.uniform(-0.005, 0.005), 0.8, pan=-0.1 + 0.2 * k)
+            continue
         for k, idx in enumerate([1, 2, 3, 4, 3]):
             add(pluck(mtof(notes[idx]), 2.0, 0.2 + 0.03 * (k in (1, 3)), 0.25), t0 + BT * (1 + 0.5 * k) * (1 if k < 4 else 0.94) + rng.uniform(-0.008, 0.008), 0.8, pan=-0.3 + 0.15 * idx)
         continue
@@ -158,13 +178,22 @@ MEL_JB = [[(0, 72, 1), (1, 77, 1), (2, 81, 1)], [(0, 79, 2), (2, 76, 1)], [(0, 7
           [(0, 70, 1), (1, 74, 1), (2, 79, 1)], [(0, 76, 1), (1, 79, 1), (2, 82, 1)], [(0, 81, 2), (2, 77, 1)], [(0, 76, 1), (1, 73, 1), (2, 76, 1)],
           [(0, 77, 1.5), (1.5, 76, 0.5), (2, 74, 1)], [(0, 79, 1), (1, 77, 1), (2, 74, 1)], [(0, 73, 1.5), (1.5, 76, 0.5), (2, 79, 1)], [(0, 77, 2), (2, 76, 1)]]
 MEL_J = MEL_J + [[(0, 74, 3)]] + MEL_JB + [[(b, m + (12 if m < 76 else 0), d) for b, m, d in bar_] for bar_ in MEL_J]   # A + 쉼 마디 + B + A'(낮은 음은 옥타브 위로)
+_KV = [[(0, 69, .5), (.5, 72, .5), (1, 76, 1), (2, 76, .5), (2.5, 74, .5), (3, 72, 1)], [(0, 74, .5), (.5, 77, .5), (1, 81, 1), (2, 79, .5), (2.5, 77, .5), (3, 76, 1)],
+       [(0, 74, .5), (.5, 71, .5), (1, 74, 1), (2, 79, 1), (3, 77, 1)], [(0, 76, 2), (2, 72, 1), (3, 74, 1)],
+       [(0, 72, .5), (.5, 74, .5), (1, 77, 1), (2, 77, .5), (2.5, 76, .5), (3, 74, 1)], [(0, 74, .5), (.5, 72, .5), (1, 71, 1), (2, 74, 1), (3, 77, 1)],
+       [(0, 76, 1.5), (1.5, 74, .5), (2, 71, 1), (3, 68, 1)], [(0, 69, 3)]]                                   # 절: 8분음표로 흐르는 가락
+_KC = [[(0, 72, .5), (.5, 74, .5), (1, 76, 1), (2, 74, .5), (2.5, 76, .5), (3, 77, 1)], [(0, 74, .5), (.5, 76, .5), (1, 77, 1), (2, 76, .5), (2.5, 77, .5), (3, 79, 1)],
+       [(0, 76, .5), (.5, 77, .5), (1, 79, 1), (2, 77, .5), (2.5, 79, .5), (3, 81, 1)], [(0, 84, 2), (2, 83, 1), (3, 81, 1)],
+       [(0, 81, .5), (.5, 79, .5), (1, 77, 1), (2, 79, .5), (2.5, 77, .5), (3, 76, 1)], [(0, 77, .5), (.5, 76, .5), (1, 74, 1), (2, 76, .5), (2.5, 74, .5), (3, 72, 1)],
+       [(0, 71, 1), (1, 74, 1), (2, 76, 1), (3, 80, 1)], [(0, 81, 3)]]                                         # 후렴: 짧게-짧게-길게 동기를 한 음씩 올리며 (새로 지은 가락)
+MEL_K = _KV + _KC + _KC[:-1] + [[(0, 81, 2), (2, 83, 1), (3, 84, 1)]] + [[(0, 83, 2), (2, 80, 2)]]   # 절 · 후렴 · 후렴(끝을 높여) · 끝맺기 전 E7
 def gslide(f, dur, vel=0.4):                                          # 반음 아래에서 미끄러져 오르는 가락 (손가락 슬라이드)
     s_ = pluck(f, min(dur + 2.5, 6.0), vel, 0.55); n = len(s_); t = np.arange(n) / SR
     ratio = 2 ** ((-1 + np.clip(t / 0.09, 0, 1)) / 12)                # 0.09초 동안 반음 위로
     src = np.cumsum(ratio); src = np.clip(src, 0, n - 1); return np.interp(src, np.arange(n), s_)
 MEL, INST, MG = {"A": (MEL_A, celesta, 0.22), "B": (MEL_B, flute, 0.2), "C": (MEL_C, harp, 0.28), "D": (MEL_D, gmel, 0.42),
-                 "E": (MEL_E, gmel, 0.2), "F": (MEL_F, gmel, 0.4), "G": (MEL_G, gslide, 0.42), "H": (MEL_H, gmel, 0.38), "I": (MEL_I, gmel, 0.4), "J": (MEL_J, gmel, 0.36)}[SONG]
-MEL0 = {"D": 1, "E": 0, "F": 0, "G": 0, "H": 0, "I": 0, "J": 0}.get(SONG, 2)                 # 명상곡은 2마디부터, 애절한 곡은 처음부터 가락
+                 "E": (MEL_E, gmel, 0.2), "F": (MEL_F, gmel, 0.4), "G": (MEL_G, gslide, 0.42), "H": (MEL_H, gmel, 0.38), "I": (MEL_I, gmel, 0.4), "J": (MEL_J, gmel, 0.36), "K": (MEL_K, gmel, 0.38)}[SONG]
+MEL0 = {"D": 1, "E": 0, "F": 0, "G": 0, "H": 0, "I": 0, "J": 0, "K": 2}.get(SONG, 2)                 # 명상곡은 2마디부터, 애절한 곡은 처음부터 가락
 for i, bar in enumerate(range(MEL0, min(nbar - 1, MEL0 + len(MEL)))):
     for b, m, d in MEL[i]:
         if SONG == "E":                                               # 트레몰로: 가락 음을 0.11초마다 거듭 튕김 (세기는 살짝씩 다르게, 음 끝으로 갈수록 여리게)
@@ -173,8 +202,8 @@ for i, bar in enumerate(range(MEL0, min(nbar - 1, MEL0 + len(MEL)))):
                 add(pluck(mtof(m), 0.7, MG * (0.85 + 0.25 * rng.random()) * (1 - 0.35 * r / nrep), 0.55), bar * BAR + b * BT + r * 0.11 + rng.uniform(-0.006, 0.006), 0.75, pan=0.2)
         else:
             add(INST(mtof(m), d * BT + (1.5 if INST is not flute else 0.05), MG), bar * BAR + b * BT + 0.01, 0.75, pan=0.25)
-if SONG in ("H", "I", "J"):                                           # 끝 마디: 가락 마지막 음을 길게 (H 도, I 라, J 레)
-    add(gmel(mtof({"H": 84, "I": 81, "J": 74}[SONG]), 3.0, 0.4), (nbar - 1) * BAR + 0.15, 0.75, pan=0.25)
+if SONG in ("H", "I", "J", "K"):                                           # 끝 마디: 가락 마지막 음을 길게 (H 도, I 라, J 레)
+    add(gmel(mtof({"H": 84, "I": 81, "J": 74, "K": 81}[SONG]), 3.0, 0.4), (nbar - 1) * BAR + 0.15, 0.75, pan=0.25)
 def harmonic(f, dur=4.0, vel=0.12):                               # 기타 하모닉스: 거의 순음, 길게 맑게
     n = int(dur * SR); t = np.arange(n) / SR
     return (np.sin(2 * np.pi * f * t) + 0.08 * np.sin(4 * np.pi * f * t)) * np.exp(-t * 0.9) * np.minimum(1, t / 0.004) * vel

@@ -2035,9 +2035,60 @@ if VIDEO:                                                          # 장마다 �
                 print("  카메라", tuple(round(v, 3) for v in lc_), "보는곳", tuple(round(v, 3) for v in tg_), "렌즈", round(ln_, 1), "눈", tuple(round(v, 3) for v in W("eye.L")),
                       "몸", [tuple(round(v, 2) for v in (o.matrix_world @ V(o.bound_box[0]))) + tuple(round(v, 2) for v in (o.matrix_world @ V(o.bound_box[6]))) for o in hm_][:2])
                 from bpy_extras.object_utils import world_to_camera_view as _w2c
+                dg_ = bpy.context.evaluated_depsgraph_get(); d_ = (W("eye.L") - cam.matrix_world.translation); hit_ = sc.ray_cast(dg_, cam.matrix_world.translation, d_.normalized(), distance=d_.length)
+                print("  눈까지 가리는 것", hit_[0] and (hit_[4].name, round((hit_[1] - cam.matrix_world.translation).length, 2)), "눈 거리", round(d_.length, 2))
                 print("  눈 화면 자리", tuple(round(v, 3) for v in _w2c(sc, cam, W("eye.L"))), "카메라 실제", tuple(round(v, 3) for v in cam.matrix_world.translation), cam.data.lens, cam.data.sensor_width, cam.data.sensor_fit)
             cam.data.dof.focus_distance = (tg_ - lc_).length if ka_[1] != "넓게" or kb_[1] != "넓게" else cam.data.dof.focus_distance   # 초점 = 보는 곳(눈망울·손)
             cam.data.clip_start = 0.05
+        if opt("--구도", "") == "다이나믹" and PHOTO is not None:          # 사진 무대 + 다이나믹 컷 (사용자 2026-12-04 '영상 촬영 기법은 다이나믹하게', 눈망울까지 근접)
+            #   곡 마디에 맞춰 컷(바로 바뀜) — 컷마다 스냅 줌(순간 당김)·풀아웃 리빌·더치 앵글(기울임)·핸드헬드 흔들림·좌우 흘림·낮은 앵글·휩 팬(빠르게 쓸어 넘김)
+            #   카메라는 사진 자리에서 옆·위아래로 30cm 안만 (앞으로 나가면 사진 판이 인물을 가림), 가까운 장면은 긴 렌즈 + 얕은 흐림
+            C_ = PHOTO["CAM"]; L0 = C_["lens"]; BAR_ = (CODE["박초"] * (3 if "3/4" in str(CODE.get("박자", "")) or len(CODE["코드"]) > 30 else 4)) if CODE else 60.0 / 36
+            if CODE and len(CODE["코드"]) > 1: BAR_ = CODE["코드"][1]["시작초"] - CODE["코드"][0]["시작초"]   # 코드표의 한 마디 길이
+            #   (시작 마디, 끝 마디, [시작: 보는 곳, 화면 세로 m, 옆 m, 높이 m, 기울기°, 조리개], [끝: …], 움직임 방식)
+            #   가장 가까이 = 상반신(머리~허리, 화면 세로 0.95m) — 사용자 2026-12-04 '최대 트래킹은 상반신으로 기존처럼' (눈망울·손 근접은 뺌)
+            SH_ = [(0, 4, ("넓게", None, 0.0, 0.0, 0, 4.0), ("넓게", "z1.35", 0.25, 0.0, 0, 4.0), "느리게"),
+                   (4, 6, ("상체", 2.4, -0.2, 0.0, 4, 3.5), ("상체", 1.0, -0.25, 0.0, 4, 3.5), "스냅"),
+                   (6, 8, ("상체", 1.15, -0.25, 0.0, 0, 3.5), ("상체", 1.05, 0.25, 0.0, 0, 3.5), "흔들"),
+                   (8, 10, ("상체", 1.7, 0.1, -0.3, 0, 4.0), ("상체", 1.2, 0.0, -0.3, 0, 4.0), "느리게"),
+                   (10, 12, ("상체", 0.95, 0.0, 0.0, -3, 3.5), ("상체", 0.95, 0.1, 0.0, 3, 3.5), "흔들"),
+                   (12, 16, ("상체", 0.95, 0.0, 0.0, 0, 3.5), ("넓게", "z1.15", -0.2, 0.0, 0, 4.0), "리빌"),
+                   (16, 18, ("상체", 1.05, -0.3, 0.1, 5, 3.5), ("상체", 1.0, -0.3, 0.1, 5, 3.5), "흔들"),
+                   (18, 20, ("상체", 1.5, 0.3, 0.05, 0, 4.0), ("상체", 1.05, 0.3, 0.05, 0, 3.5), "느리게"),
+                   (20, 22, ("상체", 0.95, 0.2, 0.0, 0, 3.5), ("상체", 0.95, -0.2, 0.0, 0, 3.5), "느리게"),
+                   (22, 24, ("상체", 1.0, -0.3, 0.0, -4, 3.5), ("상체", 1.0, 0.3, 0.0, 4, 3.5), "휩"),
+                   (24, 28, ("상체", 1.6, -0.3, 0.1, -3, 4.0), ("상체", 1.4, 0.3, 0.1, 3, 4.0), "흔들"),
+                   (28, 30, ("상체", 2.4, 0.0, 0.0, 0, 3.5), ("상체", 0.95, 0.0, 0.0, 0, 3.5), "스냅"),
+                   (30, 32, ("상체", 1.3, 0.2, -0.3, 4, 4.0), ("상체", 1.15, 0.2, -0.3, 4, 4.0), "느리게"),
+                   (32, 37, ("상체", 1.0, 0.0, 0.0, 0, 3.5), ("넓게", None, 0.0, 0.0, 0, 4.0), "리빌")]
+            t_ = i / FPS; b_ = t_ / BAR_; k_ = 0
+            while k_ < len(SH_) - 1 and b_ >= SH_[k_][1]: k_ += 1
+            s0_, s1_, A_, B_, mode_ = SH_[k_]; u_ = min(1.0, max(0.0, (b_ - s0_) / (s1_ - s0_)))
+            e_ = {"스냅": 1 - (1 - min(1.0, u_ / 0.12)) ** 3, "리빌": _ease(min(1.0, u_ / 0.55)), "휩": _ease(min(1.0, max(0.0, (u_ - 0.45) / 0.12)))}.get(mode_, _ease(u_))
+            mx_ = lambda j: A_[j] + (B_[j] - A_[j]) * e_
+            rt_ = V((C_["fwd"].y, -C_["fwd"].x, 0)).normalized()
+            lc_ = C_["loc"] + rt_ * mx_(2) + V((0, 0, mx_(3)))
+            def _pt(nm_):
+                if nm_ == "넓게": return C_["loc"] + C_["fwd"] * 7.0
+                if nm_ == "상체": return (W("Head") + V((0, 0, 0.12))) * 0.5 + W("Hips") * 0.5   # 머리 꼭대기~엉덩이 가운데
+                if nm_ == "가슴": return W("Chest") + V((0, 0, 0.05))
+                if nm_ == "얼굴": return W("Head") + V((0, -0.04, 0.09))
+                if nm_ == "눈": return (W("eye.L") + W("eye.R")) / 2 if "eye.L" in PB else W("Head") + V((0, -0.08, 0.1))
+                if nm_ == "오른손": return W("Hand.R")
+                if nm_ == "왼손": return W("Hand.L")
+                return W("Chest")
+            def _ln(sp_):
+                if sp_[1] is None: return L0
+                if isinstance(sp_[1], str): return L0 * float(sp_[1][1:])                  # z1.35 = 넓은 장면에서 렌즈만 1.35배
+                return (_pt(sp_[0]) - lc_).length * 20.25 / sp_[1]
+            tg_ = _pt(A_[0]).lerp(_pt(B_[0]), e_); ln_ = math.exp(math.log(_ln(A_)) * (1 - e_) + math.log(_ln(B_)) * e_)
+            if mode_ in ("흔들", "휩", "스냅") or ln_ > 3 * L0:                         # 핸드헬드: 화면 크기에 비례한 작은 흔들림 (긴 렌즈일수록 같은 비율)
+                fh_ = (tg_ - lc_).length * 20.25 / ln_; amp_ = fh_ * (0.022 if mode_ == "흔들" else 0.01)
+                tg_ = tg_ + V((amp_ * (math.sin(t_ * 1.7) + 0.5 * math.sin(t_ * 4.1 + 1)), 0, amp_ * (math.sin(t_ * 2.3 + 2) + 0.4 * math.sin(t_ * 5.3))))
+            ROLL[0] = math.radians(mx_(4))
+            apply_cam(lc_, tg_, ln_, mx_(5))
+            if A_[0] == "넓게" and B_[0] == "넓게": cam.data.dof.use_dof = False      # 넓은 장면은 흐림 없음, 나머지 초점은 얼굴(apply_cam)
+            ROLL[0] = 0.0; cam.data.clip_start = 0.05
         if opt("--구도", "") == "합주" and PHOTO is not None:            # 두 사람 따로 찍어 합치는 사진 무대 영상 (사용자 2026-12-03 스팀펑크 합주, 광고 영상): 카메라를 '무대' 좌표로 정해 두 번 찍어도 똑같이
             C_ = PHOTO["CAM"]; sh_ = C_.get("shift", V((0, 0, 0))); DX_ = abs(float(opt("--인물옆", "0.75"))); DY_ = float(opt("--인물앞", "0")); L0 = C_["lens"]
             KEYS_ = [(0.0, 0.0, 1.0, 1.0, 0.0), (5.0, 0.2, 1.05, 1.3, 0.15), (12.0, DX_, 1.3, 2.7, 0.3), (16.5, DX_, 1.3, 2.7, 0.3),   # (초, 보는 곳 x(무대), 높이, 렌즈 배율, 다가감 m)
