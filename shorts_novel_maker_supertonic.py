@@ -145,8 +145,8 @@ def find_font(bold=False):
     return ""
 
 
-DEFAULT_VOICE = "Supertonic F8 (여성, Zeroth·출처 표시) [supertonic:F8]"   # 성우를 따로 정하지 않으면 이 목소리 (사용자 결정 2026-11-17: 모든 영상 여자 F8. 예전 M7, M10, M1, 그전 M4)
-DEFAULT_VOICE_F = "Supertonic F8 (여성, Zeroth·출처 표시) [supertonic:F8]"   # 여자 나레이션 기본
+DEFAULT_VOICE = "Supertonic F8 (남성 음색, M1+KSS·비상업용만) [supertonic:F8]"   # 성우를 따로 정하지 않으면 이 목소리 (사용자 결정 2026-11-17: 모든 영상 여자 F8. 예전 M7, M10, M1, 그전 M4)
+DEFAULT_VOICE_F = "Supertonic F9 (여성, Zeroth·출처 표시) [supertonic:F9]"   # 여자 나레이션 기본 (2026-12-04: F8 이 남자 KSS 음색으로 바뀌어 F9)
 TTS_VOICES = {   # 마이크로소프트 온라인(Edge) 음성은 쓰지 않음. 옛 설정에 적힌 Edge 이름은 voice_code 가 DEFAULT_VOICE 로 바꿈
     "윈도우 내장 음성": "sapi",
 }
@@ -1239,7 +1239,7 @@ def voice_credit_note(pkg, voice=None):
     v = str(voice or (SCRIPT_ENGINE.get("s") or {}).get("narr_voice") or LAST_TTS.get("voice") or DEFAULT_VOICE)
     code = (re.search(r"supertonic:([MF]\d+)", v) or re.search(r"\b([MF]\d+)\b", v))
     code = code.group(1).upper() if code else ""
-    key = "KSS" if code in ("M7", "F7") else "ZEROTH" if code in ("M8", "M9", "M10", "F8", "F9", "F10") else ""
+    key = "KSS" if code in ("M7", "F7", "F8") else "ZEROTH" if code in ("M8", "M9", "M10", "F9", "F10") else ""   # F8 = M1+KSS (2026-12-04)
     d = str(pkg.get("description", "")).rstrip()
     if key and VOICE_CREDITS[key] not in d:
         pkg["description"] = (d + "\n\n" + VOICE_CREDITS[key]).strip()
@@ -8202,8 +8202,9 @@ SUPERTONIC_VOICES = ([{"short": f"supertonic:M{i}", "gender": "Male", "locale": 
                          "name": "Supertonic M7 (남성, M1+KSS·비상업용만) [supertonic:M7]"},
                         {"short": "supertonic:M6", "gender": "Male", "locale": "ko-KR",
                          "name": "Supertonic M6 (남성, 원래 M1 목소리) [supertonic:M6]"}]
+                     + [{"short": "supertonic:F8", "gender": "Male", "locale": "ko-KR", "name": "Supertonic F8 (남성 음색, M1+KSS·비상업용만) [supertonic:F8]"}]   # 2026-12-04
                      + [{"short": f"supertonic:F{i}", "gender": "Female", "locale": "ko-KR",      # Zeroth-Korean(CC BY 4.0) 색깔
-                         "name": f"Supertonic F{i} (여성, Zeroth·출처 표시) [supertonic:F{i}]"} for i in (8, 9, 10)]
+                         "name": f"Supertonic F{i} (여성, Zeroth·출처 표시) [supertonic:F{i}]"} for i in (9, 10)]
                      + [{"short": f"supertonic:M{i}", "gender": "Male", "locale": "ko-KR",
                          "name": f"Supertonic M{i} (남성, Zeroth·출처 표시) [supertonic:M{i}]"} for i in (8, 9, 10)])
 
@@ -8344,7 +8345,7 @@ def tts_sapi(text, rate_pct, out_wav):
         raise RuntimeError("윈도우 음성 실패: " + (p.stderr or "")[-200:])
 
 
-MIX_VOICE_REV = {"supertonic:F8": "mix211_20", "supertonic:F9": "mix193_20", "supertonic:F10": "mix211_30"}   # 목소리 색깔을 바꾼 성우 (2026-11-17) → 예전 색깔로 녹음한 캐시를 다시 쓰지 않게
+MIX_VOICE_REV = {"supertonic:F8": "kssM1_20261204", "supertonic:F9": "mix193_20", "supertonic:F10": "mix211_30"}   # 목소리 색깔을 바꾼 성우 (2026-11-17) → 예전 색깔로 녹음한 캐시를 다시 쓰지 않게
 
 
 def tts_key(voice, rate_pct, pitch_hz, text):
@@ -8568,7 +8569,7 @@ _FALLBACK_SAID = set()
 def fallback_voice(voice, text):
     """AI 음성 한도가 끝났을 때 대신 쓸 무료 로컬 성우(Supertonic) - 남/여에 맞춤 (언어는 Supertonic 이 글자를 보고 고름)"""
     male = voice.split(":", 1)[-1].lower() in AI_VOICE_MALE
-    return "supertonic:M7" if male else "supertonic:F8"
+    return "supertonic:M7" if male else "supertonic:F9"
 
 
 LAST_TTS = {"voice": ""}   # 마지막으로 실제 읽은 성우 (대체됐는지 확인용)
@@ -8580,6 +8581,8 @@ _FEMALE_HINTS = ("SunHi", "JiMin", "SeoHyeon", "SoonBok", "YuJin", "Aria", "Jenn
 
 def is_female_voice(name, code=""):
     t = f"{name} {code}"
+    if "supertonic:F8" in t:          # 2026-12-04: F8 = 남자 바탕 M1 + KSS 음색 → 남자 톤(narr_tone_m)
+        return False
     if "여성" in t or re.search(r"supertonic:F\d", t) or any(x in t for x in _FEMALE_HINTS):
         return True
     v = str(code or voice_code(name)).split(":")[-1].lower()
