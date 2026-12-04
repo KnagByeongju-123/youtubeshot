@@ -3,7 +3,7 @@
               "가락": [[음(MIDI, 0=쉼), 길이(한박 단위)], ...] (첫 마디 못갖춘마디면 앞에 쉼표로 채움), "화음": ["F", "C7", ...] (마디마다, "-" = 없음)}
    반주: 마디 첫 박에 베이스, 나머지는 화음 음을 손가락으로 하나씩(6/8 = 베이스-3도-5도-베이스(5도)-3도-5도, 3/4 = 쿵-짝-짝 아르페지오)
    아코디언: 가락을 한 옥타브 아래로 여리게 따라 부름(--아코디언 0 이면 없음), 둘째 판(--반복 2)엔 조금 더 크게
-   사용: python 실사3D/샹송기타곡.py <악보.json> <결과.wav> [--마디 0-8] [--반복 1] [--전주 2] [--아코디언 0.35] [--코드기록 <json>] [--이조 0] [--기타 고급(기본)|보통]"""
+   사용: python 실사3D/샹송기타곡.py <악보.json> <결과.wav> [--마디 0-8] [--반복 1] [--전주 2] [--아코디언 0.35] [--코드기록 <json>] [--이조 0] [--기타 보통(기본)|고급]"""
 import sys, json
 import numpy as np, soundfile as sf
 a = sys.argv[1:]; song = json.load(open(a[0], encoding="utf-8")); out = a[1]
@@ -25,7 +25,7 @@ def pluck(f, dur, amp, bright=0.3):
     for i in range(n):
         v = buf[i % N]; o[i] = v; buf[i % N] = dec * 0.5 * (v + buf[(i + 1) % N])
     return o * np.minimum(1, np.arange(n) / (0.008 * SR)) ** 1.5             # 튕기는 순간을 부드럽게 (2ms 는 '탁' 하는 딸깍 소리가 났음, 사용자 2026-11-29)
-GQ = opt("--기타", "고급") == "고급"                                     # 고급 기타 소리(사용자 2026-12-04, 실사3D/고급기타.py) | 보통 = 예전 카플러스-스트롱
+GQ = opt("--기타", "보통") == "고급"                                     # 기본은 예전 기타(사용자 2026-12-04 '기타는 놔두고'), --기타 고급 = 실사3D/고급기타.py
 if GQ:
     import os as _os; _G = {}; exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "고급기타.py"), encoding="utf-8").read(), _G)
     def pluck(f, dur, amp, bright=0.3): return _G["pluck_hq"](f, dur, amp, bright)
