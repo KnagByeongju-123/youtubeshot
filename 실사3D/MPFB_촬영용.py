@@ -1,6 +1,6 @@
 """MPFB(MakeHuman) 인물 .blend → 촬영 도구(기타샷.py 등)용 GLB (사용자 2026-12-04 '기타연주는 기존 여자모델4 참조')
    MPFB 기본 뼈대 이름을 우리 도구 이름으로 바꿈 (rocketbox_변환.py 와 같은 이름):
-     root→Hips, spine03→Spine, spine01→Chest, neck01→Neck, head→Head, jaw→Jaw, clavicle→Shoulder, upperarm01→UpperArm,
+     root→Hips, spine03→Spine, spine01→Chest, neck01→Neck, head→Head, jaw→Jaw, shoulder01→Shoulder(쇄골 clavicle 로 하면 기타샷의 어깨 들기가 목 옆 티셔츠 깃을 끌어올렸음), upperarm01→UpperArm,
      lowerarm01→ForeArm, wrist→Hand, finger1-1~3→Thumb1~3, finger2→Index, 3→Middle, 4→Ring, 5→Little,
      upperleg01→UpperLeg, lowerleg01→LowerLeg, foot→Foot, toe1-1→Toes  (나머지 뼈 — 비틀림 뼈 upperarm02 등 — 는 그대로 따라감)
    자세는 처음 모양(A 자세)으로 되돌려 내보냄
@@ -15,7 +15,7 @@ arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")
 for pb in arm.pose.bones: pb.matrix_basis.identity()
 FING = {"1": "Thumb", "2": "Index", "3": "Middle", "4": "Ring", "5": "Little"}
 FIX = {"root": "Hips", "spine03": "Spine", "spine01": "Chest", "neck01": "Neck", "head": "Head", "jaw": "Jaw"}
-SIDE = {"clavicle": "Shoulder", "upperarm01": "UpperArm", "lowerarm01": "ForeArm", "wrist": "Hand",
+SIDE = {"shoulder01": "Shoulder", "upperarm01": "UpperArm", "lowerarm01": "ForeArm", "wrist": "Hand",
         "upperleg01": "UpperLeg", "lowerleg01": "LowerLeg", "foot": "Foot", "toe1-1": "Toes"}
 def newname(n):
     if n in FIX: return FIX[n]
