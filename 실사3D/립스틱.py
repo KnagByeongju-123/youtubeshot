@@ -2,7 +2,7 @@
    MPFB(MakeHuman) 피부 그림은 입술과 피부 색이 거의 같아(색상 6~20° 대 26°) 색만으로는 입술을 못 고름 →
    입술 자리(타원, 그림 비율 좌표)를 주고 그 안에서 붉은 기가 있는 곳일수록 더 칠함, 가장자리는 부드럽게.
    입술 결(주름·밝고 어두움)은 남기고 색만 바꿈 → 칠한 것처럼 매끈하지 않고 자연스러움
-   사용: .supertonic_venv/bin/python 실사3D/립스틱.py <그림> <출력> [--중심 0.911,0.517] [--반지름 0.0165,0.023] [--색 B8243F] [--세기 0.92] [--확인 <확인.png>]
+   사용: .supertonic_venv/bin/python 실사3D/립스틱.py <그림> <출력> [--중심 0.911,0.517] [--반지름 0.0165,0.023] [--색 A0122E] [--세기 1.0] [--확인 <확인.png>]
    여자모델7(MPFB young_lightskinned_female_diffuse3, 2048): 기본값 그대로"""
 import sys
 import numpy as np
@@ -12,8 +12,8 @@ from PIL import Image
 a = sys.argv[1:]; src, dst = a[0], a[1]
 def opt(k, d): return a[a.index(k) + 1] if k in a else d
 cx, cy = (float(t) for t in opt("--중심", "0.911,0.517").split(",")); rx, ry = (float(t) for t in opt("--반지름", "0.0165,0.023").split(","))
-col = opt("--색", "B8243F").lstrip("#"); C = np.array([int(col[i:i + 2], 16) for i in (0, 2, 4)], np.float32) / 255
-K = float(opt("--세기", "0.92"))
+col = opt("--색", "A0122E").lstrip("#"); C = np.array([int(col[i:i + 2], 16) for i in (0, 2, 4)], np.float32) / 255
+K = float(opt("--세기", "1.0"))
 rgb = np.asarray(Image.open(src).convert("RGB")).astype(np.float32) / 255; H, W = rgb.shape[:2]
 yy, xx = np.mgrid[0:H, 0:W]; d = ((xx / W - cx) / rx) ** 2 + ((yy / H - cy) / ry) ** 2
 ell = np.clip((1.0 - d) / 0.35, 0, 1)                                  # 타원 가장자리 35% 는 서서히
