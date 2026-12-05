@@ -49,6 +49,10 @@ CHOKER = opt("--초커", "off") != "off"     # on: 이음매를 목띠로 덮음
 CHOKERH = float(opt("--초커높이", "0.014")); CHOKERC = [int(opt("--초커색", "1E1A1C")[i:i + 2], 16) / 255 for i in (0, 2, 4)]
 DARKCLOTH = opt("--짙은옷", "on") != "off"    # off: 자르기 위 짙은 색을 옷(재킷 깃)으로 보고 지우지 않음 — 검은 머리카락이 목 옆에서 잘렸음(4번 → 0번 몸)
 HAIRLOW = float(opt("--머리카락아래", "9"))     # 이 높이(A 좌표)까지는 머리카락 색 점을 남김 (예: 0.55)
+# 턱선 따라 자르기 (사용자 2026-12-05 '목 상단에 잘라야 표시가 나지 않음. 0번 목이 바로 4번 턱을 통과하게'):
+#   --턱선 z0,k[,반지름,귀밑한도,뒤y] 이면 A 목 앞·옆을 높이 z0 + k·x² (턱 밑 선, A 좌표) 바로 아래까지 지움 → A 목이 남지 않고, 길게 늘린 B 목이 턱 안으로 들어감
+#   4번: 0.672,10.5 (턱 밑이 가운데 0.672 → 옆 6cm 0.71). 뒤쪽(y>0)은 머리카락에 가려 평평한 --자르기 그대로
+JAWLINE = [float(v) for v in opt("--턱선", "").split(",")] if "--턱선" in a else None
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=os.path.abspath(srcB))
@@ -212,7 +216,35 @@ for o in sorted(objsA, key=lambda x: x.name):
         return (co.z - CA) * S + CB < ZB(co.x * S, co.y * S + NB - NA * S) - 1e-5
     gone = [v for v in bm.verts if (v.co.z < CUT - 1e-5 and _below(v.co) and v.index not in hairv) or v.index in clothv
             ]   # 단발 끝은 머리카락 색 점만 자름(위 clothv) — 높이만 보고 자르면 목 옆 피부까지 잘려 깃 뒤로 구멍이 났음 (사용자 2026-11-26 '오른쪽 목 옆 구멍')          # 어깨 위 머리카락 끝(바깥으로 말린 곳): B 어깨가 좁아 떠 보여서 단발 끝을 고르게 자름
+    if JAWLINE and len(bm.verts) > 10000:
+        jz0, jk = JAWLINE[0], JAWLINE[1]; jr = JAWLINE[2] if len(JAWLINE) > 2 else 0.065; gs = set(gone); nj = 0
+        jtop = JAWLINE[3] if len(JAWLINE) > 3 else 9; jy = JAWLINE[4] if len(JAWLINE) > 4 else 0.0   # 귀 밑 높이 한도(귓불 보호), 뒤로 어디까지(y)
+        for v in bm.verts:
+            x_, y_, z_ = v.co
+            if v not in gs and v.index not in hairv and CUT - 1e-5 <= z_ < min(jz0 + jk * x_ * x_, jtop) - 0.002 and abs(x_) < jr and y_ < jy:
+                gone.append(v); nj += 1
+        print("  턱선 따라 지운 A 목 점", nj)
+        # 목에 붙어 있던 안쪽 머리카락 겹(A 목을 지우면 너덜하게 드러남, 사용자 '더 위쪽 깔끔하게'): 목 축(x=0, y=-0.01)에서 --안머리 반지름 안, 앞·옆(y<0.02)
+        HR = float(opt("--안머리", "0")); nh = 0
+        if HR > 0:
+            gs = set(gone)
+            for v in bm.verts:
+                x_, y_, z_ = v.co
+                if v not in gs and z_ < min(jz0 + jk * x_ * x_, jtop) and y_ < 0.02 and (x_ * x_ + (y_ + 0.01) ** 2) ** 0.5 < HR and (z_ < CUT or v.index in hairv):
+                    gone.append(v); nh += 1
+            print("  목에 붙은 안쪽 머리카락 점", nh)
     bmesh.ops.delete(bm, geom=gone, context="VERTS")
+    if JAWLINE and len(bm.verts) > 10000 and float(opt("--가장자리안으로", "0")) > 0:
+        # 잘린 턱 밑 가장자리를 목 안쪽(축 쪽)·위로 말아 넣음 → B 목 바깥으로 들뜬 톱니 가장자리가 턱 그늘 속으로 숨음
+        dd = float(opt("--가장자리안으로", "0")); nb = 0
+        for v in bm.verts:
+            if not v.is_boundary: continue
+            x_, y_, z_ = v.co
+            if z_ < CUT - 0.003 or z_ > min(jz0 + jk * x_ * x_, jtop) + 0.004 or y_ > JAWLINE[4] + 0.005 if len(JAWLINE) > 4 else y_ > 0.005: continue
+            r_ = (x_ * x_ + (y_ + 0.01) ** 2) ** 0.5
+            if r_ < 1e-4: continue
+            v.co.x -= x_ / r_ * dd; v.co.y -= (y_ + 0.01) / r_ * dd; v.co.z += dd * 0.5; nb += 1
+        print("  턱 밑 가장자리 안으로 말아 넣은 점", nb)
     # 예전에 구멍을 메운 어두운 덧댐(재질 이름 '틈막음')은 목 둘레에 검은 띠로 보였음 → 지움 (사용자 2026-11-26 '목 이음매')
     fill_mi = {i for i, m in enumerate(o.data.materials) if m and "틈막음" in m.name}
     if fill_mi:
