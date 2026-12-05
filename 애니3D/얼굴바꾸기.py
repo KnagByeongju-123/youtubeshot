@@ -234,6 +234,21 @@ for o in sorted(objsA, key=lambda x: x.name):
                     gone.append(v); nh += 1
             print("  목에 붙은 안쪽 머리카락 점", nh)
     bmesh.ops.delete(bm, geom=gone, context="VERTS")
+    if JAWLINE and len(bm.verts) > 10000 and "--목조임" in a:
+        # 목 두께 줄이기 (사용자 2026-12-05 '목두께를 줄이라고 똑같이'): 몸 목을 목_굵게.py 로 가늘게 한 만큼 A 의 남은 목(턱 밑 선 아래·뒷목)도 같은 배율로 목 축 쪽으로,
+        #   턱 밑 선 위 --목조임 의 두 번째 값(띠) 동안 점점 1 로 → 턱·볼은 그대로, 주름 없이
+        ff, band = [float(v) for v in opt("--목조임", "0.92,0.02").split(",")]
+        shl = list(bm.verts.layers.shape.values()); nn = 0
+        for v in bm.verts:
+            x_, y_, z_ = v.co; r_ = (x_ * x_ + (y_ + 0.01) ** 2) ** 0.5
+            if r_ > 0.095 or z_ < CUT - 0.05: continue
+            jl = min(jz0 + jk * x_ * x_, jtop); t_ = min(max((z_ - jl) / band, 0), 1); w_ = 1 - t_ * t_ * (3 - 2 * t_)
+            if w_ <= 0: continue
+            kk = 1 - (1 - ff) * w_; d_ = _V((x_ * (kk - 1), (y_ + 0.01) * (kk - 1), 0))
+            v.co += d_
+            for L_ in shl: v[L_] += d_
+            nn += 1
+        print("  A 남은 목 조인 점", nn, "배율", ff)
     if JAWLINE and len(bm.verts) > 10000 and float(opt("--가장자리안으로", "0")) > 0:
         # 잘린 턱 밑 가장자리를 목 안쪽(축 쪽)·위로 말아 넣음 → B 목 바깥으로 들뜬 톱니 가장자리가 턱 그늘 속으로 숨음
         dd = float(opt("--가장자리안으로", "0")); nb = 0
