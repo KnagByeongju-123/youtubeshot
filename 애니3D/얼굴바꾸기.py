@@ -5,7 +5,7 @@
    - 옮긴 머리는 B 뼈대에 묶음: 목 아래쪽은 Neck, 위로 갈수록 Head (--목섞기 z0,z1, B 좌표)
    - 모양 키(MouthOpen·MouthWide·MouthRound·Blink)는 A 것을 그대로 가져감
    사용: .bpy_venv/bin/python -I 애니3D/얼굴바꾸기.py <A.glb> <B.glb> <결과.glb> --자르기 0.625 --턱 0.663,1.508 --코앞 -0.116,-0.072 --배율 0.92
-         [--지우기 1.478] [--지울재질 head] [--지울재질2 opacity] [--지우기2 1.45] [--목섞기 1.48,1.53] [--머리카락아래 0.55] [--옷위 0.06] [--목색 on|off] [--옆자르기 0.655 --옆x 0.06] [--목조이기 0.85] [--조각 3000] [--이음 0.016] [--안으로 on|off] [--목색보정 1.02,1.125,1.18] [--목띠 0.025] [--목걸이 on|off] [--몸색보정 1.08,1.14,1.18] [--목색분석 on] [--목걸이경계 on] [--깃띠 1.455] [--짙은옷 on|off] [--머리뼈 Head] [--목뼈 Neck]"""
+         [--지우기 1.478] [--지울재질 head] [--지울재질2 opacity] [--지우기2 1.45] [--목섞기 1.48,1.53] [--머리카락아래 0.55] [--옷위 0.06] [--목색 on|off] [--옆자르기 0.655 --옆x 0.06] [--목조이기 0.85] [--조각 3000] [--이음 0.016] [--안으로 on|off] [--목색보정 1.02,1.125,1.18] [--목띠 0.025] [--목걸이 on|off] [--몸색보정 1.08,1.14,1.18] [--목색분석 on] [--목걸이경계 on] [--깃띠 1.455] [--짙은옷 on|off] [--단면맞춤 on] [--단면띠 0.05] [--초커 on] [--초커높이 0.014] [--초커색 1E1A1C] [--머리뼈 Head] [--목뼈 Neck]"""
 import os, sys
 import bpy, bmesh
 import numpy as np
@@ -41,6 +41,10 @@ ANALYZE = opt("--목색분석", "off") != "off"
 PUSHIN = opt("--안으로", "on") != "off"       # A 목 아래 끝 이만큼(A 좌표)을 B 목 표면에 붙임
 CLOTHUP = float(opt("--옷위", "0.06"))      # 자르기 위 이만큼까지 옷 색 점을 지움
 NECKCOL = []
+SECTION = opt("--단면맞춤", "off") != "off"   # on: B 목을 A 목 단면(이음 높이)과 같게 — --이음 0 과 함께
+SECBAND = float(opt("--단면띠", "0.05"))
+CHOKER = opt("--초커", "off") != "off"     # on: 이음매를 목띠로 덮음(--단면맞춤 on 과 함께)
+CHOKERH = float(opt("--초커높이", "0.014")); CHOKERC = [int(opt("--초커색", "1E1A1C")[i:i + 2], 16) / 255 for i in (0, 2, 4)]
 DARKCLOTH = opt("--짙은옷", "on") != "off"    # off: 자르기 위 짙은 색을 옷(재킷 깃)으로 보고 지우지 않음 — 검은 머리카락이 목 옆에서 잘렸음(4번 → 0번 몸)
 HAIRLOW = float(opt("--머리카락아래", "9"))     # 이 높이(A 좌표)까지는 머리카락 색 점을 남김 (예: 0.55)
 
@@ -278,6 +282,47 @@ for o in list(objsA):
 mainA = max(keep, key=lambda x: len(x.data.vertices))
 bvhA = BVHTree.FromPolygons([v.co.copy() for v in mainA.data.vertices], [list(f.vertices) for f in mainA.data.polygons])   # A 는 세상 좌표로 굳혀 둠
 ZBOT = CB + (CUT - CA) * S
+if SECTION:
+    # 목 단면 맞춤 (사용자 2026-12-05 '합칠 경우 목의 사이즈와 단면을 동일하게 해서 결합'): 이음 높이(ZBOT)에서 각도마다 A 목 반지름을 재서
+    #   B 목을 그 단면과 같게(1mm 안쪽) — 이음 높이와 그 위는 같게, 아래로 --단면띠 동안 점점 원래 B 목으로. 이음 위는 더 좁게(A 목 안으로). A 는 그대로(--이음 0 과 함께 씀)
+    from mathutils import Vector as _VS
+    VB_ = np.array([tuple(p_) for p_ in _vB])      # 가운데는 B 목에서(A 는 목 둘레에 머리카락이 섞여 가운데가 뒤로 갔음)
+    rg_ = VB_[(np.abs(VB_[:, 2] - ZBOT) < 0.004) & (np.abs(VB_[:, 0]) < 0.07) & (VB_[:, 1] > -0.12) & (VB_[:, 1] < 0.09)]
+    cxs, cys = (rg_[:, 0].min() + rg_[:, 0].max()) / 2, (rg_[:, 1].min() + rg_[:, 1].max()) / 2
+    th_ = np.linspace(-np.pi, np.pi, 73); rA_, rB_ = [], []
+    for t_ in th_:
+        d_ = _VS((np.cos(t_), np.sin(t_), 0))
+        hA = bvhA.ray_cast(_VS((cxs, cys, ZBOT + 0.003)), d_, 0.2); hB = neckB.ray_cast(_VS((cxs, cys, ZBOT)), d_, 0.2) if neckB else (None,)
+        rA_.append((hA[0] - _VS((cxs, cys, ZBOT + 0.003))).length if hA[0] is not None else np.nan)
+        rB_.append((hB[0] - _VS((cxs, cys, ZBOT))).length if hB[0] is not None else np.nan)
+    rA_, rB_ = np.array(rA_), np.array(rB_); ok_ = ~np.isnan(rA_) & ~np.isnan(rB_)
+    q_ = np.where(ok_, rA_ * 0.98 / np.where(ok_, rB_, 1), np.nan)      # 이음 높이에서 A 목보다 2% 안쪽
+    good = ok_ & (np.abs(q_ - 1) < 0.2)                         # 머리카락·깃까지 간 광선(뒤쪽)은 빼고 그 자리는 잘 잰 곳의 가운데값
+    ratio = np.where(good, q_, np.median(q_[good]) if good.any() else 1.0)
+    ratio = np.convolve(np.pad(ratio, 3, mode="wrap"), np.ones(7) / 7, "valid")
+    print("  각도별 A/B 반지름(mm):", " ".join(f"{int(np.degrees(t))}:{a_*1000:.0f}/{b_*1000:.0f}" for t, a_, b_ in list(zip(th_, rA_, rB_))[::6]))
+    print(f"목 단면 맞춤: 가운데 ({cxs:+.3f},{cys:+.3f}) A 반지름 {np.nanmin(rA_):.3f}~{np.nanmax(rA_):.3f} B {np.nanmin(rB_):.3f}~{np.nanmax(rB_):.3f} 배율 {ratio.min():.2f}~{ratio.max():.2f}")
+    mwS = bodyB.matrix_world; MS = np.array(mwS); MSi = np.linalg.inv(MS)
+    meS = bodyB.data; nS = len(meS.vertices); PS = np.empty(nS * 3); meS.vertices.foreach_get("co", PS); PW = PS.reshape(-1, 3) @ MS[:3, :3].T + MS[:3, 3]
+    matsS = [m.name.lower() if m else "" for m in meS.materials]; fmi = np.empty(len(meS.polygons), np.int64); meS.polygons.foreach_get("material_index", fmi)
+    inM1 = np.zeros(nS, bool)
+    for f_ in meS.polygons:
+        if M1 in matsS[f_.material_index]: inM1[list(f_.vertices)] = True
+    dx_, dy_ = PW[:, 0] - cxs, PW[:, 1] - cys; rr_ = np.hypot(dx_, dy_); ang = np.arctan2(dy_, dx_)
+    t_z = np.clip((PW[:, 2] - (ZBOT - SECBAND)) / SECBAND, 0, 1); w_ = t_z * t_z * (3 - 2 * t_z)
+    near = inM1 & (PW[:, 2] > ZBOT - SECBAND) & (rr_ < np.interp(ang, th_, rB_ if ok_.all() else np.interp(th_, th_[ok_], rB_[ok_])) * 1.6) & (PW[:, 2] < DEL + 0.05)
+    # 위로 갈수록 좁게 (사용자 2026-12-05 '몸통의 목은 상단으로 갈수록 좁게 해서 이식할 얼굴이 잘 결합되도록'):
+    #   이음 아래 --단면띠 동안 원래 B → A 단면 98%, 이음 위 1.5cm 동안 더 좁아져 90% (A 목 안에 숨음)
+    up_ = np.clip((PW[:, 2] - ZBOT) / 0.015, 0, 1); up_ = up_ * up_ * (3 - 2 * up_)
+    f_ = (1 + (np.interp(ang, th_, ratio) - 1) * w_) * (1 - (1 - 0.90 / 0.98) * up_)
+    D_ = np.zeros_like(PW); D_[near, 0] = dx_[near] * (f_[near] - 1); D_[near, 1] = dy_[near] * (f_[near] - 1)
+    DL = D_ @ MSi[:3, :3].T
+    if meS.shape_keys:
+        for kb in meS.shape_keys.key_blocks:
+            c_ = np.empty(nS * 3); kb.data.foreach_get("co", c_); kb.data.foreach_set("co", (c_.reshape(-1, 3) + DL).ravel())
+    meS.vertices.foreach_set("co", (PS.reshape(-1, 3) + DL).ravel()); meS.update()
+    _vB = [mwS @ v.co for v in meS.vertices]
+    print("  B 목 단면 맞춘 점", int(near.sum()))
 
 def tex_of(obj, pick_skin=True):
     """그 그물의 겉면 색 그림(여러 개면 피부색이 가장 많은 것)"""
@@ -449,6 +494,35 @@ if SHRINK < 1.0:      # A 목보다 굵은 B 목 윗부분이 A 목 밖으로 �
         print("B 목 오므림 점", len(vs))
 bm.to_mesh(bodyB.data); bm.free()
 print("B 머리 면 지움", len(gone))
+if CHOKER and SECTION:
+    # 이음매를 목띠(초커)로 덮음 (사용자 2026-12-05 '결합부에 목띠 같은 걸로 커버하면 되겠어'): 이음 높이의 목 단면(각도마다 반지름) + 1.5mm,
+    #   높이 --초커높이(이음 아래 40%·위 60%), 가장자리는 둥글게. 뼈는 같은 높이의 A 점과 같은 Neck·Head 섞기
+    import bmesh as _bm
+    rN = np.array(rB_, float); rN = np.where(np.isnan(rN), np.nanmedian(rN), rN) * ratio / 0.98 + 0.0015
+    rN = np.convolve(np.pad(rN, 3, mode="wrap"), np.ones(7) / 7, "valid")
+    hgt = CHOKERH; zs_ = ZBOT + np.array([-0.4, -0.33, 0.0, 0.53, 0.6]) * hgt; bul = np.array([0.0, 0.0012, 0.0016, 0.0012, 0.0])
+    me_c = bpy.data.meshes.new("목띠"); bmc = _bm.new(); rows = []
+    for zi, bz in zip(zs_, bul):
+        rows.append([bmc.verts.new((cxs + (rN[i] + bz) * np.cos(t), cys + (rN[i] + bz) * np.sin(t), zi)) for i, t in enumerate(th_[:-1])])
+    na = len(th_) - 1
+    for r0, r1 in zip(rows[:-1], rows[1:]):
+        for i in range(na): bmc.faces.new((r0[i], r0[(i + 1) % na], r1[(i + 1) % na], r1[i]))
+    _bm.ops.recalc_face_normals(bmc, faces=bmc.faces[:]); bmc.to_mesh(me_c); bmc.free()
+    for pl in me_c.polygons: pl.use_smooth = True
+    ob_c = bpy.data.objects.new("목띠", me_c); bpy.context.scene.collection.objects.link(ob_c)
+    mt_c = bpy.data.materials.new("목띠"); mt_c.use_nodes = True; bs_c = mt_c.node_tree.nodes["Principled BSDF"]
+    bs_c.inputs["Base Color"].default_value = (*[c ** 2.2 for c in CHOKERC], 1); bs_c.inputs["Roughness"].default_value = 0.55
+    me_c.materials.append(mt_c)
+    sol = ob_c.modifiers.new("두께", "SOLIDIFY"); sol.thickness = 0.0015; sol.offset = -1
+    bpy.context.view_layer.objects.active = ob_c; bpy.ops.object.modifier_apply(modifier="두께")
+    gh_, gn_ = ob_c.vertex_groups.new(name=HEAD), ob_c.vertex_groups.new(name=NECK)
+    for v in me_c.vertices:
+        t = min(max((v.co.z - N0) / (N1 - N0), 0.0), 1.0)
+        if t > 0: gh_.add([v.index], t, "REPLACE")
+        if t < 1: gn_.add([v.index], 1 - t, "REPLACE")
+    ob_c.parent = armB; ob_c.matrix_parent_inverse = armB.matrix_world.inverted()
+    md_c = ob_c.modifiers.new("Armature", "ARMATURE"); md_c.object = armB
+    print(f"목띠: 높이 {hgt*1000:.0f}mm 반지름 {rN.min()*1000:.0f}~{rN.max()*1000:.0f}mm 색 {CHOKERC}")
 for o in list(bpy.data.objects):
     if o.name.startswith("Icosphere"): bpy.data.objects.remove(o)
 bpy.ops.export_scene.gltf(filepath=os.path.abspath(dst), export_format="GLB", export_morph=True, export_skins=True, export_animations=False)
