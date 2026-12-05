@@ -359,7 +359,7 @@ FOREST = None
 if opt("--무대", "") == "환상숲":   # 반딧불·빛의 밤 숲길 (사용자 2026-12-02 '환타지스러운 길을 걸으며 기타를 연주하는 씬') — 실사3D/환상숲길무대.py
     _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "환상숲길무대.py"); FOREST = {"__file__": _sp}; exec(open(_sp, encoding="utf-8").read(), FOREST)
     FOREST["build"](sc, opt)
-PHOTO = None
+PHOTO = None; BISTRO_CAM = None
 if opt("--무대", "") == "사진":   # 사진 한 장을 깊이로 입체 무대로 (사용자 2026-12-02 빛나는 숲 무대 사진) — 실사3D/사진무대.py
     _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "사진무대.py"); PHOTO = {"__file__": _sp}; exec(open(_sp, encoding="utf-8").read(), PHOTO)
     _pb = set(bpy.data.objects); _gz = PHOTO["build"](sc, opt); PHOTO["objs"] = [o_ for o_ in set(bpy.data.objects) - _pb if o_.parent is None]
@@ -368,6 +368,8 @@ if opt("--무대", "") == "사진":   # 사진 한 장을 깊이로 입체 무�
 if opt("--무대", "") == "비스트로":   # 비스트로 3D 세트장(CC BY 4.0) 밤 테라스 앞 (사용자 2026-12-04 '2번 테라스에서 밤으로', '기타연주로') — 실사3D/비스트로무대.py, --자리 테라스|테라스옆
     _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "비스트로무대.py"); _bs = {"__file__": _sp, "__name__": "비스트로무대"}; exec(open(_sp, encoding="utf-8").read(), _bs)
     _bs["load"](sc, opt("--자리", "테라스"), night="--낮" not in a); bpy.context.view_layer.update()
+    #   다이나믹 컷(--구도 다이나믹)용 기준 카메라: 인물 앞 --카메라거리 m (길 건너 건물이 약 4.3m 뒤라 3.8m 기본), 눈 높이쯤, 넓은 렌즈
+    BISTRO_CAM = {"loc": V((0.25, -float(opt("--카메라거리", "3.8")), 1.45)), "fwd": V((-0.02, 1.0, -0.06)).normalized(), "lens": float(opt("--기준렌즈", "24"))}
 # 가닥 머리(사용자 2026-12-01): <인물>.긴머리.json 이 있는 GLB 만 (지금은 여자아나운서2 — 예전 5번은 2026-12-03 사용자 결정으로 브릿지 모델(Rocketbox Female_Adult_07)로 교체) — 실사3D/긴머리.py, 바람은 FPV 샷에서 blow()
 HAIR = None; _hs = {}
 if "--긴머리끔" not in a:
@@ -2071,10 +2073,10 @@ if VIDEO:                                                          # 장마다 �
                 print("  눈 화면 자리", tuple(round(v, 3) for v in _w2c(sc, cam, W("eye.L"))), "카메라 실제", tuple(round(v, 3) for v in cam.matrix_world.translation), cam.data.lens, cam.data.sensor_width, cam.data.sensor_fit)
             cam.data.dof.focus_distance = (tg_ - lc_).length if ka_[1] != "넓게" or kb_[1] != "넓게" else cam.data.dof.focus_distance   # 초점 = 보는 곳(눈망울·손)
             cam.data.clip_start = 0.05
-        if opt("--구도", "") == "다이나믹" and PHOTO is not None:          # 사진 무대 + 다이나믹 컷 (사용자 2026-12-04 '영상 촬영 기법은 다이나믹하게', 눈망울까지 근접)
+        if opt("--구도", "") == "다이나믹" and (PHOTO is not None or BISTRO_CAM is not None):          # 사진 무대 + 다이나믹 컷 (사용자 2026-12-04 '영상 촬영 기법은 다이나믹하게', 눈망울까지 근접)
             #   곡 마디에 맞춰 컷(바로 바뀜) — 컷마다 스냅 줌(순간 당김)·풀아웃 리빌·더치 앵글(기울임)·핸드헬드 흔들림·좌우 흘림·낮은 앵글·휩 팬(빠르게 쓸어 넘김)
             #   카메라는 사진 자리에서 옆·위아래로 30cm 안만 (앞으로 나가면 사진 판이 인물을 가림), 가까운 장면은 긴 렌즈 + 얕은 흐림
-            C_ = PHOTO["CAM"]; L0 = C_["lens"]; BAR_ = (CODE["박초"] * (3 if "3/4" in str(CODE.get("박자", "")) or len(CODE["코드"]) > 30 else 4)) if CODE else 60.0 / 36
+            C_ = PHOTO["CAM"] if PHOTO is not None else BISTRO_CAM; L0 = C_["lens"]; BAR_ = (CODE["박초"] * (3 if "3/4" in str(CODE.get("박자", "")) or len(CODE["코드"]) > 30 else 4)) if CODE else 60.0 / 36
             if CODE and len(CODE["코드"]) > 1: BAR_ = CODE["코드"][1]["시작초"] - CODE["코드"][0]["시작초"]   # 코드표의 한 마디 길이
             #   (시작 마디, 끝 마디, [시작: 보는 곳, 화면 세로 m, 옆 m, 높이 m, 기울기°, 조리개], [끝: …], 움직임 방식)
             #   가장 가까이 = 상반신(머리~허리, 화면 세로 0.95m) — 사용자 2026-12-04 '최대 트래킹은 상반신으로 기존처럼' (눈망울·손 근접은 뺌)
