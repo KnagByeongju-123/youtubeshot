@@ -225,6 +225,10 @@ def model_key(glb):
 AUTO_MODELS = {"여자아나운서1", "여자아나운서4", "여자아나운서7", "여자아나운서8"}   # 촬영 도구가 자동으로 피부 실감을 입히는 모델 (사용자 2026-12-01 '피부 자동 적용은 1, 4 모델만', 2026-12-04 7번 더함) — 다른 모델은 원래 피부
 
 
+# 혈색 진하기 곱(모델별): 1·4번은 '혈색 조금 더 진하게'(사용자 2026-12-05) — 볼 가운데는 1 에서 멈춤
+BLUSH_K = {"여자아나운서1": 1.5, "여자아나운서4": 1.5}
+
+
 # 눈썹 진하기(투명도 곱): 8번은 '눈썹은 좀 연하게'(사용자 2026-12-05) — 얼굴형_바꾸기 때 1.6배로 올린 진하기를 낮춤
 BROW_K = {"여자아나운서8": 0.75}   # 0.6 은 거의 안 보였음
 
@@ -248,7 +252,7 @@ def apply_all(glb, mats=None, strength=1.0, tone=1.0, blush=1.0):
         print("  피부 실감: 원래 피부 그대로 (", os.path.basename(glb), ")"); return
     apply_skin(strength, mats=mats, tone=tone)
     bj = blush_json_path(glb)
-    if blush > 0 and os.path.exists(bj): apply_blush(blush, bj, mats=mats)
+    if blush > 0 and os.path.exists(bj): apply_blush(blush * BLUSH_K.get(model_key(glb), 1.0), bj, mats=mats)
     elif blush > 0: print("  혈색 자리 없음(", os.path.basename(bj), ") — 피부결·피부톤만")
     if model_key(glb) in BROW_K: apply_brow(BROW_K[model_key(glb)], mats=mats)
 
@@ -294,7 +298,7 @@ if __name__ == "__main__":
     if "--후만" not in a: render("전")
     apply_skin(S, tone=float(opt("--피부톤", "1.0")))
     BJ = blush_json_path(glb)
-    if "--혈색없음" not in a and os.path.exists(BJ): apply_blush(float(opt("--혈색", "1.0")), BJ)
+    if "--혈색없음" not in a and os.path.exists(BJ): apply_blush(float(opt("--혈색", str(BLUSH_K.get(model_key(glb), 1.0)))), BJ)
     bk = float(opt("--눈썹", str(BROW_K.get(model_key(glb), 1.0))))
     if bk != 1.0: apply_brow(bk)
     render("후")
