@@ -272,22 +272,42 @@ for o in sorted(objsA, key=lambda x: x.name):
             x_, y_, z_ = v.co
             jl_ = min(jz0 + jk * x_ * x_, jtop)     # 잘린 선 바로 곁만 (그림 이음선도 가장자리라 볼까지 당겨져 틈이 벌어졌음)
             return v.is_boundary and (abs(z_ - jl_) < 0.004 or abs(z_ - CUT) < 0.002) and y_ < JAWLINE[4] + 0.004 and (x_ * x_ + (y_ + 0.01) ** 2) ** 0.5 < 0.1
-        rim = [v for v in bm.verts if _rim(v)]; rs = set(rim)
-        nb_ = {v: [e.other_vert(v) for e in v.link_edges if e.is_boundary and e.other_vert(v) in rs] for v in rim}
-        start = {v: v.co.copy() for v in rim}
-        for _ in range(it_):
-            new_ = {v: (v.co + (nb_[v][0].co + nb_[v][1].co) * 0.5) * 0.5 for v in rim if len(nb_[v]) == 2}
-            for v, c in new_.items(): v.co = c
-        ring = {}
+        rim = [v for v in bm.verts if _rim(v)]
+        # 같은 자리 짝 점(그림 이음선)은 한 묶음으로 똑같이 움직임 (사용자 2026-12-05 '목쪽에 조금 갈라진 곳': 한쪽만 당겨 Y자 금이 생겼음)
+        from mathutils.kdtree import KDTree as _KD
+        kd_ = _KD(len(bm.verts))
+        for v in bm.verts: kd_.insert(v.co, v.index)
+        kd_.balance(); bm.verts.ensure_lookup_table()
+        gid = {}; groups = []
         for v in rim:
-            d_ = v.co - start[v]
-            for L_ in shl: v[L_] += d_
-            for e in v.link_edges:
-                w_ = e.other_vert(v)
-                if w_ not in rs: ring.setdefault(w_, []).append(d_)
+            if v in gid: continue
+            mem = [bm.verts[i_] for _, i_, _ in kd_.find_range(v.co, 1e-5)]
+            for m_ in mem: gid[m_] = len(groups)
+            groups.append(mem)
+        twin = lambda v: len(groups[gid[v]]) > 1 if v in gid else False
+        nbg = [set() for _ in groups]
+        for g_, mem in enumerate(groups):
+            for v in mem:
+                for e in v.link_edges:
+                    w_ = e.other_vert(v)
+                    if e.is_boundary and w_ in gid and gid[w_] != g_ and not (twin(v) and twin(w_)):   # 이음선 가장자리(양 끝 모두 짝 점)는 이웃으로 안 봄
+                        nbg[g_].add(gid[w_])
+        pos = [mem[0].co.copy() for mem in groups]; start = [p_.copy() for p_ in pos]
+        for _ in range(it_):
+            pos = [(pos[g_] + (pos[a_] + pos[b_]) * 0.5) * 0.5 if len(nbg[g_]) == 2 and (a_ := sorted(nbg[g_])[0]) is not None and (b_ := sorted(nbg[g_])[1]) is not None else pos[g_] for g_ in range(len(groups))]
+        ring = {}; rs = set(gid)
+        for g_, mem in enumerate(groups):
+            d_ = pos[g_] - start[g_]
+            for v in mem:
+                v.co += d_
+                for L_ in shl: v[L_] += d_
+                for e in v.link_edges:
+                    w_ = e.other_vert(v)
+                    if w_ not in rs: ring.setdefault(w_, []).append(d_)
         for w_, ds in ring.items():
             d_ = sum(ds, _V((0, 0, 0))) / len(ds) * 0.5; w_.co += d_
             for L_ in shl: w_[L_] += d_
+        rim = groups
         print("  턱 밑 가장자리 다듬은 점", len(rim), "· 따라온 안쪽 점", len(ring))
     if JAWLINE and len(bm.verts) > 10000 and "--목조임" in a:
         # 목 두께 줄이기 (사용자 2026-12-05 '목두께를 줄이라고 똑같이'): 몸 목을 목_굵게.py 로 가늘게 한 만큼 A 의 남은 목(턱 밑 선 아래·뒷목)도 같은 배율로 목 축 쪽으로,
