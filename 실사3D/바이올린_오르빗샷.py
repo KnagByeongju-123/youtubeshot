@@ -135,6 +135,12 @@ for o in t.objects:
     if o is None or o.type in ("CAMERA", "LIGHT"): continue
     sc.collection.objects.link(o)
 bpy.context.view_layer.update()
+# 피부 실감·혈색(사용자 2026-12-05 '여자모델8도 얼굴혈색을 넣어줘'): 자세.blend 는 GLB 가 아니라 기타샷처럼 자동으로 안 들어갔음
+#   → --모델(기본 여자아나운서8)의 <모델>.혈색.json 으로 피부결·살구색·볼·코끝 혈색을 인물 재질에만 입힘. --모델 없음 이면 끔
+if opt("--모델", "여자아나운서8") != "없음":
+    _ns = {}; exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "피부실감.py"), encoding="utf-8").read().split("# ---- " + "시험 촬영")[0], _ns)
+    _ns["apply_all"](os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "models", "glb", opt("--모델", "여자아나운서8") + ".glb"),
+                     mats={m for o in t.objects if o is not None and o.type == "MESH" and o.name.startswith("버스킹.") for m in o.data.materials if m})
 from mathutils import Matrix
 def eyes_now():
     bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get()
