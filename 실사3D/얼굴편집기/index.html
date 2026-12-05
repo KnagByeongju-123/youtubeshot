@@ -54,6 +54,9 @@ input[type=range]{width:100%;margin:6px 0 2px;accent-color:var(--accent);height:
 #save h2,#photo h2{font-size:15px;margin:14px 0 4px}
 #photo .btns{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
 .file{display:inline-block;background:var(--accent);color:var(--accent-ink);border-radius:8px;padding:9px 14px;cursor:pointer}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin:8px 0}
+.pgrid button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px;white-space:normal;font-size:12px;line-height:1.25;text-align:center}
+.pgrid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;display:block}
 .phc{display:block;max-width:100%;border-radius:8px;margin:6px 0}
 .ft{border-collapse:collapse;font-size:13px;width:100%;margin-top:6px}.ft td,.ft th{padding:3px 6px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}.ft td:first-child,.ft th:first-child{text-align:left}
 @media (min-width:820px){ body{flex-direction:row} #stage{flex:1 1 55%;height:100%} #panel{flex:0 0 400px;border-top:0;border-left:1px solid var(--line)} }
@@ -195,13 +198,14 @@ function fmt(v){return (v>0?"+":"")+(Math.round(v*100)/100).toFixed(2)}
 /* ── 슬라이더 목록 ── */
 function buildTabs(){
   const box=$("tabs"); box.textContent="";
-  for(const g of [...M.groups,"사진 맞추기","바꾼 것","저장"]){const b=document.createElement("button");b.textContent=g;b.setAttribute("aria-pressed",g===tab);b.onclick=()=>{tab=g;showAll=false;buildTabs();buildList()};box.appendChild(b)}
+  for(const g of ["얼굴형 기준",...M.groups,"사진 맞추기","바꾼 것","저장"]){const b=document.createElement("button");b.textContent=g;b.setAttribute("aria-pressed",g===tab);b.onclick=()=>{tab=g;showAll=false;buildTabs();buildList()};box.appendChild(b)}
 }
 function changed(s){return Math.abs(S[s.id]-V0[s.id])>0.004}
 function buildList(){
   const box=$("list"); box.textContent=""; box.scrollTop=0;
   if(tab==="저장") return buildSave(box);
   if(tab==="사진 맞추기") return buildPhoto(box);
+  if(tab==="얼굴형 기준") return buildPresets(box);
   let L=M.sliders.filter(s=>tab==="바꾼 것"?changed(s):s.group===tab);
   if(tab==="바꾼 것"&&!L.length){box.innerHTML='<p class="note">아직 바꾼 곳이 없습니다. 부위를 골라 슬라이더를 움직여 보세요.</p>';return}
   const rest=tab==="바꾼 것"?[]:L.filter(s=>!s.main&&!changed(s)&&!S[s.id]); if(!showAll&&rest.length) L=L.filter(s=>!rest.includes(s));
@@ -228,7 +232,7 @@ function buildList(){
   }
   if(rest.length){const b=document.createElement("button");b.id="more";b.textContent=showAll?"자주 쓰는 것만 보기":"더 보기 ("+rest.length+"개)";b.onclick=()=>{showAll=!showAll;buildList()};box.appendChild(b)}
 }
-function refreshRows(){ if(tab==="저장"||tab==="바꾼 것"||tab==="사진 맞추기") return buildList();
+function refreshRows(){ if(tab==="저장"||tab==="바꾼 것"||tab==="사진 맞추기"||tab==="얼굴형 기준") return buildList();
   for(const r of $("list").querySelectorAll(".row")){const id=r.dataset.id,s=M.sliders.find(s=>s.id===id);r.querySelector("input").value=S[id];r.querySelector("output").textContent=fmt(S[id]);r.classList.toggle("ch",changed(s))}}
 function pushHist(){hist.push(JSON.stringify(S)); if(hist.length>60) hist.shift()}
 function remember(){try{localStorage.setItem("face-"+M.name,JSON.stringify(S))}catch(e){}}
@@ -256,13 +260,14 @@ function buildSave(box){
     apply();remember();$("loaded").textContent=hit+"군데를 불러왔습니다."; $("outText").value='얼굴값('+M.name+'): '+shapeText()};
 }
 /* ── 사진으로 눈·코·입 배치 맞추기 (사용자 2026-12-05 '얼굴 사진을 붙이면 눈코입 배치 형태를 맞춰 주는 기능')
-   MediaPipe Face Landmarker(Apache 2.0)로 사진과 3D 얼굴(앞모습을 그려서)의 점 478개를 찾아 비율 13가지를 잼 →
+   MediaPipe Face Landmarker(Apache 2.0)로 사진과 3D 얼굴(앞모습을 그려서)의 점 478개를 찾아 비율 19가지(배치 13 + 얼굴 윤곽 너비 6)를 잼 →
    슬라이더마다 조금 움직여 비율이 어떻게 바뀌는지 잰 뒤, 사진 비율에 가장 가깝게 슬라이더를 풂(되돌리기 가능).
    프로그램(wasm)·모델은 이 화면의 파일(mp/)에서 읽음 — 사진은 기기 밖으로 나가지 않음 */
 const MPURL="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 let FL=null,flLoading=null,photo=null,fitPow=0.8,rt=null,fitting=false,lastFit=null;
-const FIT=["eye-scale-decr-incr","eye-height2-decr-incr","eye-trans-in-out","eye-trans-down-up","eye-corner2-down-up","eye-corner1-down-up","nose-scale-horiz-decr-incr","nose-nostrils-width-decr-incr","nose-scale-vert-decr-incr","nose-trans-down-up","mouth-scale-horiz-decr-incr","mouth-trans-down-up","mouth-upperlip-volume-decr-incr","mouth-lowerlip-volume-decr-incr","chin-height-decr-incr","chin-width-decr-incr","chin-bones-decr-incr","head-scale-horiz-decr-incr","head-scale-vert-decr-incr","cheek-bones-decr-incr","eyebrows-trans-down-up"];
-const FN=["눈 너비","눈 뜬 높이","눈꼬리","코 너비","눈~코 밑","입 너비","코 밑~입","윗입술","아랫입술","입~턱끝","광대 너비","턱 너비","눈썹 높이"];
+const FIT=["eye-scale-decr-incr","eye-height2-decr-incr","eye-trans-in-out","eye-trans-down-up","eye-corner2-down-up","eye-corner1-down-up","nose-scale-horiz-decr-incr","nose-nostrils-width-decr-incr","nose-scale-vert-decr-incr","nose-trans-down-up","mouth-scale-horiz-decr-incr","mouth-trans-down-up","mouth-upperlip-volume-decr-incr","mouth-lowerlip-volume-decr-incr","chin-height-decr-incr","chin-width-decr-incr","chin-bones-decr-incr","head-scale-horiz-decr-incr","head-scale-vert-decr-incr","cheek-bones-decr-incr","eyebrows-trans-down-up",
+  "head-oval","head-round","head-square","head-invertedtriangular","head-diamond","head-triangular","head-rectangular","head-fat-decr-incr","chin-triangle","cheek-volume-decr-incr","chin-jaw-drop-decr-incr"];
+const FN=["눈 너비","눈 뜬 높이","눈꼬리","코 너비","눈~코 밑","입 너비","코 밑~입","윗입술","아랫입술","입~턱끝","광대 너비","턱 너비","눈썹 높이","귀 앞 너비","볼 아래 너비","턱 위 너비","턱 아래 너비","턱끝 옆 너비","턱끝 너비"];
 async function b64bytes(url,gz){const t=await (await fetch(url)).text(),b=atob(t.trim()),u=new Uint8Array(b.length); for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);
   return gz?new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()):u}
 function getFL(msg){ if(FL) return Promise.resolve(FL); if(flLoading) return flLoading;
@@ -274,12 +279,13 @@ function getFL(msg){ if(FL) return Promise.resolve(FL); if(flLoading) return flL
       {baseOptions:{modelAssetBuffer:model,delegate:"CPU"},runningMode:"IMAGE",numFaces:1});
     return FL})();
   flLoading.catch(()=>{flLoading=null}); return flLoading}
-function feats(L){ // 점(픽셀) → 비율 13가지. 두 눈동자 사이 = 1, 눈 줄을 수평으로 돌려서 잼
+function feats(L){ // 점(픽셀) → 비율 19가지. 두 눈동자 사이 = 1, 눈 줄을 수평으로 돌려서 잼
   let a=L[468],b=L[473]; if(a.x>b.x){const t=a;a=b;b=t}
   const ang=Math.atan2(b.y-a.y,b.x-a.x),c=Math.cos(-ang),s=Math.sin(-ang),iod=Math.hypot(b.x-a.x,b.y-a.y);
   const Q=i=>{const p=L[i];return {x:((p.x-a.x)*c-(p.y-a.y)*s)/iod,y:((p.x-a.x)*s+(p.y-a.y)*c)/iod}};
   const d=(i,j)=>{const A=Q(i),B=Q(j);return Math.hypot(A.x-B.x,A.y-B.y)},y=i=>Q(i).y,mY=(y(13)+y(14))/2,ew=(d(33,133)+d(362,263))/2;
-  return [ew,(d(159,145)+d(386,374))/2,((y(133)-y(33))+(y(362)-y(263)))/2/ew,d(64,294),y(2),d(61,291),mY-y(2),y(13)-y(0),y(17)-y(14),y(152)-mY,d(234,454),d(172,397),-(y(105)+y(334))/2]}
+  return [ew,(d(159,145)+d(386,374))/2,((y(133)-y(33))+(y(362)-y(263)))/2/ew,d(64,294),y(2),d(61,291),mY-y(2),y(13)-y(0),y(17)-y(14),y(152)-mY,d(234,454),d(172,397),-(y(105)+y(334))/2,
+    d(93,323),d(132,361),d(58,288),d(136,365),d(150,379),d(148,377)]}  // 뒤 6개 = 얼굴 윤곽 너비(위→아래): 얼굴형(둥근·브이라인·각진)을 잼
 function capture(){ // 3D 얼굴 앞모습을 512×512 로 그려 픽셀로
   const N=512; if(!rt){rt=new THREE.WebGLRenderTarget(N,N);rt.texture.encoding=THREE.sRGBEncoding}
   const sa=camera.aspect; camera.aspect=1; camera.position.set(view.cx,view.cy-0.01,view.cz+0.95); camera.lookAt(view.cx,view.cy-0.01,view.cz); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
@@ -292,19 +298,30 @@ function solve(A,b){const n=b.length; for(let i=0;i<n;i++){let p=i; for(let k=i+
     for(let k=i+1;k<n;k++){const f=A[k][i]/A[i][i]; for(let j=i;j<n;j++) A[k][j]-=f*A[i][j]; b[k]-=f*b[i]}}
   const x=new Array(n).fill(0); for(let i=n-1;i>=0;i--){let s=b[i]; for(let j=i+1;j<n;j++) s-=A[i][j]*x[j]; x[i]=s/A[i][i]} return x}
 const tick=()=>new Promise(r=>setTimeout(r,0));
-async function runFit(msg){
-  await getFL(msg); const sl=id=>M.sliders.find(s=>s.id===id), ids=FIT.filter(sl), S0=Object.assign({},S), T=photo.f;
+async function runFit(msg,T0){
+  await getFL(msg); const sl=id=>M.sliders.find(s=>s.id===id), ids=FIT.filter(sl), S0=Object.assign({},S), T=T0||photo.f;
   const f0=measureModel(); if(!f0){S=S0;apply();throw new Error("3D 얼굴에서 눈·코·입을 찾지 못했습니다.")}
   const J=[]; for(let k=0;k<ids.length;k++){ msg("3D 얼굴이 슬라이더마다 어떻게 바뀌는지 재는 중… "+(k+1)+"/"+ids.length); await tick();
     const id=ids[k],h=S0[id]+0.35<=1?0.35:-0.35; S=Object.assign({},S0); S[id]+=h; const f=measureModel(); J.push(f?f.map((v,i)=>(v-f0[i])/h):f0.map(()=>0))}
   const w=f0.map(v=>1/Math.max(Math.abs(v),0.08)),m=f0.length,n=ids.length; let x=new Array(n).fill(0),cur=f0;
-  for(let it=0;it<3;it++){ msg("사진 비율에 맞추는 중… "+(it+1)+"/3"); await tick();
+  // 한 걸음씩: 계산한 방향으로 1·½·¼ 만큼 가 보고 실제로 사진에 더 가까워질 때만 받아들임 (한 번에 크게 가면 빗나감, 2026-12-05)
+  const LAM=0.06, E=f=>T.reduce((s,t,i)=>s+((t-f[i])*w[i])**2,0)+LAM*x.reduce((s,v)=>s+v*v,0);
+  const put=xx=>{S=Object.assign({},S0); ids.forEach((id,j)=>{const lo=sl(id).neg.length?-1:0; xx[j]=Math.max(lo-S0[id],Math.min(1-S0[id],xx[j])); S[id]=S0[id]+xx[j]})};
+  let best=E(cur);
+  for(let it=0;it<5;it++){ msg("사진 비율에 맞추는 중… "+(it+1)+"/5"); await tick();
     const r=T.map((t,i)=>(t-cur[i])*w[i]),A=[],bb=[];
-    for(let j=0;j<n;j++){A.push([]); let s=0; for(let i=0;i<m;i++) s+=J[j][i]*w[i]*r[i]; bb.push(s);
-      for(let k=0;k<n;k++){let t=0; for(let i=0;i<m;i++) t+=J[j][i]*J[k][i]*w[i]*w[i]; A[j].push(t+(j===k?0.03:0))}}
-    const dx=solve(A,bb);
-    for(let j=0;j<n;j++){const id=ids[j],lo=sl(id).neg.length?-1:0; x[j]=Math.max(lo-S0[id],Math.min(1-S0[id],x[j]+Math.max(-0.6,Math.min(0.6,dx[j]))))}
-    S=Object.assign({},S0); ids.forEach((id,j)=>S[id]=S0[id]+x[j]); const f=measureModel(); if(!f) break; cur=f}
+    for(let j=0;j<n;j++){A.push([]); let s=0; for(let i=0;i<m;i++) s+=J[j][i]*w[i]*r[i]; bb.push(s-LAM*x[j]);
+      for(let k=0;k<n;k++){let t=0; for(let i=0;i<m;i++) t+=J[j][i]*J[k][i]*w[i]*w[i]; A[j].push(t+(j===k?LAM:0))}}
+    const dx=solve(A,bb); let ok=false;
+    for(const a of [1,0.5,0.25]){ const xx=x.map((v,j)=>v+a*Math.max(-0.5,Math.min(0.5,dx[j]))); put(xx); const f=measureModel(); if(!f) continue;
+      const x0=x; x=xx; const e=E(f); if(e<best){best=e;cur=f;ok=true;break} x=x0 }
+    if(!ok) break}
+  // 마무리: 슬라이더를 하나씩 ±0.15 움직여 보고 더 가까워지면 받아들임 (계산 방향이 빗나가는 모델도 조금씩 맞춰짐)
+  for(let pass=0;pass<2;pass++){ let moved=false;
+    for(let j=0;j<n;j++){ if(j%4===0){msg("세밀하게 다듬는 중… "+(pass*n+j+1)+"/"+(2*n)); await tick()}
+      for(const st of [0.15,-0.15]){ const xx=x.slice(); xx[j]+=st; put(xx); const f=measureModel(); if(!f) continue;
+        const x0=x; x=xx; const e=E(f); if(e<best){best=e;cur=f;moved=true;break} x=x0 }}
+    if(!moved) break}
   S=Object.assign({},S0); ids.forEach((id,j)=>S[id]=Math.round((S0[id]+fitPow*x[j])*100)/100);
   const f1=measureModel()||cur; hist.push(JSON.stringify(S0)); if(hist.length>60) hist.shift(); remember();
   return {f0,f1,ch:ids.filter(id=>Math.abs(S[id]-S0[id])>0.004).map(id=>[sl(id),S0[id],S[id]])}}
@@ -322,11 +339,11 @@ async function loadPhoto(file,box){
 function buildPhoto(box){
   box.innerHTML='<div id="photo"><h2>사진으로 눈·코·입 배치 맞추기</h2><p class="note">정면을 보고 입을 다문 얼굴 사진을 고르면 눈·코·입·턱의 자리와 크기 비율을 재서, 지금 모델('+esc(M.name)+')의 슬라이더를 그 비율에 가깝게 맞춥니다. 사진은 이 기기 안에서만 쓰이고 어디에도 올라가지 않습니다. 실제 인물(연예인 등)을 똑같이 만드는 데는 쓰지 않습니다 — 비율만 참고합니다.</p>'
     +'<div class="btns"><label class="file" for="ph">사진 고르기</label><input type="file" id="ph" accept="image/*" hidden></div><div id="phbox"></div>'
-    +'<h2>맞추는 세기</h2><div class="btns" id="pow">'+[[0.5,"반만"],[0.8,"보통"],[1,"끝까지"]].map(p=>'<button data-v="'+p[0]+'" aria-pressed="'+(p[0]===fitPow)+'">'+p[1]+' '+Math.round(p[0]*100)+'%</button>').join("")+'</div>'
+    +powHtml()
     +'<div class="btns"><button id="fit"'+(photo?'':' disabled')+'>배치 맞추기</button></div><p id="phmsg" class="note" aria-live="polite"></p><div id="phres"></div>'
     +'<p class="note">맞춘 뒤 마음에 안 들면 위의 \'되돌리기\'를 누르세요. 바뀐 슬라이더는 \'바꾼 것\' 탭에서 하나씩 더 다듬을 수 있습니다.</p></div>';
   $("ph").onchange=e=>{const f=e.target.files[0]; if(f) loadPhoto(f,box)};
-  for(const b of $("pow").querySelectorAll("button")) b.onclick=()=>{fitPow=+b.dataset.v; for(const c of $("pow").querySelectorAll("button")) c.setAttribute("aria-pressed",c===b)};
+  bindPow();
   if(photo){ const c=document.createElement("canvas"),W=Math.min(320,$("list").clientWidth-8),k=W/photo.cv.width; c.width=W; c.height=Math.round(photo.cv.height*k); c.className="phc";
     const g=c.getContext("2d"); g.drawImage(photo.cv,0,0,c.width,c.height); g.fillStyle="#ff3b6b";
     for(const i of [468,473,33,133,362,263,159,145,386,374,64,294,2,61,291,13,14,0,17,152,234,454,172,397,105,334]){const p=photo.P[i]; g.beginPath(); g.arc(p.x*k,p.y*k,2.2,0,7); g.fill()}
@@ -339,6 +356,30 @@ function showFit(R){ const box=$("phres"); if(!box) return;
   const dv=(v,t)=>Math.abs(v-t)<1e-6?"맞음":(v>t?"+":"")+(Math.round((v-t)/Math.max(Math.abs(t),0.08)*100))+"%";
   box.innerHTML='<table class="ft"><thead><tr><th>비율</th><th>맞추기 전</th><th>맞춘 뒤</th></tr></thead><tbody>'+FN.map((n,i)=>'<tr><td>'+n+'</td><td>'+dv(R.f0[i],photo.f[i])+'</td><td>'+dv(R.f1[i],photo.f[i])+'</td></tr>').join("")+'</tbody></table><p class="note">사진과 다른 정도(0에 가까울수록 같음)</p>'
     +(R.ch.length?'<p class="note">바뀐 슬라이더: '+R.ch.map(c=>esc(c[0].label)+' '+fmt(c[1])+'→'+fmt(c[2])).join(", ")+'</p>':'')}
+function powHtml(){return '<h2>맞추는 세기</h2><div class="btns" id="pow">'+[[0.5,"반만"],[0.8,"보통"],[1,"끝까지"]].map(p=>'<button data-v="'+p[0]+'" aria-pressed="'+(p[0]===fitPow)+'">'+p[1]+' '+Math.round(p[0]*100)+'%</button>').join("")+'</div>'}
+function bindPow(){for(const b of $("pow").querySelectorAll("button")) b.onclick=()=>{fitPow=+b.dataset.v; for(const c of $("pow").querySelectorAll("button")) c.setAttribute("aria-pressed",c===b)}}
+/* ── 얼굴형 기준 12가지 (사용자 결정 2026-12-05: 제미나이로 만든 한국 미인 얼굴형 그림 12장을 얼굴형 변형의 기준으로)
+   presets/list.json = 얼굴형마다 사진 비율(19가지), m/<번호>/presets.json = 그 모델을 그 비율에 미리 맞춘 슬라이더 값(끝까지 100%).
+   누르면 모델의 처음 얼굴에서 출발해 세기만큼 그 값으로 감. 미리 맞춘 값이 없는 모델은 그 자리에서 맞춤(사진 맞추기와 같은 방법) */
+let PRESETS=null,PFIT=null,presetSel=null,presetBusy=false;
+async function loadPresets(){ if(!PRESETS){try{PRESETS=await (await fetch("presets/list.json")).json()}catch(e){PRESETS=[]}} if(!PFIT){try{PFIT=await (await fetch(D+"presets.json")).json()}catch(e){PFIT={}}} }
+function buildPresets(box){
+  box.innerHTML='<div id="photo"><h2>얼굴형 기준 12가지</h2><p class="note">하나를 누르면 '+esc(M.name)+'의 처음 얼굴에서 출발해 그 얼굴형의 비율(눈·코·입 배치와 얼굴 윤곽 너비)에 맞춥니다. 고친 뒤 다른 탭에서 더 다듬을 수 있고, 마음에 안 들면 \'되돌리기\'를 누르세요.</p><div class="pgrid" id="pgrid"><p class="note">불러오는 중…</p></div>'
+    +powHtml()+'<p id="phmsg" class="note" aria-live="polite"></p><p class="note">기준 그림: 제미나이로 만든 얼굴형 그림(실제 인물 아님).</p></div>';
+  bindPow();
+  loadPresets().then(()=>{ const g=$("pgrid"); if(!g) return; g.textContent="";
+    if(!PRESETS.length){g.innerHTML='<p class="note">얼굴형 기준 자료(presets/list.json)를 읽지 못했습니다.</p>';return}
+    for(const P of PRESETS){ const b=document.createElement("button"); b.setAttribute("aria-pressed",P.key===presetSel);
+      const im=document.createElement("img"); im.src="presets/"+P.key+".jpg"; im.alt=""; const t=document.createElement("span"); t.textContent=P.name;
+      b.append(im,t); b.onclick=()=>applyPreset(P); g.appendChild(b)}})}
+async function applyPreset(P){ if(presetBusy||fitting) return; const msg=t=>{const e=$("phmsg"); if(e) e.textContent=t}, v=PFIT&&PFIT[P.key];
+  presetBusy=true; const prev=JSON.stringify(S);
+  try{ if(v){ S=Object.assign({},V0); for(const id in v) if(id in S) S[id]=Math.round((V0[id]+fitPow*(v[id]-V0[id]))*100)/100; apply(); hist.push(prev); if(hist.length>60) hist.shift(); remember() }
+    else{ S=Object.assign({},V0); await runFit(msg,P.f); hist[hist.length-1]=prev }
+    presetSel=P.key; for(const b of $("pgrid").querySelectorAll("button")) b.setAttribute("aria-pressed",b.lastChild.textContent===P.name);
+    msg("'"+P.name+"' 기준을 넣었습니다 (세기 "+Math.round(fitPow*100)+"%). 바뀐 슬라이더는 '바꾼 것' 탭에서 보입니다.")}
+  catch(e){S=JSON.parse(prev);apply();msg((e&&e.message)||"넣지 못했습니다.")}
+  presetBusy=false}
 document.addEventListener("paste",e=>{ if(tab!=="사진 맞추기") return; for(const it of (e.clipboardData&&e.clipboardData.items)||[]) if(it.type.startsWith("image/")){loadPhoto(it.getAsFile());break}});
 boot();
 </script>
