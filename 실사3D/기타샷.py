@@ -391,6 +391,10 @@ if opt("--무대", "") == "비스트로":   # 비스트로 3D 세트장(CC BY 4.
     _bs["load"](sc, opt("--자리", "테라스"), night="--낮" not in a); bpy.context.view_layer.update()
     #   다이나믹 컷(--구도 다이나믹)용 기준 카메라: 인물 앞 --카메라거리 m (길 건너 건물이 약 4.3m 뒤라 3.8m 기본), 눈 높이쯤, 넓은 렌즈
     BISTRO_CAM = {"loc": V((0.25, -float(opt("--카메라거리", "3.8")), 1.45)), "fwd": V((-0.02, 1.0, -0.06)).normalized(), "lens": float(opt("--기준렌즈", "24"))}
+if opt("--무대", "") == "산미겔":     # 산 미겔 3D 안뜰(멕시코 옛 저택, CC BY 3.0) 낮 — 실사3D/산미겔무대.py (사용자 2026-12-05 '산 미겔 배경으로 연주샷')
+    _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "산미겔무대.py"); _sm = {"__file__": _sp, "__name__": "산미겔무대"}; exec(open(_sp, encoding="utf-8").read(), _sm)
+    _sm["load"](sc, opt("--자리", "분수앞"), float(opt("--인물옆", "0")), float(opt("--해높이", "38")), float(opt("--해방향", "150")), float(opt("--하늘빛", "1.0")), float(opt("--길폭", "1.3")), float(opt("--길길이", "6.5")), abs(float(opt("--인물옆", "0")))); bpy.context.view_layer.update()
+    BISTRO_CAM = {"loc": V((0.25, -float(opt("--카메라거리", "3.8")), 1.45)), "fwd": V((-0.02, 1.0, -0.06)).normalized(), "lens": float(opt("--기준렌즈", "24"))}
 # 가닥 머리(사용자 2026-12-01): <인물>.긴머리.json 이 있는 GLB 만 (지금은 여자아나운서2 — 예전 5번은 2026-12-03 사용자 결정으로 브릿지 모델(Rocketbox Female_Adult_07)로 교체) — 실사3D/긴머리.py, 바람은 FPV 샷에서 blow()
 HAIR = None; _hs = {}
 if "--긴머리끔" not in a:
