@@ -365,8 +365,8 @@ if opt("--무대", "") == "사진":   # 사진 한 장을 깊이로 입체 무�
     _pb = set(bpy.data.objects); _gz = PHOTO["build"](sc, opt); PHOTO["objs"] = [o_ for o_ in set(bpy.data.objects) - _pb if o_.parent is None]
     for r in roots: r.location.z += _gz
     bpy.context.view_layer.update()
-if opt("--무대", "") == "비스트로":   # 비스트로 3D 세트장(CC BY 4.0) 밤 테라스 앞 (사용자 2026-12-04 '2번 테라스에서 밤으로', '기타연주로') — 실사3D/비스트로무대.py, --자리 테라스|테라스옆
-    _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "비스트로무대.py"); _bs = {"__file__": _sp, "__name__": "비스트로무대"}; exec(open(_sp, encoding="utf-8").read(), _bs)
+if opt("--무대", "") == "비스트로":   # 비스트로 3D 세트장(CC BY 4.0) 밤 테라스 앞 (사용자 2026-12-04 '2번 테라스에서 밤으로', '기타연주로') — 실사3D/비스트로테라스.py, --자리 테라스|테라스옆
+    _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "비스트로테라스.py"); _bs = {"__file__": _sp, "__name__": "비스트로테라스"}; exec(open(_sp, encoding="utf-8").read(), _bs)
     _bs["load"](sc, opt("--자리", "테라스"), night="--낮" not in a); bpy.context.view_layer.update()
     #   다이나믹 컷(--구도 다이나믹)용 기준 카메라: 인물 앞 --카메라거리 m (길 건너 건물이 약 4.3m 뒤라 3.8m 기본), 눈 높이쯤, 넓은 렌즈
     BISTRO_CAM = {"loc": V((0.25, -float(opt("--카메라거리", "3.8")), 1.45)), "fwd": V((-0.02, 1.0, -0.06)).normalized(), "lens": float(opt("--기준렌즈", "24"))}
