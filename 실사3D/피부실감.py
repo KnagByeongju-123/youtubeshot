@@ -9,7 +9,7 @@ AI 메시 모델은 피부·옷이 한 장의 그림(재질 하나)이라, 그�
      json 만들기: 시험 촬영의 얼굴 사진(800×800)에서 고른 화면 자리로 광선을 쏴 얼굴 위 점을 찾음 (--점찍기, 여자아나운서1 은 만들어 둠)
 기본값(사용자 결정 2026-12-01): 피부결 보통(1.0) + (나) 살구색 피부톤(1.0) + 혈색 보통(1.0) — 기타샷·야외_오르빗·춤_따라하기·뉴스스튜디오가 GLB 를 불러온 뒤 1·4번에 항상 씀(끄는 옵션 없음, 사용자 2026-12-01)
 다른 촬영 도구에서: `ns = {}; exec(open('실사3D/피부실감.py', encoding='utf-8').read().split('# ---- ' + '시험 촬영')[0], ns); ns['apply_all'](glb, mats)`
-시험 사진: .bpy_venv/bin/python -I 실사3D/피부실감.py <인물.glb> <결과폴더> [--세기 1.0] [--피부톤 1.0(0=원래 색)] [--혈색 1.0|--혈색없음] [--점찍기] [--샘플 64] [--크기 1024x1024]
+시험 사진: .bpy_venv/bin/python -I 실사3D/피부실감.py <인물.glb> <결과폴더> [--세기 1.0] [--피부톤 1.0(0=원래 색)] [--혈색 1.0|--혈색없음] [--눈썹 0.6(진하기 곱, 기본 BROW_K)] [--점찍기] [--샘플 64] [--크기 1024x1024]
   → 전_얼굴.png·후_얼굴.png·전_상반신.png·후_상반신.png
 """
 import bpy, sys, os
@@ -233,6 +233,23 @@ def model_key(glb):
 AUTO_MODELS = {"여자아나운서1", "여자아나운서4", "여자아나운서7", "여자아나운서8"}   # 촬영 도구가 자동으로 피부 실감을 입히는 모델 (사용자 2026-12-01 '피부 자동 적용은 1, 4 모델만', 2026-12-04 7번 더함) — 다른 모델은 원래 피부
 
 
+# 눈썹 진하기(투명도 곱): 8번은 '눈썹은 좀 연하게'(사용자 2026-12-05) — 얼굴형_바꾸기 때 1.6배로 올린 진하기를 낮춤
+BROW_K = {"여자아나운서8": 0.6}
+
+
+def apply_brow(k, mats=None):
+    """눈썹 재질(이름에 eyebrow)의 투명도(Alpha)에 k 를 곱함 — k<1 이면 연하게"""
+    for mat in (mats or bpy.data.materials):
+        if "eyebrow" not in mat.name.lower() or not mat.use_nodes: continue
+        nt = mat.node_tree; bs = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
+        if bs is None or "눈썹연하게" in nt.nodes: continue
+        mm = nt.nodes.new("ShaderNodeMath"); mm.operation = "MULTIPLY"; mm.use_clamp = True; mm.name = "눈썹연하게"; mm.inputs[1].default_value = k
+        a_ = bs.inputs["Alpha"]
+        if a_.is_linked: nt.links.new(a_.links[0].from_socket, mm.inputs[0])
+        else: mm.inputs[0].default_value = a_.default_value
+        nt.links.new(mm.outputs[0], a_); print(f"  눈썹: {mat.name} 진하기 ×{k}")
+
+
 def apply_all(glb, mats=None, strength=1.0, tone=1.0, blush=1.0):
     """촬영 도구용 한 번에: 피부결 + 피부톤 + 혈색(<인물>.혈색.json 이 있으면). mats = 인물 재질만 (배경 사진 재질이 피부로 잘못 잡히지 않게)"""
     if model_key(glb) not in AUTO_MODELS or "마네킹" in os.path.basename(glb):   # 마네킹(한 색)은 피부 아님
@@ -241,6 +258,7 @@ def apply_all(glb, mats=None, strength=1.0, tone=1.0, blush=1.0):
     bj = blush_json_path(glb)
     if blush > 0 and os.path.exists(bj): apply_blush(blush, bj, mats=mats)
     elif blush > 0: print("  혈색 자리 없음(", os.path.basename(bj), ") — 피부결·피부톤만")
+    if model_key(glb) in BROW_K: apply_brow(BROW_K[model_key(glb)], mats=mats)
 
 
 
@@ -285,4 +303,6 @@ if __name__ == "__main__":
     apply_skin(S, tone=float(opt("--피부톤", "1.0")))
     BJ = blush_json_path(glb)
     if "--혈색없음" not in a and os.path.exists(BJ): apply_blush(float(opt("--혈색", "1.0")), BJ)
+    bk = float(opt("--눈썹", str(BROW_K.get(model_key(glb), 1.0))))
+    if bk != 1.0: apply_brow(bk)
     render("후")
