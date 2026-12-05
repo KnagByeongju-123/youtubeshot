@@ -41,6 +41,7 @@ ANALYZE = opt("--목색분석", "off") != "off"
 PUSHIN = opt("--안으로", "on") != "off"       # A 목 아래 끝 이만큼(A 좌표)을 B 목 표면에 붙임
 CLOTHUP = float(opt("--옷위", "0.06"))      # 자르기 위 이만큼까지 옷 색 점을 지움
 NECKCOL = []
+NECKLOW = []      # --몸한색 목: A 원래 앞목 피부색(턱 아래, 지우기 전) — 몸 색·경계 색칠을 이 색 하나로 (사용자 2026-12-05 '몸색상과 목색상을 통일시키고 경계면에 색칠로 보완')
 SECTION = opt("--단면맞춤", "off") != "off"   # on: B 목을 A 목 단면(이음 높이)과 같게 — --이음 0 과 함께
 SECBAND = float(opt("--단면띠", "0.05"))
 BLACKHAIR = opt("--검은머리", "off") != "off"   # on: 거의 검은(살짝 푸른) 머리카락을 남색 옷으로 보고 지우지 않음(뒷머리 끝 구멍, 사용자 2026-12-05 '뒤쪽 잘린 머리카락 부드럽게')
@@ -180,6 +181,10 @@ for o in sorted(objsA, key=lambda x: x.name):
             uvd = o.data.uv_layers.active.data
             for lp in o.data.loops:
                 v = lp.vertex_index; co_ = o.data.vertices[v].co; z = co_.z
+                if JAWLINE and co_.y < -0.03 and 0.002 < z - min(JAWLINE[0] + JAWLINE[1] * co_.x ** 2, JAWLINE[3] if len(JAWLINE) > 3 else 9) < 0.03:
+                    # 턱선 바로 위 얼굴 피부(턱·볼 아래) — 4번 원래 앞목 그림은 흰 옷깃이 비쳐 거의 흰색이었음
+                    u, w = uvd[lp.index].uv; c3 = px[min(int(w * H_), H_ - 1) % H_, min(int(u * W_), W_ - 1) % W_, :3]
+                    if c3[0] > c3[1] > c3[2] and c3[0] - c3[2] > 0.06 and c3[0] > 0.5: NECKLOW.append(tuple(c3))
                 if v in hairv or z > max(CUT + CLOTHUP, SIDECUT) or (z < CUT and z < HAIRLOW): continue
                 u, w = uvd[lp.index].uv; r, g, b = px[min(int(w * H_), H_ - 1) % H_, min(int(u * W_), W_ - 1) % W_, :3]
                 mx, mn = max(r, g, b), min(r, g, b)
@@ -196,12 +201,19 @@ for o in sorted(objsA, key=lambda x: x.name):
             print("  자르기 아래 머리카락 점", len(hairv), "· 자르기 위 옷 점", len(clothv))
             CLOTHCO = {tuple(round(c, 5) for c in o.data.vertices[i].co) for i in clothv}
             HAIRCO = {tuple(round(c, 5) for c in o.data.vertices[i].co) for i in hairv}
-            if FEATHER > 0 and NECKCOL:      # 목 아래 띠(--목띠 높이)의 그림 색을 깨끗한 목 색으로 점점 섞음 — 하얀 얼룩·경계선 없앰 (사용자 2026-11-26 앞목 경계 표시)
-                tgt = np.median(np.array(NECKCOL), 0); n_ = 0; done_ = np.zeros((H_, W_), bool)
+            if FEATHER > 0 and (NECKCOL or (JAWLINE and "--몸한색" in a and (opt("--몸한색", "auto") != "목" or NECKLOW))):      # 목 아래 띠(--목띠 높이)의 그림 색을 깨끗한 목 색으로 점점 섞음 — 하얀 얼룩·경계선 없앰 (사용자 2026-11-26 앞목 경계 표시)
+                tgt = np.median(np.array(NECKCOL), 0) if NECKCOL else None; n_ = 0; done_ = np.zeros((H_, W_), bool)
+                if JAWLINE and "--몸한색" in a and opt("--몸한색", "auto") == "목" and NECKLOW: tgt = np.median(np.array(NECKLOW), 0); print("  A 턱선 위 피부색", tgt.round(3), "점", len(NECKLOW))
+                elif JAWLINE and "--몸한색" in a and opt("--몸한색", "auto") not in ("auto", "목"): tgt = np.array([float(v) for v in opt("--몸한색", "").split(",")])
+                def _jl(xx_): return np.minimum(JAWLINE[0] + JAWLINE[1] * xx_ * xx_, JAWLINE[3] if len(JAWLINE) > 3 else 9)
+                # 턱선 자르기면 띠를 턱 밑 선 위로 (사용자 2026-12-05 '부착경계면을 조화롭게': 얼굴 피부 그림과 몸 한 색이 경계에서 딱 끊겼음)
                 V_ = o.data.vertices
                 for poly in o.data.polygons:
                     zs_ = [V_[i].co.z for i in poly.vertices]
-                    if min(zs_) > CUT + FEATHER or max(zs_) < CUT - 0.01: continue
+                    if JAWLINE:
+                        cs_ = [V_[i].co for i in poly.vertices]; dz_ = [c.z - float(_jl(c.x)) for c in cs_]
+                        if min(dz_) > FEATHER or max(dz_) < -0.01 or min(c.y for c in cs_) > JAWLINE[4] + 0.01: continue
+                    elif min(zs_) > CUT + FEATHER or max(zs_) < CUT - 0.01: continue
                     lis = list(poly.loop_indices)
                     for t_ in range(1, len(lis) - 1):
                         tri = [lis[0], lis[t_], lis[t_ + 1]]
@@ -216,7 +228,7 @@ for o in sorted(objsA, key=lambda x: x.name):
                         if not ins.any(): continue
                         q = np.clip(L[ins], 0, 1); q = (q / q.sum(1, keepdims=True)) @ xyz; pp = pts[ins].astype(int); xx = pp[:, 0].clip(0, W_ - 1); yy = pp[:, 1].clip(0, H_ - 1)
                         keep_ = ~done_[yy, xx]; xx, yy, q = xx[keep_], yy[keep_], q[keep_]
-                        t = np.clip((q[:, 2] - CUT) / FEATHER, 0, 1); w = 1 - t * t * (3 - 2 * t)
+                        t = np.clip((q[:, 2] - (_jl(q[:, 0]) if JAWLINE else CUT)) / FEATHER, 0, 1); w = 1 - t * t * (3 - 2 * t)
                         cur = px[yy, xx, :3]; skin = (cur[:, 0] > cur[:, 1]) & (cur[:, 1] > cur[:, 2]) & (cur[:, 0] > 0.5)
                         w = w * (skin | ((w > 0.5) & ~(BLACKHAIR & (cur.max(1) < 0.15))))   # 새까만 머리카락은 목 색으로 칠하지 않음(머리 끝 살색 띠)          # 목 끝 가까이는 피부가 아니어도(그림 경계 어두운 칸) 칠함
                         px[yy, xx, :3] = cur * (1 - w[:, None]) + tgt * w[:, None]; done_[yy, xx] = True; n_ += int((w > 0).sum())
@@ -252,6 +264,51 @@ for o in sorted(objsA, key=lambda x: x.name):
                     gone.append(v); nh += 1
             print("  목에 붙은 안쪽 머리카락 점", nh)
     bmesh.ops.delete(bm, geom=gone, context="VERTS")
+    if JAWLINE and len(bm.verts) > 10000 and int(opt("--경계다듬기", "0")) > 0:
+        # 잘린 턱 밑 가장자리 톱니 다듬기 (사용자 2026-12-05 '부착경계면을 조화롭게'): 점 단위로 지워 들쭉날쭉한 가장자리 줄을
+        #   줄을 따라 이웃 두 점 가운데로 여러 번 당김(가장자리 점만, 모양 키도 같이) → 매끈한 곡선, 바로 안쪽 한 줄 점도 절반만 따라와 꺾임 없음
+        shl = list(bm.verts.layers.shape.values()); it_ = int(opt("--경계다듬기", "0"))
+        def _rim(v):
+            x_, y_, z_ = v.co
+            jl_ = min(jz0 + jk * x_ * x_, jtop)     # 잘린 선 바로 곁만 (그림 이음선도 가장자리라 볼까지 당겨져 틈이 벌어졌음)
+            return v.is_boundary and (abs(z_ - jl_) < 0.004 or abs(z_ - CUT) < 0.002) and y_ < JAWLINE[4] + 0.004 and (x_ * x_ + (y_ + 0.01) ** 2) ** 0.5 < 0.1
+        rim = [v for v in bm.verts if _rim(v)]
+        # 같은 자리 짝 점(그림 이음선)은 한 묶음으로 똑같이 움직임 (사용자 2026-12-05 '목쪽에 조금 갈라진 곳': 한쪽만 당겨 Y자 금이 생겼음)
+        from mathutils.kdtree import KDTree as _KD
+        kd_ = _KD(len(bm.verts))
+        for v in bm.verts: kd_.insert(v.co, v.index)
+        kd_.balance(); bm.verts.ensure_lookup_table()
+        gid = {}; groups = []
+        for v in rim:
+            if v in gid: continue
+            mem = [bm.verts[i_] for _, i_, _ in kd_.find_range(v.co, 1e-5)]
+            for m_ in mem: gid[m_] = len(groups)
+            groups.append(mem)
+        twin = lambda v: len(groups[gid[v]]) > 1 if v in gid else False
+        nbg = [set() for _ in groups]
+        for g_, mem in enumerate(groups):
+            for v in mem:
+                for e in v.link_edges:
+                    w_ = e.other_vert(v)
+                    if e.is_boundary and w_ in gid and gid[w_] != g_ and not (twin(v) and twin(w_)):   # 이음선 가장자리(양 끝 모두 짝 점)는 이웃으로 안 봄
+                        nbg[g_].add(gid[w_])
+        pos = [mem[0].co.copy() for mem in groups]; start = [p_.copy() for p_ in pos]
+        for _ in range(it_):
+            pos = [(pos[g_] + (pos[a_] + pos[b_]) * 0.5) * 0.5 if len(nbg[g_]) == 2 and (a_ := sorted(nbg[g_])[0]) is not None and (b_ := sorted(nbg[g_])[1]) is not None else pos[g_] for g_ in range(len(groups))]
+        ring = {}; rs = set(gid)
+        for g_, mem in enumerate(groups):
+            d_ = pos[g_] - start[g_]
+            for v in mem:
+                v.co += d_
+                for L_ in shl: v[L_] += d_
+                for e in v.link_edges:
+                    w_ = e.other_vert(v)
+                    if w_ not in rs: ring.setdefault(w_, []).append(d_)
+        for w_, ds in ring.items():
+            d_ = sum(ds, _V((0, 0, 0))) / len(ds) * 0.5; w_.co += d_
+            for L_ in shl: w_[L_] += d_
+        rim = groups
+        print("  턱 밑 가장자리 다듬은 점", len(rim), "· 따라온 안쪽 점", len(ring))
     if JAWLINE and len(bm.verts) > 10000 and "--목조임" in a:
         # 목 두께 줄이기 (사용자 2026-12-05 '목두께를 줄이라고 똑같이'): 몸 목을 목_굵게.py 로 가늘게 한 만큼 A 의 남은 목(턱 밑 선 아래·뒷목)도 같은 배율로 목 축 쪽으로,
         #   턱 밑 선 위 --목조임 의 두 번째 값(띠) 동안 점점 1 로 → 턱·볼은 그대로, 주름 없이
@@ -572,7 +629,7 @@ if BODYFIX is not None:
 # 한 색 몸(0번 마네킹)을 얼굴 목 색으로 (--몸한색 auto 또는 r,g,b 그림 색, 2026-12-05 0번 몸 + 4번 얼굴 시험: 하얀 몸에 살색 얼굴이 따로 놀았음)
 ONECOL = opt("--몸한색", "")
 if ONECOL:
-    c_ = np.median(np.array(NECKCOL), 0) if ONECOL == "auto" and NECKCOL else np.array([float(v) for v in ONECOL.split(",")])
+    c_ = np.median(np.array(NECKLOW), 0) if ONECOL == "목" and NECKLOW else np.median(np.array(NECKCOL), 0) if ONECOL == "auto" and NECKCOL else np.array([float(v) for v in ONECOL.split(",")])
     lin_ = np.where(c_ <= 0.04045, c_ / 12.92, ((c_ + 0.055) / 1.055) ** 2.4)      # 그림 색(sRGB) → 재질 색(선형)
     for m_ in bodyB.data.materials:
         if not m_ or not m_.node_tree: continue
