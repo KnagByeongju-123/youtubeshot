@@ -45,24 +45,6 @@ KO = {
  "neck-back-scale-depth-decr-incr": "목 뒤 살|빼기|두툼", "neck-trans-backward-forward": "목 자리 앞뒤|뒤|앞", "neck-trans-down-up": "목 자리 위아래|아래|위", "neck-trans-in-out": "목 자리 좌우|안|밖",
  "measure-neck-circ-decr-incr": "목 둘레|가늘게|굵게", "measure-neck-height-decr-incr": "목 높이|짧게|길게",
 }
-# 화면에서 손가락으로 끄는 점: 이름, 이 점을 끌면 움직이는 슬라이더들, 점 자리를 정하는 target(가장 크게 움직이는 꼭짓점)
-HANDLES = [
- ("턱끝", ["chin-height-decr-incr", "chin-prominent-decr-incr"], "chin-height-incr", 0),
- ("턱 옆", ["chin-width-decr-incr", "chin-bones-decr-incr"], "chin-width-incr", 1),
- ("광대", ["cheek-bones-decr-incr"], "l-cheek-bones-incr", 1),
- ("볼", ["cheek-volume-decr-incr"], "l-cheek-volume-incr", 1),
- ("얼굴 옆", ["head-scale-horiz-decr-incr"], "head-scale-horiz-incr", 1),
- ("이마", ["forehead-scale-vert-decr-incr", "forehead-trans-backward-forward"], "forehead-scale-vert-incr", 0),
- ("눈꼬리", ["eye-corner2-down-up", "eye-trans-in-out"], "l-eye-corner2-up", 1),
- ("눈 앞머리", ["eye-corner1-down-up"], "l-eye-corner1-up", 1),
- ("눈 위", ["eye-height2-decr-incr", "eye-trans-down-up"], "l-eye-height2-incr", 1),
- ("눈썹", ["eyebrows-trans-down-up", "eyebrows-angle-down-up"], "eyebrows-trans-up", 1),
- ("코끝", ["nose-point-down-up", "nose-scale-depth-decr-incr", "nose-scale-vert-decr-incr"], "nose-scale-depth-incr", 0),
- ("콧볼", ["nose-nostrils-width-decr-incr", "nose-scale-horiz-decr-incr"], "nose-nostrils-width-incr", 1),
- ("입꼬리", ["mouth-angles-down-up", "mouth-scale-horiz-decr-incr"], "mouth-scale-horiz-incr", 1),
- ("윗입술", ["mouth-upperlip-volume-decr-incr", "mouth-trans-down-up"], "mouth-upperlip-volume-incr", 0),
- ("아랫입술", ["mouth-lowerlip-volume-decr-incr"], "mouth-lowerlip-volume-incr", 0),
-]
 bpy.ops.wm.open_mainfile(filepath=src)
 b = next(o for o in bpy.data.objects if o.type == "MESH" and o.name.endswith(".body")); kb = b.data.shape_keys.key_blocks
 N = len(b.data.vertices)
@@ -177,15 +159,8 @@ tmeta = {}
 for n in tnames:
     idx, d, _ = targets[n]; sc = float(np.abs(d).max()) if len(d) else 1.0
     put("t_" + n + "_i", idx); put("t_" + n + "_d", np.round(tw(d) / sc * 32767).astype(np.int16)); tmeta[n] = {"scale": sc, "v0": round(val(n), 4)}
-handles = []
-for label, sl, tname, both in HANDLES:
-    idx, d, _ = targets[tname]; cand = [j for j in range(len(idx)) if (not both or base_head[idx[j], 0] > 0.004)] if len(idx) else []
-    if both == 0: cand = sorted(cand, key=lambda j: abs(base_head[idx[j], 0]))[:max(6, len(cand) // 8)]    # 가운데 점은 얼굴 가운데 줄에서
-    j = max(cand, key=lambda j: float(np.linalg.norm(d[j]))); vi = int(idx[j])
-    mir = int(np.argmin(np.linalg.norm(base_head - base_head[vi] * [-1, 1, 1], axis=1))) if both else -1
-    handles.append({"label": label, "sliders": sl, "v": vi, "mirror": mir})
 other = [(k.name, round(float(k.value), 4)) for k in kb[1:] if k.value and k.name not in targets]
-meta = {"name": opt("--이름", os.path.splitext(os.path.basename(src))[0]), "source": os.path.basename(src), "nhead": int(len(used)), "parts": parts, "arrays": arrays, "sliders": sliders, "targets": tmeta, "handles": handles,
+meta = {"name": opt("--이름", os.path.splitext(os.path.basename(src))[0]), "source": os.path.basename(src), "nhead": int(len(used)), "parts": parts, "arrays": arrays, "sliders": sliders, "targets": tmeta,
         "groups": [g for _, g in GROUPS], "macros": other}
 json.dump(meta, open(os.path.join(out, "face.json"), "w", encoding="utf-8"), ensure_ascii=False)
 import base64; open(os.path.join(out, "face.b64.txt"), "w").write(base64.b64encode(bytes(bin_)).decode())   # 숫자 자료는 글자(base64)로 — 웹에 올릴 수 있는 파일 종류라야 해서

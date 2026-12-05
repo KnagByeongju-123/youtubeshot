@@ -32,11 +32,6 @@ button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);bor
 .bar button[aria-pressed="true"]{background:var(--accent)}
 #top{top:8px} #bot{bottom:8px;justify-content:space-between}
 #name{position:absolute;right:10px;top:44px;font-size:12px;color:var(--sub);pointer-events:none}
-.h{position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;touch-action:none;cursor:grab}
-.h::after{content:"";position:absolute;left:11px;top:11px;width:12px;height:12px;border-radius:50%;box-sizing:border-box;border:2px solid #fff;background:var(--accent);box-shadow:0 0 3px rgba(0,0,0,.6)}
-.h.on::after{transform:scale(1.5)} .h[hidden]{display:none}
-#tip{position:absolute;left:50%;bottom:44px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:3px 10px;border-radius:12px;font-size:13px;pointer-events:none}
-#tip[hidden]{display:none}
 #panel{flex:1 1 0;min-height:0;display:flex;flex-direction:column;background:var(--panel);border-top:1px solid var(--line)}
 #tabs{display:flex;gap:6px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid var(--line);flex:0 0 auto}
 #list{flex:1 1 0;min-height:0;overflow-y:auto;padding:4px 14px 14px}
@@ -62,11 +57,8 @@ input[type=range]{width:100%;margin:6px 0 2px;accent-color:var(--accent);height:
   <div id="msg">얼굴을 불러오는 중…</div>
   <div class="bar" id="top">
     <button id="vFront" aria-pressed="true">앞</button><button id="vHalf" aria-pressed="false">반옆</button><button id="vSide" aria-pressed="false">옆</button>
-    <button id="tDots" aria-pressed="true">점 끌기</button>
   </div>
   <div id="name"></div>
-  <div id="handles"></div>
-  <div id="tip" hidden></div>
   <div class="bar" id="bot">
     <button id="cmp">처음 얼굴 보기(누르는 동안)</button>
     <span style="display:flex;gap:6px"><button id="undo">되돌리기</button><button id="reset">처음으로</button></span>
@@ -96,7 +88,7 @@ async function boot(){
   try{const j=JSON.parse(localStorage.getItem("face-"+M.name)||"null"); if(j) for(const k in j) if(k in S) S[k]=j[k]}catch(e){}
   for(const n in M.targets) T[n]={i:arr("t_"+n+"_i"),d:arr("t_"+n+"_d"),k:M.targets[n].scale/32767};
   base=arr("head_pos"); cur=new Float32Array(base.length); nrm=new Float32Array(base.length);
-  init3d(); buildTabs(); buildList(); buildHandles(); apply(); $("msg").hidden=true; loop();
+  init3d(); buildTabs(); buildList(); apply(); $("msg").hidden=true; loop();
 }
 
 function init3d(){
@@ -163,7 +155,7 @@ function loop(){
   const d=view.dist*Math.max(1,0.8*h/w);
   camera.position.set(view.cx+d*Math.sin(view.yaw)*Math.cos(view.pitch),view.cy+d*Math.sin(view.pitch),view.cz+d*Math.cos(view.yaw)*Math.cos(view.pitch));
   camera.lookAt(view.cx,view.cy,view.cz); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
-  renderer.render(scene,camera); placeHandles(w,h);
+  renderer.render(scene,camera);
 }
 
 /* ── 보는 방향: 한 손가락 끌기 = 돌리기, 두 손가락 = 크게·작게 ── */
@@ -179,46 +171,10 @@ $("cv").addEventListener("wheel",e=>{e.preventDefault();view.dist=Math.max(0.35,
 function viewBtns(id){for(const b of ["vFront","vHalf","vSide"]) $(b).setAttribute("aria-pressed",b===id)}
 function setView(id,yaw){view.yaw=yaw;view.pitch=0;viewBtns(id);need=true}
 $("vFront").onclick=()=>setView("vFront",0); $("vHalf").onclick=()=>setView("vHalf",0.65); $("vSide").onclick=()=>setView("vSide",Math.PI/2);
-$("tDots").onclick=e=>{const on=e.currentTarget.getAttribute("aria-pressed")!=="true";e.currentTarget.setAttribute("aria-pressed",on);need=true};
 const cmp=$("cmp"); function setCmp(v){if(comparing!==v){comparing=v;cmp.setAttribute("aria-pressed",v);apply()}}
 cmp.addEventListener("pointerdown",e=>{cmp.setPointerCapture(e.pointerId);setCmp(true)}); for(const t of ["pointerup","pointercancel"]) cmp.addEventListener(t,()=>setCmp(false));
 cmp.addEventListener("keydown",e=>{if(e.key===" "||e.key==="Enter") setCmp(true)}); cmp.addEventListener("keyup",()=>setCmp(false));
 
-/* ── 점 끌기: 점을 끈 만큼 그 점에 묶인 슬라이더 값을 풀어서 바꿈 ── */
-let HS=[]; const lut={};
-function deltaAt(n,v){ // target n 이 꼭짓점 v 를 얼마나 옮기나
-  let m=lut[n]; if(!m){m=lut[n]=new Map();const I=T[n].i;for(let j=0;j<I.length;j++)m.set(I[j],j)}
-  const j=m.get(v); if(j===undefined) return [0,0,0]; const t=T[n]; return [t.d[j*3]*t.k,t.d[j*3+1]*t.k,t.d[j*3+2]*t.k];
-}
-function buildHandles(){
-  const box=$("handles"); const byId={}; for(const s of M.sliders) byId[s.id]=s;
-  for(const h of M.handles) for(const v of (h.mirror>=0?[h.v,h.mirror]:[h.v])){
-    const el=document.createElement("div"); el.className="h"; el.title=h.label; el.setAttribute("role","button"); el.setAttribute("aria-label",h.label+" 점"); box.appendChild(el);
-    const H={el,v,label:h.label,sl:h.sliders.map(id=>byId[id]).filter(Boolean)}; HS.push(H);
-    let last=null;
-    el.addEventListener("pointerdown",e=>{e.preventDefault();el.setPointerCapture(e.pointerId);last=[e.clientX,e.clientY];el.classList.add("on");pushHist();tip(h.label)});
-    el.addEventListener("pointermove",e=>{if(!last) return; dragHandle(H,e.clientX-last[0],e.clientY-last[1]); last=[e.clientX,e.clientY]});
-    for(const t of ["pointerup","pointercancel"]) el.addEventListener(t,()=>{if(!last) return; last=null;el.classList.remove("on");tip(null);remember();refreshRows()});
-  }
-}
-function scr(x,y,z,w,h){const p=new THREE.Vector3(x,y,z).project(camera);return [(p.x+1)*w/2,(1-p.y)*h/2]}
-function placeHandles(w,h){
-  const on=$("tDots").getAttribute("aria-pressed")==="true"&&!comparing; const c=camera.position;
-  for(const H of HS){const o=H.v*3,x=cur[o],y=cur[o+1],z=cur[o+2]; const face=nrm[o]*(c.x-x)+nrm[o+1]*(c.y-y)+nrm[o+2]*(c.z-z);
-    if(!on||face<-0.25){H.el.hidden=true;continue} H.el.hidden=false; const p=scr(x,y,z,w,h); H.el.style.left=p[0]+"px"; H.el.style.top=p[1]+"px"}
-}
-function dragHandle(H,dx,dy){
-  const st=$("stage"),w=st.clientWidth,h=st.clientHeight,o=H.v*3,x=cur[o],y=cur[o+1],z=cur[o+2],p0=scr(x,y,z,w,h);
-  const J=H.sl.map(s=>{ // 슬라이더 1 만큼에 화면에서 몇 픽셀 움직이나 (지금 값 쪽의 움직임으로)
-    const side=(S[s.id]>0||(S[s.id]===0&&!s.neg.length))?1:(S[s.id]<0?-1:0); const f=dir=>{let d=[0,0,0];for(const n of (dir>0?s.pos:s.neg)){const a=deltaAt(n,H.v);d[0]+=a[0]*dir;d[1]+=a[1]*dir;d[2]+=a[2]*dir}const p=scr(x+d[0],y+d[1],z+d[2],w,h);return [p[0]-p0[0],p[1]-p0[1]]};
-    if(side) return f(side); const a=f(1),b=f(-1); return (a[0]*dx+a[1]*dy>=b[0]*dx+b[1]*dy)?a:b});
-  // 최소제곱: ds = Jt (J Jt + λ)^-1 dp
-  let a=0,b=0,c=0; for(const j of J){a+=j[0]*j[0];b+=j[0]*j[1];c+=j[1]*j[1]} const lam=0.02*(a+c)+1e-6; a+=lam;c+=lam; const det=a*c-b*b; if(!det) return;
-  const ux=(c*dx-b*dy)/det,uy=(-b*dx+a*dy)/det;
-  H.sl.forEach((s,i)=>{const lo=s.neg.length?-1:0; S[s.id]=Math.max(lo,Math.min(1,S[s.id]+J[i][0]*ux+J[i][1]*uy))});
-  apply(); const s=H.sl[0]; tip(H.label+" · "+H.sl.map(s=>s.label+" "+fmt(S[s.id])).join(", "));
-}
-function tip(t){const el=$("tip"); if(t){el.textContent=t;el.hidden=false}else el.hidden=true}
 function fmt(v){return (v>0?"+":"")+(Math.round(v*100)/100).toFixed(2)}
 
 /* ── 슬라이더 목록 ── */
@@ -231,7 +187,7 @@ function buildList(){
   const box=$("list"); box.textContent=""; box.scrollTop=0;
   if(tab==="저장") return buildSave(box);
   let L=M.sliders.filter(s=>tab==="바꾼 것"?changed(s):s.group===tab);
-  if(tab==="바꾼 것"&&!L.length){box.innerHTML='<p class="note">아직 바꾼 곳이 없습니다. 부위를 골라 슬라이더를 움직이거나, 얼굴 위의 점을 끌어 보세요.</p>';return}
+  if(tab==="바꾼 것"&&!L.length){box.innerHTML='<p class="note">아직 바꾼 곳이 없습니다. 부위를 골라 슬라이더를 움직여 보세요.</p>';return}
   const rest=tab==="바꾼 것"?[]:L.filter(s=>!s.main&&!changed(s)&&!S[s.id]); if(!showAll&&rest.length) L=L.filter(s=>!rest.includes(s));
   for(const s of L){
     const lo=s.neg.length?-1:0, id="s-"+s.id, r=document.createElement("div"); r.className="row"+(changed(s)?" ch":""); r.dataset.id=s.id;
