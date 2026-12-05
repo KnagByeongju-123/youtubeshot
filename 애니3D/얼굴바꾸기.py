@@ -44,6 +44,7 @@ NECKCOL = []
 NECKLOW = []      # --몸한색 목: A 원래 앞목 피부색(턱 아래, 지우기 전) — 몸 색·경계 색칠을 이 색 하나로 (사용자 2026-12-05 '몸색상과 목색상을 통일시키고 경계면에 색칠로 보완')
 SECTION = opt("--단면맞춤", "off") != "off"   # on: B 목을 A 목 단면(이음 높이)과 같게 — --이음 0 과 함께
 SECBAND = float(opt("--단면띠", "0.05"))
+BROWNHAIR = opt("--갈색머리", "off") != "off"   # on: 갈색 머리(1번 얼굴)를 0번 몸에 턱선 자르기로 붙일 때 — 밝은 머리 결도 살리고 머리카락에 목 색을 칠하지 않음 (2026-12-05 여자모델3번)
 BLACKHAIR = opt("--검은머리", "off") != "off"   # on: 거의 검은(살짝 푸른) 머리카락을 남색 옷으로 보고 지우지 않음(뒷머리 끝 구멍, 사용자 2026-12-05 '뒤쪽 잘린 머리카락 부드럽게')
 FOLLOW = opt("--목따라", "off") != "off"   # on: 이음 위 B 목이 A 목 겉면 바로 안쪽을 따라감, A 가 뚫린 곳은 B 가 메움
 CHOKER = opt("--초커", "off") != "off"     # on: 이음매를 목띠로 덮음(--단면맞춤 on 과 함께)
@@ -197,6 +198,7 @@ for o in sorted(objsA, key=lambda x: x.name):
                     elif abs(co_.x) < 0.035 and co_.y < 0 and CUT + 0.03 < z < CUT + 0.06: NECKCOL.append((r, g, b))   # 깨끗한 목 피부(아래 띠는 셔츠 깃 그림자 얼룩)
                     continue
                 if r >= g >= b and mx < 0.55 and mx - mn > 0.04 and mx > 0.04 and not (r > 0.35 and (r - b) > 0.12 and mx > 0.45): hairv.add(v)
+                elif BROWNHAIR and r >= g >= b and mx < 0.8 and mn < 0.45 and mx - mn > 0.08 and (abs(co_.x) > 0.045 or co_.y > 0.0): hairv.add(v)      # 밝은 갈색 머리 결(1번 단발)도 살림 — 안 그러면 머리끝이 들쭉날쭉 (--갈색머리 on, 목 앞 피부 그늘은 빼고)
                 elif BLACKHAIR and mx < 0.12 and mx - mn < 0.05: hairv.add(v)      # 새까만 머리카락(4번)도 자르기 아래까지 살림 (2026-12-05 턱 밑 자르기 시험)
             print("  자르기 아래 머리카락 점", len(hairv), "· 자르기 위 옷 점", len(clothv))
             CLOTHCO = {tuple(round(c, 5) for c in o.data.vertices[i].co) for i in clothv}
@@ -230,6 +232,7 @@ for o in sorted(objsA, key=lambda x: x.name):
                         keep_ = ~done_[yy, xx]; xx, yy, q = xx[keep_], yy[keep_], q[keep_]
                         t = np.clip((q[:, 2] - (_jl(q[:, 0]) if JAWLINE else CUT)) / FEATHER, 0, 1); w = 1 - t * t * (3 - 2 * t)
                         cur = px[yy, xx, :3]; skin = (cur[:, 0] > cur[:, 1]) & (cur[:, 1] > cur[:, 2]) & (cur[:, 0] > 0.5)
+                        if BROWNHAIR: w = w * ~((cur.max(1) < 0.8) & (cur.min(1) < 0.45) & (cur[:, 0] - cur[:, 2] > 0.08))      # 갈색 머리카락엔 목 색을 칠하지 않음(머리카락에 살색 띠)
                         w = w * (skin | ((w > 0.5) & ~(BLACKHAIR & (cur.max(1) < 0.15))))   # 새까만 머리카락은 목 색으로 칠하지 않음(머리 끝 살색 띠)          # 목 끝 가까이는 피부가 아니어도(그림 경계 어두운 칸) 칠함
                         px[yy, xx, :3] = cur * (1 - w[:, None]) + tgt * w[:, None]; done_[yy, xx] = True; n_ += int((w > 0).sum())
                 img.pixels.foreach_set(px.ravel())
@@ -255,12 +258,12 @@ for o in sorted(objsA, key=lambda x: x.name):
                 gone.append(v); nj += 1
         print("  턱선 따라 지운 A 목 점", nj)
         # 목에 붙어 있던 안쪽 머리카락 겹(A 목을 지우면 너덜하게 드러남, 사용자 '더 위쪽 깔끔하게'): 목 축(x=0, y=-0.01)에서 --안머리 반지름 안, 앞·옆(y<0.02)
-        HR = float(opt("--안머리", "0")); nh = 0
+        HR = float(opt("--안머리", "0")); nh = 0; AXY = float(opt("--목축y", "-0.01"))      # 목 축의 앞뒤 자리(A 좌표) — 4번은 -0.01, 1번은 얼굴이 4cm 뒤라 0.03
         if HR > 0:
             gs = set(gone)
             for v in bm.verts:
                 x_, y_, z_ = v.co
-                if v not in gs and z_ < min(jz0 + jk * x_ * x_, jtop) and y_ < 0.02 and (x_ * x_ + (y_ + 0.01) ** 2) ** 0.5 < HR and (z_ < CUT or v.index in hairv):
+                if v not in gs and z_ < min(jz0 + jk * x_ * x_, jtop) and y_ < AXY + 0.03 and (x_ * x_ + (y_ - AXY) ** 2) ** 0.5 < HR and (z_ < CUT or v.index in hairv):
                     gone.append(v); nh += 1
             print("  목에 붙은 안쪽 머리카락 점", nh)
     bmesh.ops.delete(bm, geom=gone, context="VERTS")
