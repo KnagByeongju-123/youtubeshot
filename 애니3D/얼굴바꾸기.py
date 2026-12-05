@@ -258,12 +258,13 @@ for o in sorted(objsA, key=lambda x: x.name):
                 gone.append(v); nj += 1
         print("  턱선 따라 지운 A 목 점", nj)
         # 목에 붙어 있던 안쪽 머리카락 겹(A 목을 지우면 너덜하게 드러남, 사용자 '더 위쪽 깔끔하게'): 목 축(x=0, y=-0.01)에서 --안머리 반지름 안, 앞·옆(y<0.02)
-        HR = float(opt("--안머리", "0")); nh = 0; AXY = float(opt("--목축y", "-0.01"))      # 목 축의 앞뒤 자리(A 좌표) — 4번은 -0.01, 1번은 얼굴이 4cm 뒤라 0.03
+        HR = float(opt("--안머리", "0")); nh = 0; HRB, HBK = (float(v) for v in opt("--안머리뒤", "0,0.03").split(","))      # 목 옆·뒤쪽(축에서 뒤로 0.03 넘어 HBK 까지)은 반지름 HRB 안만 — 단발 안쪽에서 목으로 뻗은 선반 같은 조각(1번)
+        AXY = float(opt("--목축y", "-0.01"))      # 목 축의 앞뒤 자리(A 좌표) — 4번은 -0.01, 1번은 얼굴이 4cm 뒤라 0.03
         if HR > 0:
             gs = set(gone)
             for v in bm.verts:
                 x_, y_, z_ = v.co
-                if v not in gs and z_ < min(jz0 + jk * x_ * x_, jtop) and y_ < AXY + 0.03 and (x_ * x_ + (y_ - AXY) ** 2) ** 0.5 < HR and (z_ < CUT or v.index in hairv):
+                if v not in gs and z_ < min(jz0 + jk * x_ * x_, jtop) and y_ < AXY + HBK and (x_ * x_ + (y_ - AXY) ** 2) ** 0.5 < (HR if y_ < AXY + 0.03 else HRB) and (z_ < CUT or v.index in hairv):
                     gone.append(v); nh += 1
             print("  목에 붙은 안쪽 머리카락 점", nh)
     bmesh.ops.delete(bm, geom=gone, context="VERTS")
