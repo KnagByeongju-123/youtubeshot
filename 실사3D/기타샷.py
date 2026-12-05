@@ -857,6 +857,11 @@ def arm_to(sd, wrist, pole):
     aim(f"UpperArm.{sd}", f"ForeArm.{sd}", E - S); aim(f"ForeArm.{sd}", f"Hand.{sd}", wrist - W(f"ForeArm.{sd}"))
     print(f"  팔 {sd}: 손목까지 {(wrist - S).length:.3f} / 팔 길이 {l1 + l2:.3f}")
 WRIST = math.radians(float(opt("--손목꺾임", "30")))
+if "--다리모으기" in a and "--앉기" not in a:      # 사용자 2026-12-05 '서서 연주하는 자세로. 다리는 기본적으로 모아야 됨': 선 자세에서 두 허벅지를 안쪽으로 --다리모으기 도(기본 5) 돌려 발을 모으고, 발은 그만큼 되돌려 바닥에 평평하게
+    _ang = math.radians(float(opt("--다리모으기", "5"))); bpy.context.view_layer.update()
+    for _sd in "LR":
+        _s = 1.0 if W(f"UpperLeg.{_sd}").x > 0 else -1.0; _q = mathutils.Quaternion((0, 1, 0), _s * _ang)
+        rot_world(f"UpperLeg.{_sd}", _q); rot_world(f"Foot.{_sd}", _q.inverted())
 if opt("--부피보존", "off") == "on":      # 사용자 2026-12-05 '왼손목이 기타 넥을 잡을 때 가늘어지지 않게': 뼈를 비틀어도 살 굵기가 줄지 않는 계산(Preserve Volume)으로 — 손목·팔뚝이 사탕 포장지처럼 가늘어지지 않음
     for o_ in bpy.data.objects:
         for m_ in (o_.modifiers if o_.type == "MESH" else ()):
