@@ -3,7 +3,7 @@
    실사3D/얼굴편집기/ 에 face.json · face.b64.txt · 그림(피부·눈·눈썹·속눈썹·머리)을 씀 → index.html 이 읽어 화면에서 바로 얼굴이 바뀜.
    화면에서 고친 값(--모양 글)은 얼굴형_바꾸기.py --모양 "<글>" 로 3D 에 그대로 들어감.
    먼저: bash 실사3D/준비.sh, .bpy_venv/bin/pip install pillow
-   사용(저장소 맨 위에서): BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/얼굴편집기_자료.py -- <인물.blend> [결과폴더=실사3D/얼굴편집기] [--이름 여자모델8번]"""
+   사용(저장소 맨 위에서): BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/얼굴편집기_자료.py -- <인물.blend> [결과폴더=실사3D/얼굴편집기] [--이름 여자모델8번] [--머리카락(넣기, 기본은 뺌)]"""
 import bpy, sys, os, glob, gzip, json, numpy as np, mathutils
 from PIL import Image
 a = sys.argv[sys.argv.index("--") + 1:]
@@ -164,7 +164,7 @@ def is_hair(o): return any(isinstance(o[k], str) and o[k].lower() == "hair" for 
 for o in bpy.data.objects:
     if o.type != "MESH" or o is b: continue
     nm = o.name.lower(); kind = "eye" if "high-poly" in nm or "low-poly" in nm else "brow" if "eyebrow" in nm else "lash" if "eyelash" in nm else "hair" if is_hair(o) else None
-    if not kind: continue
+    if not kind or (kind == "hair" and "--머리카락" not in a): continue      # 머리카락은 기본으로 뺌(사용자 결정 2026-12-05 '모델은 머리카락이 없어야 됨' — 얼굴형이 가려짐)
     n = len(o.data.vertices); c = np.empty(n * 3, np.float32); o.data.vertices.foreach_get("co", c); c = c.reshape(n, 3).astype(np.float64)
     fi = np.zeros((n, 4), np.uint16); fw = np.zeros((n, 4), np.float32); c0 = c.copy()
     for i in range(n):

@@ -62,7 +62,7 @@ input[type=range]{width:100%;margin:6px 0 2px;accent-color:var(--accent);height:
   <div id="msg">얼굴을 불러오는 중…</div>
   <div class="bar" id="top">
     <button id="vFront" aria-pressed="true">앞</button><button id="vHalf" aria-pressed="false">반옆</button><button id="vSide" aria-pressed="false">옆</button>
-    <button id="tHair" aria-pressed="true">머리카락</button><button id="tDots" aria-pressed="true">점 끌기</button>
+    <button id="tDots" aria-pressed="true">점 끌기</button>
   </div>
   <div id="name"></div>
   <div id="handles"></div>
@@ -179,7 +179,6 @@ $("cv").addEventListener("wheel",e=>{e.preventDefault();view.dist=Math.max(0.35,
 function viewBtns(id){for(const b of ["vFront","vHalf","vSide"]) $(b).setAttribute("aria-pressed",b===id)}
 function setView(id,yaw){view.yaw=yaw;view.pitch=0;viewBtns(id);need=true}
 $("vFront").onclick=()=>setView("vFront",0); $("vHalf").onclick=()=>setView("vHalf",0.65); $("vSide").onclick=()=>setView("vSide",Math.PI/2);
-$("tHair").onclick=e=>{const on=e.currentTarget.getAttribute("aria-pressed")!=="true";e.currentTarget.setAttribute("aria-pressed",on); if(parts.hair) parts.hair.mesh.visible=on; need=true};
 $("tDots").onclick=e=>{const on=e.currentTarget.getAttribute("aria-pressed")!=="true";e.currentTarget.setAttribute("aria-pressed",on);need=true};
 const cmp=$("cmp"); function setCmp(v){if(comparing!==v){comparing=v;cmp.setAttribute("aria-pressed",v);apply()}}
 cmp.addEventListener("pointerdown",e=>{cmp.setPointerCapture(e.pointerId);setCmp(true)}); for(const t of ["pointerup","pointercancel"]) cmp.addEventListener(t,()=>setCmp(false));
