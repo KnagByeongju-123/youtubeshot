@@ -857,6 +857,10 @@ def arm_to(sd, wrist, pole):
     aim(f"UpperArm.{sd}", f"ForeArm.{sd}", E - S); aim(f"ForeArm.{sd}", f"Hand.{sd}", wrist - W(f"ForeArm.{sd}"))
     print(f"  팔 {sd}: 손목까지 {(wrist - S).length:.3f} / 팔 길이 {l1 + l2:.3f}")
 WRIST = math.radians(float(opt("--손목꺾임", "30")))
+if opt("--부피보존", "off") == "on":      # 사용자 2026-12-05 '왼손목이 기타 넥을 잡을 때 가늘어지지 않게': 뼈를 비틀어도 살 굵기가 줄지 않는 계산(Preserve Volume)으로 — 손목·팔뚝이 사탕 포장지처럼 가늘어지지 않음
+    for o_ in bpy.data.objects:
+        for m_ in (o_.modifiers if o_.type == "MESH" else ()):
+            if m_.type == "ARMATURE": m_.use_deform_preserve_volume = True
 def hand_to(sd, fdir, pdir):
     """손: 손목→가운데 손가락 뿌리 = fdir, 손바닥 = pdir. 손이 팔뚝 방향에서 WRIST° 넘게 꺾이지 않게
        (크게 꺾으면 흰 소매 띠·재킷 소매가 일그러졌음, 사용자 2026-11-29 '손목 수정')"""
