@@ -148,6 +148,24 @@ if kA is not None and kB is not None:
         piv = _V((0, yA0 + 0.04 / S, CUT))          # 자르기 높이 목 가운데 둘레로 돌림
         T = T @ Matrix.Translation(piv) @ Matrix.Rotation(th_, 4, "X") @ Matrix.Translation(-piv)
         print(f"  → A 머리를 {np.degrees(th_):+.1f}° 돌려 맞춤")
+# 고개 숙이기 (사용자 2026-12-05 '4번 고개를 조금 숙여서 연결틈을 없애줘'): --숙이기 각도(+ = 앞으로 숙임) [--숙임축 y,z (A 좌표, 기본 귀 높이 목 가운데)]
+#   턱 밑 선을 따라 자른 A 를 귀 높이 둘레로 돌려 턱이 목 위로 내려앉게 → 턱 뒤~귀 밑 틈이 닫힘
+NOD = float(opt("--숙이기", "0"))
+if NOD:
+    py_, pz_ = (float(v) for v in opt("--숙임축", "0.01,0.70").split(","))
+    NODLO, NODHI = (float(v) for v in opt("--숙임섞기", "0.58,0.68").split(","))   # 이 높이(A) 아래 늘어진 머리카락은 그대로, 위는 다 숙임 (머리째 돌리니 앞머리가 가슴 속으로 파묻혔음)
+    print(f"  고개 숙이기 {NOD:+.1f}° (축 y {py_}, z {pz_}, 섞기 {NODLO}~{NODHI})")
+def _nod(me_):
+    if not NOD: return
+    def f_(co):
+        c = co.reshape(-1, 3); t_ = np.clip((c[:, 2] - NODLO) / (NODHI - NODLO), 0, 1); th = np.radians(NOD) * t_ * t_ * (3 - 2 * t_)
+        y0, z0 = c[:, 1] - py_, c[:, 2] - pz_; out = c.copy()
+        out[:, 1] = py_ + y0 * np.cos(th) - z0 * np.sin(th); out[:, 2] = pz_ + y0 * np.sin(th) + z0 * np.cos(th); return out.ravel()
+    n_ = len(me_.vertices); c_ = np.empty(n_ * 3); me_.vertices.foreach_get("co", c_); me_.vertices.foreach_set("co", f_(c_))
+    if me_.shape_keys:
+        for kb in me_.shape_keys.key_blocks:
+            k_ = np.empty(n_ * 3); kb.data.foreach_get("co", k_); kb.data.foreach_set("co", f_(k_))
+    me_.update()
 keep = []
 for o in sorted(objsA, key=lambda x: x.name):
     if o.type != "MESH" or o.name.startswith("Icosphere"): continue
@@ -331,6 +349,7 @@ for o in sorted(objsA, key=lambda x: x.name):
         b3.free(); print("  목 옆 구멍 메움", nf, "곳")
     bm.to_mesh(o.data); bm.free()
     if not len(o.data.vertices): bpy.data.objects.remove(o); continue
+    _nod(o.data)        # 자른 뒤에 숙임 (자르기 전에 숙이면 턱선 자르기가 숙인 턱을 잘랐음)
     o.data.transform(T, shape_keys=True)
     if neckB is not None and SNAP > 0 and len(o.data.vertices) > 10000:
         # 목 아래 끝 띠(--이음 높이)를 B 목 원래 겉면으로 옆(가운데 축에서 바깥 방향)으로 옮김 → 1번 목 끝이 2번 목에 턱 없이 이어짐
