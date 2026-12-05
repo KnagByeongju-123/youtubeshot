@@ -7,7 +7,7 @@
    · 색: 입 둘레 격자(u, v')마다 A 그림(A 의 <인물>.립스틱.png 또는 피부 그림) 색 → <결과>.입술.png (투명도 = 덮는 정도, 가장자리 부드럽게)
        B 몸 그물에 새 UV '입술'(꼭짓점의 u, v')을 넣어 피부실감.apply_lipstick 이 피부 그림 위에 덮음
        (B 피부 그림에 바로 칠하면 입 둘레가 1mm 칸이라 모자이크처럼 깨졌음). A 피부색은 둘레 띠에서 B 피부색에 맞춤(입술은 그대로)
-   사용: .bpy_venv/bin/python -I 애니3D/입술옮기기.py -- <A.glb> <B.glb> <결과.glb> [--세기 1.0] [--색 on|off] [--다듬기 15] [--꼬리끝 0.53] [--꼬리두께 0.06]
+   사용: .bpy_venv/bin/python -I 애니3D/입술옮기기.py -- <A.glb> <B.glb> <결과.glb> [--세기 1.0] [--색 on|off] [--윗입술고르게 1.0(0=끔)] [--다듬기 15] [--꼬리끝 0.53] [--꼬리두께 0.06]
          [--가로 0.85] [--위 0.45] [--아래 0.70] [--저역 0.2] [--속 0.15,0.35] [--확인 <깊이그림.png>]
    결과 옆에 B 의 .혈색.json 을 복사하고, 색을 옮기면 <결과>.입술.png 를 만듦"""
 import os, sys, json, shutil, subprocess
@@ -223,6 +223,25 @@ for kb in meB.shape_keys.key_blocks:
     co = np.empty(len(PB) * 3); kb.data.foreach_get("co", co); kb.data.foreach_set("co", (co.reshape(-1, 3) + off).ravel())
 co = np.empty(len(PB) * 3); meB.vertices.foreach_get("co", co); meB.vertices.foreach_set("co", (co.reshape(-1, 3) + off).ravel())
 meB.update()
+
+# 윗입술 가운데(입 틈 위)를 고르게 — 모양은 그대로, 빛 받는 방향(노멀)만 매끈하게 (사용자 2026-12-05 '여기 부분만 고르게' → '이렇게 칠만 해도 되는데')
+#   작은 접힌 삼각형마다 빛을 다르게 받아 밝은 얼룩이 보였음. 꼭짓점을 다듬는 방법은 입술이 오그라들어 다문 입에 이가 보이거나(전체 섞기)
+#   접힌 삼각형이 안 펴졌음(앞뒤만·매끈한 면으로 옮기기) → 그 자리 노멀을 흐린 깊이 지도의 앞면 방향으로 바꿈(GLB 노멀에 저장, 뼈를 따라 돎)
+NS = float(opt("--윗입술고르게", "1.0"))
+if NS > 0:
+    bq = np.full(len(PB), 9.0); bq[inbox] = behind
+    sw = NS * (1 - smooth01(0.25, 0.42, np.abs(u))) * smooth01(-0.10, -0.03, v) * (1 - smooth01(0.20, 0.32, v)) * (1 - smooth01(0.25, 0.35, bq))
+    smf = blur(fB + dy, 6.0)                                 # 깊이 y = f(u, v') (입 너비 비율), 칸 6개(=0.06w) 흐림
+    gz, gx = np.gradient(smf, G, G)                          # ∂y/∂v', ∂y/∂u
+    nl = len(meB.loops); lv = np.empty(nl, np.int64); meB.loops.foreach_get("vertex_index", lv)
+    cn = np.empty(nl * 3); meB.corner_normals.foreach_get("vector", cn); cn = cn.reshape(-1, 3)
+    wl = np.clip(sw[lv], 0, 1); sl = wl > 1e-3
+    fx = interp(gx, u[lv[sl]], v[lv[sl]]); fz = interp(gz, u[lv[sl]], v[lv[sl]])
+    ns_ = np.stack([fx, -np.ones_like(fx), fz], 1); ns_ /= np.linalg.norm(ns_, axis=1, keepdims=True)
+    cn[sl] = cn[sl] * (1 - wl[sl, None]) + ns_ * wl[sl, None]
+    cn /= np.maximum(np.linalg.norm(cn, axis=1, keepdims=True), 1e-9)
+    meB.normals_split_custom_set([tuple(x) for x in cn])
+    print(f"   윗입술 고르게(노멀): 꼭짓점 {(sw > 1e-3).sum()}개")
 
 # 입술 그림용 UV(이름 '입술'): 꼭짓점마다 (u, v') 를 그림 자리로. 앞면에서 --속 넘게 뒤(입속)는 그림 밖 투명한 귀퉁이로
 outdir = os.path.dirname(os.path.abspath(dst)); base_out = os.path.splitext(os.path.abspath(dst))[0]
