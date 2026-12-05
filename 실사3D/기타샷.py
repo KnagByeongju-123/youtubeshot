@@ -1091,6 +1091,13 @@ def sway(t):
     bpy.context.view_layer.update()
     bt = (CODE["박초"] if CODE else 1.0); ph = 2 * math.pi * t / (4 * bt)
     rot_world("Spine", mathutils.Quaternion(V((0, 1, 0)), math.radians(1.2) * math.sin(ph)))                 # 좌우로
+    if FLOW > 0:                                                       # 온몸 물결: 허리는 골반과 반대로 휘고(머리가 제자리), 가슴·고개는 조금씩 늦게
+        pf_ = 2 * math.pi * t / FLOWT
+        rot_world("Spine", mathutils.Quaternion(V((0, 1, 0)), -math.radians(3.2 * FLOW) * math.sin(pf_ - 0.35)))
+        rot_world("Chest", mathutils.Quaternion(V((0, 1, 0)), -math.radians(1.6 * FLOW) * math.sin(pf_ - 0.8)))
+        rot_world("Chest", mathutils.Quaternion(V((0, 0, 1)), -math.radians(2.5 * FLOW) * math.sin(pf_ - 1.0)))
+        rot_world("Chest", mathutils.Quaternion(V((1, 0, 0)), math.radians(1.5 * FLOW) * math.sin(pf_ / 2 + 0.4)))
+        rot_world("Neck", mathutils.Quaternion(V((0, 1, 0)), math.radians(2.0 * FLOW) * math.sin(pf_ - 1.4)))
     rot_world("Chest", mathutils.Quaternion(V((1, 0, 0)), math.radians(0.8) * math.sin(2 * math.pi * t / 3.6)))   # 숨
     # 감정 실은 고개 (사용자 2026-11-29 '얼굴도 감정이 실리면 좋겠어, 고개를 앞뒤·좌우로, 눈도 감고'):
     #   소절(8박)마다 한쪽으로 천천히 기울었다 돌아옴(±6°), 박자마다 조금 깊게 끄덕(2.6°), 소절 끝 2박은 고개를 살짝 들어 여운(−4°)
@@ -2000,6 +2007,7 @@ WDIR = V((0, -1, 0)); _TS = np.arange(0, 600, 1 / 240.0)
 def _wenv(t): return max([_ease((t - a_) / 1.0) * _ease((b_ - t) / 1.0) for a_, b_ in WALK] or [0.0])
 _SC = np.cumsum([WV * _wenv(x) / 240 for x in _TS]) if WALK else None
 MV = {}
+FLOW = float(opt("--온몸", "0")); FLOWT = float(opt("--온몸주기", "4.8"))   # 온몸이 부드럽게 (사용자 2026-12-05 '다리는 모으고 온몸이 부드럽게 움직이듯 자유롭게'): 발은 제자리, 골반이 좌우로 무게를 옮기고 허리·가슴·고개가 물결처럼 조금씩 늦게 따라옴
 def leg_to(sd, ank, pole):
     S = W(f"UpperLeg.{sd}"); l1 = (W(f"LowerLeg.{sd}") - S).length; l2 = (W(f"Foot.{sd}") - W(f"LowerLeg.{sd}")).length
     d = min((ank - S).length, (l1 + l2) * 0.999); u = (ank - S).normalized(); a_ = (l1 * l1 - l2 * l2 + d * d) / (2 * d); h_ = math.sqrt(max(l1 * l1 - a_ * a_, 0))
@@ -2007,7 +2015,7 @@ def leg_to(sd, ank, pole):
     aim(f"UpperLeg.{sd}", f"LowerLeg.{sd}", E - S); aim(f"LowerLeg.{sd}", f"Foot.{sd}", ank - W(f"LowerLeg.{sd}"))
 def body_move(t):
     """그 초의 몸 옮김(걷기 거리 + 들썩임)을 몸·기타·끈·그림자판에 넣고 옮긴 양을 돌려줌"""
-    if t is None or SIT or not (WALK or BOB > 0 or GT > 0): return V((0, 0, 0))
+    if t is None or SIT or not (WALK or BOB > 0 or GT > 0 or FLOW > 0): return V((0, 0, 0))
     if not MV:
         MV["G"] = G.matrix_world.copy(); so_ = bpy.data.objects.get("가죽끈"); MV["끈"] = (so_, so_.matrix_world.copy() if so_ else None)
         sh_ = bpy.data.objects.get("Plane"); MV["판"] = (sh_, sh_.location.copy() if sh_ else None)
@@ -2021,7 +2029,13 @@ def body_move(t):
     s_ = float(np.interp(t, _TS, _SC)) if WALK else 0.0; e_ = _wenv(t) if WALK else 0.0; ph = s_ / (2 * WL)
     dz = -BOB * (0.5 + 0.5 * math.cos(2 * math.pi * t / bt)) - 0.012 * e_ * (0.5 - 0.5 * math.cos(4 * math.pi * ph))
     off = WDIR * s_ + V((0, 0, dz))
+    if FLOW > 0:
+        pf_ = 2 * math.pi * t / FLOWT
+        off = off + V((0.028 * FLOW * math.sin(pf_), 0.010 * FLOW * math.sin(pf_ / 2 + 0.9), -0.007 * FLOW * (0.5 - 0.5 * math.cos(2 * pf_))))
     pb = PB["Hips"]; pb.matrix = mathutils.Matrix.Translation(MWi.to_3x3() @ off) @ pb.matrix; bpy.context.view_layer.update()
+    if FLOW > 0:                                                       # 무게 실린 쪽 골반이 올라가고 조금 돌아감 (다리는 아래에서 발 제자리에 다시 맞춤)
+        rot_world("Hips", mathutils.Quaternion(V((0, 1, 0)), math.radians(2.5 * FLOW) * math.sin(pf_)))
+        rot_world("Hips", mathutils.Quaternion(V((0, 0, 1)), math.radians(2.0 * FLOW) * math.sin(pf_ - 0.6)))
     for sd, o_ in (("L", 0.0), ("R", 0.5)):
         c_ = ph + o_; n_ = math.floor(c_); f_ = c_ - n_
         if f_ < 0.6: P = (n_ - o_ + 0.3) * 2 * WL; lift = 0.0; tip = 0.0
