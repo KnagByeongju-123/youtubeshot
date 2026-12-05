@@ -40,7 +40,7 @@ def draw(im, lines, al):
     lay = Image.new("RGBA", im.size, (0, 0, 0, 0)); sh = Image.new("RGBA", im.size, (0, 0, 0, 0))
     d, ds = ImageDraw.Draw(lay), ImageDraw.Draw(sh)
     # 글씨 뒤 은은한 어둠 (밝은 차양·불빛 위에서도 읽히게): 글귀 둘레를 크게 흐린 검은 타원
-    ds.ellipse([bar_x - pad, y0 - pad, x0 + tw + pad, y0 + th + pad], fill=(0, 0, 0, int(float(opt("--어둠", "190")) * al)))
+    ds.ellipse([bar_x - pad, y0 - pad, x0 + tw + pad, y0 + th + pad], fill=(0, 0, 0, int(float(opt("--어둠", "255")) * al)))
     d.line([(bar_x, y0 - int(10 * k)), (bar_x, y0 + th + int(14 * k))], fill=(214, 178, 112, int(200 * al)), width=max(2, int(3 * k)))
     y = y0
     for s, h in zip(lines, hs):
@@ -48,7 +48,7 @@ def draw(im, lines, al):
         d.text((x0, y), s, font=f, fill=(250, 238, 214, int(255 * al)),
                stroke_width=max(1, int(1.5 * k)), stroke_fill=(30, 20, 12, int(150 * al)))   # 밝은 차양 위에서도 글자 테두리가 보이게
         y += h + gap
-    sh = sh.filter(ImageFilter.GaussianBlur(float(opt("--흐림", "40")) * k))
+    sh = sh.filter(ImageFilter.GaussianBlur(float(opt("--흐림", "28")) * k))
     return Image.alpha_composite(Image.alpha_composite(im.convert("RGBA"), sh), lay)
 
 
