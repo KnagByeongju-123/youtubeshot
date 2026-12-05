@@ -7,6 +7,7 @@
    ④ 숨쉬기: 4초 주기로 쇄골·가슴이 아주 살짝 오르내림
    ⑤ 바이올린 기울임: 턱받침을 축으로 스크롤이 몸 물결을 따라 오르내리고 조금 구름(--바이올린기울임 1.0)
    ⑥ 왼손 운지: 음마다 줄·손가락을 정해 손가락 끝을 그 자리에 누름(실사3D/바이올린_운지.py, --운지 0 이면 끔)
+   ⑨ 온몸: 두 발은 바닥에 붙이고 골반이 체중을 좌우로 옮기며 무릎이 살짝 굽었다 펴짐(--온몸 1.0, 0 이면 끔)
    옵션: --활 <바로크샹송_활.json> --활폭 0.3 --흔들 1.0 --눈감기 1 (모두 0 이면 끔)"""
 import bpy, json, math
 from mathutils import Vector as V, Matrix, Quaternion
@@ -51,6 +52,17 @@ def setup(sc, opt):
     except Exception as e_: print("활손 건너뜀:", e_)
     rest = {b.name: (b.rotation_mode, b.rotation_quaternion.copy(), b.rotation_euler.copy()) for b in pb}
     spines = [b for b in ("spine01", "spine02", "spine03", "spine04", "spine05") if b in pb]
+    # ⑨ 온몸 움직임 (사용자 2026-12-05 '연주 시 온몸이 부드럽게 움직여야 자연스러움'): 예전엔 허리 위만 흔들리고 골반·다리는 굳어 있었음
+    #    → 두 발은 바닥에 붙여 두고(발목 목표 IK) 골반(root)이 좌우로 체중을 옮기며 살짝 가라앉았다 올라옴 → 무릎이 저절로 굽었다 펴짐.
+    #    골반이 물결의 시작(허리보다 0.35초 먼저), 골반도 조금 틀어짐. --온몸 0 이면 끔, 숫자는 크기 배율
+    BODY = float(opt("--온몸", "1.0")); LEG = None
+    if BODY > 0 and all(n in pb for n in ("root", "lowerleg02.L", "lowerleg02.R", "foot.L", "foot.R")):
+        bpy.context.view_layer.update()
+        for s_ in "LR":
+            f_ = pb["foot." + s_]; e_ = bpy.data.objects.new("발목표" + s_, None); sc.collection.objects.link(e_); e_.matrix_world = arm.matrix_world @ f_.matrix
+            ik_ = pb["lowerleg02." + s_].constraints.new("IK"); ik_.target = e_; ik_.chain_count = 4; ik_.use_stretch = False
+            cr_ = f_.constraints.new("COPY_ROTATION"); cr_.target = e_                      # 발바닥은 바닥에 그대로
+        LEG = (pb["root"].location.copy(), (arm.matrix_world.to_3x3() @ pb["root"].bone.matrix_local.to_3x3()).inverted(), pb["root"].bone.matrix_local.to_quaternion())
     chest = "spine01" if "spine01" in pb else spines[-1]                 # MPFB: spine01 이 가슴 위쪽
     C0 = (arm.matrix_world @ pb[chest].matrix).copy()
     ELW = float(opt("--어깨부드럽게", "0.3"))                              # 팔꿈치 목표를 앞뒤 몇 초 섞을지(0 = 끔)
@@ -185,6 +197,14 @@ def setup(sc, opt):
             else: pb[b].rotation_euler = e0
         # ② 몸 흔들림 — 물결 흐르듯(사용자 2026-12-04 '물결 흐르듯 부드럽게'): 긴 주기 하나의 물결이 허리 → 가슴 → 고개로 조금씩 늦게 전해짐
         ln = long_note(t)
+        if LEG:                                                          # ⑨ 골반: 체중 옮김(좌우) + 무릎 굽힘(아래) + 앞뒤 + 틀기
+            th = t + 0.35; sx = math.sin(2 * math.pi * th / 4.8)
+            dx = BODY * 0.024 * sx
+            dy = BODY * 0.008 * math.sin(2 * math.pi * th / 6.4 + 0.6)
+            dz = -BODY * (0.012 + 0.006 * (0.5 + 0.5 * math.sin(2 * math.pi * th / 6.4 + 0.6)) + 0.010 * ln + 0.005 * sx * sx)
+            pb["root"].location = LEG[0] + LEG[1] @ V((dx, dy, dz))
+            qw = Quaternion((0, 0, 1), BODY * math.radians(2.2) * math.sin(2 * math.pi * th / 4.8 + 1.4))
+            rot("root", LEG[2].inverted() @ qw @ LEG[2])
         for i, b in enumerate(spines[::-1]):                             # spine05(허리) 먼저, spine01(가슴) 나중
             lag = 0.35 * i
             side = SW * math.radians(2.4) * math.sin(2 * math.pi * (t - lag) / 4.8)
