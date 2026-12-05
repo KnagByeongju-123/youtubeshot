@@ -88,7 +88,7 @@ for o in objs:
 # 피부 실감: 여자아나운서1·4 는 항상 적용(사용자 결정 2026-12-01 '메인에 피부실감 아나운서1,4 에 항상 적용', 끄는 옵션 없음) — 다른 모델은 피부실감.py 의 AUTO_MODELS 밖이라 원래 피부 — 실사3D/피부실감.py
 if True:
     _ns = {}; exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "피부실감.py"), encoding="utf-8").read().split("# ---- " + "시험 촬영")[0], _ns)
-    _ns["apply_all"](os.path.abspath(glb), mats={m for o in objs if o.type == "MESH" for m in o.data.materials if m})
+    _ns["apply_all"](os.path.abspath(glb), mats={m for o in objs if o.type == "MESH" for m in o.data.materials if m}, strength=float(opt("--피부세기", "1.0")))   # --피부세기 1.5 = 피부결 진하게 (사용자 2026-12-05 '인형처럼 보이니 사람처럼')
 # 손목 블라우스 띠(Cuff)가 재킷 소매를 뚫고 나왔음 (사용자 2026-11-30 '손목 블라우스 띠가 외투를 뚫고 나오지 않게 조금 줄여줘')
 #   → 왼·오른 띠마다 고리 가운데(팔 축)로 --소매띠 배(기본 0.85) 가늘게 (팔 방향 길이는 그대로)
 if "Cuff" in bpy.data.objects and opt("--소매띠", "0.95") != "1":
@@ -277,6 +277,27 @@ if opt("--옷색", ""):
 # 머리카락 색 (사용자 2026-11-30 '머리카락 색은 금발로'): 머리·머리카락 재질 그림에서 갈색(색상 5~45°, 채도 > 0.25, 어두운~중간 밝기)만 새 색으로, 결(밝기)은 살림
 #   얼굴 그림 왼쪽 아래(눈알·입속 자리)는 뺌 — 눈동자도 갈색이라 같이 물들었음. --머리색 금발|애쉬|밝은갈색
 HAIRC = {"금발": (214, 172, 104), "애쉬": (190, 178, 160), "밝은갈색": (150, 100, 58)}
+# 보라 머리 (사용자 2026-12-05 '여자모델 7번 머리 색깔을 보라색으로'): MPFB 머리(bob02 등)는 은회색이라 위의 갈색 고르기에 안 걸림 →
+#   MPFB 머리카락 재질 그림 전체를 새 색으로 물들임(밝기 결은 살림). --머리색 라벤더|바이올렛|플럼 또는 --머리색 R,G,B
+HAIRP = {"라벤더": (178, 150, 212), "바이올렛": (128, 82, 176), "플럼": (96, 48, 104)}
+_hp = opt("--머리색", "")
+if _hp in HAIRP or (_hp.count(",") == 2 and _hp not in HAIRC):
+    import numpy as np
+    hc_ = np.array(HAIRP[_hp] if _hp in HAIRP else [float(x) for x in _hp.split(",")], np.float32) / 255; done_h = set()
+    MPFB_HAIR = ("bob0", "long0", "ponytail", "short0", "braid", "afro", "hair")
+    for o in objs:
+        if o.type != "MESH": continue
+        for ms in o.material_slots:
+            mt_ = ms.material
+            if not mt_ or not mt_.use_nodes or not any(k in mt_.name.lower().split(".")[-1] for k in MPFB_HAIR): continue
+            for nd in mt_.node_tree.nodes:
+                if nd.type != "TEX_IMAGE" or nd.image is None or nd.image.name in done_h or nd.image.colorspace_settings.name != "sRGB": continue
+                img = nd.image; done_h.add(img.name); w_, h_ = img.size
+                px = np.empty(w_ * h_ * 4, np.float32); img.pixels.foreach_get(px); px = px.reshape(h_, w_, 4); rgb = px[..., :3]
+                lum = rgb.mean(2); med = float(np.median(lum[px[..., 3] > 0.3])) if (px[..., 3] > 0.3).any() else float(lum.mean())
+                fac = np.clip((lum / max(med, 1e-3)) ** 0.8, 0.3, 1.8)                     # 결(밝은 가닥·어두운 뿌리)은 살림
+                rgb[:] = np.clip(hc_[None, None, :] * fac[..., None], 0, 1)
+                img.pixels.foreach_set(px.reshape(-1)); img.update(); print(f"  머리색 {_hp}: {mt_.name} ({img.name}) 물들임")
 if opt("--머리색", "") in HAIRC:
     import numpy as np
     hc_ = np.array(HAIRC[opt("--머리색", "")], np.float32) / 255; done_h = set()
