@@ -225,6 +225,73 @@ def model_key(glb):
 AUTO_MODELS = {"여자아나운서1", "여자아나운서4", "여자아나운서7", "여자아나운서8"}   # 촬영 도구가 자동으로 피부 실감을 입히는 모델 (사용자 2026-12-01 '피부 자동 적용은 1, 4 모델만', 2026-12-04 7번 더함) — 다른 모델은 원래 피부
 
 
+# 살구색 피부톤 곱(모델별): 1·4번은 '피부색은 중간으로'(사용자 2026-12-05) — 원래 하얀 피부와 살구색의 가운데
+TONE_K = {"여자아나운서1": 0.5, "여자아나운서4": 0.5}
+
+
+def apply_lipstick(glb, mats=None):
+    """<모델>.립스틱.png(립스틱_GLB.py 로 입술을 칠한 피부 그림)가 있으면 몸 재질의 피부 그림을 바꿔 끼움 (사용자 2026-12-05 '1,4번 립스틱')"""
+    lp = os.path.splitext(glb)[0] + ".립스틱.png"
+    if not os.path.exists(lp): return
+    for mat in (mats or bpy.data.materials):
+        if not mat.use_nodes or mat.name != "Material_0": continue
+        bs = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+        if bs is None or not bs.inputs["Base Color"].is_linked: continue
+        tex = bs.inputs["Base Color"].links[0].from_node
+        if tex.type != "TEX_IMAGE" or tex.image is None or tex.image.name == "립스틱": continue
+        old = tex.image; new = bpy.data.images.load(lp); new.name = "립스틱"; new.colorspace_settings.name = old.colorspace_settings.name
+        for n_ in mat.node_tree.nodes:
+            if n_.type == "TEX_IMAGE" and n_.image == old: n_.image = new
+        print("  립스틱 그림:", os.path.basename(lp))
+
+
+# 입속(사용자 2026-12-05 '1,4번은 다른 모델 입속처럼'): 1·4번(AI 메시)은 입 안 그물이 없어 벌리면 새까맸음
+#   → MPFB(7·8번) 입속처럼 짙은 장밋빛: 입술 바로 뒤 둥근 막(머리 뼈 따라감, 야외_오르빗 --입속 과 같은 방법) + 원래 입속 재질 색도 같게
+MOUTH_MODELS = {"여자아나운서1", "여자아나운서4"}
+MOUTH_COLOR = (0.40, 0.17, 0.17)     # 화면 색(0~1) — 8번 입속을 보고 맞춤
+
+
+def apply_mouth(mats=None, col=MOUTH_COLOR):
+    import bmesh, mathutils
+    lin = tuple(c ** 2.2 for c in col)
+    for mat in bpy.data.materials:          # 원래 입속 재질(Mouth_Inside 짙은 빨강·Mouth_Interior_Dark 검정)도 같은 색
+        if mat.use_nodes and mat.name.startswith(("Mouth_Inside", "Mouth_Interior", "틈막음_어두움")):   # 틈막음_어두움 = 입술 사이 줄에 걸친 면(벌리면 보이는 검은 띠)
+            bs = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+            if bs is not None and not bs.inputs["Base Color"].is_linked:
+                bs.inputs["Base Color"].default_value = (*lin, 1); bs.inputs["Roughness"].default_value = 0.55
+                # 입 안은 빛이 거의 안 들어 색을 바꿔도 새까맸음(광선으로 보니 Mouth_Inside 뒷면 그늘) → 막처럼 살짝 빛
+                bs.inputs["Emission Color"].default_value = (*lin, 1); bs.inputs["Emission Strength"].default_value = 0.25
+    obs = [o for o in bpy.data.objects if o.type == "MESH" and (mats is None or any(m in mats for m in o.data.materials if m))]
+    bodyM = max((o for o in obs if o.data.shape_keys and "MouthOpen" in o.data.shape_keys.key_blocks), key=lambda o: len(o.data.vertices), default=None)
+    if bodyM is None or "입속" in bpy.data.objects: return
+    kb_ = bodyM.data.shape_keys.key_blocks; mw_ = bodyM.matrix_world
+    import numpy as np
+    n = len(bodyM.data.vertices); b0 = np.empty(n * 3, np.float32); k1 = np.empty(n * 3, np.float32)
+    kb_["Basis"].data.foreach_get("co", b0); kb_["MouthOpen"].data.foreach_get("co", k1); b0 = b0.reshape(-1, 3); k1 = k1.reshape(-1, 3)
+    idx = np.where(np.linalg.norm(k1 - b0, axis=1) > 0.002 / max(mw_.to_scale()))[0]
+    if not len(idx): return
+    mv = [mw_ @ mathutils.Vector(b0[i]) for i in idx]
+    fy0 = min(v.y for v in mv); lp = [v for v in mv if v.y < fy0 + 0.010]          # 입술 앞쪽만
+    cx_ = sum(v.x for v in lp) / len(lp); cz_ = sum(v.z for v in lp) / len(lp)
+    wd_ = (max(v.x for v in lp) - min(v.x for v in lp)) * 0.40     # 더 크게(0.55·높이 1.8cm)하면 막이 턱 밖·이 앞으로 나왔음
+    bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=24, v_segments=12, radius=1.0)
+    for v in bm.verts: v.co = mathutils.Vector((cx_ + v.co.x * wd_, fy0 + 0.024 + v.co.y * 0.014, cz_ + v.co.z * 0.012))
+    me_ = bpy.data.meshes.new("입속"); bm.to_mesh(me_); bm.free()
+    ob_ = bpy.data.objects.new("입속", me_); bpy.context.scene.collection.objects.link(ob_)
+    mt_ = bpy.data.materials.new("입속"); mt_.use_nodes = True; bs_ = mt_.node_tree.nodes["Principled BSDF"]
+    bs_.inputs["Base Color"].default_value = (*lin, 1); bs_.inputs["Roughness"].default_value = 0.55
+    bs_.inputs["Emission Color"].default_value = (*lin, 1); bs_.inputs["Emission Strength"].default_value = 0.25   # 그늘에서도 색이 보이게 살짝
+    me_.materials.append(mt_)
+    am_ = next((m for m in bodyM.modifiers if m.type == "ARMATURE"), None)
+    inv_ = mw_.inverted()
+    for v in me_.vertices: v.co = inv_ @ v.co
+    ob_.parent = bodyM.parent; ob_.matrix_parent_inverse = bodyM.matrix_parent_inverse.copy(); ob_.matrix_basis = bodyM.matrix_basis.copy()
+    if am_:
+        ob_.vertex_groups.new(name="Head").add(list(range(len(me_.vertices))), 1.0, "REPLACE")
+        m2_ = ob_.modifiers.new("Armature", "ARMATURE"); m2_.object = am_.object
+    print("  입속 막:", tuple(round(c, 3) for c in (cx_, fy0, cz_)), "폭", round(wd_ * 2, 3))
+
+
 # 혈색 진하기 곱(모델별): 1·4번은 '혈색 조금 더 진하게'(사용자 2026-12-05) — 볼 가운데는 1 에서 멈춤
 BLUSH_K = {"여자아나운서1": 1.5, "여자아나운서4": 1.5}
 
@@ -250,7 +317,9 @@ def apply_all(glb, mats=None, strength=1.0, tone=1.0, blush=1.0):
     """촬영 도구용 한 번에: 피부결 + 피부톤 + 혈색(<인물>.혈색.json 이 있으면). mats = 인물 재질만 (배경 사진 재질이 피부로 잘못 잡히지 않게)"""
     if model_key(glb) not in AUTO_MODELS or "마네킹" in os.path.basename(glb):   # 마네킹(한 색)은 피부 아님
         print("  피부 실감: 원래 피부 그대로 (", os.path.basename(glb), ")"); return
-    apply_skin(strength, mats=mats, tone=tone)
+    apply_lipstick(glb, mats)
+    if model_key(glb) in MOUTH_MODELS: apply_mouth(mats)
+    apply_skin(strength, mats=mats, tone=tone * TONE_K.get(model_key(glb), 1.0))
     bj = blush_json_path(glb)
     if blush > 0 and os.path.exists(bj): apply_blush(blush * BLUSH_K.get(model_key(glb), 1.0), bj, mats=mats)
     elif blush > 0: print("  혈색 자리 없음(", os.path.basename(bj), ") — 피부결·피부톤만")
@@ -296,7 +365,9 @@ if __name__ == "__main__":
         pick_blush_points(cam, sc, PICKS_800[model_key(glb)], 800, 800, blush_json_path(glb))
         for o in hid_: o.hide_viewport = False
     if "--후만" not in a: render("전")
-    apply_skin(S, tone=float(opt("--피부톤", "1.0")))
+    apply_lipstick(glb)
+    if model_key(glb) in MOUTH_MODELS: apply_mouth()
+    apply_skin(S, tone=float(opt("--피부톤", str(TONE_K.get(model_key(glb), 1.0)))))
     BJ = blush_json_path(glb)
     if "--혈색없음" not in a and os.path.exists(BJ): apply_blush(float(opt("--혈색", str(BLUSH_K.get(model_key(glb), 1.0)))), BJ)
     bk = float(opt("--눈썹", str(BROW_K.get(model_key(glb), 1.0))))
