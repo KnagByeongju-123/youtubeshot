@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
 """바이올린 연주 자세(바이올린·활 포함)를 여자모델 8번 GLB·블렌더 파일로 저장 (사용자 결정 2026-12-04)
    사용: .bpy_venv/bin/python -I 실사3D/바이올린자세_GLB저장.py --   → models/glb/여자아나운서8_바이올린.glb / .blend
+         다른 모델: ... -- --자세 <바이올린자세.py --저장 으로 만든 자세.blend> --결과 models/glb/여자아나운서10_바이올린  (.blend·.glb 를 붙여 저장)
    자세 = 실사3D/바이올린영상/자세.blend 에 운지·활 맞춤(1.07초, 첫 음 G4)을 입혀 동작 "바이올린자세"(1장)로 구움. GLB 는 나뭇결 노드를 못 담아 바이올린은 바탕색, 블렌더 파일은 진짜 나뭇결"""
 import bpy, sys, json
 a = sys.argv[sys.argv.index("--") + 1:]
 def opt(k, d=None): return a[a.index(k) + 1] if k in a else d
-bpy.ops.wm.open_mainfile(filepath="실사3D/바이올린영상/자세.blend"); sc = bpy.context.scene
+bpy.ops.wm.open_mainfile(filepath=opt("--자세", "실사3D/바이올린영상/자세.blend"))
+OUT = opt("--결과", "models/glb/여자아나운서8_바이올린"); sc = bpy.context.scene
 vp = "실사3D/바이올린재질.py"; VM = {"__file__": vp}; exec(open(vp, encoding="utf-8").read(), VM); VM["apply"](sc)
 a += ["--활", "실사3D/바이올린영상/활.json"]
 mp = "실사3D/바이올린_움직임.py"; M = {"__file__": mp}; exec(open(mp, encoding="utf-8").read(), M)
@@ -26,7 +28,7 @@ for o in list(sc.objects):                                              # 보조
     elif o.type in ("LIGHT", "CAMERA"): bpy.data.objects.remove(o)
 for o in sc.objects:
     for c in list(getattr(o, "constraints", [])): o.constraints.remove(c)
-bpy.ops.wm.save_as_mainfile(filepath="models/glb/여자아나운서8_바이올린.blend", compress=True)
+bpy.ops.wm.save_as_mainfile(filepath=OUT + ".blend", compress=True)
 # GLB 는 절차 무늬(나뭇결 노드)를 못 담음 → 바이올린 재질은 바탕색 하나로 (블렌더 파일에는 진짜 나뭇결 그대로)
 COL = {"나무": (0.40, 0.15, 0.04), "앞판": (0.42, 0.16, 0.04), "뒤판": (0.36, 0.12, 0.03), "옆판": (0.36, 0.12, 0.03), "흑단": (0.02, 0.015, 0.012), "브리지": (0.75, 0.6, 0.4), "줄": (0.7, 0.7, 0.68), "활나무": (0.16, 0.06, 0.03), "활털": (0.9, 0.88, 0.8)}
 for m in bpy.data.materials:
@@ -40,5 +42,5 @@ for m in bpy.data.materials:
     for nm in ("Roughness", "Metallic"):
         for l in list(b.inputs[nm].links): m.node_tree.links.remove(l)
     print("GLB색", m.name, k)
-bpy.ops.export_scene.gltf(filepath="models/glb/여자아나운서8_바이올린.glb", export_format="GLB", export_animations=True, export_frame_range=True, export_force_sampling=True, export_apply=True, export_image_format="JPEG", export_jpeg_quality=90)
+bpy.ops.export_scene.gltf(filepath=OUT + ".glb", export_format="GLB", export_animations=True, export_frame_range=True, export_force_sampling=True, export_apply=True, export_image_format="JPEG", export_jpeg_quality=90)
 print("끝", [o.name for o in sc.objects if o.type != "MESH"])
