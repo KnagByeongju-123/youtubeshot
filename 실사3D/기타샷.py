@@ -2575,6 +2575,8 @@ for shot in SHOTS:
         hl = MW @ PB["Hand.L"].head; cam.data.lens = 50; cam.location = hl + V((0.25, 0.45, 0.25)); tgt = hl + V((0.0, 0.0, 0.03))
     else: continue
     cam.location = V(cam.location) + OFF_; tgt = tgt + OFF_
+    if "--카메라옮김" in a:      # 두 사람을 따로 찍어 한 장으로 (사용자 2026-12-05 '2번과 3번이 같이 기타 치는 합주 샷'): 카메라를 옆·앞뒤·위로 옮김(보는 곳은 옆·위만 같이) → 사람이 화면 한쪽에
+        cx_, cy_, cz_ = (float(v) for v in opt("--카메라옮김", "0,0,0").split(",")); cam.location = V(cam.location) + V((cx_, cy_, cz_)); tgt = tgt + V((cx_, 0, cz_))
     cam.rotation_euler = (tgt - cam.location).to_track_quat("-Z", "Y").to_euler()
     if "--렌즈" in a:                                                   # 같은 크기로 보이게 거리를 렌즈에 맞춰 조정 후 렌즈 바꿈
         L0 = cam.data.lens; L1 = float(opt("--렌즈", "50")); d_ = cam.location - tgt; tgt = tgt + V((0, 0, 0.12)); cam.location = tgt + d_ * max(L1 / L0, 1.0); cam.data.lens = L1
