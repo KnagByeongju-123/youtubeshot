@@ -9,7 +9,7 @@ AI 메시 모델은 피부·옷이 한 장의 그림(재질 하나)이라, 그�
      json 만들기: 시험 촬영의 얼굴 사진(800×800)에서 고른 화면 자리로 광선을 쏴 얼굴 위 점을 찾음 (--점찍기, 여자아나운서1 은 만들어 둠)
 기본값(사용자 결정 2026-12-01): 피부결 보통(1.0) + (나) 살구색 피부톤(1.0) + 혈색 보통(1.0) — 기타샷·야외_오르빗·춤_따라하기·뉴스스튜디오가 GLB 를 불러온 뒤 1·4번에 항상 씀(끄는 옵션 없음, 사용자 2026-12-01)
 다른 촬영 도구에서: `ns = {}; exec(open('실사3D/피부실감.py', encoding='utf-8').read().split('# ---- ' + '시험 촬영')[0], ns); ns['apply_all'](glb, mats)`
-시험 사진: .bpy_venv/bin/python -I 실사3D/피부실감.py <인물.glb> <결과폴더> [--세기 1.0] [--피부톤 1.0(0=원래 색)] [--혈색 1.0|--혈색없음] [--눈썹 0.6(진하기 곱, 기본 BROW_K)] [--점찍기] [--샘플 64] [--크기 1024x1024]
+시험 사진: .bpy_venv/bin/python -I 실사3D/피부실감.py <인물.glb> <결과폴더> [--세기 1.0] [--피부톤 1.0(0=원래 색)] [--혈색 1.0|--혈색없음] [--눈썹 0.75(진하기 곱, 기본 BROW_K)] [--점찍기] [--샘플 64] [--크기 1024x1024]
   → 전_얼굴.png·후_얼굴.png·전_상반신.png·후_상반신.png
 """
 import bpy, sys, os
@@ -234,20 +234,20 @@ AUTO_MODELS = {"여자아나운서1", "여자아나운서4", "여자아나운서
 
 
 # 눈썹 진하기(투명도 곱): 8번은 '눈썹은 좀 연하게'(사용자 2026-12-05) — 얼굴형_바꾸기 때 1.6배로 올린 진하기를 낮춤
-BROW_K = {"여자아나운서8": 0.6}
+BROW_K = {"여자아나운서8": 0.75}   # 0.6 은 거의 안 보였음
 
 
 def apply_brow(k, mats=None):
-    """눈썹 재질(이름에 eyebrow)의 투명도(Alpha)에 k 를 곱함 — k<1 이면 연하게"""
+    """눈썹 재질(이름에 eyebrow)의 진하기 곱(1.6배)에 k 를 곱함 — k<1 이면 연하게"""
     for mat in (mats or bpy.data.materials):
         if "eyebrow" not in mat.name.lower() or not mat.use_nodes: continue
         nt = mat.node_tree; bs = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
         if bs is None or "눈썹연하게" in nt.nodes: continue
-        mm = nt.nodes.new("ShaderNodeMath"); mm.operation = "MULTIPLY"; mm.use_clamp = True; mm.name = "눈썹연하게"; mm.inputs[1].default_value = k
-        a_ = bs.inputs["Alpha"]
-        if a_.is_linked: nt.links.new(a_.links[0].from_socket, mm.inputs[0])
-        else: mm.inputs[0].default_value = a_.default_value
-        nt.links.new(mm.outputs[0], a_); print(f"  눈썹: {mat.name} 진하기 ×{k}")
+        # MPFB 눈썹은 그림 투명도에 1.6배(Math)를 곱해 진하게 해 둠(.blend·GLB 모두) → 그 값만 낮춤 (한 번만, 이름 '눈썹연하게')
+        a_ = bs.inputs["Alpha"]; src_ = a_.links[0].from_node if a_.is_linked else None
+        if src_ is None or src_.type != "MATH" or src_.operation != "MULTIPLY" or src_.inputs[1].is_linked: continue
+        v0 = src_.inputs[1].default_value; src_.inputs[1].default_value = v0 * k; src_.name = "눈썹연하게"
+        print(f"  눈썹: {mat.name} 진하기 {v0:.2f} → {v0 * k:.2f}")
 
 
 def apply_all(glb, mats=None, strength=1.0, tone=1.0, blush=1.0):
