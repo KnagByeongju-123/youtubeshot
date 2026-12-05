@@ -49,6 +49,10 @@ CHOKER = opt("--초커", "off") != "off"     # on: 이음매를 목띠로 덮음
 CHOKERH = float(opt("--초커높이", "0.014")); CHOKERC = [int(opt("--초커색", "1E1A1C")[i:i + 2], 16) / 255 for i in (0, 2, 4)]
 DARKCLOTH = opt("--짙은옷", "on") != "off"    # off: 자르기 위 짙은 색을 옷(재킷 깃)으로 보고 지우지 않음 — 검은 머리카락이 목 옆에서 잘렸음(4번 → 0번 몸)
 HAIRLOW = float(opt("--머리카락아래", "9"))     # 이 높이(A 좌표)까지는 머리카락 색 점을 남김 (예: 0.55)
+# 턱선 따라 자르기 (사용자 2026-12-05 '목 상단에 잘라야 표시가 나지 않음. 0번 목이 바로 4번 턱을 통과하게'):
+#   --턱선 z0,k[,반지름,귀밑한도,뒤y] 이면 A 목 앞·옆을 높이 z0 + k·x² (턱 밑 선, A 좌표) 바로 아래까지 지움 → A 목이 남지 않고, 길게 늘린 B 목이 턱 안으로 들어감
+#   4번: 0.672,10.5 (턱 밑이 가운데 0.672 → 옆 6cm 0.71). 뒤쪽(y>0)은 머리카락에 가려 평평한 --자르기 그대로
+JAWLINE = [float(v) for v in opt("--턱선", "").split(",")] if "--턱선" in a else None
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=os.path.abspath(srcB))
@@ -144,13 +148,31 @@ if kA is not None and kB is not None:
         piv = _V((0, yA0 + 0.04 / S, CUT))          # 자르기 높이 목 가운데 둘레로 돌림
         T = T @ Matrix.Translation(piv) @ Matrix.Rotation(th_, 4, "X") @ Matrix.Translation(-piv)
         print(f"  → A 머리를 {np.degrees(th_):+.1f}° 돌려 맞춤")
+# 고개 숙이기 (사용자 2026-12-05 '4번 고개를 조금 숙여서 연결틈을 없애줘'): --숙이기 각도(+ = 앞으로 숙임) [--숙임축 y,z (A 좌표, 기본 귀 높이 목 가운데)]
+#   턱 밑 선을 따라 자른 A 를 귀 높이 둘레로 돌려 턱이 목 위로 내려앉게 → 턱 뒤~귀 밑 틈이 닫힘
+NOD = float(opt("--숙이기", "0"))
+if NOD:
+    py_, pz_ = (float(v) for v in opt("--숙임축", "0.01,0.70").split(","))
+    NODLO, NODHI = (float(v) for v in opt("--숙임섞기", "0.58,0.68").split(","))   # 이 높이(A) 아래 늘어진 머리카락은 그대로, 위는 다 숙임 (머리째 돌리니 앞머리가 가슴 속으로 파묻혔음)
+    print(f"  고개 숙이기 {NOD:+.1f}° (축 y {py_}, z {pz_}, 섞기 {NODLO}~{NODHI})")
+def _nod(me_):
+    if not NOD: return
+    def f_(co):
+        c = co.reshape(-1, 3); t_ = np.clip((c[:, 2] - NODLO) / (NODHI - NODLO), 0, 1); th = np.radians(NOD) * t_ * t_ * (3 - 2 * t_)
+        y0, z0 = c[:, 1] - py_, c[:, 2] - pz_; out = c.copy()
+        out[:, 1] = py_ + y0 * np.cos(th) - z0 * np.sin(th); out[:, 2] = pz_ + y0 * np.sin(th) + z0 * np.cos(th); return out.ravel()
+    n_ = len(me_.vertices); c_ = np.empty(n_ * 3); me_.vertices.foreach_get("co", c_); me_.vertices.foreach_set("co", f_(c_))
+    if me_.shape_keys:
+        for kb in me_.shape_keys.key_blocks:
+            k_ = np.empty(n_ * 3); kb.data.foreach_get("co", k_); kb.data.foreach_set("co", f_(k_))
+    me_.update()
 keep = []
 for o in sorted(objsA, key=lambda x: x.name):
     if o.type != "MESH" or o.name.startswith("Icosphere"): continue
     for m in list(o.modifiers): o.modifiers.remove(m)
     mw = o.matrix_world.copy(); o.parent = None; o.matrix_world = Matrix()
     o.data.transform(mw, shape_keys=True)
-    hairv = set(); clothv = set()
+    hairv = set(); clothv = set(); HAIRCO = set()
     if o.data.uv_layers and o.data.materials:      # 머리카락 끝은 자르기 아래까지 살림(그림 색이 갈색·어두움, 파랑 옷·흰 셔츠·피부는 빼고)
         img = next((n.image for m in o.data.materials if m and m.node_tree for n in m.node_tree.nodes if n.type == "TEX_IMAGE" and n.image), None)
         if img is not None:
@@ -170,8 +192,10 @@ for o in sorted(objsA, key=lambda x: x.name):
                     elif abs(co_.x) < 0.035 and co_.y < 0 and CUT + 0.03 < z < CUT + 0.06: NECKCOL.append((r, g, b))   # 깨끗한 목 피부(아래 띠는 셔츠 깃 그림자 얼룩)
                     continue
                 if r >= g >= b and mx < 0.55 and mx - mn > 0.04 and mx > 0.04 and not (r > 0.35 and (r - b) > 0.12 and mx > 0.45): hairv.add(v)
+                elif BLACKHAIR and mx < 0.12 and mx - mn < 0.05: hairv.add(v)      # 새까만 머리카락(4번)도 자르기 아래까지 살림 (2026-12-05 턱 밑 자르기 시험)
             print("  자르기 아래 머리카락 점", len(hairv), "· 자르기 위 옷 점", len(clothv))
             CLOTHCO = {tuple(round(c, 5) for c in o.data.vertices[i].co) for i in clothv}
+            HAIRCO = {tuple(round(c, 5) for c in o.data.vertices[i].co) for i in hairv}
             if FEATHER > 0 and NECKCOL:      # 목 아래 띠(--목띠 높이)의 그림 색을 깨끗한 목 색으로 점점 섞음 — 하얀 얼룩·경계선 없앰 (사용자 2026-11-26 앞목 경계 표시)
                 tgt = np.median(np.array(NECKCOL), 0); n_ = 0; done_ = np.zeros((H_, W_), bool)
                 V_ = o.data.vertices
@@ -194,7 +218,7 @@ for o in sorted(objsA, key=lambda x: x.name):
                         keep_ = ~done_[yy, xx]; xx, yy, q = xx[keep_], yy[keep_], q[keep_]
                         t = np.clip((q[:, 2] - CUT) / FEATHER, 0, 1); w = 1 - t * t * (3 - 2 * t)
                         cur = px[yy, xx, :3]; skin = (cur[:, 0] > cur[:, 1]) & (cur[:, 1] > cur[:, 2]) & (cur[:, 0] > 0.5)
-                        w = w * (skin | (w > 0.5))          # 목 끝 가까이는 피부가 아니어도(그림 경계 어두운 칸) 칠함
+                        w = w * (skin | ((w > 0.5) & ~(BLACKHAIR & (cur.max(1) < 0.15))))   # 새까만 머리카락은 목 색으로 칠하지 않음(머리 끝 살색 띠)          # 목 끝 가까이는 피부가 아니어도(그림 경계 어두운 칸) 칠함
                         px[yy, xx, :3] = cur * (1 - w[:, None]) + tgt * w[:, None]; done_[yy, xx] = True; n_ += int((w > 0).sum())
                 img.pixels.foreach_set(px.ravel())
                 tmpA = os.path.join(os.path.dirname(os.path.abspath(dst)), "_목띠.png"); img.filepath_raw = tmpA; img.file_format = "PNG"; img.save(); img.pack()
@@ -204,13 +228,56 @@ for o in sorted(objsA, key=lambda x: x.name):
         for zc in [CUT] + ([SIDECUT] if SIDECUT > CUT else []):
             bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=1e-6, plane_co=(0, 0, zc), plane_no=(0, 0, 1))
         bm.verts.ensure_lookup_table(); bm.verts.index_update()
-        hairv = {v.index for v in bm.verts if v.co.z < CUT - 1e-5 and False}   # (머리카락 남기기는 끔: 번호가 바뀜)
+        hairv = {v.index for v in bm.verts if v.co.z < CUT - 1e-5 and tuple(round(c, 5) for c in v.co) in HAIRCO}   # 번호가 바뀌어 좌표로 다시 찾음
         clothv = {v.index for v in bm.verts if v.co.z >= CUT and v.co.z <= max(CUT + CLOTHUP, SIDECUT) and tuple(round(c, 5) for c in v.co) in CLOTHCO}
     def _below(co):    # A 좌표 점이 1번 목 끝(B 좌표 ZB)보다 아래인가
         return (co.z - CA) * S + CB < ZB(co.x * S, co.y * S + NB - NA * S) - 1e-5
     gone = [v for v in bm.verts if (v.co.z < CUT - 1e-5 and _below(v.co) and v.index not in hairv) or v.index in clothv
             ]   # 단발 끝은 머리카락 색 점만 자름(위 clothv) — 높이만 보고 자르면 목 옆 피부까지 잘려 깃 뒤로 구멍이 났음 (사용자 2026-11-26 '오른쪽 목 옆 구멍')          # 어깨 위 머리카락 끝(바깥으로 말린 곳): B 어깨가 좁아 떠 보여서 단발 끝을 고르게 자름
+    if JAWLINE and len(bm.verts) > 10000:
+        jz0, jk = JAWLINE[0], JAWLINE[1]; jr = JAWLINE[2] if len(JAWLINE) > 2 else 0.065; gs = set(gone); nj = 0
+        jtop = JAWLINE[3] if len(JAWLINE) > 3 else 9; jy = JAWLINE[4] if len(JAWLINE) > 4 else 0.0   # 귀 밑 높이 한도(귓불 보호), 뒤로 어디까지(y)
+        for v in bm.verts:
+            x_, y_, z_ = v.co
+            if v not in gs and v.index not in hairv and CUT - 1e-5 <= z_ < min(jz0 + jk * x_ * x_, jtop) - 0.002 and abs(x_) < jr and y_ < jy:
+                gone.append(v); nj += 1
+        print("  턱선 따라 지운 A 목 점", nj)
+        # 목에 붙어 있던 안쪽 머리카락 겹(A 목을 지우면 너덜하게 드러남, 사용자 '더 위쪽 깔끔하게'): 목 축(x=0, y=-0.01)에서 --안머리 반지름 안, 앞·옆(y<0.02)
+        HR = float(opt("--안머리", "0")); nh = 0
+        if HR > 0:
+            gs = set(gone)
+            for v in bm.verts:
+                x_, y_, z_ = v.co
+                if v not in gs and z_ < min(jz0 + jk * x_ * x_, jtop) and y_ < 0.02 and (x_ * x_ + (y_ + 0.01) ** 2) ** 0.5 < HR and (z_ < CUT or v.index in hairv):
+                    gone.append(v); nh += 1
+            print("  목에 붙은 안쪽 머리카락 점", nh)
     bmesh.ops.delete(bm, geom=gone, context="VERTS")
+    if JAWLINE and len(bm.verts) > 10000 and "--목조임" in a:
+        # 목 두께 줄이기 (사용자 2026-12-05 '목두께를 줄이라고 똑같이'): 몸 목을 목_굵게.py 로 가늘게 한 만큼 A 의 남은 목(턱 밑 선 아래·뒷목)도 같은 배율로 목 축 쪽으로,
+        #   턱 밑 선 위 --목조임 의 두 번째 값(띠) 동안 점점 1 로 → 턱·볼은 그대로, 주름 없이
+        ff, band = [float(v) for v in opt("--목조임", "0.92,0.02").split(",")]
+        shl = list(bm.verts.layers.shape.values()); nn = 0
+        for v in bm.verts:
+            x_, y_, z_ = v.co; r_ = (x_ * x_ + (y_ + 0.01) ** 2) ** 0.5
+            if r_ > 0.095 or z_ < CUT - 0.05: continue
+            jl = min(jz0 + jk * x_ * x_, jtop); t_ = min(max((z_ - jl) / band, 0), 1); w_ = 1 - t_ * t_ * (3 - 2 * t_)
+            if w_ <= 0: continue
+            kk = 1 - (1 - ff) * w_; d_ = _V((x_ * (kk - 1), (y_ + 0.01) * (kk - 1), 0))
+            v.co += d_
+            for L_ in shl: v[L_] += d_
+            nn += 1
+        print("  A 남은 목 조인 점", nn, "배율", ff)
+    if JAWLINE and len(bm.verts) > 10000 and float(opt("--가장자리안으로", "0")) > 0:
+        # 잘린 턱 밑 가장자리를 목 안쪽(축 쪽)·위로 말아 넣음 → B 목 바깥으로 들뜬 톱니 가장자리가 턱 그늘 속으로 숨음
+        dd = float(opt("--가장자리안으로", "0")); nb = 0
+        for v in bm.verts:
+            if not v.is_boundary: continue
+            x_, y_, z_ = v.co
+            if z_ < CUT - 0.003 or z_ > min(jz0 + jk * x_ * x_, jtop) + 0.004 or y_ > JAWLINE[4] + 0.005 if len(JAWLINE) > 4 else y_ > 0.005: continue
+            r_ = (x_ * x_ + (y_ + 0.01) ** 2) ** 0.5
+            if r_ < 1e-4: continue
+            v.co.x -= x_ / r_ * dd; v.co.y -= (y_ + 0.01) / r_ * dd; v.co.z += dd * 0.5; nb += 1
+        print("  턱 밑 가장자리 안으로 말아 넣은 점", nb)
     # 예전에 구멍을 메운 어두운 덧댐(재질 이름 '틈막음')은 목 둘레에 검은 띠로 보였음 → 지움 (사용자 2026-11-26 '목 이음매')
     fill_mi = {i for i, m in enumerate(o.data.materials) if m and "틈막음" in m.name}
     if fill_mi:
@@ -282,6 +349,7 @@ for o in sorted(objsA, key=lambda x: x.name):
         b3.free(); print("  목 옆 구멍 메움", nf, "곳")
     bm.to_mesh(o.data); bm.free()
     if not len(o.data.vertices): bpy.data.objects.remove(o); continue
+    _nod(o.data)        # 자른 뒤에 숙임 (자르기 전에 숙이면 턱선 자르기가 숙인 턱을 잘랐음)
     o.data.transform(T, shape_keys=True)
     if neckB is not None and SNAP > 0 and len(o.data.vertices) > 10000:
         # 목 아래 끝 띠(--이음 높이)를 B 목 원래 겉면으로 옆(가운데 축에서 바깥 방향)으로 옮김 → 1번 목 끝이 2번 목에 턱 없이 이어짐
@@ -501,6 +569,17 @@ if BODYFIX is not None:
         pb[..., :3] = np.where(sk_, np.clip(rgb_ * BODYFIX, 0, 1), rgb_); imb.pixels.foreach_set(pb.ravel())
         tmpb = os.path.join(os.path.dirname(os.path.abspath(dst)), f"_몸색_{mi_}.png"); imb.filepath_raw = tmpb; imb.file_format = "PNG"; imb.save(); imb.pack()
         print("몸 재질 피부 색 보정", m_.name, BODYFIX)
+# 한 색 몸(0번 마네킹)을 얼굴 목 색으로 (--몸한색 auto 또는 r,g,b 그림 색, 2026-12-05 0번 몸 + 4번 얼굴 시험: 하얀 몸에 살색 얼굴이 따로 놀았음)
+ONECOL = opt("--몸한색", "")
+if ONECOL:
+    c_ = np.median(np.array(NECKCOL), 0) if ONECOL == "auto" and NECKCOL else np.array([float(v) for v in ONECOL.split(",")])
+    lin_ = np.where(c_ <= 0.04045, c_ / 12.92, ((c_ + 0.055) / 1.055) ** 2.4)      # 그림 색(sRGB) → 재질 색(선형)
+    for m_ in bodyB.data.materials:
+        if not m_ or not m_.node_tree: continue
+        for n_ in m_.node_tree.nodes:
+            if n_.type == "BSDF_PRINCIPLED":
+                for l_ in list(n_.inputs["Base Color"].links): m_.node_tree.links.remove(l_)     # 마네킹 한 색 그림 대신
+                n_.inputs["Base Color"].default_value = (*lin_, 1); print("몸 한 색", m_.name, np.round(c_, 3))
 bmesh.ops.delete(bm, geom=list(gone), context="FACES")
 # 머리를 지운 뒤 목 근처에 떨어져 남은 작은 옷 조각(깃 안쪽 끄트머리 몇 면)은 1번 목 앞에 검은 점처럼 보였음 → 지움 (사용자 '오른쪽 목 옆 구멍')
 bm.faces.ensure_lookup_table(); seenf = set(); lone = []
