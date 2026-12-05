@@ -966,6 +966,16 @@ if SIT:
         print("  앉기: 카페 의자")
     bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE")
     print(f"  앉기: 바닥 {FLOOR:+.2f} · 앉는 판 {SEAT:.2f} (바닥 위 {SEAT - FLOOR:.2f}m)")
+elif "--발모으기" in a:
+    # 서서 연주할 때 다리를 벌리지 않고 모음 (사용자 2026-12-05 '다리를 벌리지 말고 좀 모으는 게'): 다리 전체를 엉덩관절에서 안쪽으로 돌려
+    #   두 발목 사이(가운데끼리)를 --발모으기 m 로, 발은 반대로 돌려 바닥에 평평하게 둠
+    GAP_ = float(opt("--발모으기", "0.14"))
+    fc_ = (W("Foot.L") + W("Foot.R")) / 2; g0_ = abs(W("Foot.L").x - W("Foot.R").x)
+    for sd in "LR":
+        hip_, ft_ = W(f"UpperLeg.{sd}"), W(f"Foot.{sd}"); sg_ = 1 if ft_.x > fc_.x else -1
+        q_ = (ft_ - hip_).rotation_difference(V((fc_.x + sg_ * GAP_ / 2, ft_.y, ft_.z)) - hip_)
+        rot_world(f"UpperLeg.{sd}", q_); rot_world(f"Foot.{sd}", q_.inverted())
+    print(f"  발 모으기: 발목 사이 {g0_:.2f} → {abs(W('Foot.L').x - W('Foot.R').x):.2f}m")
 # 머리·몸: 고개를 아주 살짝 기울이고 미소 (몸은 곧게)
 rot_world("Head", mathutils.Quaternion(V((0, 1, 0)), math.radians(-3)))
 # 가슴을 비틀어 오른쪽 어깨를 앞으로 (오른팔이 기타를 뚫지 않고 줄 위로 오게, 사용자 2026-11-29), 얼굴은 다시 카메라 쪽으로
