@@ -5,7 +5,7 @@
    - 옮긴 머리는 B 뼈대에 묶음: 목 아래쪽은 Neck, 위로 갈수록 Head (--목섞기 z0,z1, B 좌표)
    - 모양 키(MouthOpen·MouthWide·MouthRound·Blink)는 A 것을 그대로 가져감
    사용: .bpy_venv/bin/python -I 애니3D/얼굴바꾸기.py <A.glb> <B.glb> <결과.glb> --자르기 0.625 --턱 0.663,1.508 --코앞 -0.116,-0.072 --배율 0.92
-         [--지우기 1.478] [--지울재질 head] [--지울재질2 opacity] [--지우기2 1.45] [--목섞기 1.48,1.53] [--머리카락아래 0.55] [--옷위 0.06] [--목색 on|off] [--옆자르기 0.655 --옆x 0.06] [--목조이기 0.85] [--조각 3000] [--이음 0.016] [--안으로 on|off] [--목색보정 1.02,1.125,1.18] [--목띠 0.025] [--목걸이 on|off] [--몸색보정 1.08,1.14,1.18] [--목색분석 on] [--목걸이경계 on] [--깃띠 1.455] [--짙은옷 on|off] [--단면맞춤 on] [--단면띠 0.05] [--초커 on] [--초커높이 0.014] [--초커색 1E1A1C] [--머리뼈 Head] [--목뼈 Neck]"""
+         [--지우기 1.478] [--지울재질 head] [--지울재질2 opacity] [--지우기2 1.45] [--목섞기 1.48,1.53] [--머리카락아래 0.55] [--옷위 0.06] [--목색 on|off] [--옆자르기 0.655 --옆x 0.06] [--목조이기 0.85] [--조각 3000] [--이음 0.016] [--안으로 on|off] [--목색보정 1.02,1.125,1.18] [--목띠 0.025] [--목걸이 on|off] [--몸색보정 1.08,1.14,1.18] [--목색분석 on] [--목걸이경계 on] [--깃띠 1.455] [--짙은옷 on|off] [--단면맞춤 on] [--단면띠 0.05] [--검은머리 on] [--목따라 on] [--초커 on] [--초커높이 0.014] [--초커색 1E1A1C] [--머리뼈 Head] [--목뼈 Neck]"""
 import os, sys
 import bpy, bmesh
 import numpy as np
@@ -43,6 +43,8 @@ CLOTHUP = float(opt("--옷위", "0.06"))      # 자르기 위 이만큼까지 �
 NECKCOL = []
 SECTION = opt("--단면맞춤", "off") != "off"   # on: B 목을 A 목 단면(이음 높이)과 같게 — --이음 0 과 함께
 SECBAND = float(opt("--단면띠", "0.05"))
+BLACKHAIR = opt("--검은머리", "off") != "off"   # on: 거의 검은(살짝 푸른) 머리카락을 남색 옷으로 보고 지우지 않음(뒷머리 끝 구멍, 사용자 2026-12-05 '뒤쪽 잘린 머리카락 부드럽게')
+FOLLOW = opt("--목따라", "off") != "off"   # on: 이음 위 B 목이 A 목 겉면 바로 안쪽을 따라감, A 가 뚫린 곳은 B 가 메움
 CHOKER = opt("--초커", "off") != "off"     # on: 이음매를 목띠로 덮음(--단면맞춤 on 과 함께)
 CHOKERH = float(opt("--초커높이", "0.014")); CHOKERC = [int(opt("--초커색", "1E1A1C")[i:i + 2], 16) / 255 for i in (0, 2, 4)]
 DARKCLOTH = opt("--짙은옷", "on") != "off"    # off: 자르기 위 짙은 색을 옷(재킷 깃)으로 보고 지우지 않음 — 검은 머리카락이 목 옆에서 잘렸음(4번 → 0번 몸)
@@ -127,7 +129,7 @@ for o in sorted(objsA, key=lambda x: x.name):
                 if z >= CUT:                    # 자르기 위 옷(남색 재킷 깃·흰 셔츠)은 빼고, 목 앞 피부색은 모음
                     frontneck = abs(co_.x) < 0.065 and co_.y < -0.005      # 목 앞쪽은 피부 — 색으로 지우면 끝이 들쭉날쭉했음
                     darkcloth = DARKCLOTH and mx < 0.4 and b >= r - 0.02 and not (abs(co_.x) < 0.07 and co_.y < 0.03)   # 짙은 남색 재킷 깃 — 목 앞·옆 피부의 어두운 자국은 빼고(지웠더니 목 옆에 구멍)
-                    if darkcloth or (not frontneck and ((b > r + 0.01) or (mn > 0.75 and mx - mn < 0.06 and abs(co_.x) > 0.04))): clothv.add(v)
+                    if darkcloth or (not frontneck and ((b > r + 0.01 and not (BLACKHAIR and mx < 0.12)) or (mn > 0.75 and mx - mn < 0.06 and abs(co_.x) > 0.04))): clothv.add(v)
                     elif abs(co_.x) < 0.035 and co_.y < 0 and CUT + 0.03 < z < CUT + 0.06: NECKCOL.append((r, g, b))   # 깨끗한 목 피부(아래 띠는 셔츠 깃 그림자 얼룩)
                     continue
                 if r >= g >= b and mx < 0.55 and mx - mn > 0.04 and mx > 0.04 and not (r > 0.35 and (r - b) > 0.12 and mx > 0.45): hairv.add(v)
@@ -315,6 +317,18 @@ if SECTION:
     #   이음 아래 --단면띠 동안 원래 B → A 단면 98%, 이음 위 1.5cm 동안 더 좁아져 90% (A 목 안에 숨음)
     up_ = np.clip((PW[:, 2] - ZBOT) / 0.015, 0, 1); up_ = up_ * up_ * (3 - 2 * up_)
     f_ = (1 + (np.interp(ang, th_, ratio) - 1) * w_) * (1 - (1 - 0.90 / 0.98) * up_)
+    if FOLLOW:
+        # 이음 위는 A 목 겉면을 따라 바로 안쪽(--목따라 on, 사용자 2026-12-05 목 뒤 옆 턱진 곳 '안 보이게'): A 목이 깃에 가려 있다 지워져 뚫린 곳(광선이 머리카락까지 감)은
+        #   좁히지 않고 이음 높이의 A 단면 그대로 → B 목이 그 구멍을 메움
+        nf = 0
+        for i in np.where(near & (PW[:, 2] > ZBOT))[0]:
+            r0 = rr_[i] * np.interp(ang[i], th_, ratio)       # 이음 높이 A 단면(98%) 기준 반지름
+            o_ = _VS((cxs, cys, PW[i, 2])); h_ = bvhA.ray_cast(o_, _VS((np.cos(ang[i]), np.sin(ang[i]), 0)), 0.2)
+            if h_[0] is not None and 0.6 * r0 < (h_[0] - o_).length < 1.12 * r0:
+                f_[i] = (h_[0] - o_).length * 0.985 / max(rr_[i], 1e-6)
+            else:
+                f_[i] = r0 / max(rr_[i], 1e-6); nf += 1
+        print("  목따라: A 겉면 없는(구멍) 점", nf)
     D_ = np.zeros_like(PW); D_[near, 0] = dx_[near] * (f_[near] - 1); D_[near, 1] = dy_[near] * (f_[near] - 1)
     DL = D_ @ MSi[:3, :3].T
     if meS.shape_keys:
