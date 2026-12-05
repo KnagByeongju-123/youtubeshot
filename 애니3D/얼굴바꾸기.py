@@ -5,7 +5,7 @@
    - 옮긴 머리는 B 뼈대에 묶음: 목 아래쪽은 Neck, 위로 갈수록 Head (--목섞기 z0,z1, B 좌표)
    - 모양 키(MouthOpen·MouthWide·MouthRound·Blink)는 A 것을 그대로 가져감
    사용: .bpy_venv/bin/python -I 애니3D/얼굴바꾸기.py <A.glb> <B.glb> <결과.glb> --자르기 0.625 --턱 0.663,1.508 --코앞 -0.116,-0.072 --배율 0.92
-         [--지우기 1.478] [--지울재질 head] [--지울재질2 opacity] [--지우기2 1.45] [--목섞기 1.48,1.53] [--머리카락아래 0.55] [--옷위 0.06] [--목색 on|off] [--옆자르기 0.655 --옆x 0.06] [--목조이기 0.85] [--조각 3000] [--이음 0.016] [--안으로 on|off] [--목색보정 1.02,1.125,1.18] [--목띠 0.025] [--목걸이 on|off] [--몸색보정 1.08,1.14,1.18] [--목색분석 on] [--목걸이경계 on] [--깃띠 1.455] [--짙은옷 on|off] [--단면맞춤 on] [--단면띠 0.05] [--검은머리 on] [--목따라 on] [--초커 on] [--초커높이 0.014] [--초커색 1E1A1C] [--머리뼈 Head] [--목뼈 Neck]"""
+         [--지우기 1.478] [--지울재질 head] [--지울재질2 opacity] [--지우기2 1.45] [--목섞기 1.48,1.53] [--머리카락아래 0.55] [--옷위 0.06] [--목색 on|off] [--옆자르기 0.655 --옆x 0.06] [--목조이기 0.85] [--조각 3000] [--이음 0.016] [--안으로 on|off] [--목색보정 1.02,1.125,1.18] [--목띠 0.025] [--목걸이 on|off] [--몸색보정 1.08,1.14,1.18] [--목색분석 on] [--목걸이경계 on] [--깃띠 1.455] [--짙은옷 on|off] [--단면맞춤 on] [--단면띠 0.05] [--목각도 on] [--검은머리 on] [--목따라 on] [--초커 on] [--초커높이 0.014] [--초커색 1E1A1C] [--머리뼈 Head] [--목뼈 Neck]"""
 import os, sys
 import bpy, bmesh
 import numpy as np
@@ -107,6 +107,43 @@ bpy.context.view_layer.update()
 
 # A 머리 조각: 모든 그물(얼굴·몸, 이, 입속)을 세상 좌표로 굳히고 자르기 아래를 지움 → 배율·이동 → B 뼈대에 묶음
 T = Matrix.Translation((0, NB - NA * S, CB)) @ Matrix.Scale(S, 4) @ Matrix.Translation((0, 0, -CA))
+
+# 목 각도·크기 검사 (결합 규칙, 사용자 2026-12-05 '목의 각도와 사이즈 확인이 결합 규칙에 추가되어야'):
+#   앞목 선(가운데 |x|<8mm 의 가장 앞 점, 높이마다)의 기울기와 앞목 폭(앞 3cm 안 점의 좌우 폭)을 A(자르기 근처, 배율 적용)·B(이음 아래 5cm)에서 재서 비교.
+#   --목각도 on 이면 A 머리를 이음 높이 둘레로 돌려 B 앞목 기울기에 맞춤. 폭 차이가 7% 넘으면 알맞은 --배율 을 알려 줌
+ANGLEFIX = opt("--목각도", "off") != "off"
+def _bvh(o):
+    mw_ = o.matrix_world; return BVHTree.FromPolygons([mw_ @ v.co for v in o.data.vertices], [list(f.vertices) for f in o.data.polygons])
+def _front_line(bv, z0, z1):          # 높이마다 앞에서 가운데(x=0)로 광선 → 앞목 겉면 y
+    zs, ys = [], []
+    for z_ in np.linspace(z0, z1, 9):
+        h_ = bv.ray_cast(_V((0, -0.6, z_)), _V((0, 1, 0)), 1.0)
+        if h_[0] is not None: zs.append(z_); ys.append(h_[0].y)
+    if len(zs) < 4: return None, None
+    k_ = np.polyfit(zs, ys, 1); return float(k_[0]), float(np.polyval(k_, z1))
+def _front_width(bv, z_, yc, dz=0.015):   # 목 안쪽(앞목 + 4cm)에서 좌우로 광선 → 처음 닿는 목 겉면 사이 폭, 높이 몇 곳 중 가장 좁은 값(구멍으로 빠져 어깨·머리카락에 닿은 것은 빠짐)
+    ws = []
+    for zz in np.linspace(z_, z_ + dz, 6):
+        hs = [bv.ray_cast(_V((0, yc, zz)), _V((sx, 0, 0)), 0.15) for sx in (1, -1)]
+        if all(h_[0] is not None for h_ in hs): ws.append(abs(hs[0][0].x - hs[1][0].x))
+    return min(ws) if ws else None
+_mainA = max((o for o in objsA if o.type == "MESH" and not o.name.startswith("Icosphere")), key=lambda o: len(o.data.vertices))
+_bA, _bB = _bvh(_mainA), _bvh(bodyB)
+_ZJ = CB + (CUT - CA) * S
+kA, yA = _front_line(_bA, CUT - 0.02, CUT + (CA - CUT) * 0.5); kB, yB = _front_line(_bB, _ZJ - 0.035, _ZJ)
+if kA is not None and kB is not None:
+    angA, angB = np.degrees(np.arctan(-kA)), np.degrees(np.arctan(-kB))      # 위로 갈수록 앞(-y)으로 나오면 +
+    yA0 = yA - kA * (CA - CUT) * 0.5            # 자르기 높이의 앞목
+    wA = _front_width(_bA, CUT, yA0 + 0.04 / S); wB = _front_width(_bB, _ZJ - 0.015, yB + 0.04)
+    print(f"목 각도 검사: A 앞목 {angA:+.1f}° · B 앞목 {angB:+.1f}° (차이 {angB - angA:+.1f}°)" + ("" if abs(angB - angA) < 5 else " ← 5° 넘음: --목각도 on 으로 맞춤 권함"))
+    if wA and wB:
+        q_ = wA * S / wB
+        print(f"목 크기 검사: A 목 폭 {wA * S * 1000:.0f}mm(배율 적용) · B 목 폭 {wB * 1000:.0f}mm (비 {q_:.2f})" + ("" if abs(q_ - 1) < 0.07 else f" ← 7% 넘음: --배율 {S / q_:.3f} 쯤 권함"))
+    if ANGLEFIX:
+        th_ = np.arctan2(1, kB) - np.arctan2(1, kA)          # y-z 평면에서 A 앞목 방향을 B 쪽으로 (x 축 둘레)
+        piv = _V((0, yA0 + 0.04 / S, CUT))          # 자르기 높이 목 가운데 둘레로 돌림
+        T = T @ Matrix.Translation(piv) @ Matrix.Rotation(th_, 4, "X") @ Matrix.Translation(-piv)
+        print(f"  → A 머리를 {np.degrees(th_):+.1f}° 돌려 맞춤")
 keep = []
 for o in sorted(objsA, key=lambda x: x.name):
     if o.type != "MESH" or o.name.startswith("Icosphere"): continue
