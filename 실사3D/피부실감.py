@@ -249,18 +249,22 @@ def apply_lipstick(glb, mats=None):
 #   → MPFB(7·8번) 입속처럼 짙은 장밋빛: 입술 바로 뒤 둥근 막(머리 뼈 따라감, 야외_오르빗 --입속 과 같은 방법) + 원래 입속 재질 색도 같게
 MOUTH_MODELS = {"여자아나운서1", "여자아나운서4"}
 MOUTH_COLOR = (0.40, 0.17, 0.17)     # 화면 색(0~1) — 8번 입속을 보고 맞춤
+# 입술 안쪽 살(Mouth_Inside, 이 앞 입술 뒤 띠): 4번은 벌리면 윗입술과 이 사이가 검은 띠로 보였음(그늘진 뒷면)
+#   → 입술 안쪽 분홍 + 조금 더 빛 (사용자 2026-12-05 '모델4는 윗입술 검은 띠를 수정해줘'; 숨기면 입꼬리 쪽이 새까매지고 빛만 키우면 갈색 띠가 남았음)
+INNER_LIP = {"여자아나운서4": ((0.72, 0.38, 0.38), 0.5)}
 
 
-def apply_mouth(mats=None, col=MOUTH_COLOR):
+def apply_mouth(mats=None, col=MOUTH_COLOR, inner=None):
     import bmesh, mathutils
     lin = tuple(c ** 2.2 for c in col)
     for mat in bpy.data.materials:          # 원래 입속 재질(Mouth_Inside 짙은 빨강·Mouth_Interior_Dark 검정)도 같은 색
         if mat.use_nodes and mat.name.startswith(("Mouth_Inside", "Mouth_Interior", "틈막음_어두움")):   # 틈막음_어두움 = 입술 사이 줄에 걸친 면(벌리면 보이는 검은 띠)
             bs = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
             if bs is not None and not bs.inputs["Base Color"].is_linked:
-                bs.inputs["Base Color"].default_value = (*lin, 1); bs.inputs["Roughness"].default_value = 0.55
+                c_, e_ = (tuple(c ** 2.2 for c in inner[0]), inner[1]) if inner and mat.name.startswith("Mouth_Inside") else (lin, 0.25)
+                bs.inputs["Base Color"].default_value = (*c_, 1); bs.inputs["Roughness"].default_value = 0.55
                 # 입 안은 빛이 거의 안 들어 색을 바꿔도 새까맸음(광선으로 보니 Mouth_Inside 뒷면 그늘) → 막처럼 살짝 빛
-                bs.inputs["Emission Color"].default_value = (*lin, 1); bs.inputs["Emission Strength"].default_value = 0.25
+                bs.inputs["Emission Color"].default_value = (*c_, 1); bs.inputs["Emission Strength"].default_value = e_
     obs = [o for o in bpy.data.objects if o.type == "MESH" and (mats is None or any(m in mats for m in o.data.materials if m))]
     bodyM = max((o for o in obs if o.data.shape_keys and "MouthOpen" in o.data.shape_keys.key_blocks), key=lambda o: len(o.data.vertices), default=None)
     if bodyM is None or "입속" in bpy.data.objects: return
@@ -318,7 +322,7 @@ def apply_all(glb, mats=None, strength=1.0, tone=1.0, blush=1.0):
     if model_key(glb) not in AUTO_MODELS or "마네킹" in os.path.basename(glb):   # 마네킹(한 색)은 피부 아님
         print("  피부 실감: 원래 피부 그대로 (", os.path.basename(glb), ")"); return
     apply_lipstick(glb, mats)
-    if model_key(glb) in MOUTH_MODELS: apply_mouth(mats)
+    if model_key(glb) in MOUTH_MODELS: apply_mouth(mats, inner=INNER_LIP.get(model_key(glb)))
     apply_skin(strength, mats=mats, tone=tone * TONE_K.get(model_key(glb), 1.0))
     bj = blush_json_path(glb)
     if blush > 0 and os.path.exists(bj): apply_blush(blush * BLUSH_K.get(model_key(glb), 1.0), bj, mats=mats)
@@ -366,7 +370,7 @@ if __name__ == "__main__":
         for o in hid_: o.hide_viewport = False
     if "--후만" not in a: render("전")
     apply_lipstick(glb)
-    if model_key(glb) in MOUTH_MODELS: apply_mouth()
+    if model_key(glb) in MOUTH_MODELS: apply_mouth(inner=INNER_LIP.get(model_key(glb)))
     apply_skin(S, tone=float(opt("--피부톤", str(TONE_K.get(model_key(glb), 1.0)))))
     BJ = blush_json_path(glb)
     if "--혈색없음" not in a and os.path.exists(BJ): apply_blush(float(opt("--혈색", str(BLUSH_K.get(model_key(glb), 1.0)))), BJ)
