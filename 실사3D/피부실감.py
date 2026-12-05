@@ -361,10 +361,26 @@ def apply_brow(k, mats=None):
         print(f"  눈썹: {mat.name} 진하기 {v0:.2f} → {v0 * k:.2f}")
 
 
+def flatten_group_skin(mats=None):
+    """MPFB 가 만든 .blend 의 몸 재질은 묶음(그룹 노드) 하나라 Principled 가 겉에 없어 피부 실감·혈색이 몸을 건너뛰었음(2026-12-05, 10번 바이올린 자세에서 찾음)
+    → 묶음 안 피부 그림(DiffuseTexture)을 Principled 한 겹으로 풀어 GLB 로 내보냈을 때와 같은 모양으로 만듦"""
+    for m in list(mats or bpy.data.materials):
+        nt = m.node_tree if m.use_nodes else None
+        if nt is None or any(n.type == "BSDF_PRINCIPLED" for n in nt.nodes): continue
+        g = next((n for n in nt.nodes if n.type == "GROUP" and n.node_tree), None)
+        img = next((n.image for n in g.node_tree.nodes if n.type == "TEX_IMAGE" and n.name == "DiffuseTexture"), None) if g else None
+        out = next((n for n in nt.nodes if n.type == "OUTPUT_MATERIAL"), None)
+        if img is None or out is None: continue
+        nt.nodes.remove(g); bs = nt.nodes.new("ShaderNodeBsdfPrincipled"); tx = nt.nodes.new("ShaderNodeTexImage"); tx.image = img
+        nt.links.new(tx.outputs["Color"], bs.inputs["Base Color"]); nt.links.new(tx.outputs["Alpha"], bs.inputs["Alpha"]); bs.inputs["Roughness"].default_value = 0.45
+        nt.links.new(bs.outputs[0], out.inputs["Surface"]); print("  묶음 피부 재질 풀기:", m.name)
+
+
 def apply_all(glb, mats=None, strength=1.0, tone=1.0, blush=1.0):
     """촬영 도구용 한 번에: 피부결 + 피부톤 + 혈색(<인물>.혈색.json 이 있으면). mats = 인물 재질만 (배경 사진 재질이 피부로 잘못 잡히지 않게)"""
     if model_key(glb) not in AUTO_MODELS or "마네킹" in os.path.basename(glb):   # 마네킹(한 색)은 피부 아님
         print("  피부 실감: 원래 피부 그대로 (", os.path.basename(glb), ")"); return
+    flatten_group_skin(mats)
     apply_lipstick(glb, mats)
     if model_key(glb) in MOUTH_MODELS: apply_mouth(mats, inner=INNER_LIP.get(model_key(glb)))
     apply_skin(strength, mats=mats, tone=tone * TONE_K.get(model_key(glb), 1.0))
