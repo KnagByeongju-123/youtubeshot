@@ -31,7 +31,8 @@ button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);bor
 .bar button{pointer-events:auto;padding:5px 9px;font-size:13px;background:color-mix(in srgb,var(--panel) 85%,transparent)}
 .bar button[aria-pressed="true"]{background:var(--accent)}
 #top{top:8px} #bot{bottom:8px;justify-content:space-between}
-#name{position:absolute;right:10px;top:44px;font-size:12px;color:var(--sub);pointer-events:none}
+#name{display:none}
+#pick{pointer-events:auto;margin-left:auto;font:inherit;font-size:13px;color:var(--ink);background:color-mix(in srgb,var(--panel) 85%,transparent);border:1px solid var(--line);border-radius:8px;padding:5px 6px;max-width:48%}
 #panel{flex:1 1 0;min-height:0;display:flex;flex-direction:column;background:var(--panel);border-top:1px solid var(--line)}
 #tabs{display:flex;gap:6px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid var(--line);flex:0 0 auto}
 #list{flex:1 1 0;min-height:0;overflow-y:auto;padding:4px 14px 14px}
@@ -43,6 +44,9 @@ button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);bor
 .row .ends{display:flex;justify-content:space-between;font-size:12px;color:var(--sub)}
 .row .ends button{padding:0 6px;font-size:12px;border:0;background:none;color:var(--sub);text-decoration:underline}
 input[type=range]{width:100%;margin:6px 0 2px;accent-color:var(--accent);height:26px}
+.rng{touch-action:pan-y;padding:4px 0}
+@media (pointer:coarse){.rng input{pointer-events:none}}
+.row.drag{background:rgba(127,127,127,.12);border-radius:8px}
 #more{margin:12px 0;width:100%}
 .note{color:var(--sub);font-size:13px;margin:10px 0}
 #save textarea{width:100%;height:92px;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px}
@@ -57,6 +61,7 @@ input[type=range]{width:100%;margin:6px 0 2px;accent-color:var(--accent);height:
   <div id="msg">얼굴을 불러오는 중…</div>
   <div class="bar" id="top">
     <button id="vFront" aria-pressed="true">앞</button><button id="vHalf" aria-pressed="false">반옆</button><button id="vSide" aria-pressed="false">옆</button>
+    <select id="pick" aria-label="모델 고르기"></select>
   </div>
   <div id="name"></div>
   <div class="bar" id="bot">
@@ -72,7 +77,7 @@ input[type=range]{width:100%;margin:6px 0 2px;accent-color:var(--accent);height:
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
-let M,BIN,S={},V0={},hist=[],tab="얼굴형",showAll=false,comparing=false;
+let D="",M,BIN,S={},V0={},hist=[],tab="얼굴형",showAll=false,comparing=false;
 let base,cur,nrm,T={},parts={},renderer,scene,camera,need=true;
 const view={yaw:0,pitch:0,dist:1,cx:0,cy:0,cz:0};
 function arr(n){const[a,c,t]=M.arrays[n];const C={float32:Float32Array,uint16:Uint16Array,uint32:Uint32Array,int16:Int16Array}[t];return new C(BIN,a,c)}
@@ -80,7 +85,13 @@ function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",
 
 async function boot(){
   try{
-    M=await (await fetch("face.json")).json(); const b=atob(await (await fetch("face.b64.txt")).text()); const u=new Uint8Array(b.length); for(let i=0;i<b.length;i++) u[i]=b.charCodeAt(i); BIN=u.buffer;
+    // 모델 고르기 (사용자 2026-12-05 '선택한 모델을 불러올 수 있게, 기본은 8번'): m/list.json 의 모델 중 고른 것(기억), 없으면 맨 앞(8번)
+    let list=[{key:"8",name:"여자모델8번"}]; try{list=await (await fetch("m/list.json")).json()}catch(e){}
+    let key=null; try{key=localStorage.getItem("face-model")}catch(e){} if(!list.some(m=>m.key===key)) key=list[0].key;
+    const pk=$("pick"); for(const m of list){const o=document.createElement("option");o.value=m.key;o.textContent=m.name+(m===list[0]?" (기본)":"");pk.appendChild(o)} pk.value=key;
+    pk.onchange=()=>{try{localStorage.setItem("face-model",pk.value)}catch(e){} location.reload()};
+    D="m/"+key+"/";
+    M=await (await fetch(D+"face.json")).json(); const b=atob(await (await fetch(D+"face.b64.txt")).text()); const u=new Uint8Array(b.length); for(let i=0;i<b.length;i++) u[i]=b.charCodeAt(i); BIN=u.buffer;
   }catch(e){ $("msg").textContent="얼굴 자료(face.json · face.b64.txt)를 읽지 못했습니다. 이 화면과 같은 폴더에 있어야 합니다."; return }
   if(!window.THREE){ $("msg").textContent="3D 그리기 도구(three.js)를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요."; return }
   $("name").textContent=M.name;
@@ -104,7 +115,7 @@ function init3d(){
     const g=new THREE.BufferGeometry(); const pos=new Float32Array(pi.length*3);
     g.setAttribute("position",new THREE.BufferAttribute(pos,3)); g.setAttribute("normal",new THREE.BufferAttribute(new Float32Array(pi.length*3),3));
     g.setAttribute("uv",new THREE.BufferAttribute(uv,2)); g.setIndex(new THREE.BufferAttribute(tri,1));
-    const tex=L.load(p.tex,()=>{need=true}); tex.encoding=THREE.sRGBEncoding; tex.anisotropy=4;
+    const tex=L.load(D+p.tex,()=>{need=true}); tex.encoding=THREE.sRGBEncoding; tex.anisotropy=4;
     const o={map:tex,roughness:0.6,metalness:0}; let order=0;
     if(p.kind==="eye"){o.alphaTest=0.5;o.roughness=0.25}
     if(p.kind==="brow"){o.transparent=true;o.depthWrite=false;o.color=new THREE.Color(0.34,0.27,0.23);o.polygonOffset=true;o.polygonOffsetFactor=-2;order=2}
@@ -191,10 +202,22 @@ function buildList(){
   const rest=tab==="바꾼 것"?[]:L.filter(s=>!s.main&&!changed(s)&&!S[s.id]); if(!showAll&&rest.length) L=L.filter(s=>!rest.includes(s));
   for(const s of L){
     const lo=s.neg.length?-1:0, id="s-"+s.id, r=document.createElement("div"); r.className="row"+(changed(s)?" ch":""); r.dataset.id=s.id;
-    r.innerHTML='<div class="t"><b><label for="'+id+'">'+esc(s.label)+'</label></b><output>'+fmt(S[s.id])+'</output></div><input type="range" id="'+id+'" min="'+lo+'" max="1" step="0.01" value="'+S[s.id]+'"><div class="ends"><span>'+esc(s.lo||(lo?"−":"없음"))+'</span><button type="button">처음 값 '+fmt(V0[s.id])+'</button><span>'+esc(s.hi||(lo?"+":"많이"))+'</span></div>';
+    r.innerHTML='<div class="t"><b><label for="'+id+'">'+esc(s.label)+'</label></b><output>'+fmt(S[s.id])+'</output></div><div class="rng"><input type="range" id="'+id+'" min="'+lo+'" max="1" step="0.01" value="'+S[s.id]+'"></div><div class="ends"><span>'+esc(s.lo||(lo?"−":"없음"))+'</span><button type="button">처음 값 '+fmt(V0[s.id])+'</button><span>'+esc(s.hi||(lo?"+":"많이"))+'</span></div>';
     const inp=r.querySelector("input"),out=r.querySelector("output"); let started=false;
     inp.addEventListener("input",()=>{if(!started){pushHist();started=true} S[s.id]=+inp.value;out.textContent=fmt(S[s.id]);r.classList.toggle("ch",changed(s));apply()});
     inp.addEventListener("change",()=>{started=false;remember()});
+    // 손가락: 화면을 스크롤하다 슬라이더를 건드려도 값이 바뀌지 않게 (사용자 2026-12-05)
+    //  톡 치기 = 아무 일 없음, 위아래로 밀기 = 스크롤, 옆으로 8px 넘게 밀어야 움직임 — 손가락 자리로 튀지 않고 지금 값에서 민 만큼만
+    const rg=r.querySelector(".rng"); let tp=null;
+    rg.addEventListener("pointerdown",e=>{if(e.pointerType==="mouse") return; tp={x:e.clientX,y:e.clientY,v:+inp.value,on:false,id:e.pointerId}});
+    rg.addEventListener("pointermove",e=>{if(!tp||e.pointerId!==tp.id) return; const dx=e.clientX-tp.x,dy=e.clientY-tp.y;
+      if(!tp.on){ if(Math.abs(dy)>8&&Math.abs(dy)>Math.abs(dx)){tp=null;return} if(Math.abs(dx)<8) return;
+        tp.on=true; tp.x=e.clientX; try{rg.setPointerCapture(e.pointerId)}catch(_){} r.classList.add("drag"); pushHist()}
+      e.preventDefault(); const W=inp.getBoundingClientRect().width||1;
+      const v=Math.max(lo,Math.min(1,tp.v+(e.clientX-tp.x)/W*(1-lo))); inp.value=Math.round(v*100)/100;
+      S[s.id]=+inp.value;out.textContent=fmt(S[s.id]);r.classList.toggle("ch",changed(s));apply()});
+    const tEnd=()=>{if(tp&&tp.on){r.classList.remove("drag");remember()} tp=null};
+    rg.addEventListener("pointerup",tEnd); rg.addEventListener("pointercancel",tEnd);
     r.querySelector(".ends button").onclick=()=>{pushHist();S[s.id]=V0[s.id];inp.value=S[s.id];out.textContent=fmt(S[s.id]);r.classList.remove("ch");apply();remember()};
     box.appendChild(r);
   }

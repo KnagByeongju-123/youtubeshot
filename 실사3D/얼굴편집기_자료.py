@@ -3,12 +3,13 @@
    실사3D/얼굴편집기/ 에 face.json · face.b64.txt · 그림(피부·눈·눈썹·속눈썹·머리)을 씀 → index.html 이 읽어 화면에서 바로 얼굴이 바뀜.
    화면에서 고친 값(--모양 글)은 얼굴형_바꾸기.py --모양 "<글>" 로 3D 에 그대로 들어감.
    먼저: bash 실사3D/준비.sh, .bpy_venv/bin/pip install pillow
-   사용(저장소 맨 위에서): BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/얼굴편집기_자료.py -- <인물.blend> [결과폴더=실사3D/얼굴편집기] [--이름 여자모델8번] [--머리카락(넣기, 기본은 뺌)]"""
+   사용(저장소 맨 위에서): BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/얼굴편집기_자료.py -- <인물.blend> <결과폴더=실사3D/얼굴편집기/m/<번호>> [--이름 여자모델8번] [--머리카락(넣기, 기본은 뺌)]
+   모델이 여럿(2026-12-05): m/<번호>/ 마다 한 모델, m/list.json(맨 앞 = 기본 8번)에 저절로 더해짐 → 화면 위 칸에서 골라 불러옴"""
 import bpy, sys, os, glob, gzip, json, numpy as np, mathutils
 from PIL import Image
 a = sys.argv[sys.argv.index("--") + 1:]
 def opt(k, d=None): return a[a.index(k) + 1] if k in a else d
-src = a[0]; out = a[1] if len(a) > 1 and not a[1].startswith("--") else "실사3D/얼굴편집기"
+src = a[0]; out = a[1] if len(a) > 1 and not a[1].startswith("--") else "실사3D/얼굴편집기/m/8"
 os.makedirs(out, exist_ok=True)
 RES = os.environ['BLENDER_USER_RESOURCES']; TG = RES + "/extensions/user_default/mpfb/data/targets/"
 GROUPS = [("head", "얼굴형"), ("chin", "턱"), ("cheek", "볼·광대"), ("forehead", "이마"), ("eyes", "눈"), ("eyebrows", "눈썹"), ("nose", "코"), ("mouth", "입"), ("ears", "귀"), ("neck", "목")]
@@ -164,4 +165,9 @@ meta = {"name": opt("--이름", os.path.splitext(os.path.basename(src))[0]), "so
         "groups": [g for _, g in GROUPS], "macros": other}
 json.dump(meta, open(os.path.join(out, "face.json"), "w", encoding="utf-8"), ensure_ascii=False)
 import base64; open(os.path.join(out, "face.b64.txt"), "w").write(base64.b64encode(bytes(bin_)).decode())   # 숫자 자료는 글자(base64)로 — 웹에 올릴 수 있는 파일 종류라야 해서
+lp = os.path.join(os.path.dirname(os.path.abspath(out)), "list.json")   # m/<번호>/ 에 썼으면 모델 목록에 더함
+if os.path.basename(os.path.dirname(os.path.abspath(out))) == "m":
+    L = json.load(open(lp, encoding="utf-8")) if os.path.exists(lp) else []; k = os.path.basename(os.path.abspath(out))
+    L = [m for m in L if m["key"] != k] + [{"key": k, "name": meta["name"]}]; L.sort(key=lambda m: m["key"] != "8")
+    json.dump(L, open(lp, "w", encoding="utf-8"), ensure_ascii=False); print("모델 목록", [m["name"] for m in L])
 print("저장", out, "face.b64.txt", len(bin_) // 1024, "KB", "· 얼굴 말고 값이 있는 모양 키", len(other))
