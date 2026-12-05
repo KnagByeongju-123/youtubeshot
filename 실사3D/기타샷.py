@@ -2351,8 +2351,8 @@ if VIDEO:                                                          # 장마다 �
             an += math.radians(float(opt("--오르빗중심", "0")))                 # 가운데 각도 (45 = 인물 왼쪽 앞)
             cam.location = (3.4 * math.sin(an), -3.4 * math.cos(an), 1.35)
             cam.rotation_euler = (V((0, 0, 0.98)) - cam.location).to_track_quat("-Z", "Y").to_euler(); cam.location += offc_
-        if not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론", "사진무빙", "합주", "벌", "영화컷", "다이나믹", "사진근접"): cam.location = CAMB + offc_
-        if "--카메라이동" in a and not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론", "손", "사진무빙", "합주", "벌", "영화컷", "다이나믹", "사진근접"):   # 광고처럼 다가가기·물러나기 (사용자 2026-11-30 '촬영 기법은 광고처럼 다이나믹')
+        if not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론", "사진무빙", "합주", "벌", "영화컷", "다이나믹", "사진근접", "무대컷"): cam.location = CAMB + offc_
+        if "--카메라이동" in a and not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론", "손", "사진무빙", "합주", "벌", "영화컷", "다이나믹", "사진근접", "무대컷"):   # 광고처럼 다가가기·물러나기 (사용자 2026-11-30 '촬영 기법은 광고처럼 다이나믹')
             for seg_ in opt("--카메라이동", "").split(","):                  #   "시작초-끝초:거리1>거리2" 여럿 (거리 = 카메라뒤 m), 구간 안에서 부드럽게(smoothstep)
                 tr_, dd_ = seg_.split(":"); t0_, t1_ = (float(x_) for x_ in tr_.split("-")); d0_, d1_ = (float(x_) for x_ in dd_.split(">"))
                 if t0_ <= i / FPS <= t1_:
@@ -2363,6 +2363,31 @@ if VIDEO:                                                          # 장마다 �
         for lf_ in LEAVES:                                                  # 카메라 바로 앞(0.9m 안)을 지나는 낙엽은 숨김 — 얼굴 위에 큰 점처럼 보였음 (나눠 찍은 세션 검수 2026-11-30)
             p_ = V(lf_[0].location); c_ = cam.location; h_ = W("Head") + V((0, 0, 0.05)); d_ = h_ - c_; u_ = max(0.0, min(1.0, (p_ - c_).dot(d_) / d_.length_squared))
             if (p_ - (c_ + d_ * u_)).length < float(opt("--낙엽거리", "0.3")) or (p_ - c_).length < 0.9: lf_[0].hide_render = True   # 카메라와 얼굴 사이를 지나는 잎도 숨김
+        if opt("--구도", "") == "무대컷":       # 3D 무대 두 사람 합주, 광고처럼 움직이는 카메라 (사용자 2026-12-05 산 미겔 '합주영상' · '다이나믹 영상촬영, 광고처럼'): --컷표 json 의 컷마다
+            #   카메라·보는곳·렌즈가 시작값 → 끝값(카메라2·보는곳2·렌즈2)으로 부드럽게 흐름(오르빗·다가감·물러남·옆으로 훑기), 스냅(컷 시작에 순간 당김)·흔들(핸드헬드)·롤(기울임). 좌표는 무대 가운데 기준(두 사람 x=∓인물옆) →
+            #   한 사람은 무대째(전체), 다른 사람은 --사람만(무대는 카메라에 안 보이고 빛·그림자만, 바닥은 그림자만 받음, 투명 PNG)으로 찍어 실사3D/무대컷_합치기.py 로 얹음
+            if "_CUTS" not in globals(): globals()["_CUTS"] = _json.load(open(opt("--컷표", ""), encoding="utf-8"))["컷"]
+            t_ = i / FPS; k_ = next((j_ for j_, x_ in enumerate(_CUTS) if t_ < x_["끝초"]), len(_CUTS) - 1); c_ = _CUTS[k_]; t0_ = _CUTS[k_ - 1]["끝초"] if k_ else 0.0
+            u_ = min(1.0, max(0.0, (t_ - t0_) / max(1e-6, c_["끝초"] - t0_))); e_ = u_ * u_ * (3 - 2 * u_) if c_.get("흐름", "부드럽게") == "부드럽게" else (u_ if c_.get("흐름") == "고르게" else u_ ** 6 / (u_ ** 6 + (1 - u_) ** 6))   # 휩 = 가운데서 휙
+            if "--컷인물" in a and str(c_.get("인물", "")) != opt("--컷인물", ""): continue      # 따로 선 두 사람을 컷이 번갈아 보여 줌 (사용자 2026-12-05 '따로 배치'): 내 컷이 아닌 장은 건너뜀
+            sh_ = V((-float(opt("--인물옆", "0")), 0, 0)); l_ = V(c_["카메라"]).lerp(V(c_.get("카메라2", c_["카메라"])), e_); g_ = V(c_["보는곳"]).lerp(V(c_.get("보는곳2", c_["보는곳"])), e_)
+            if "오르빗" in c_:                                               # 보는 곳 둘레로 도는 각도(도): 시작 자리에서 e_ 만큼 돌아감
+                q_ = mathutils.Quaternion(V((0, 0, 1)), math.radians(c_["오르빗"]) * e_); l_ = g_ + q_ @ (V(c_["카메라"]) - V(c_["보는곳"]))
+            ln_ = c_["렌즈"] + (c_.get("렌즈2", c_["렌즈"]) - c_["렌즈"]) * e_
+            if c_.get("스냅"): ln_ *= 1.0 + (float(c_["스냅"]) - 1.0) * max(0.0, 1 - (t_ - t0_) / 0.3) ** 2
+            hh_ = float(c_.get("흔들", 0.3)) * (l_ - g_).length * 0.004        # 손으로 든 듯한 아주 작은 흔들림
+            g_ = g_ + V((hh_ * (math.sin(t_ * 2.3) + 0.5 * math.sin(t_ * 5.1 + 1)), 0, hh_ * (math.sin(t_ * 1.9 + 2) + 0.5 * math.sin(t_ * 4.3))))
+            ROLL[0] = math.radians(c_.get("롤", 0.0)) * (1 - 2 * e_ if c_.get("롤흐름") else 1.0)
+            apply_cam(l_ + sh_, g_ + sh_, ln_, c_.get("조리개", 4.0)); cam.data.dof.focus_distance = (g_ - l_).length
+        if "--사람만" in a and "_SOLO" not in globals():
+            globals()["_SOLO"] = 1; sc.render.film_transparent = True; sc.render.image_settings.color_mode = "RGBA"; r_ = bpy.data.objects.get("산미겔")
+            for o_ in (r_.children if r_ else []):
+                if o_.name == r_.get("바닥", ""): o_.is_shadow_catcher = True
+                else: o_.visible_camera = False
+        if "--빈무대" in a:
+            keep_ = set(id(o_) for o_ in list(objs) + list(parts) + list(globals().get("APARTS", [])))
+            for o_ in sc.objects:
+                if id(o_) in keep_ or "끈" in o_.name: o_.hide_render = True
         if "--사람숨김" in a and PHOTO is not None:                     # 사진 무대: 사람·악기·끈만 숨김 (사진 판·떠 있는 공·발밑 그늘은 그대로) — 한 사람 가장자리 어울림용 빈 무대 (사용자 2026-12-04)
             keep_ = set(id(o_) for o_ in list(objs) + list(parts) + list(globals().get("APARTS", [])))
             for o_ in sc.objects:
