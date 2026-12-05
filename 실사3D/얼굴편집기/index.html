@@ -51,7 +51,11 @@ input[type=range]{width:100%;margin:6px 0 2px;accent-color:var(--accent);height:
 .note{color:var(--sub);font-size:13px;margin:10px 0}
 #save textarea{width:100%;height:92px;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px}
 #save .btns{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
-#save h2{font-size:15px;margin:14px 0 4px}
+#save h2,#photo h2{font-size:15px;margin:14px 0 4px}
+#photo .btns{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.file{display:inline-block;background:var(--accent);color:var(--accent-ink);border-radius:8px;padding:9px 14px;cursor:pointer}
+.phc{display:block;max-width:100%;border-radius:8px;margin:6px 0}
+.ft{border-collapse:collapse;font-size:13px;width:100%;margin-top:6px}.ft td,.ft th{padding:3px 6px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}.ft td:first-child,.ft th:first-child{text-align:left}
 @media (min-width:820px){ body{flex-direction:row} #stage{flex:1 1 55%;height:100%} #panel{flex:0 0 400px;border-top:0;border-left:1px solid var(--line)} }
 </style>
 </head>
@@ -191,12 +195,13 @@ function fmt(v){return (v>0?"+":"")+(Math.round(v*100)/100).toFixed(2)}
 /* ── 슬라이더 목록 ── */
 function buildTabs(){
   const box=$("tabs"); box.textContent="";
-  for(const g of [...M.groups,"바꾼 것","저장"]){const b=document.createElement("button");b.textContent=g;b.setAttribute("aria-pressed",g===tab);b.onclick=()=>{tab=g;showAll=false;buildTabs();buildList()};box.appendChild(b)}
+  for(const g of [...M.groups,"사진 맞추기","바꾼 것","저장"]){const b=document.createElement("button");b.textContent=g;b.setAttribute("aria-pressed",g===tab);b.onclick=()=>{tab=g;showAll=false;buildTabs();buildList()};box.appendChild(b)}
 }
 function changed(s){return Math.abs(S[s.id]-V0[s.id])>0.004}
 function buildList(){
   const box=$("list"); box.textContent=""; box.scrollTop=0;
   if(tab==="저장") return buildSave(box);
+  if(tab==="사진 맞추기") return buildPhoto(box);
   let L=M.sliders.filter(s=>tab==="바꾼 것"?changed(s):s.group===tab);
   if(tab==="바꾼 것"&&!L.length){box.innerHTML='<p class="note">아직 바꾼 곳이 없습니다. 부위를 골라 슬라이더를 움직여 보세요.</p>';return}
   const rest=tab==="바꾼 것"?[]:L.filter(s=>!s.main&&!changed(s)&&!S[s.id]); if(!showAll&&rest.length) L=L.filter(s=>!rest.includes(s));
@@ -223,7 +228,7 @@ function buildList(){
   }
   if(rest.length){const b=document.createElement("button");b.id="more";b.textContent=showAll?"자주 쓰는 것만 보기":"더 보기 ("+rest.length+"개)";b.onclick=()=>{showAll=!showAll;buildList()};box.appendChild(b)}
 }
-function refreshRows(){ if(tab==="저장"||tab==="바꾼 것") return buildList();
+function refreshRows(){ if(tab==="저장"||tab==="바꾼 것"||tab==="사진 맞추기") return buildList();
   for(const r of $("list").querySelectorAll(".row")){const id=r.dataset.id,s=M.sliders.find(s=>s.id===id);r.querySelector("input").value=S[id];r.querySelector("output").textContent=fmt(S[id]);r.classList.toggle("ch",changed(s))}}
 function pushHist(){hist.push(JSON.stringify(S)); if(hist.length>60) hist.shift()}
 function remember(){try{localStorage.setItem("face-"+M.name,JSON.stringify(S))}catch(e){}}
@@ -250,6 +255,91 @@ function buildSave(box){
     pushHist(); let hit=0; for(const s of M.sliders){const p=s.pos[0],q=s.neg[0]; if((p in w)||(q in w)){S[s.id]=Math.max(s.neg.length?-1:0,Math.min(1,(w[p]||0)-(w[q]||0)));hit++}}
     apply();remember();$("loaded").textContent=hit+"군데를 불러왔습니다."; $("outText").value='얼굴값('+M.name+'): '+shapeText()};
 }
+/* ── 사진으로 눈·코·입 배치 맞추기 (사용자 2026-12-05 '얼굴 사진을 붙이면 눈코입 배치 형태를 맞춰 주는 기능')
+   MediaPipe Face Landmarker(Apache 2.0)로 사진과 3D 얼굴(앞모습을 그려서)의 점 478개를 찾아 비율 13가지를 잼 →
+   슬라이더마다 조금 움직여 비율이 어떻게 바뀌는지 잰 뒤, 사진 비율에 가장 가깝게 슬라이더를 풂(되돌리기 가능).
+   프로그램(wasm)·모델은 이 화면의 파일(mp/)에서 읽음 — 사진은 기기 밖으로 나가지 않음 */
+const MPURL="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+let FL=null,flLoading=null,photo=null,fitPow=0.8,rt=null,fitting=false,lastFit=null;
+const FIT=["eye-scale-decr-incr","eye-height2-decr-incr","eye-trans-in-out","eye-trans-down-up","eye-corner2-down-up","eye-corner1-down-up","nose-scale-horiz-decr-incr","nose-nostrils-width-decr-incr","nose-scale-vert-decr-incr","nose-trans-down-up","mouth-scale-horiz-decr-incr","mouth-trans-down-up","mouth-upperlip-volume-decr-incr","mouth-lowerlip-volume-decr-incr","chin-height-decr-incr","chin-width-decr-incr","chin-bones-decr-incr","head-scale-horiz-decr-incr","head-scale-vert-decr-incr","cheek-bones-decr-incr","eyebrows-trans-down-up"];
+const FN=["눈 너비","눈 뜬 높이","눈꼬리","코 너비","눈~코 밑","입 너비","코 밑~입","윗입술","아랫입술","입~턱끝","광대 너비","턱 너비","눈썹 높이"];
+async function b64bytes(url,gz){const t=await (await fetch(url)).text(),b=atob(t.trim()),u=new Uint8Array(b.length); for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);
+  return gz?new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()):u}
+function getFL(msg){ if(FL) return Promise.resolve(FL); if(flLoading) return flLoading;
+  flLoading=(async()=>{ msg("얼굴 점 찾기 도구를 불러오는 중… (처음 한 번, 9MB쯤)");
+    const [wasm,model,mod]=await Promise.all([b64bytes("mp/wasm.gz.b64.txt",true),b64bytes("mp/face_landmarker.b64.txt",false),import(MPURL+"/vision_bundle.mjs")]);
+    const of=window.fetch.bind(window);   // 프로그램(wasm)은 바깥에서 받지 않고 이 화면 파일에서 꺼낸 것을 줌
+    window.fetch=(u,o)=>String(u&&u.url||u).includes("mp.invalid/")?Promise.resolve(new Response(wasm.slice(),{headers:{"Content-Type":"application/wasm"}})):of(u,o);
+    FL=await mod.FaceLandmarker.createFromOptions({wasmLoaderPath:MPURL+"/wasm/vision_wasm_internal.js",wasmBinaryPath:"https://mp.invalid/vision_wasm_internal.wasm"},
+      {baseOptions:{modelAssetBuffer:model,delegate:"CPU"},runningMode:"IMAGE",numFaces:1});
+    return FL})();
+  flLoading.catch(()=>{flLoading=null}); return flLoading}
+function feats(L){ // 점(픽셀) → 비율 13가지. 두 눈동자 사이 = 1, 눈 줄을 수평으로 돌려서 잼
+  let a=L[468],b=L[473]; if(a.x>b.x){const t=a;a=b;b=t}
+  const ang=Math.atan2(b.y-a.y,b.x-a.x),c=Math.cos(-ang),s=Math.sin(-ang),iod=Math.hypot(b.x-a.x,b.y-a.y);
+  const Q=i=>{const p=L[i];return {x:((p.x-a.x)*c-(p.y-a.y)*s)/iod,y:((p.x-a.x)*s+(p.y-a.y)*c)/iod}};
+  const d=(i,j)=>{const A=Q(i),B=Q(j);return Math.hypot(A.x-B.x,A.y-B.y)},y=i=>Q(i).y,mY=(y(13)+y(14))/2,ew=(d(33,133)+d(362,263))/2;
+  return [ew,(d(159,145)+d(386,374))/2,((y(133)-y(33))+(y(362)-y(263)))/2/ew,d(64,294),y(2),d(61,291),mY-y(2),y(13)-y(0),y(17)-y(14),y(152)-mY,d(234,454),d(172,397),-(y(105)+y(334))/2]}
+function capture(){ // 3D 얼굴 앞모습을 512×512 로 그려 픽셀로
+  const N=512; if(!rt){rt=new THREE.WebGLRenderTarget(N,N);rt.texture.encoding=THREE.sRGBEncoding}
+  const sa=camera.aspect; camera.aspect=1; camera.position.set(view.cx,view.cy-0.01,view.cz+0.95); camera.lookAt(view.cx,view.cy-0.01,view.cz); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+  renderer.setRenderTarget(rt); renderer.setClearColor(0xcfcac6,1); renderer.clear(); renderer.render(scene,camera);
+  const buf=new Uint8Array(N*N*4); renderer.readRenderTargetPixels(rt,0,0,N,N,buf); renderer.setRenderTarget(null); renderer.setClearColor(0x000000,0);
+  camera.aspect=sa; camera.updateProjectionMatrix(); need=true;
+  const im=new ImageData(N,N); for(let r=0;r<N;r++) im.data.set(buf.subarray((N-1-r)*N*4,(N-r)*N*4),r*N*4); return im}
+function measureModel(){apply(); const r=FL.detect(capture()); const L=r.faceLandmarks&&r.faceLandmarks[0]; return L?feats(L.map(p=>({x:p.x*512,y:p.y*512}))):null}
+function solve(A,b){const n=b.length; for(let i=0;i<n;i++){let p=i; for(let k=i+1;k<n;k++) if(Math.abs(A[k][i])>Math.abs(A[p][i])) p=k; [A[i],A[p]]=[A[p],A[i]];[b[i],b[p]]=[b[p],b[i]];
+    for(let k=i+1;k<n;k++){const f=A[k][i]/A[i][i]; for(let j=i;j<n;j++) A[k][j]-=f*A[i][j]; b[k]-=f*b[i]}}
+  const x=new Array(n).fill(0); for(let i=n-1;i>=0;i--){let s=b[i]; for(let j=i+1;j<n;j++) s-=A[i][j]*x[j]; x[i]=s/A[i][i]} return x}
+const tick=()=>new Promise(r=>setTimeout(r,0));
+async function runFit(msg){
+  await getFL(msg); const sl=id=>M.sliders.find(s=>s.id===id), ids=FIT.filter(sl), S0=Object.assign({},S), T=photo.f;
+  const f0=measureModel(); if(!f0){S=S0;apply();throw new Error("3D 얼굴에서 눈·코·입을 찾지 못했습니다.")}
+  const J=[]; for(let k=0;k<ids.length;k++){ msg("3D 얼굴이 슬라이더마다 어떻게 바뀌는지 재는 중… "+(k+1)+"/"+ids.length); await tick();
+    const id=ids[k],h=S0[id]+0.35<=1?0.35:-0.35; S=Object.assign({},S0); S[id]+=h; const f=measureModel(); J.push(f?f.map((v,i)=>(v-f0[i])/h):f0.map(()=>0))}
+  const w=f0.map(v=>1/Math.max(Math.abs(v),0.08)),m=f0.length,n=ids.length; let x=new Array(n).fill(0),cur=f0;
+  for(let it=0;it<3;it++){ msg("사진 비율에 맞추는 중… "+(it+1)+"/3"); await tick();
+    const r=T.map((t,i)=>(t-cur[i])*w[i]),A=[],bb=[];
+    for(let j=0;j<n;j++){A.push([]); let s=0; for(let i=0;i<m;i++) s+=J[j][i]*w[i]*r[i]; bb.push(s);
+      for(let k=0;k<n;k++){let t=0; for(let i=0;i<m;i++) t+=J[j][i]*J[k][i]*w[i]*w[i]; A[j].push(t+(j===k?0.03:0))}}
+    const dx=solve(A,bb);
+    for(let j=0;j<n;j++){const id=ids[j],lo=sl(id).neg.length?-1:0; x[j]=Math.max(lo-S0[id],Math.min(1-S0[id],x[j]+Math.max(-0.6,Math.min(0.6,dx[j]))))}
+    S=Object.assign({},S0); ids.forEach((id,j)=>S[id]=S0[id]+x[j]); const f=measureModel(); if(!f) break; cur=f}
+  S=Object.assign({},S0); ids.forEach((id,j)=>S[id]=Math.round((S0[id]+fitPow*x[j])*100)/100);
+  const f1=measureModel()||cur; hist.push(JSON.stringify(S0)); if(hist.length>60) hist.shift(); remember();
+  return {f0,f1,ch:ids.filter(id=>Math.abs(S[id]-S0[id])>0.004).map(id=>[sl(id),S0[id],S[id]])}}
+async function loadPhoto(file,box){
+  const msg=t=>{const e=$("phmsg"); if(e) e.textContent=t};
+  try{ await getFL(msg); msg("사진에서 얼굴 점을 찾는 중…");
+    const img=new Image(); img.src=URL.createObjectURL(file); await img.decode();
+    const k=Math.min(1,1024/Math.max(img.naturalWidth,img.naturalHeight)),cv=document.createElement("canvas"); cv.width=Math.round(img.naturalWidth*k); cv.height=Math.round(img.naturalHeight*k);
+    cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height); URL.revokeObjectURL(img.src);
+    const r=FL.detect(cv),L=r.faceLandmarks&&r.faceLandmarks[0]; if(!L){photo=null;msg("사진에서 얼굴을 찾지 못했습니다. 얼굴이 크고 또렷한 정면 사진으로 해 보세요.");return}
+    const P=L.map(p=>({x:p.x*cv.width,y:p.y*cv.height})), dl=Math.hypot(P[1].x-P[33].x,P[1].y-P[33].y), dr=Math.hypot(P[1].x-P[263].x,P[1].y-P[263].y);
+    photo={cv,P,f:feats(P),turn:Math.max(dl,dr)/Math.min(dl,dr)}; lastFit=null; buildList();
+    msg(photo.turn>1.3?"얼굴이 옆으로 돌아 있어 비율이 틀어질 수 있습니다. 정면 사진이면 더 정확합니다.":"얼굴을 찾았습니다. '배치 맞추기'를 누르세요.");
+  }catch(e){msg("얼굴 점 찾기 도구를 쓸 수 없습니다("+(e&&e.message||e)+"). 사진을 Claude 대화에 붙여 넣으면 대신 맞춰 드립니다.")}}
+function buildPhoto(box){
+  box.innerHTML='<div id="photo"><h2>사진으로 눈·코·입 배치 맞추기</h2><p class="note">정면을 보고 입을 다문 얼굴 사진을 고르면 눈·코·입·턱의 자리와 크기 비율을 재서, 지금 모델('+esc(M.name)+')의 슬라이더를 그 비율에 가깝게 맞춥니다. 사진은 이 기기 안에서만 쓰이고 어디에도 올라가지 않습니다. 실제 인물(연예인 등)을 똑같이 만드는 데는 쓰지 않습니다 — 비율만 참고합니다.</p>'
+    +'<div class="btns"><label class="file" for="ph">사진 고르기</label><input type="file" id="ph" accept="image/*" hidden></div><div id="phbox"></div>'
+    +'<h2>맞추는 세기</h2><div class="btns" id="pow">'+[[0.5,"반만"],[0.8,"보통"],[1,"끝까지"]].map(p=>'<button data-v="'+p[0]+'" aria-pressed="'+(p[0]===fitPow)+'">'+p[1]+' '+Math.round(p[0]*100)+'%</button>').join("")+'</div>'
+    +'<div class="btns"><button id="fit"'+(photo?'':' disabled')+'>배치 맞추기</button></div><p id="phmsg" class="note" aria-live="polite"></p><div id="phres"></div>'
+    +'<p class="note">맞춘 뒤 마음에 안 들면 위의 \'되돌리기\'를 누르세요. 바뀐 슬라이더는 \'바꾼 것\' 탭에서 하나씩 더 다듬을 수 있습니다.</p></div>';
+  $("ph").onchange=e=>{const f=e.target.files[0]; if(f) loadPhoto(f,box)};
+  for(const b of $("pow").querySelectorAll("button")) b.onclick=()=>{fitPow=+b.dataset.v; for(const c of $("pow").querySelectorAll("button")) c.setAttribute("aria-pressed",c===b)};
+  if(photo){ const c=document.createElement("canvas"),W=Math.min(320,$("list").clientWidth-8),k=W/photo.cv.width; c.width=W; c.height=Math.round(photo.cv.height*k); c.className="phc";
+    const g=c.getContext("2d"); g.drawImage(photo.cv,0,0,c.width,c.height); g.fillStyle="#ff3b6b";
+    for(const i of [468,473,33,133,362,263,159,145,386,374,64,294,2,61,291,13,14,0,17,152,234,454,172,397,105,334]){const p=photo.P[i]; g.beginPath(); g.arc(p.x*k,p.y*k,2.2,0,7); g.fill()}
+    $("phbox").appendChild(c)}
+  if(lastFit) showFit(lastFit);
+  $("fit").onclick=async()=>{ if(fitting||!photo) return; fitting=true; $("fit").disabled=true; const msg=t=>{const e=$("phmsg"); if(e) e.textContent=t};
+    try{ lastFit=await runFit(msg); msg(lastFit.ch.length?"맞췄습니다. 슬라이더 "+lastFit.ch.length+"개를 바꿨습니다.":"이미 사진 비율과 비슷해서 바꿀 것이 거의 없습니다."); showFit(lastFit)}
+    catch(e){msg((e&&e.message)||"맞추지 못했습니다.")} fitting=false; if($("fit")) $("fit").disabled=false}}
+function showFit(R){ const box=$("phres"); if(!box) return;
+  const dv=(v,t)=>Math.abs(v-t)<1e-6?"맞음":(v>t?"+":"")+(Math.round((v-t)/Math.max(Math.abs(t),0.08)*100))+"%";
+  box.innerHTML='<table class="ft"><thead><tr><th>비율</th><th>맞추기 전</th><th>맞춘 뒤</th></tr></thead><tbody>'+FN.map((n,i)=>'<tr><td>'+n+'</td><td>'+dv(R.f0[i],photo.f[i])+'</td><td>'+dv(R.f1[i],photo.f[i])+'</td></tr>').join("")+'</tbody></table><p class="note">사진과 다른 정도(0에 가까울수록 같음)</p>'
+    +(R.ch.length?'<p class="note">바뀐 슬라이더: '+R.ch.map(c=>esc(c[0].label)+' '+fmt(c[1])+'→'+fmt(c[2])).join(", ")+'</p>':'')}
+document.addEventListener("paste",e=>{ if(tab!=="사진 맞추기") return; for(const it of (e.clipboardData&&e.clipboardData.items)||[]) if(it.type.startsWith("image/")){loadPhoto(it.getAsFile());break}});
 boot();
 </script>
 </body>
