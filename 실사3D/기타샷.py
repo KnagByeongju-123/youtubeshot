@@ -359,12 +359,17 @@ FOREST = None
 if opt("--무대", "") == "환상숲":   # 반딧불·빛의 밤 숲길 (사용자 2026-12-02 '환타지스러운 길을 걸으며 기타를 연주하는 씬') — 실사3D/환상숲길무대.py
     _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "환상숲길무대.py"); FOREST = {"__file__": _sp}; exec(open(_sp, encoding="utf-8").read(), FOREST)
     FOREST["build"](sc, opt)
-PHOTO = None
+PHOTO = None; BISTRO_CAM = None
 if opt("--무대", "") == "사진":   # 사진 한 장을 깊이로 입체 무대로 (사용자 2026-12-02 빛나는 숲 무대 사진) — 실사3D/사진무대.py
     _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "사진무대.py"); PHOTO = {"__file__": _sp}; exec(open(_sp, encoding="utf-8").read(), PHOTO)
     _pb = set(bpy.data.objects); _gz = PHOTO["build"](sc, opt); PHOTO["objs"] = [o_ for o_ in set(bpy.data.objects) - _pb if o_.parent is None]
     for r in roots: r.location.z += _gz
     bpy.context.view_layer.update()
+if opt("--무대", "") == "비스트로":   # 비스트로 3D 세트장(CC BY 4.0) 밤 테라스 앞 (사용자 2026-12-04 '2번 테라스에서 밤으로', '기타연주로') — 실사3D/비스트로테라스.py, --자리 테라스|테라스옆
+    _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "비스트로테라스.py"); _bs = {"__file__": _sp, "__name__": "비스트로테라스"}; exec(open(_sp, encoding="utf-8").read(), _bs)
+    _bs["load"](sc, opt("--자리", "테라스"), night="--낮" not in a); bpy.context.view_layer.update()
+    #   다이나믹 컷(--구도 다이나믹)용 기준 카메라: 인물 앞 --카메라거리 m (길 건너 건물이 약 4.3m 뒤라 3.8m 기본), 눈 높이쯤, 넓은 렌즈
+    BISTRO_CAM = {"loc": V((0.25, -float(opt("--카메라거리", "3.8")), 1.45)), "fwd": V((-0.02, 1.0, -0.06)).normalized(), "lens": float(opt("--기준렌즈", "24"))}
 # 가닥 머리(사용자 2026-12-01): <인물>.긴머리.json 이 있는 GLB 만 (지금은 여자아나운서2 — 예전 5번은 2026-12-03 사용자 결정으로 브릿지 모델(Rocketbox Female_Adult_07)로 교체) — 실사3D/긴머리.py, 바람은 FPV 샷에서 blow()
 HAIR = None; _hs = {}
 if "--긴머리끔" not in a:
@@ -961,6 +966,16 @@ if SIT:
         print("  앉기: 카페 의자")
     bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE")
     print(f"  앉기: 바닥 {FLOOR:+.2f} · 앉는 판 {SEAT:.2f} (바닥 위 {SEAT - FLOOR:.2f}m)")
+elif "--발모으기" in a:
+    # 서서 연주할 때 다리를 벌리지 않고 모음 (사용자 2026-12-05 '다리를 벌리지 말고 좀 모으는 게'): 다리 전체를 엉덩관절에서 안쪽으로 돌려
+    #   두 발목 사이(가운데끼리)를 --발모으기 m 로, 발은 반대로 돌려 바닥에 평평하게 둠
+    GAP_ = float(opt("--발모으기", "0.14"))
+    fc_ = (W("Foot.L") + W("Foot.R")) / 2; g0_ = abs(W("Foot.L").x - W("Foot.R").x)
+    for sd in "LR":
+        hip_, ft_ = W(f"UpperLeg.{sd}"), W(f"Foot.{sd}"); sg_ = 1 if ft_.x > fc_.x else -1
+        q_ = (ft_ - hip_).rotation_difference(V((fc_.x + sg_ * GAP_ / 2, ft_.y, ft_.z)) - hip_)
+        rot_world(f"UpperLeg.{sd}", q_); rot_world(f"Foot.{sd}", q_.inverted())
+    print(f"  발 모으기: 발목 사이 {g0_:.2f} → {abs(W('Foot.L').x - W('Foot.R').x):.2f}m")
 # 머리·몸: 고개를 아주 살짝 기울이고 미소 (몸은 곧게)
 rot_world("Head", mathutils.Quaternion(V((0, 1, 0)), math.radians(-3)))
 # 가슴을 비틀어 오른쪽 어깨를 앞으로 (오른팔이 기타를 뚫지 않고 줄 위로 오게, 사용자 2026-11-29), 얼굴은 다시 카메라 쪽으로
@@ -2068,10 +2083,10 @@ if VIDEO:                                                          # 장마다 �
                 print("  눈 화면 자리", tuple(round(v, 3) for v in _w2c(sc, cam, W("eye.L"))), "카메라 실제", tuple(round(v, 3) for v in cam.matrix_world.translation), cam.data.lens, cam.data.sensor_width, cam.data.sensor_fit)
             cam.data.dof.focus_distance = (tg_ - lc_).length if ka_[1] != "넓게" or kb_[1] != "넓게" else cam.data.dof.focus_distance   # 초점 = 보는 곳(눈망울·손)
             cam.data.clip_start = 0.05
-        if opt("--구도", "") == "다이나믹" and PHOTO is not None:          # 사진 무대 + 다이나믹 컷 (사용자 2026-12-04 '영상 촬영 기법은 다이나믹하게', 눈망울까지 근접)
+        if opt("--구도", "") == "다이나믹" and (PHOTO is not None or BISTRO_CAM is not None):          # 사진 무대 + 다이나믹 컷 (사용자 2026-12-04 '영상 촬영 기법은 다이나믹하게', 눈망울까지 근접)
             #   곡 마디에 맞춰 컷(바로 바뀜) — 컷마다 스냅 줌(순간 당김)·풀아웃 리빌·더치 앵글(기울임)·핸드헬드 흔들림·좌우 흘림·낮은 앵글·휩 팬(빠르게 쓸어 넘김)
             #   카메라는 사진 자리에서 옆·위아래로 30cm 안만 (앞으로 나가면 사진 판이 인물을 가림), 가까운 장면은 긴 렌즈 + 얕은 흐림
-            C_ = PHOTO["CAM"]; L0 = C_["lens"]; BAR_ = (CODE["박초"] * (3 if "3/4" in str(CODE.get("박자", "")) or len(CODE["코드"]) > 30 else 4)) if CODE else 60.0 / 36
+            C_ = PHOTO["CAM"] if PHOTO is not None else BISTRO_CAM; L0 = C_["lens"]; BAR_ = (CODE["박초"] * (3 if "3/4" in str(CODE.get("박자", "")) or len(CODE["코드"]) > 30 else 4)) if CODE else 60.0 / 36
             if CODE and len(CODE["코드"]) > 1: BAR_ = CODE["코드"][1]["시작초"] - CODE["코드"][0]["시작초"]   # 코드표의 한 마디 길이
             #   (시작 마디, 끝 마디, [시작: 보는 곳, 화면 세로 m, 옆 m, 높이 m, 기울기°, 조리개], [끝: …], 움직임 방식)
             #   가장 가까이 = 상반신(머리~허리, 화면 세로 0.95m) — 사용자 2026-12-04 '최대 트래킹은 상반신으로 기존처럼' (눈망울·손 근접은 뺌)
@@ -2108,6 +2123,11 @@ if VIDEO:                                                          # 장마다 �
                        (38, 40, ("상체", 2.4, 0.0, 0.0, 0, 3.5), ("상체", 1.0, 0.0, 0.0, 0, 3.5), "스냅", (-4, -4)),
                        (40, 45, ("상체", 1.0, 0.0, 0.0, 0, 3.5), ("넓게", "z1.12", 0.0, 0.0, 0, 4.0), "리빌", (0, -4))]
                 NB0_ = 44
+                if BISTRO_CAM is not None or "--광각" in a:                         # 광각 근접 컷 (사용자 2026-12-04 '렌즈를 광각도 사용해줘'): 3D 무대에선 카메라가 다가갈 수 있음 —
+                    #   "w렌즈:거리" = 그 렌즈(mm)로 인물에서 그 거리(m)까지 다가가 찍음 → 가까운 인물은 크고 뒤 거리·불빛은 넓게 퍼짐 (낮은 앵글과 함께)
+                    SH_[3] = (8, 11, ("상체", "w20:1.5", 0.0, -0.35, 0, 4.0), ("상체", "w20:1.25", 0.0, -0.35, 0, 4.0), "느리게", (-4, 14))
+                    SH_[8] = (25, 28, ("상체", "w16:1.35", 0.0, -0.4, 3, 4.0), ("상체", "w16:1.15", 0.0, -0.4, 3, 4.0), "느리게", (-14, 4))
+                    SH_[12] = (36, 38, ("상체", "w22:1.7", 0.0, 0.1, 0, 4.0), ("상체", "w22:1.5", 0.0, 0.1, 0, 4.0), "느리게", (12, -12))
             if CODE and len(CODE["코드"]) != NB0_:                                   # 마디 수가 다른 곡(눈길 왈츠 44마디 등): 컷 계획을 곡 길이에 맞춰 늘리고 줄임 (컷은 그대로 마디 경계에서)
                 sc_ = len(CODE["코드"]) / float(NB0_)
                 SH_ = [(int(round(r_[0] * sc_)), int(round(r_[1] * sc_))) + tuple(r_[2:]) for r_ in SH_]
@@ -2129,9 +2149,14 @@ if VIDEO:                                                          # 장마다 �
                 return W("Chest")
             def _ln(sp_):
                 if sp_[1] is None: return L0
+                if isinstance(sp_[1], str) and sp_[1][0] == "w": return float(sp_[1][1:].split(":")[0])   # w20:1.5 = 광각 20mm
                 if isinstance(sp_[1], str): return L0 * float(sp_[1][1:])                  # z1.35 = 넓은 장면에서 렌즈만 1.35배
                 return (_pt(sp_[0]) - lc_).length * 20.25 / sp_[1]
             tg_ = _pt(A_[0]).lerp(_pt(B_[0]), e_); ln_ = math.exp(math.log(_ln(A_)) * (1 - e_) + math.log(_ln(B_)) * e_)
+            _wd = lambda sp_: float(sp_[1].split(":")[1]) if isinstance(sp_[1], str) and sp_[1][0] == "w" else None
+            if _wd(A_) is not None and _wd(B_) is not None:                           # 광각 컷: 보는 곳에서 정한 거리까지 카메라를 당김 (높이 차이는 그대로)
+                dw_ = _wd(A_) + (_wd(B_) - _wd(A_)) * e_; hv_ = V((lc_.x - tg_.x, lc_.y - tg_.y, 0)).normalized()
+                lc_ = V((tg_.x, tg_.y, lc_.z)) + hv_ * dw_
             orb_ = math.radians(OR_[0] + (OR_[1] - OR_[0]) * (_ease(u_) if mode_ != "스냅" else e_))
             if abs(orb_) > 1e-4:                                                      # 오르빗: 인물(엉덩이 밑) 둘레로 카메라를 돌림 — 거리는 그대로라 사진 판이 인물을 가리지 않음, 넓은 장면은 보는 곳도 같이 돎
                 pv_ = W("Hips"); pv_ = V((pv_.x, pv_.y, 0)); from mathutils import Matrix as _Mx; Rz_ = _Mx.Rotation(-orb_, 3, "Z")
