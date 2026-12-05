@@ -11,7 +11,7 @@
          [--표 <표>]  (기본 = LatentSync 에게서 배운 실사3D/입모양표_LS.json, 사용자 결정 2026-11-28. 학습 전 값으로 찍으려면 --표 실사3D/입모양표.json — 학습용 3D 는 이것으로)
          [--애니저장 <출력.glb>]   (영상 대신, 입·눈 움직임을 기록한 움직이는 GLB 로 저장)
          [--자세 모음] [--추가 "--인사 1.9"]  (야외_오르빗.py 에 그대로 넘길 옵션, 예: 말한 뒤 고개 숙여 인사) [--길이 <초>] (영상 전체 길이, 말이 끝난 뒤 동작이 이어질 때)
-   예: .supertonic_venv/bin/python 실사3D/립싱크.py models/glb/여자아나운서3.glb voice.mp3 "안녕하세요. 3D 아나운서입니다." output/립싱크.mp4
+   예: .supertonic_venv/bin/python 실사3D/립싱크.py models/glb/여자아나운서1.glb voice.mp3 "안녕하세요. 3D 아나운서입니다." output/립싱크.mp4
    작은 시험 영상은 640x360 (사용자 결정), 완성본만 1920x1080"""
 import json, math, os, shlex, shutil, subprocess, sys, tempfile
 
