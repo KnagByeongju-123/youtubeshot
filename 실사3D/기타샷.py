@@ -2113,6 +2113,11 @@ if VIDEO:                                                          # 장마다 �
                        (38, 40, ("상체", 2.4, 0.0, 0.0, 0, 3.5), ("상체", 1.0, 0.0, 0.0, 0, 3.5), "스냅", (-4, -4)),
                        (40, 45, ("상체", 1.0, 0.0, 0.0, 0, 3.5), ("넓게", "z1.12", 0.0, 0.0, 0, 4.0), "리빌", (0, -4))]
                 NB0_ = 44
+                if BISTRO_CAM is not None or "--광각" in a:                         # 광각 근접 컷 (사용자 2026-12-04 '렌즈를 광각도 사용해줘'): 3D 무대에선 카메라가 다가갈 수 있음 —
+                    #   "w렌즈:거리" = 그 렌즈(mm)로 인물에서 그 거리(m)까지 다가가 찍음 → 가까운 인물은 크고 뒤 거리·불빛은 넓게 퍼짐 (낮은 앵글과 함께)
+                    SH_[3] = (8, 11, ("상체", "w20:1.5", 0.0, -0.35, 0, 4.0), ("상체", "w20:1.25", 0.0, -0.35, 0, 4.0), "느리게", (-4, 14))
+                    SH_[8] = (25, 28, ("상체", "w16:1.35", 0.0, -0.4, 3, 4.0), ("상체", "w16:1.15", 0.0, -0.4, 3, 4.0), "느리게", (-14, 4))
+                    SH_[12] = (36, 38, ("상체", "w22:1.7", 0.0, 0.1, 0, 4.0), ("상체", "w22:1.5", 0.0, 0.1, 0, 4.0), "느리게", (12, -12))
             if CODE and len(CODE["코드"]) != NB0_:                                   # 마디 수가 다른 곡(눈길 왈츠 44마디 등): 컷 계획을 곡 길이에 맞춰 늘리고 줄임 (컷은 그대로 마디 경계에서)
                 sc_ = len(CODE["코드"]) / float(NB0_)
                 SH_ = [(int(round(r_[0] * sc_)), int(round(r_[1] * sc_))) + tuple(r_[2:]) for r_ in SH_]
@@ -2134,9 +2139,14 @@ if VIDEO:                                                          # 장마다 �
                 return W("Chest")
             def _ln(sp_):
                 if sp_[1] is None: return L0
+                if isinstance(sp_[1], str) and sp_[1][0] == "w": return float(sp_[1][1:].split(":")[0])   # w20:1.5 = 광각 20mm
                 if isinstance(sp_[1], str): return L0 * float(sp_[1][1:])                  # z1.35 = 넓은 장면에서 렌즈만 1.35배
                 return (_pt(sp_[0]) - lc_).length * 20.25 / sp_[1]
             tg_ = _pt(A_[0]).lerp(_pt(B_[0]), e_); ln_ = math.exp(math.log(_ln(A_)) * (1 - e_) + math.log(_ln(B_)) * e_)
+            _wd = lambda sp_: float(sp_[1].split(":")[1]) if isinstance(sp_[1], str) and sp_[1][0] == "w" else None
+            if _wd(A_) is not None and _wd(B_) is not None:                           # 광각 컷: 보는 곳에서 정한 거리까지 카메라를 당김 (높이 차이는 그대로)
+                dw_ = _wd(A_) + (_wd(B_) - _wd(A_)) * e_; hv_ = V((lc_.x - tg_.x, lc_.y - tg_.y, 0)).normalized()
+                lc_ = V((tg_.x, tg_.y, lc_.z)) + hv_ * dw_
             orb_ = math.radians(OR_[0] + (OR_[1] - OR_[0]) * (_ease(u_) if mode_ != "스냅" else e_))
             if abs(orb_) > 1e-4:                                                      # 오르빗: 인물(엉덩이 밑) 둘레로 카메라를 돌림 — 거리는 그대로라 사진 판이 인물을 가리지 않음, 넓은 장면은 보는 곳도 같이 돎
                 pv_ = W("Hips"); pv_ = V((pv_.x, pv_.y, 0)); from mathutils import Matrix as _Mx; Rz_ = _Mx.Rotation(-orb_, 3, "Z")
