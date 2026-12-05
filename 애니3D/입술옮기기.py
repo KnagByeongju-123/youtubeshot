@@ -252,9 +252,17 @@ if opt("--색", "on") != "off":
     UVv = np.stack([(u2 - GU2[0]) / (GU2[-1] - GU2[0]), (v2 - GV2[0]) / (GV2[-1] - GV2[0])], 1)
     bh = np.full(len(PB), 9.0); ib = (np.abs(u2) < 1.2) & (np.abs(v2) < 1.0)
     bh[ib] = q2[ib, 1] - interp(fB + dy, u2[ib], v2[ib])
-    UVv[(bh > IN1) | (UVv.min(1) < 0) | (UVv.max(1) > 1)] = (0.001, 0.001)
+    bad = (bh > IN1) | (UVv.min(1) < 0.002) | (UVv.max(1) > 0.998)
     lv = np.empty(len(meB.loops), np.int64); meB.loops.foreach_get("vertex_index", lv)
-    lay = meB.uv_layers.new(name="입술"); lay.data.foreach_set("uv", UVv[lv].ravel())
+    luv = UVv[lv]
+    # 면 단위로: 한 꼭짓점이라도 밖(입속·그림 밖)이면 면 전체를 투명한 귀퉁이로 — 꼭짓점만 옮기면 그 면이 그림을 가로질러 늘어나
+    #   볼에 빨간 톱니 줄이 생겼음 (사용자 2026-12-05 얼굴 사진)
+    np_ = len(meB.polygons); ls_ = np.empty(np_, np.int64); lt_ = np.empty(np_, np.int64)
+    meB.polygons.foreach_get("loop_start", ls_); meB.polygons.foreach_get("loop_total", lt_)
+    pid = np.repeat(np.arange(np_), lt_)
+    pbad = np.zeros(np_, bool); np.logical_or.at(pbad, pid, bad[lv])
+    luv[pbad[pid]] = (0.001, 0.001)
+    lay = meB.uv_layers.new(name="입술"); lay.data.foreach_set("uv", luv.ravel())
     meB.uv_layers.active_index = 0
     dB2, uvgB = grid_cast(P2, tvB, cB, wB, sB, want_uv=uvB, gu=GU2, gv=GV2)
     _, uvgB = fill(dB2, uvgB)
