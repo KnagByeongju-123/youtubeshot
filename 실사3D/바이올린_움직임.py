@@ -56,6 +56,8 @@ def setup(sc, opt):
     #    → 두 발은 바닥에 붙여 두고(발목 목표 IK) 골반(root)이 좌우로 체중을 옮기며 살짝 가라앉았다 올라옴 → 무릎이 저절로 굽었다 펴짐.
     #    골반이 물결의 시작(허리보다 0.35초 먼저), 골반도 조금 틀어짐. --온몸 0 이면 끔, 숫자는 크기 배율
     BODY = float(opt("--온몸", "1.0")); LEG = None
+    # 합주(사용자 2026-12-05 '8번과 합주' · '몸움직임도 자유롭게'): 두 사람이 똑같이 흔들리면 인형 같음 → 사람마다 --몸위상 초(물결을 늦추거나 당김)·--몸주기 배(물결 빠르기)·--온몸·--흔들 을 다르게 줌
+    PH = float(opt("--몸위상", "0")); PK = float(opt("--몸주기", "1.0"))
     if BODY > 0 and all(n in pb for n in ("root", "lowerleg02.L", "lowerleg02.R", "foot.L", "foot.R")):
         bpy.context.view_layer.update()
         for s_ in "LR":
@@ -85,7 +87,7 @@ def setup(sc, opt):
     Q = 60 / 76.0; strokes = []; J = None
     if opt("--활", ""):
         J = json.load(open(opt("--활", ""), encoding="utf-8")); strokes = [(s["시작"], s["길이"], 1 if s["방향"] == "내림" else -1, s.get("음", "")) for s in J["활"]]
-        Q = J["마디초"] / 3
+        Q = J["마디초"] / J.get("박자", 3)                              # 한 박 길이(예전엔 늘 3으로 나눠 4박자 곡에서 긴 음 기준이 어긋났음)
     END = (strokes[-1][0] + strokes[-1][1]) if strokes else 1e9
     def bow_pos(t):                                                      # 곡이 끝나면 1.5초 동안 활을 가운데로 천천히 되돌림(마지막 샷 오른손이 멀리 뻗어 있지 않게, 사용자 2026-12-04)
         if t > END:
@@ -196,7 +198,7 @@ def setup(sc, opt):
             if m_ == "QUATERNION": pb[b].rotation_quaternion = q0
             else: pb[b].rotation_euler = e0
         # ② 몸 흔들림 — 물결 흐르듯(사용자 2026-12-04 '물결 흐르듯 부드럽게'): 긴 주기 하나의 물결이 허리 → 가슴 → 고개로 조금씩 늦게 전해짐
-        ln = long_note(t)
+        ln = long_note(t); t_real = t; t = (t + PH) / PK                 # 몸 물결만 사람마다 다른 시간으로 (활·운지·표정은 아래에서 진짜 시간으로)
         if LEG:                                                          # ⑨ 골반: 체중 옮김(좌우) + 무릎 굽힘(아래) + 앞뒤 + 틀기
             th = t + 0.35; sx = math.sin(2 * math.pi * th / 4.8)
             dx = BODY * 0.024 * sx
@@ -220,6 +222,7 @@ def setup(sc, opt):
         if "head" in pb:
             hl = 0.35 * len(spines)                                      # 고개는 물결의 끝 (가슴보다 더 늦게)
             rot("head", Quaternion((1, 0, 0), SW * (math.radians(1.2) * math.sin(2 * math.pi * (t - hl) / 6.4 + 0.6) + math.radians(1.8) * ln)) @ Quaternion((0, 0, 1), SW * math.radians(1.6) * math.sin(2 * math.pi * (t - hl) / 4.8)))
+        tw = t; t = t_real                                                # tw = 몸 물결 시간(바이올린 기울임에도 씀)
         # 눈: 긴 음에서 지그시 감기 + 3~5초마다 깜빡임
         blink = 0.0; tb = t % 4.3
         if tb < 0.22: blink = math.sin(math.pi * tb / 0.22)
@@ -232,8 +235,8 @@ def setup(sc, opt):
         C1 = arm.matrix_world @ pb[chest].matrix; D = C1 @ C0.inverted()
         off = bdir * (AMP * bow_pos(t))                                    # ① 활 긋기
         ln_ = long_note(t); hl = 0.35 * len(spines) + 0.2               # 몸 물결보다 조금 더 늦게
-        pitch = TILT * (math.radians(3.5) * math.sin(2 * math.pi * (t - hl) / 6.4 + 0.6 + math.pi) + math.radians(3.0) * ln_)   # 앞으로 숙이면 스크롤이 내려감
-        roll = TILT * math.radians(2.5) * math.sin(2 * math.pi * (t - hl) / 4.8 + 0.8)
+        pitch = TILT * (math.radians(3.5) * math.sin(2 * math.pi * (tw - hl) / 6.4 + 0.6 + math.pi) + math.radians(3.0) * ln_)   # 앞으로 숙이면 스크롤이 내려감
+        roll = TILT * math.radians(2.5) * math.sin(2 * math.pi * (tw - hl) / 4.8 + 0.8)
         p_ = D @ PIV; R3 = (Matrix.Rotation(pitch, 3, D.to_3x3() @ PAX) @ Matrix.Rotation(roll, 3, D.to_3x3() @ LAX)).to_4x4()
         E = Matrix.Translation(p_) @ R3 @ Matrix.Translation(-p_)
         for o in carry:
