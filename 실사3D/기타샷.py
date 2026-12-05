@@ -1006,6 +1006,39 @@ if SIT:
             bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.01, depth=0.42, location=(ccx + sx_ * RS * 0.6, ccy + RS * 0.85, SEAT + 0.2)); o = bpy.context.object; o.name = "의자등기둥"; o.rotation_euler.x = math.radians(-8); o.data.materials.append(bi_)
         bpy.ops.mesh.primitive_torus_add(major_radius=RS * 0.75, minor_radius=0.012, major_segments=40, minor_segments=8, location=(ccx, ccy + 0.06, SEAT + 0.38)); o = bpy.context.object; o.name = "의자등"; o.scale = (1, 0.55, 1); o.data.materials.append(bi_)
         print("  앉기: 카페 의자")
+    if opt("--의자", "벤치") == "나무":                                      # 낡은 나무 의자 (사용자 2026-12-05 고딕 무대 '의자를 무대에 어울리는 낡은 나무 의자로'): 닳은 짙은 나무 틀 + 빛바랜 벨벳 방석·등판, 깎은 다리, 등받이 위 둥근 장식
+        for o in [o for o in sc.objects if o.name.startswith("벤치")]: bpy.data.objects.remove(o, do_unlink=True)
+        ccy = (W("UpperLeg.L").y + W("UpperLeg.R").y) / 2 + 0.05; ccx = 0.0; SEAT = HIPZ - float(opt("--카페엉덩이", "0.035"))
+        def _oldmat(nm, c0, c1, rough, sc_=14.0, bump=0.25):
+            m_ = bpy.data.materials.new(nm); m_.use_nodes = True; nt_ = m_.node_tree; bs_ = next(n for n in nt_.nodes if n.type == "BSDF_PRINCIPLED")
+            tc_ = nt_.nodes.new("ShaderNodeTexCoord"); mp_ = nt_.nodes.new("ShaderNodeMapping"); mp_.inputs["Scale"].default_value = (1.0, 1.0, 6.0); nt_.links.new(tc_.outputs["Object"], mp_.inputs["Vector"])
+            nz_ = nt_.nodes.new("ShaderNodeTexNoise"); nz_.inputs["Scale"].default_value = sc_; nz_.inputs["Detail"].default_value = 8.0; nt_.links.new(mp_.outputs["Vector"], nz_.inputs["Vector"])
+            cr_ = nt_.nodes.new("ShaderNodeValToRGB"); cr_.color_ramp.elements[0].position = 0.38; cr_.color_ramp.elements[0].color = (*c0, 1); cr_.color_ramp.elements[1].position = 0.72; cr_.color_ramp.elements[1].color = (*c1, 1)
+            nt_.links.new(nz_.outputs["Fac"], cr_.inputs["Fac"]); nt_.links.new(cr_.outputs["Color"], bs_.inputs["Base Color"]); bs_.inputs["Roughness"].default_value = rough
+            bp_ = nt_.nodes.new("ShaderNodeBump"); bp_.inputs["Strength"].default_value = bump; nt_.links.new(nz_.outputs["Fac"], bp_.inputs["Height"]); nt_.links.new(bp_.outputs["Normal"], bs_.inputs["Normal"])
+            return m_
+        wd_ = _oldmat("낡은나무", (0.035, 0.020, 0.012), (0.17, 0.115, 0.07), 0.72); vv_ = _oldmat("빛바랜벨벳", (0.045, 0.05, 0.035), (0.13, 0.13, 0.09), 0.95, 60.0, 0.1)
+        def _box(nm, loc, dim, m_, rx=0.0, bev=0.008):
+            bpy.ops.mesh.primitive_cube_add(size=1, location=loc); o_ = bpy.context.object; o_.name = nm; o_.scale = dim; o_.rotation_euler.x = rx; o_.data.materials.append(m_)
+            bpy.ops.object.modifier_add(type="BEVEL"); o_.modifiers[-1].width = bev; o_.modifiers[-1].segments = 3; return o_
+        def _leg(nm, top, bot, r0, r1):
+            dv = top - bot; bpy.ops.mesh.primitive_cone_add(vertices=14, radius1=r1, radius2=r0, depth=dv.length, location=(top + bot) / 2); o_ = bpy.context.object; o_.name = nm
+            o_.rotation_euler = dv.to_track_quat("Z", "Y").to_euler(); o_.data.materials.append(wd_); return o_
+        SW, SD = 0.44, 0.42; TB = math.radians(-9)
+        _box("의자틀", (ccx, ccy, SEAT - 0.06), (SW, SD, 0.06), wd_); _box("의자방석", (ccx, ccy - 0.005, SEAT - 0.018), (SW - 0.05, SD - 0.05, 0.045), vv_, bev=0.02)
+        for sx_ in (-1, 1):
+            _leg("의자앞다리", V((ccx + sx_ * (SW / 2 - 0.03), ccy - SD / 2 + 0.03, SEAT - 0.08)), V((ccx + sx_ * (SW / 2 - 0.015), ccy - SD / 2 - 0.01, FLOOR)), 0.026, 0.014)
+            bpy.ops.mesh.primitive_uv_sphere_add(radius=0.03, location=(ccx + sx_ * (SW / 2 - 0.028), ccy - SD / 2 + 0.024, SEAT - 0.115)); o = bpy.context.object; o.name = "의자다리마디"; o.scale = (1, 1, 0.7); o.data.materials.append(wd_)
+            pb_ = V((ccx + sx_ * (SW / 2 - 0.03), ccy + SD / 2 + 0.03, FLOOR)); pt_ = V((ccx + sx_ * (SW / 2 - 0.04), ccy + SD / 2 - 0.02, SEAT - 0.03)); pu_ = pt_ + V((0, 0.085, 0.55))
+            _leg("의자뒷다리", pt_, pb_, 0.022, 0.015); _leg("의자등기둥", pu_, pt_, 0.015, 0.022)
+            bpy.ops.mesh.primitive_uv_sphere_add(radius=0.024, location=pu_ + V((0, 0, 0.015))); o = bpy.context.object; o.name = "의자기둥꼭지"; o.data.materials.append(wd_)
+            _box("의자옆대", (ccx + sx_ * (SW / 2 - 0.03), ccy, FLOOR + (SEAT - FLOOR) * 0.3), (0.018, SD - 0.06, 0.022), wd_, bev=0.004)
+        _box("의자앞대", (ccx, ccy - SD / 2 + 0.02, FLOOR + (SEAT - FLOOR) * 0.42), (SW - 0.08, 0.018, 0.022), wd_, bev=0.004)
+        yb_ = ccy + SD / 2 - 0.02
+        _box("의자등아래", (ccx, yb_ + 0.02, SEAT + 0.12), (SW - 0.08, 0.022, 0.04), wd_, TB); _box("의자등위", (ccx, yb_ + 0.078, SEAT + 0.5), (SW - 0.06, 0.026, 0.07), wd_, TB)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=0.11, depth=0.024, location=(ccx, yb_ + 0.086, SEAT + 0.545)); o = bpy.context.object; o.name = "의자등장식"; o.rotation_euler.x = math.radians(90) + TB; o.scale = (1.25, 1, 0.55); o.data.materials.append(wd_)
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.5, location=(ccx, yb_ + 0.048, SEAT + 0.31)); o = bpy.context.object; o.name = "의자등판"; o.scale = (SW - 0.14, 0.05, 0.30); o.rotation_euler.x = TB; o.data.materials.append(vv_)
+        print("  앉기: 낡은 나무 의자")
     bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE")
     print(f"  앉기: 바닥 {FLOOR:+.2f} · 앉는 판 {SEAT:.2f} (바닥 위 {SEAT - FLOOR:.2f}m)")
 elif "--발모으기" in a:
