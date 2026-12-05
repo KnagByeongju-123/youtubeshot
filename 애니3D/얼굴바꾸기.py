@@ -5,7 +5,7 @@
    - 옮긴 머리는 B 뼈대에 묶음: 목 아래쪽은 Neck, 위로 갈수록 Head (--목섞기 z0,z1, B 좌표)
    - 모양 키(MouthOpen·MouthWide·MouthRound·Blink)는 A 것을 그대로 가져감
    사용: .bpy_venv/bin/python -I 애니3D/얼굴바꾸기.py <A.glb> <B.glb> <결과.glb> --자르기 0.625 --턱 0.663,1.508 --코앞 -0.116,-0.072 --배율 0.92
-         [--지우기 1.478] [--지울재질 head] [--지울재질2 opacity] [--지우기2 1.45] [--목섞기 1.48,1.53] [--머리카락아래 0.55] [--옷위 0.06] [--목색 on|off] [--옆자르기 0.655 --옆x 0.06] [--목조이기 0.85] [--조각 3000] [--이음 0.016] [--안으로 on|off] [--목색보정 1.02,1.125,1.18] [--목띠 0.025] [--목걸이 on|off] [--몸색보정 1.08,1.14,1.18] [--목색분석 on] [--목걸이경계 on] [--깃띠 1.455] [--머리뼈 Head] [--목뼈 Neck]"""
+         [--지우기 1.478] [--지울재질 head] [--지울재질2 opacity] [--지우기2 1.45] [--목섞기 1.48,1.53] [--머리카락아래 0.55] [--옷위 0.06] [--목색 on|off] [--옆자르기 0.655 --옆x 0.06] [--목조이기 0.85] [--조각 3000] [--이음 0.016] [--안으로 on|off] [--목색보정 1.02,1.125,1.18] [--목띠 0.025] [--목걸이 on|off] [--몸색보정 1.08,1.14,1.18] [--목색분석 on] [--목걸이경계 on] [--깃띠 1.455] [--짙은옷 on|off] [--머리뼈 Head] [--목뼈 Neck]"""
 import os, sys
 import bpy, bmesh
 import numpy as np
@@ -41,6 +41,7 @@ ANALYZE = opt("--목색분석", "off") != "off"
 PUSHIN = opt("--안으로", "on") != "off"       # A 목 아래 끝 이만큼(A 좌표)을 B 목 표면에 붙임
 CLOTHUP = float(opt("--옷위", "0.06"))      # 자르기 위 이만큼까지 옷 색 점을 지움
 NECKCOL = []
+DARKCLOTH = opt("--짙은옷", "on") != "off"    # off: 자르기 위 짙은 색을 옷(재킷 깃)으로 보고 지우지 않음 — 검은 머리카락이 목 옆에서 잘렸음(4번 → 0번 몸)
 HAIRLOW = float(opt("--머리카락아래", "9"))     # 이 높이(A 좌표)까지는 머리카락 색 점을 남김 (예: 0.55)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -121,7 +122,7 @@ for o in sorted(objsA, key=lambda x: x.name):
                     clothv.add(v); continue     # 뒤 가운데 머리카락도 옆과 같은 높이로 (안쪽으로 말린 뒷머리가 따로 늘어져 보였음)
                 if z >= CUT:                    # 자르기 위 옷(남색 재킷 깃·흰 셔츠)은 빼고, 목 앞 피부색은 모음
                     frontneck = abs(co_.x) < 0.065 and co_.y < -0.005      # 목 앞쪽은 피부 — 색으로 지우면 끝이 들쭉날쭉했음
-                    darkcloth = mx < 0.4 and b >= r - 0.02 and not (abs(co_.x) < 0.07 and co_.y < 0.03)   # 짙은 남색 재킷 깃 — 목 앞·옆 피부의 어두운 자국은 빼고(지웠더니 목 옆에 구멍)
+                    darkcloth = DARKCLOTH and mx < 0.4 and b >= r - 0.02 and not (abs(co_.x) < 0.07 and co_.y < 0.03)   # 짙은 남색 재킷 깃 — 목 앞·옆 피부의 어두운 자국은 빼고(지웠더니 목 옆에 구멍)
                     if darkcloth or (not frontneck and ((b > r + 0.01) or (mn > 0.75 and mx - mn < 0.06 and abs(co_.x) > 0.04))): clothv.add(v)
                     elif abs(co_.x) < 0.035 and co_.y < 0 and CUT + 0.03 < z < CUT + 0.06: NECKCOL.append((r, g, b))   # 깨끗한 목 피부(아래 띠는 셔츠 깃 그림자 얼룩)
                     continue
@@ -271,7 +272,9 @@ for o in sorted(objsA, key=lambda x: x.name):
     md = o.modifiers.new("Armature", "ARMATURE"); md.object = armB
     keep.append(o); print("옮긴 조각", o.name, len(o.data.vertices), "점", "키", [k.name for k in o.data.shape_keys.key_blocks] if o.data.shape_keys else [])
 for o in list(objsA):
-    if o not in keep: bpy.data.objects.remove(o)
+    try:
+        if o not in keep: bpy.data.objects.remove(o)
+    except ReferenceError: pass       # 자르기 아래만 있어 위에서 이미 지운 그물
 mainA = max(keep, key=lambda x: len(x.data.vertices))
 bvhA = BVHTree.FromPolygons([v.co.copy() for v in mainA.data.vertices], [list(f.vertices) for f in mainA.data.polygons])   # A 는 세상 좌표로 굳혀 둠
 ZBOT = CB + (CUT - CA) * S

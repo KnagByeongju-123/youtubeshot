@@ -229,8 +229,31 @@ AUTO_MODELS = {"여자아나운서1", "여자아나운서4", "여자아나운서
 TONE_K = {"여자아나운서1": 0.5, "여자아나운서4": 0.5}
 
 
+def apply_lip_image(glb, mats=None):
+    """<모델>.입술.png(애니3D/입술옮기기.py 가 다른 모델 입술 색으로 만든 입 둘레 그림, 투명도 = 덮는 정도)가 있으면
+       몸 그물의 두 번째 UV(입술)로 피부 그림 위에 덮음 (사용자 2026-12-05 '모델 1의 입을 모델4에 적용해줘')"""
+    lp = os.path.splitext(glb)[0] + ".입술.png"
+    if not os.path.exists(lp): return
+    for mat in (mats or bpy.data.materials):
+        if not mat.use_nodes or mat.name != "Material_0" or "입술그림" in mat.node_tree.nodes: continue
+        nt = mat.node_tree; N, L = nt.nodes, nt.links
+        bs = next((n for n in N if n.type == "BSDF_PRINCIPLED"), None)
+        if bs is None or not bs.inputs["Base Color"].is_linked: continue
+        ob = next((o for o in bpy.data.objects if o.type == "MESH" and mat.name in [m.name for m in o.data.materials if m] and len(o.data.uv_layers) > 1), None)
+        if ob is None: continue
+        src = bs.inputs["Base Color"].links[0].from_socket
+        uvn = N.new("ShaderNodeUVMap"); uvn.uv_map = ob.data.uv_layers[1].name
+        im = N.new("ShaderNodeTexImage"); im.name = "입술그림"; im.image = bpy.data.images.load(lp); im.extension = "CLIP"
+        im.image.colorspace_settings.name = "sRGB"; L.new(uvn.outputs[0], im.inputs[0])
+        mx = N.new("ShaderNodeMix"); mx.data_type = "RGBA"
+        L.new(im.outputs["Alpha"], mx.inputs["Factor"]); L.new(src, mx.inputs[6]); L.new(im.outputs["Color"], mx.inputs[7])
+        L.new(mx.outputs[2], bs.inputs["Base Color"])
+        print("  입술 그림:", os.path.basename(lp), "UV", uvn.uv_map)
+
+
 def apply_lipstick(glb, mats=None):
     """<모델>.립스틱.png(립스틱_GLB.py 로 입술을 칠한 피부 그림)가 있으면 몸 재질의 피부 그림을 바꿔 끼움 (사용자 2026-12-05 '1,4번 립스틱')"""
+    apply_lip_image(glb, mats)
     lp = os.path.splitext(glb)[0] + ".립스틱.png"
     if not os.path.exists(lp): return
     for mat in (mats or bpy.data.materials):
@@ -296,6 +319,27 @@ def apply_mouth(mats=None, col=MOUTH_COLOR, inner=None):
     print("  입속 막:", tuple(round(c, 3) for c in (cx_, fy0, cz_)), "폭", round(wd_ * 2, 3))
 
 
+def lip_matte(mats=None, rough=0.75):
+    """립스틱 칠한 곳(붉은 기가 아주 강한 곳: G/R 낮음)만 거칠기를 올려 무광으로 — 4번은 입술 그물의 작은 요철마다 번들거려
+       하얀 반점처럼 보였음 (사용자 2026-12-05 '요철이 있으면 메꾸고'). apply_skin 다음에 부름"""
+    for mat in (mats or bpy.data.materials):
+        if not mat.use_nodes or mat.name != "Material_0" or "립스틱무광" in mat.node_tree.nodes: continue
+        nt = mat.node_tree; N, L = nt.nodes, nt.links
+        bs = next((n for n in N if n.type == "BSDF_PRINCIPLED"), None)
+        if bs is None or not bs.inputs["Base Color"].is_linked: continue
+        sep = N.new("ShaderNodeSeparateColor"); L.new(bs.inputs["Base Color"].links[0].from_socket, sep.inputs[0])
+        dv = N.new("ShaderNodeMath"); dv.operation = "DIVIDE"; L.new(sep.outputs[1], dv.inputs[0])
+        mx = N.new("ShaderNodeMath"); mx.operation = "MAXIMUM"; L.new(sep.outputs[0], mx.inputs[0]); mx.inputs[1].default_value = 0.001; L.new(mx.outputs[0], dv.inputs[1])
+        sb = N.new("ShaderNodeMath"); sb.operation = "SUBTRACT"; sb.inputs[0].default_value = 0.35; L.new(dv.outputs[0], sb.inputs[1])
+        mk = N.new("ShaderNodeMath"); mk.operation = "MULTIPLY"; mk.use_clamp = True; L.new(sb.outputs[0], mk.inputs[0]); mk.inputs[1].default_value = 5.0
+        mix = N.new("ShaderNodeMix"); mix.data_type = "FLOAT"; mix.name = "립스틱무광"; L.new(mk.outputs[0], mix.inputs["Factor"])
+        r_ = bs.inputs["Roughness"]
+        if r_.is_linked: L.new(r_.links[0].from_socket, mix.inputs[2])
+        else: mix.inputs[2].default_value = r_.default_value
+        mix.inputs[3].default_value = rough; L.new(mix.outputs[0], r_)
+        print("  립스틱 무광:", mat.name)
+
+
 # 혈색 진하기 곱(모델별): 1·4번은 '혈색 조금 더 진하게'(사용자 2026-12-05) — 볼 가운데는 1 에서 멈춤
 BLUSH_K = {"여자아나운서1": 1.5, "여자아나운서4": 1.5}
 
@@ -324,6 +368,7 @@ def apply_all(glb, mats=None, strength=1.0, tone=1.0, blush=1.0):
     apply_lipstick(glb, mats)
     if model_key(glb) in MOUTH_MODELS: apply_mouth(mats, inner=INNER_LIP.get(model_key(glb)))
     apply_skin(strength, mats=mats, tone=tone * TONE_K.get(model_key(glb), 1.0))
+    if any(os.path.exists(os.path.splitext(glb)[0] + x) for x in (".립스틱.png", ".입술.png")): lip_matte(mats)
     bj = blush_json_path(glb)
     if blush > 0 and os.path.exists(bj): apply_blush(blush * BLUSH_K.get(model_key(glb), 1.0), bj, mats=mats)
     elif blush > 0: print("  혈색 자리 없음(", os.path.basename(bj), ") — 피부결·피부톤만")
@@ -372,6 +417,7 @@ if __name__ == "__main__":
     apply_lipstick(glb)
     if model_key(glb) in MOUTH_MODELS: apply_mouth(inner=INNER_LIP.get(model_key(glb)))
     apply_skin(S, tone=float(opt("--피부톤", str(TONE_K.get(model_key(glb), 1.0)))))
+    if any(os.path.exists(os.path.splitext(glb)[0] + x) for x in (".립스틱.png", ".입술.png")): lip_matte()
     BJ = blush_json_path(glb)
     if "--혈색없음" not in a and os.path.exists(BJ): apply_blush(float(opt("--혈색", str(BLUSH_K.get(model_key(glb), 1.0)))), BJ)
     bk = float(opt("--눈썹", str(BROW_K.get(model_key(glb), 1.0))))
