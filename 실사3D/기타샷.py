@@ -867,6 +867,18 @@ def hand_to(sd, fdir, pdir):
     aim(f"Hand.{sd}", f"Middle1.{sd}", fdir); f = (W(f"Middle1.{sd}") - W(f"Hand.{sd}")).normalized()
     c = palm_now(sd); c = (c - f * c.dot(f)).normalized(); t = (pdir - f * pdir.dot(f)).normalized()
     rot_world(f"Hand.{sd}", mathutils.Quaternion(f, math.atan2(f.dot(c.cross(t)), c.dot(t))))
+    # 팔뚝 비틀림 나누기 (사용자 2026-12-05 '손목에 뼈가 없는 것 같은데' · '왼손목은 비틀어지지 않고'): 손만 돌리면 손목 한 곳에서 사탕 포장지처럼 꼬임
+    #   → 손이 팔뚝 축 둘레로 돈 각도를 재서 팔뚝 뼈 두 마디(ForeArm·lowerarm02, MPFB 몸)에 나눠 주고 손은 그만큼 되돌림 (--팔뚝비틀림 0.8 = 손목엔 20%만 남김)
+    tb = f"lowerarm02.{sd}"; TWK = float(opt("--팔뚝비틀림", "0.8"))
+    if tb in PB and TWK > 0:
+        bpy.context.view_layer.update()
+        hb = PB[f"Hand.{sd}"]; q = hb.matrix_basis.to_quaternion()
+        al = (hb.bone.matrix_local.inverted() @ PB[tb].bone.matrix_local).to_3x3().col[1].normalized()      # 팔뚝 축(손 뼈 기준)
+        pr = mathutils.Vector((q.x, q.y, q.z)).dot(al); th = 2 * math.atan2(pr, q.w)
+        th = (th + math.pi) % (2 * math.pi) - math.pi
+        fa2 = (W(f"Hand.{sd}") - W(f"ForeArm.{sd}")).normalized()
+        rot_world(f"ForeArm.{sd}", mathutils.Quaternion(fa2, th * TWK * 0.4)); rot_world(tb, mathutils.Quaternion(fa2, th * TWK * 0.6))
+        rot_world(f"Hand.{sd}", mathutils.Quaternion(fa2, -th * TWK)); print(f"  팔뚝 비틀림 {sd}: 손 돌림 {math.degrees(th):.0f}° 중 {TWK:.0%} 를 팔뚝에")
 def curl(sd, amt, thumb=None, only=None, per=None):
     for fn in (only or ("Index", "Middle", "Ring", "Little", "Thumb")):
         th0 = (thumb if thumb is not None else amt * 0.5) if fn == "Thumb" else (per or {}).get(fn, amt)
