@@ -905,7 +905,7 @@ if (SIT or "--꼬기단계" in a) and opt("--무릎다듬기", "0.6") != "0":
             tot += int((w_ > 0.01).sum())
         if opt("--앉기모양", "꼬기") == "꼬기":
             # 꼬아 올린 오른 허벅지 (사용자 2026-11-29 '오른쪽 다리를 좀 더 다듬어줘' — 허벅지 밑·치마 끝 쪽에 접힌 주름·틈): 오른 허벅지 살 전체 + 엉덩이 쪽 이어지는 곳까지
-            kR_ = (wu[:, 1] > 0.05) & skin[:nv] if len(skin) >= nv else (wu[:, 1] > 0.05)
+            kR_ = (wu[:, 1] > 0.05) & skin[:nv] if len(globals().get('skin', ())) >= nv else (wu[:, 1] > 0.05)      # 피부 그림이 없는 몸(얼굴만 끼운 모델)은 skin 이 없음
             wr_ = np.where(wu[:, 1] < 0.97, 1.0, float(opt("--허벅지다듬기", "0.7"))) * kR_
             for i_ in np.where(wr_ > 0.01)[0]: kg.add([int(i_)], float(wr_[i_]), "ADD")
             tot += int((wr_ > 0.01).sum())

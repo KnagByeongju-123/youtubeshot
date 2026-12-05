@@ -59,7 +59,7 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=os.path.abspath(srcB))
 objsB = set(bpy.data.objects)
 armB = next(o for o in objsB if o.type == "ARMATURE")
-bodyB = max((o for o in objsB if o.type == "MESH" and o.name != "Icosphere"), key=lambda o: len(o.data.vertices))
+bodyB = max((o for o in objsB if o.type == "MESH" and o.name != "Icosphere"), key=lambda o: (o.name.endswith(".body"), len(o.data.vertices)))      # 옷 입은 몸이면 구두가 점이 더 많음 → 이름이 .body 인 것 먼저
 bpy.ops.import_scene.gltf(filepath=os.path.abspath(srcA))
 objsA = set(bpy.data.objects) - objsB
 from mathutils.bvhtree import BVHTree

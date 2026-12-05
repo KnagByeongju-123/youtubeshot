@@ -1,14 +1,15 @@
 """몸 GLB 를 목까지만 남김: 머리 부품(머리카락·눈썹·속눈썹·눈·이·혀)을 지우고 몸은 --높이(세상 좌표 z)에서 평평하게 잘라 뚜껑을 덮음
    (사용자 2026-12-05 "0번은 목까지만 있는 게 낫겠어" — 다른 모델 얼굴을 끼우는 몸, 애니3D/얼굴바꾸기.py)
-   사용: .bpy_venv/bin/python -I 애니3D/몸_목까지.py -- <몸.glb> <결과.glb> <높이 1.40> [--늘림 0.03] [--좁힘 0.95]"""
+   사용: .bpy_venv/bin/python -I 애니3D/몸_목까지.py -- <몸.glb> <결과.glb> <높이 1.40> [--늘림 0.03] [--좁힘 0.95] [--옷남김]"""
 import bpy, bmesh, sys
 a = sys.argv[sys.argv.index("--") + 1:]
 src, dst, cz = a[0], a[1], float(a[2])
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
 for o in list(bpy.data.objects):
-    if o.type == "MESH" and (o.name.startswith("Icosphere") or not o.name.endswith(".body")): bpy.data.objects.remove(o)
-o = next(o for o in bpy.data.objects if o.type == "MESH"); mw = o.matrix_world
+    HEADP = ("eyebrow", "eyelash", "high-poly", "teeth", "tongue", "bob", "hair", "bun", "ponytail", "braid")      # --옷남김: 옷·신발은 두고 머리 부품만 지움 (사용자 2026-12-05 '고급진 의상을 입혀서' — 옷 입은 몸에 다른 얼굴 끼우기)
+    if o.type == "MESH" and (o.name.startswith("Icosphere") or (any(k in o.name.lower() for k in HEADP) if "--옷남김" in a else not o.name.endswith(".body"))): bpy.data.objects.remove(o)
+o = next(o for o in bpy.data.objects if o.type == "MESH" and o.name.endswith(".body")); mw = o.matrix_world
 bm = bmesh.new(); bm.from_mesh(o.data)
 from mathutils import Vector
 mi = mw.inverted(); co = mi @ Vector((0, 0, cz)); no = (mw.to_3x3().transposed() @ Vector((0, 0, 1))).normalized()
