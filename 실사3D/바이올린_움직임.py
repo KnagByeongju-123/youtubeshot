@@ -136,7 +136,7 @@ def setup(sc, opt):
         bpy.context.view_layer.update(); base = {o.name: o.matrix_world.copy() for o in carry}   # 운지가 왼손 자리를 옮겼으면 다시 잼
     # ⑦ 활이 지금 음의 줄 위에 (사용자 2026-12-04 '오른손 활과 현의 줄 위 위치 체크' — 재 보니 활털이 네 줄 모두보다 10~13mm 밑(몸통 쪽)을 지나가고
     #    줄이 바뀌어도 활 각도가 그대로였음): 음마다 줄을 정해(운지와 같은 규칙) 활털을 그 줄 위(브리지에서 --활자리 3cm, 지판 끝과 브리지 사이)에 얹고,
-    #    활을 긴 축 둘레로 줄마다 다르게 기울임 — G +22°(손이 높이) · D +8° · A -8° · E -22°(손이 낮게). 줄이 바뀌기 0.08초 전부터 부드럽게 넘어감.
+    #    활을 긴 축 둘레로 줄마다 다르게 기울임 — G +22°(손이 높이) · D +8° · A -8° · E -22°(손이 낮게). 줄 넘기기는 아래 --줄넘김(종 모양 섞기).
     #    활대·활털·프로그와 오른손 목표(손목·손 방향·팔꿈치)를 한 덩어리로 옮김 → 오른손은 계속 프로그를 쥔 채 따라감
     BOWFIT = None; nonlocal_b0c = [bdir]
     if FING is not None and opt("--활맞춤", "1") != "0" and G("활털"):
@@ -157,16 +157,25 @@ def setup(sc, opt):
             if (ANG[st] > 0) != (b1.dot(fr) > flat.dot(fr)): b1 = Quaternion(al, -math.radians(ANG[st] * BK)) @ flat   # G 줄 = 프로그(손) 쪽이 위로
             up = (fr - b1 * fr.dot(b1)).normalized()
             return br + (nut - br).normalized() * SPOT + up * HR, b1, up
-        def bow_now(t):
+        # 줄 넘기기를 부드럽게(사용자 2026-12-06 '줄 방향을 바꿀 때 오른쪽 팔목이 상하 너무 딱딱하게'): 예전엔 0.08초(2장) 만에 꺾였음
+        #  → 줄마다 정해진 활 자리를 앞뒤 --줄넘김 초 동안 종 모양으로 섞음: 다음 줄로 미리 조금씩 넘어가고, 줄이 빠르게 오가면 팔이 두 줄 사이에서 물결치듯
+        XW = float(opt("--줄넘김", "0.16")); LEAD = 0.04
+        def _str_at(tt):
             k = -1
             for i, (t0, _) in enumerate(bnotes):
-                if t0 - 0.08 <= t: k = i
+                if t0 - LEAD <= tt: k = i
                 else: break
-            s1 = bnotes[k][1] if k >= 0 else "A"; s0 = bnotes[k - 1][1] if k >= 1 else s1
-            u = 1.0 if k < 0 else min(1.0, max(0.0, (t - (bnotes[k][0] - 0.08)) / 0.08)); u = u * u * (3 - 2 * u)
-            c1, b1, u1 = bow_frame(s1)
-            if s0 != s1 and u < 1:
-                c_, b_, u_ = bow_frame(s0); c1 = c_.lerp(c1, u); b1 = b_.lerp(b1, u).normalized(); u1 = u_.lerp(u1, u); u1 = (u1 - b1 * u1.dot(b1)).normalized()
+            return bnotes[k][1] if k >= 0 else (bnotes[0][1] if bnotes else "A")
+        def bow_now(t):
+            if XW <= 0:
+                return bow_frame(_str_at(t))
+            wsum = {}
+            for k in range(-8, 9):
+                w_ = math.exp(-0.5 * (k / 4.0) ** 2); st = _str_at(t + XW * k / 8); wsum[st] = wsum.get(st, 0.0) + w_
+            tot = sum(wsum.values()); c1 = V(); b1 = V(); u1 = V()
+            for st, w_ in wsum.items():
+                c_, b_, u_ = bow_frame(st); c1 += c_ * (w_ / tot); b1 += b_ * (w_ / tot); u1 += u_ * (w_ / tot)
+            b1 = b1.normalized(); u1 = (u1 - b1 * u1.dot(b1)).normalized()
             return c1, b1, u1
         nonlocal_b0c[0] = b0; BOWFIT = (c0, b0, u0, bow_now)
     _NM = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
