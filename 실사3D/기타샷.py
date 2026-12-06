@@ -595,6 +595,24 @@ elif opt("--조명", "렘브란트") == "렘브란트":
     area("rim", (1.0, 2.2, 2.4), LK * 0.52, 1.2, aim=(0, 0, 1.3), color=(0.85, 0.9, 1.0))
 else:
     area("key", (-1.6, -2.6, 2.6), 380, 1.6); area("fill", (1.9, -2.2, 1.4), 120, 2.0, color=(0.92, 0.95, 1.0)); area("rim", (0.8, 2.2, 2.4), 260, 1.2, aim=(0, 0, 1.2), color=(0.85, 0.9, 1.0))
+if "--노을햇살" in a:
+    # 해질녘 오후 햇살 (사용자 2026-12-06 '해질녘 오후 햇살이 비치는 마당'): 산 미겔 안뜰은 담에 둘러싸여 하늘의 낮은 해가 담에 막힘 → 흐린 날처럼 보임
+    #   ① 낮은 노을 해(SUN, 주황, 담 위·나무에 걸림) ② 인물 뒤 비스듬히 위에서 마당 안으로 들어오는 빛줄기(좁은 스포트, 또렷한 그림자 → 바닥에 긴 그림자·머리카락·기타 테두리가 금빛)
+    NH_ = float(opt("--노을햇살", "1.0")); NA_ = math.radians(float(opt("--노을쪽", "35")))      # 노을쪽 = 인물 뒤에서 오른쪽으로 몇 도 (0 = 바로 뒤)
+    sd_ = V((math.sin(NA_), math.cos(NA_), 0))
+    if "--노을쪽" not in a:                                              # 인물 가슴에서 빛 자리까지 막힘(담·지붕·나무)이 없는 방향을 골라 (뒤쪽에 가까울수록 좋음 = 역광)
+        bpy.context.view_layer.update(); dg_ = bpy.context.evaluated_depsgraph_get(); best_ = None
+        for dgr_ in sorted(range(-170, 180, 10), key=abs):
+            v_ = V((math.sin(math.radians(dgr_)), math.cos(math.radians(dgr_)), 0)); p_ = v_ * 3.6 + V((0, 0, 3.0)); q_ = V((0, 0, 1.3)) + v_ * 0.45
+            hit_, *_r = sc.ray_cast(dg_, q_, (p_ - q_).normalized(), distance=(p_ - q_).length)
+            if not hit_: best_ = dgr_; break
+        if best_ is not None: NA_ = math.radians(best_); sd_ = V((math.sin(NA_), math.cos(NA_), 0))
+        print("  노을 빛줄기 방향", best_, "도 (0 = 인물 바로 뒤)")
+    sun_ = bpy.data.objects.new("노을해", bpy.data.lights.new("노을해", "SUN")); sun_.data.energy = 3.0 * NH_; sun_.data.angle = math.radians(1.5)
+    sun_.data.color = (1.0, 0.58, 0.30); sc.collection.objects.link(sun_)
+    sun_.rotation_euler = (-(sd_ * math.cos(math.radians(14)) + V((0, 0, math.sin(math.radians(14)))))).to_track_quat("-Z", "Y").to_euler()
+    bp_ = sd_ * 3.6 + V((0, 0, 3.0)); spot("노을빛줄기", tuple(bp_), 900 * NH_, 26, (0, 0, 1.0), color=(1.0, 0.56, 0.28), blend=0.35)
+    bpy.data.objects["노을빛줄기"].data.shadow_soft_size = 0.04
 if "--광고조명" in a:
     # 광고 촬영식 조명 (사용자 2026-11-30 '배경 어둡고, 조명은 광고 촬영 기법으로'): 큰 소프트박스 주광(앞 왼쪽 위) + 약한 채움광(오른쪽 앞)
     #   + 뒤 양쪽 세로로 긴 윤곽광(스트립, 머리·어깨·기타 테두리) + 머리 위 헤어라이트. 무대 스포트는 약하게(바닥 빛 웅덩이만 은은히). --광고빛 배율
@@ -1270,8 +1288,9 @@ def hands(t=None):
                 return sm(1 - (d - 0.4) / 1.5)                          # 풀림
             k0 = int(math.floor(q)); E = {f_: 0.0 for f_ in ("Thumb", "Index", "Middle", "Ring")}
             NEND_ = int(round(CODE["연주끝초"] * NOTE)) if CODE and "연주끝초" in CODE else 10 ** 9   # 곡이 끝나면 손가락은 쉼(마지막 음이 풀린 뒤)
+            NST_ = int(round(float(opt("--연주시작", "0")) * NOTE))                  # 늦게 들어오는 사람 (합주에서 가락이 3번째 마디부터)
             for k_ in range(k0 - 3, k0 + 2):
-                if k_ < 0 or k_ >= NEND_: continue
+                if k_ < NST_ or k_ >= NEND_: continue
                 f_ = seq[k_ % len(seq)]; E[f_] = max(E[f_], env_(q - k_))
             AR = float(opt("--아르부드럽", "1.0"))                     # 0 = 손가락만, 1 = 이웃 손가락·손목도
             cpl = {"Index": E["Index"] + 0.25 * AR * E["Middle"], "Middle": E["Middle"] + 0.2 * AR * (E["Index"] + E["Ring"]),
@@ -1335,7 +1354,7 @@ def strings_vibrate(t):
     last = {}
     j1 = int(math.floor(t * NOTE - 0.4))
     for j in range(j1 - int(NOTE * TAU * 4) - 6, j1 + 1):
-        if j < 0 or (CODE and "연주끝초" in CODE and j >= round(CODE["연주끝초"] * NOTE)): continue
+        if j < round(float(opt("--연주시작", "0")) * NOTE) or (CODE and "연주끝초" in CODE and j >= round(CODE["연주끝초"] * NOTE)): continue
         tr = (j + 0.4) / NOTE
         if tr > t: continue
         f_ = seq[j % len(seq)]
@@ -2282,6 +2301,57 @@ if VIDEO:                                                          # 장마다 �
     else:
         cam.data.lens = float(opt("--렌즈", "58")); cam.location = (0.16, -float(opt("--카메라뒤", "2.45")), float(opt("--카메라높이", "1.2"))); cam.rotation_euler = (V((0.16, 0, float(opt("--카메라봄", "1.08")))) - cam.location).to_track_quat("-Z", "Y").to_euler()
     bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE"); CAMB = cam.location.copy()
+    def macro_cam(e_, P=None):
+        """손가락 매크로 카메라 (사용자 2026-12-06 '손가락이 화면에 꽉 차게, 줄 높이에서 옆으로 흐르듯'): e_ 0→1 흐름, P = 컷표에서 덮어쓸 값(흐름쪽·흐름거리·렌즈…)"""
+        P = P or {}; _o = lambda k, d: str(P[k]) if k in P else opt("--" + k, d)
+        #   100mm 매크로, 1번 줄 쪽(아래) 기타 앞판 바로 위 높이에서 손끝을 올려다보며 브리지 쪽 → 지판 쪽으로 천천히 옆으로 흐름, 초점은 손끝
+        ft_ = sum((MW @ PB[f"{f_}3.R"].tail for f_ in ("Index", "Middle", "Ring") if f"{f_}3.R" in PB), V((0, 0, 0))) / 3
+        ftl_ = G.matrix_world.inverted() @ ft_; SL_ = float(_o("흐름폭", "0.22"))
+        lcl_ = V((ftl_.x + SL_ * (2 * e_ - 1), ftl_.y + (1 if _o("흐름쪽", "아래") == "위" else -1) * float(_o("흐름거리", "0.36")), ZT + float(_o("흐름높이", "0.05"))))
+        if _o("흐름쪽", "아래") == "브리지":                       # 줄을 따라 브리지 쪽에서 (손끝·엄지가 줄 높이에 닿는지 보기 좋음)
+            lcl_ = V((ftl_.x - float(_o("흐름거리", "0.36")), ftl_.y + 0.5 * SL_ * (2 * e_ - 1), ZT + float(_o("흐름높이", "0.05"))))
+        lc_ = G.matrix_world @ lcl_; cam.location = lc_; cam.data.lens = float(_o("렌즈", "100"))
+        up_ = (G.matrix_world.to_3x3() @ V((0, 0, 1))).normalized(); fw_ = (ft_ + up_ * float(_o("흐름위", "0.018")) - lc_).normalized()   # 손끝보다 조금 위를 봐서 손가락이 잘리지 않게
+        cam.rotation_euler = fw_.to_track_quat("-Z", "Y").to_euler()
+        zc_ = -fw_; xc_ = up_.cross(zc_)
+        if xc_.length > 1e-4:                                       # 화면 위 = 앞판 바깥쪽(줄 위)
+            xc_ = xc_.normalized(); yc_ = zc_.cross(xc_); cam.rotation_euler = mathutils.Matrix((xc_, yc_, zc_)).transposed().to_euler()
+        if "--흐름보기" in a: print("흐름", "손끝", tuple(round(v, 3) for v in ft_), "로컬", tuple(round(v, 3) for v in ftl_), "카메라", tuple(round(v, 3) for v in lc_), "앞판위", tuple(round(v, 2) for v in up_))
+        cam.data.dof.use_dof = True; cam.data.dof.focus_distance = (ft_ - lc_).length; cam.data.dof.aperture_fstop = float(_o("조리개", "4"))   # 카메라는 덜 따라가고(걸음이 보이게) 보는 곳은 인물
+    def guitar_cam(e_, P, wl_=None, wg_=None, wln_=None):
+        """기타에 붙은 카메라 길 (사용자 2026-12-06 '넥 끝에서 아르페지오 손가락샷' · '매크로로 기타 줄 따라 쭉 가다가 턴해서 장면을 담기'):
+           P["점"]·P["봄"] = 기타 기준 [x(너트 0.604·울림구멍 0.112·손 0.09), y(줄 가로), z(앞판 위 높이)] 들 — e_ 에 따라 곡선으로 지나감, P["렌즈"]·P["렌즈2"]
+           P["전환"] = 0~1: 그때부터 컷의 카메라2·보는곳2(무대 좌표)로 부드럽게 넘어가며 몸을 돌려 장면을 담음"""
+        def cr_(L_, e):
+            L_ = [V(x_) for x_ in L_]
+            if len(L_) == 1: return L_[0]
+            x_ = min(max(e, 0.0), 1.0) * (len(L_) - 1); k = min(int(x_), len(L_) - 2); f = x_ - k
+            p0, p1, p2, p3 = L_[max(k - 1, 0)], L_[k], L_[k + 1], L_[min(k + 2, len(L_) - 1)]
+            return 0.5 * ((2 * p1) + (-p0 + p2) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (-p0 + 3 * p1 - 3 * p2 + p3) * f ** 3)
+        t0_ = float(P.get("전환", 1.0)); el_ = min(1.0, e_ / max(t0_, 1e-3))
+        el_ = el_ * el_ * (3 - 2 * el_) if P.get("부드럽게", True) else el_
+        gl_ = cr_(P["점"], el_) + V((0, 0, ZT)); gt_ = cr_(P["봄"], el_) + V((0, 0, ZT))
+        lc_ = G.matrix_world @ gl_; tg_ = G.matrix_world @ gt_; ln_ = P.get("렌즈", 35) + (P.get("렌즈2", P.get("렌즈", 35)) - P.get("렌즈", 35)) * el_
+        if t0_ < 1.0 and wl_ is not None and e_ > t0_:
+            w_ = (e_ - t0_) / (1 - t0_); w_ = w_ * w_ * (3 - 2 * w_)
+            lc_ = lc_.lerp(wl_, w_); tg_ = tg_.lerp(wg_, w_); ln_ = ln_ + (wln_ - ln_) * w_
+        cam.location = lc_; cam.data.lens = ln_; cam.data.clip_start = 0.003
+        ug_ = (G.matrix_world.to_3x3() @ V((0, 0, 1))).normalized(); wu_ = 0.0 if t0_ >= 1.0 or e_ <= t0_ else (lambda w: w * w * (3 - 2 * w))((e_ - t0_) / (1 - t0_))
+        zc_ = -(tg_ - lc_).normalized(); upw_ = ug_.lerp(V((0, 0, 1)), wu_).normalized(); xc_ = upw_.cross(zc_)   # 화면 위 = 기타 앞판 바깥쪽(줄 위) → 장면으로 넘어가며 하늘 쪽
+        if xc_.length > 1e-4:
+            xc_ = xc_.normalized(); q_ = mathutils.Matrix((xc_, zc_.cross(xc_), zc_)).transposed().to_quaternion()
+            if P.get("롤"): q_ = q_ @ mathutils.Quaternion(V((0, 0, 1)), math.radians(float(P["롤"])) * (1 - el_))
+            cam.rotation_euler = q_.to_euler()
+        cam.data.dof.use_dof = True; cam.data.dof.focus_distance = max(0.02, (tg_ - lc_).length); cam.data.dof.aperture_fstop = float(P.get("조리개", 2.8))
+    def inside_cam(e_, P=None):
+        """기타 통 안에서 울림구멍 너머 줄·손가락을 올려다봄 (사용자 2026-12-06 '기타통 안에서 바깥 줄 튕기는 장면'): 초광각, 통 안에서 천천히 옆으로"""
+        P = P or {}; _o = lambda k, d: float(P[k]) if k in P else float(opt("--" + k, d))
+        ox_, oy_ = _o("통안x", "-0.012"), _o("통안폭", "0.03") * (2 * e_ - 1)
+        lcl_ = V((SH + ox_, oy_, _o("통안높이", "-0.012"))); tgl_ = V((0.085 + 0.02 * (2 * e_ - 1), -0.006, ZT + _o("통안봄", "0.12")))
+        lc_ = G.matrix_world @ lcl_; tg_ = G.matrix_world @ tgl_; cam.location = lc_; cam.data.lens = _o("통안렌즈", "13")
+        zc_ = -(tg_ - lc_).normalized(); upg_ = (G.matrix_world.to_3x3() @ V((0, 1, 0))).normalized(); xc_ = upg_.cross(zc_)
+        if xc_.length > 1e-4: xc_ = xc_.normalized(); cam.rotation_euler = mathutils.Matrix((xc_, zc_.cross(xc_), zc_)).transposed().to_euler()
+        cam.data.clip_start = 0.002; cam.data.dof.use_dof = True; cam.data.dof.focus_distance = max(0.02, (G.matrix_world @ V((0.09, 0, ZT + 0.0125)) - lc_).length); cam.data.dof.aperture_fstop = _o("통안조리개", "2.8")
     for i in ([int(x) for x in opt("--장목록", "").split(",")] if "--장목록" in a else range(i0, min(i1, N))):   # --장목록 12,40,…: 그 장들만 (확인용)
         off_ = body_move(i / FPS); offc_ = off_ * float(opt("--카메라따라", "0.6")); hands(i / FPS); strings_vibrate(i / FPS); dust_update(i / FPS); strap_follow(); face(i / FPS); bg(i / FPS); DECO and DECO.update(i / FPS); FOREST and FOREST['update'](i / FPS); PHOTO and PHOTO['update'](i / FPS);
         if "--빛따라" in a:                                           # 걸어간 만큼 인물 조명(주광·채움·윤곽)도 따라감 (사용자 2026-12-02 숲길: 걸어 나가면 빛 밖으로 벗어나 검은 그림자처럼 보였음)
@@ -2290,22 +2360,9 @@ if VIDEO:                                                          # 장마다 �
         bpy.context.view_layer.update()
         if opt("--구도", "") == "오르빗드론": l_, t_, ln_, fs_ = orbit_cam(i / FPS); apply_cam(l_ + offc_, t_ + off_, ln_, fs_)
         if opt("--구도", "") == "상체": l_, t_, ln_, fs_ = upper_cam(i / FPS); apply_cam(l_ + offc_, t_ + off_, ln_, fs_)
-        if opt("--구도", "") == "손가락흐름":                           # 손가락 매크로 (사용자 2026-12-06 '손가락이 화면에 꽉 차게, 줄 높이에서 옆으로 흐르듯 지나가기'):
-            #   100mm 매크로, 1번 줄 쪽(아래) 기타 앞판 바로 위 높이에서 손끝을 올려다보며 브리지 쪽 → 지판 쪽으로 천천히 옆으로 흐름, 초점은 손끝
-            u_ = (i / FPS) / max(N / FPS, 1e-3); e_ = u_ * u_ * (3 - 2 * u_) * 0.6 + u_ * 0.4
-            ft_ = sum((MW @ PB[f"{f_}3.R"].tail for f_ in ("Index", "Middle", "Ring") if f"{f_}3.R" in PB), V((0, 0, 0))) / 3
-            ftl_ = G.matrix_world.inverted() @ ft_; SL_ = float(opt("--흐름폭", "0.22"))
-            lcl_ = V((ftl_.x + SL_ * (2 * e_ - 1), ftl_.y + (1 if opt("--흐름쪽", "아래") == "위" else -1) * float(opt("--흐름거리", "0.36")), ZT + float(opt("--흐름높이", "0.05"))))
-            if opt("--흐름쪽", "아래") == "브리지":                       # 줄을 따라 브리지 쪽에서 (손끝·엄지가 줄 높이에 닿는지 보기 좋음)
-                lcl_ = V((ftl_.x - float(opt("--흐름거리", "0.36")), ftl_.y + 0.5 * SL_ * (2 * e_ - 1), ZT + float(opt("--흐름높이", "0.05"))))
-            lc_ = G.matrix_world @ lcl_; cam.location = lc_; cam.data.lens = float(opt("--렌즈", "100"))
-            up_ = (G.matrix_world.to_3x3() @ V((0, 0, 1))).normalized(); fw_ = (ft_ + up_ * float(opt("--흐름위", "0.018")) - lc_).normalized()   # 손끝보다 조금 위를 봐서 손가락이 잘리지 않게
-            cam.rotation_euler = fw_.to_track_quat("-Z", "Y").to_euler()
-            zc_ = -fw_; xc_ = up_.cross(zc_)
-            if xc_.length > 1e-4:                                       # 화면 위 = 앞판 바깥쪽(줄 위)
-                xc_ = xc_.normalized(); yc_ = zc_.cross(xc_); cam.rotation_euler = mathutils.Matrix((xc_, yc_, zc_)).transposed().to_euler()
-            if "--흐름보기" in a: print("흐름", i, "손끝", tuple(round(v, 3) for v in ft_), "로컬", tuple(round(v, 3) for v in ftl_), "카메라", tuple(round(v, 3) for v in lc_), "앞판위", tuple(round(v, 2) for v in up_))
-            cam.data.dof.use_dof = True; cam.data.dof.focus_distance = (ft_ - lc_).length; cam.data.dof.aperture_fstop = float(opt("--조리개", "4"))   # 카메라는 덜 따라가고(걸음이 보이게) 보는 곳은 인물
+        if opt("--구도", "") == "손가락흐름":                           # 손가락 매크로 (macro_cam)
+            u_ = (i / FPS) / max(N / FPS, 1e-3); macro_cam(u_ * u_ * (3 - 2 * u_) * 0.6 + u_ * 0.4)
+        if opt("--구도", "") == "통안": u_ = (i / FPS) / max(N / FPS, 1e-3); inside_cam(u_ * u_ * (3 - 2 * u_))
         if opt("--구도", "") == "사진무빙" and PHOTO is not None:          # 사진 무대 카메라 (사용자 2026-12-02 '트래킹 인, 줌 인, 트래킹 아웃'): 사진 카메라 자리 근처에서만 움직여 사진이 늘어나지 않게
             C_ = PHOTO["CAM"]; T_ = float(opt("--초", "20")); u_ = (i / FPS) / T_; DI = float(opt("--다가감", "0.5")); L0 = C_["lens"]; ZM = float(opt("--줌배율", "1.8"))
             if u_ < 0.35: e_ = _ease(u_ / 0.35); lc_, ln_ = C_["loc"] + C_["fwd"] * DI * e_, L0                                  # 트래킹 인: 천천히 다가감
@@ -2521,7 +2578,7 @@ if VIDEO:                                                          # 장마다 �
             an += math.radians(float(opt("--오르빗중심", "0")))                 # 가운데 각도 (45 = 인물 왼쪽 앞)
             cam.location = (3.4 * math.sin(an), -3.4 * math.cos(an), 1.35)
             cam.rotation_euler = (V((0, 0, 0.98)) - cam.location).to_track_quat("-Z", "Y").to_euler(); cam.location += offc_
-        if not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론", "사진무빙", "합주", "벌", "영화컷", "다이나믹", "사진근접", "무대컷", "손가락흐름"): cam.location = CAMB + offc_
+        if not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론", "사진무빙", "합주", "벌", "영화컷", "다이나믹", "사진근접", "무대컷", "손가락흐름", "통안"): cam.location = CAMB + offc_
         if "--카메라이동" in a and not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론", "손", "사진무빙", "합주", "벌", "영화컷", "다이나믹", "사진근접", "무대컷"):   # 광고처럼 다가가기·물러나기 (사용자 2026-11-30 '촬영 기법은 광고처럼 다이나믹')
             for seg_ in opt("--카메라이동", "").split(","):                  #   "시작초-끝초:거리1>거리2" 여럿 (거리 = 카메라뒤 m), 구간 안에서 부드럽게(smoothstep)
                 tr_, dd_ = seg_.split(":"); t0_, t1_ = (float(x_) for x_ in tr_.split("-")); d0_, d1_ = (float(x_) for x_ in dd_.split(">"))
@@ -2543,7 +2600,7 @@ if VIDEO:                                                          # 장마다 �
             if "--컷인물" in a and str(c_.get("인물", "")) != opt("--컷인물", ""): continue      # 따로 선 두 사람을 컷이 번갈아 보여 줌 (사용자 2026-12-05 '따로 배치'): 내 컷이 아닌 장은 건너뜀
             sh_ = V((-float(opt("--인물옆", "0")), 0, 0)); c_.setdefault("카메라", c_["경로"][0] if "경로" in c_ else [0, -3, 1.3]); l_ = V(c_["카메라"]).lerp(V(c_.get("카메라2", c_["카메라"])), e_); g_ = V(c_["보는곳"]).lerp(V(c_.get("보는곳2", c_["보는곳"])), e_)
             if "오르빗" in c_:                                               # 보는 곳 둘레로 도는 각도(도): 시작 자리에서 e_ 만큼 돌아감
-                q_ = mathutils.Quaternion(V((0, 0, 1)), math.radians(c_["오르빗"]) * e_); l_ = g_ + q_ @ (V(c_["카메라"]) - V(c_["보는곳"]))
+                q_ = mathutils.Quaternion(V((0, 0, 1)), math.radians(c_["오르빗"]) * e_); l_ = g_ + q_ @ (V(c_["카메라"]).lerp(V(c_.get("카메라2", c_["카메라"])), e_) - V(c_["보는곳"]))   # 카메라2 = 돌면서 높이·거리도 바뀜(바닥→위로 오르빗 상승)
             rl_ = 0.0
             if "경로" in c_:                                                # FPV 드론 (사용자 2026-12-06 'fpv 드론샷 포함 다이나믹하게 저공 고공 순간이동 후 호버링'): 카메라가 여러 점을 곡선으로 이으며 날아감
                 P_ = [V(p_) for p_ in c_["경로"]]
@@ -2566,6 +2623,10 @@ if VIDEO:                                                          # 장마다 �
             g_ = g_ + V((hh_ * (math.sin(t_ * 2.3) + 0.5 * math.sin(t_ * 5.1 + 1)), 0, hh_ * (math.sin(t_ * 1.9 + 2) + 0.5 * math.sin(t_ * 4.3))))
             ROLL[0] = math.radians(c_.get("롤", 0.0)) * (1 - 2 * e_ if c_.get("롤흐름") else 1.0) + math.radians(rl_)
             apply_cam(l_ + sh_, g_ + sh_, ln_, c_.get("조리개", 4.0)); cam.data.dof.focus_distance = (g_ - l_).length
+            if "손가락흐름" in c_: ROLL[0] = 0.0; macro_cam(e_, c_["손가락흐름"] if isinstance(c_["손가락흐름"], dict) else {})   # 컷표에서 손가락 매크로·통 안 카메라 (2026-12-06)
+            if "통안" in c_: ROLL[0] = 0.0; inside_cam(e_, c_["통안"] if isinstance(c_["통안"], dict) else {})
+            if DUST is not None: DUST["o"].hide_render = c_.get("먼지", True) is False      # 반짝이는 먼지는 뒤가 짙은 샷에서만 (사용자 2026-12-06 '배경이 짙은색이 아니면 패쓰') — 컷표 "먼지": false
+            if "기타길" in c_: ROLL[0] = 0.0; guitar_cam(e_, c_["기타길"], V(c_.get("카메라2", c_["카메라"])) + sh_, V(c_.get("보는곳2", c_["보는곳"])) + sh_, c_.get("렌즈2", c_["렌즈"]))
         if "--사람만" in a and "_SOLO" not in globals():
             globals()["_SOLO"] = 1; sc.render.film_transparent = True; sc.render.image_settings.color_mode = "RGBA"; r_ = bpy.data.objects.get("산미겔")
             for o_ in (r_.children if r_ else []):
