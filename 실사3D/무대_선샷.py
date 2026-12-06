@@ -26,6 +26,7 @@ for o in objs:
     if o.name.startswith("Icosphere"): o.hide_render = True
 ps = {}; exec(open(os.path.join(HERE, "피부실감.py"), encoding="utf-8").read().split("# ---- " + "시험 촬영")[0], ps)
 ps["apply_all"](os.path.abspath(glb), mats={m for o in objs if o.type == "MESH" for m in o.data.materials if m})
+if stage == "돔극장" and float(opt("--옷광택", "0.3")) < 1: ns["matte_cloth"](objs, float(opt("--옷광택", "0.3")))   # 핀 조명에 번들거리던 드레스를 천처럼
 roots = [o for o in objs if o.parent is None]
 R = bpy.data.objects.new("인물", None); sc.collection.objects.link(R)
 for o in roots: o.parent = R

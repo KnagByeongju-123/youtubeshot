@@ -91,3 +91,29 @@ def build(sc, opt=None):
     light(sc, "뒤테두리", "AREA", (-0.8, 2.6, 2.8), (0, 0, 1.3), 220 * k, (1.0, 0.72, 0.4), 1.5)              # 머리·어깨 금빛 테두리
     light(sc, "샹들리에빛", "POINT", (0, back, FLOOR + R * 0.82), (0, back, 0), 3000 * k, (1.0, 0.8, 0.55), 1.2)  # 돔 꼭대기 샹들리에가 아래를 비춤
     print(f"  돔 극장: 반지름 {R}m, 그림 {os.path.basename(pic)}")
+
+
+CLOTH_WORDS = ("gown", "dress", "skirt", "shirt", "top", "suit", "jacket", "pants", "camisole")
+
+
+def matte_cloth(objs, gloss=0.3):
+    """옷을 천처럼 무광으로(사용자 2026-12-06 '드레스 번들거림 줄이고'): 옷 이름(gown·dress…)이 든 메시 재질의
+       거칠기를 높이고(1 - 0.5·gloss), 반사 세기를 gloss 배로, 코팅은 끄고, 천 결(시른)을 살짝 — 핀 조명에 비닐처럼 번들거리던 것"""
+    done = set()
+    for o in objs:
+        if o is None or o.type != "MESH" or not any(w in o.name.lower() for w in CLOTH_WORDS): continue
+        for m in o.data.materials:
+            if not m or not m.use_nodes or m.name in done: continue
+            done.add(m.name)
+            for b in m.node_tree.nodes:
+                if b.type != "BSDF_PRINCIPLED": continue
+                for k, v in (("Roughness", 1.0 - 0.5 * gloss), ("Coat Weight", 0.0), ("Sheen Weight", 0.5), ("Sheen Roughness", 0.6)):
+                    i = b.inputs.get(k)
+                    if i is None: continue
+                    for l in list(i.links): m.node_tree.links.remove(l)
+                    i.default_value = v
+                sp = b.inputs.get("Specular IOR Level")
+                if sp is not None:
+                    for l in list(sp.links): m.node_tree.links.remove(l)
+                    sp.default_value = 0.5 * gloss
+            print(f"  옷 무광: {o.name} / {m.name}")
