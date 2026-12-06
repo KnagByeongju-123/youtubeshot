@@ -782,10 +782,33 @@ def box(name, x0, x1, w0, w1, z0, z1, m, y=0.0):
     o = bpy.data.objects.new(name, me); sc.collection.objects.link(o); return link(o, m)
 SH = 0.112                                                         # 울림구멍 가운데
 cyl("로제트겉", 0.064, 0.0008, (SH, 0, ZT + 0.0003), M_ROS); cyl("로제트상아", 0.059, 0.0009, (SH, 0, ZT + 0.0004), M_CREAM)
-cyl("로제트안", 0.0555, 0.001, (SH, 0, ZT + 0.0005), M_ROS); cyl("울림구멍", 0.051, 0.0012, (SH, 0, ZT + 0.0006), M_BLACK)
+cyl("로제트안", 0.0555, 0.001, (SH, 0, ZT + 0.0005), M_ROS)
+HOLE = opt("--울림구멍", "구멍") == "구멍"
+if not HOLE: cyl("울림구멍", 0.051, 0.0012, (SH, 0, ZT + 0.0006), M_BLACK)
+else:
+    # 진짜 구멍 (사용자 2026-12-06 '기타의 울림통은 구멍이 나 있어야 하는 거 아냐?' — 매크로로 보니 검은 원판이 잿빛 판처럼 보였음):
+    #   몸통 속을 비우고(앞·뒤·옆판 두께 3mm) 앞판에 구멍을 뚫음 → 구멍 너머로 어두운 속, 안쪽 버팀목·뒤판의 상표 종이가 살짝 보임
+    M_IN = mat("속나무", (0.30, 0.19, 0.10), 0.75, wood=((0.18, 0.10, 0.05), 40.0))
+    def _cutter(o_):
+        parts.remove(o_); o_.hide_render = True; o_.hide_viewport = True; o_.display_type = "WIRE"; return o_
+    _inn = _cutter(flat_shape("몸통속", [(x * 0.985, y * 0.968) for x, y in outline], 0.094, 0.0, M_IN))
+    _hc = _cutter(cyl("구멍칼", 0.051, 0.04, (SH, 0, ZT), M_IN, verts=96))
+    for cut_ in (_inn, _hc):
+        bo_ = body.modifiers.new("속비움" if cut_ is _inn else "구멍", "BOOLEAN"); bo_.operation = "DIFFERENCE"; bo_.object = cut_; bo_.solver = "EXACT"
+        bo_.material_mode = "TRANSFER"
+    for nm_ in ("로제트겉", "로제트상아", "로제트안"):
+        rz_ = next(o_ for o_ in parts if o_.name.startswith(nm_)); bo_ = rz_.modifiers.new("구멍", "BOOLEAN"); bo_.operation = "DIFFERENCE"; bo_.object = _hc; bo_.solver = "EXACT"
+    for xb_ in (SH + 0.072, SH - 0.075):                                  # 앞판 밑 가로 버팀목
+        box("버팀목", xb_ - 0.004, xb_ + 0.004, 0.30, 0.30, ZT - 0.003 - 0.012, ZT - 0.003, M_IN)
+    box("상표", SH - 0.035, SH + 0.005, 0.05, 0.05, -0.047, -0.0466, mat("상표종이", (0.62, 0.55, 0.40), 0.8))
 pg = flat_shape("픽가드", [(0.13, -0.052), (0.085, -0.066), (0.03, -0.074), (-0.01, -0.095), (0.0, -0.13), (0.05, -0.135), (0.11, -0.115), (0.15, -0.085)], 0.0008, ZT + 0.0005, M_PG)
 box("브리지", -0.066, -0.036, 0.155, 0.155, ZT, ZT + 0.009, M_FB); box("새들", -0.044, -0.041, 0.074, 0.074, ZT + 0.009, ZT + 0.0125, M_CREAM)
 for k in range(6): cyl(f"핀{k}", 0.0028, 0.006, (-0.058, -0.0265 + k * 0.0106, ZT + 0.0105), M_CREAM, verts=16)
+if "--역광" in a or opt("--구도", "") == "손가락흐름":           # 역광 (사용자 2026-12-06 '줄의 흔들림까지 역광의 느낌도'): 손 너머(줄 위쪽·앞) 따뜻한 빛이 카메라 쪽으로 →
+    #   쇠줄이 반짝이는 선으로 빛나고 손가락 가장자리가 밝게 테두리 짐 (기타에 붙어 같이 움직임). --역광 세기(W, 기본 14)
+    _bd = bpy.data.lights.new("역광", "AREA"); _bd.energy = float(opt("--역광", "14") if opt("--역광", "14")[0].isdigit() else 14); _bd.size = 0.12; _bd.color = (1.0, 0.74, 0.46)
+    _bl = bpy.data.objects.new("역광", _bd); sc.collection.objects.link(_bl); _bl.parent = G
+    _bp = V((0.09, 0.45, 0.30)); _bl.location = _bp; _bl.rotation_euler = (V((0.09, -0.02, 0.06)) - _bp).to_track_quat("-Z", "Y").to_euler()
 def wid(x): return 0.0435 + (0.056 - 0.0435) * (NUT - x) / (NUT - 0.163)      # 지판 폭
 FB_END = NUT - SCALE * (1 - 2 ** (-20 / 12))
 box("지판", FB_END, NUT, wid(FB_END), wid(NUT), ZT, ZFB, M_FB)
@@ -809,12 +832,26 @@ for k in range(3):
         b_ = cyl("줄감개손잡이", 0.008, 0.006, (xx, sgn * 0.063, -0.008), M_GOLD, rot=(math.pi / 2, 0, 0), verts=24); b_.parent = HD
         s2 = cyl("줄감개축", 0.0025, 0.03, (xx, sgn * 0.048, -0.008), M_GOLD, rot=(math.pi / 2, 0, 0), verts=12); s2.parent = HD
 # 줄 6개: 새들 → 너트
+STRINGS = {}
 for k in range(6):
     ys, yn = -0.0265 + k * 0.0106, -0.0182 + k * 0.0073
     p0, p1 = V((-0.0425, ys, ZT + 0.0125)), V((NUT, yn, ZFB + 0.0042)); d = p1 - p0
     r = (0.00028, 0.00036, 0.00048, 0.00062, 0.00078, 0.00095)[k]
-    o = cyl(f"줄{k}", r, d.length, (p0 + p1) / 2, M_STR if k < 2 else M_BRONZE, verts=8)
-    o.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
+    if "--영상" in a and opt("--줄떨림", "on") == "on":                 # 줄 떨림용: 길이 방향으로 160마디 관 (사용자 2026-12-06 '줄 튕길 때 줄의 흔들림까지')
+        NR_, NV_ = 160, 6; me_ = bpy.data.meshes.new(f"줄{k}"); vs_ = []; fs_ = []
+        for i_ in range(NR_ + 1):
+            for j_ in range(NV_): an_ = 2 * math.pi * j_ / NV_; vs_.append((r * math.cos(an_), r * math.sin(an_), d.length * i_ / NR_))
+        for i_ in range(NR_):
+            for j_ in range(NV_): fs_.append((i_ * NV_ + j_, i_ * NV_ + (j_ + 1) % NV_, (i_ + 1) * NV_ + (j_ + 1) % NV_, (i_ + 1) * NV_ + j_))
+        me_.from_pydata(vs_, [], fs_); me_.update(); o = bpy.data.objects.new(f"줄{k}", me_); sc.collection.objects.link(o); link(o, M_STR if k < 2 else M_BRONZE)
+        for f_ in me_.polygons: f_.use_smooth = True
+        o.location = p0; o.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
+        Rinv_ = o.rotation_euler.to_matrix().inverted()
+        STRINGS[k] = dict(o=o, v0=np.array(vs_, np.float32), u=np.repeat(np.arange(NR_ + 1) / NR_, NV_).astype(np.float32),
+                          lat=np.array(Rinv_ @ V((0, 1, 0)), np.float32), nor=np.array(Rinv_ @ V((0, 0, 1)), np.float32))
+    else:
+        o = cyl(f"줄{k}", r, d.length, (p0 + p1) / 2, M_STR if k < 2 else M_BRONZE, verts=8)
+        o.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
 cyl("끈단추", 0.006, 0.012, (-0.256, 0, 0.0), M_GOLD, rot=(0, math.pi / 2, 0), verts=16)
 # 기타 놓기: 목은 인물 왼쪽(+x) 위로 TILT°, 앞판은 카메라 쪽(-y), 뒤판은 재킷 앞 1cm
 TILT = math.radians(float(opt("--기타각", "22"))); CX, CZ = float(opt("--기타x", "-0.11")), float(opt("--기타높이", "0.96"))
@@ -1182,7 +1219,7 @@ def hands(t=None):
     if t is not None and RMODE == "아르페지오":
         # 아르페지오: 손목은 울림구멍 위에 거의 그대로, 손가락을 줄에 걸치고 엄지-검지-중지-약지-중지-검지 차례로 한 줄씩 튕김 (초당 NOTE 번)
         rest = {"Index": 0.38, "Middle": 0.38, "Ring": 0.36, "Little": 0.30}
-        fit_hand("R", GW(0.09, -0.012, ZFB + 0.013), GW(0.08, 0.08, ZT + 0.07), GW(*ELBOW_R),
+        fit_hand("R", GW(0.09, -0.012, ZFB + float(opt("--아르손높이", "0.008"))), GW(0.08, 0.08, ZT + 0.07), GW(*ELBOW_R),   # 손끝이 줄에 닿게 (예전 0.013 은 매크로로 보니 손끝이 줄 위 4~7mm 에 떠 있었음, 2026-12-06)
                  GD(0.12, -0.62, -0.78), GD(0.0, 0.78, -0.62), 0.38, 0.15, per=rest)
         q = t * NOTE; seq = ("Thumb", "Index", "Middle", "Ring", "Middle", "Index")
         if "--예전아르페지오" in a:                                     # 예전: 한 손가락만 짧게 굽혔다 바로 멈춤 (비교용)
@@ -1247,6 +1284,40 @@ def hands(t=None):
     TH = GW(xf - 0.012, -0.006, ZT - 0.031)
     for k_ in (1, 2):
         for _ in range(3): aim(f"Thumb{k_}.L", f"Thumb{k_ + 1}.L", TH - W(f"Thumb{k_}.L"))
+BASS_STR = {"Am": 4, "A7": 4, "C": 4, "C7": 4, "Dm": 3, "D7": 3, "E": 5, "E7": 5, "G": 5, "G7": 5, "F": 5, "Gm": 5, "Bb": 4, "Cm": 4, "Eb": 4}
+def strings_vibrate(t):
+    """줄 떨림 (사용자 2026-12-06 '기타줄 튕길 때 줄의 흔들림까지'): 실제 줄은 1초에 수백 번 떨려 영상(24장/초)엔 못 담김 →
+       폰 영상에서 보이는 '물결치며 흐르는 줄'(롤링 셔터 물결)처럼: 튕긴 줄이 1~1.5mm 폭으로 물결치다 0.9초 남짓 동안 잦아듦.
+       아르페지오 차례(엄지 → 베이스 줄, 검지 3번 · 중지 2번 · 약지 1번 줄)대로, 손가락이 줄을 놓는 순간(튕김 0.4음)부터"""
+    if not STRINGS or t is None or RMODE != "아르페지오": return
+    seq = ("Thumb", "Index", "Middle", "Ring", "Middle", "Index"); FS = {"Index": 2, "Middle": 1, "Ring": 0}
+    TAU = float(opt("--줄잦아듦", "0.9")); AMP = float(opt("--줄떨림폭", "1.0"))
+    last = {}
+    j1 = int(math.floor(t * NOTE - 0.4))
+    for j in range(j1 - int(NOTE * TAU * 4) - 6, j1 + 1):
+        if j < 0: continue
+        tr = (j + 0.4) / NOTE
+        if tr > t: continue
+        f_ = seq[j % len(seq)]
+        if f_ == "Thumb":
+            cn_ = ""
+            if CODE:
+                ts_ = [c["시작초"] for c in CODE["코드"]]; cn_ = CODE["코드"][max(0, sum(1 for x in ts_ if x <= tr) - 1)]["코드"]
+            kk = BASS_STR.get(cn_, 4)
+        else: kk = FS[f_]
+        last[kk] = max(last.get(kk, -1.0), tr)
+    for kk, st in STRINGS.items():
+        dt = t - last.get(kk, -99.0)
+        if dt > TAU * 5 or dt < 0:
+            if st.get("moved"): st["o"].data.vertices.foreach_set("co", st["v0"].ravel()); st["o"].data.update(); st["moved"] = False
+            continue
+        A = AMP * (0.0022 - 0.00018 * (5 - kk)) * math.exp(-dt / TAU) * min(1.0, dt / 0.03)
+        u = st["u"]; m_ = 2.2 + 0.45 * (5 - kk); ph = 2 * math.pi * (1.6 + 0.25 * kk) * t + kk * 1.3
+        env = np.sin(np.pi * u)
+        dl = 0.6 * A * env * (0.75 * np.sin(2 * np.pi * m_ * u - ph) + 0.25 * np.sin(2 * np.pi * (m_ * 0.5) * u + 1.7 * ph))
+        dn = A * env * (0.8 * np.sin(2 * np.pi * m_ * u - ph + 0.8) + 0.2 * np.sin(2 * np.pi * (m_ * 0.5) * u + 1.3 * ph))   # 앞판에 수직으로도 떨림(옆에서 찍는 매크로에서 보임)
+        co = st["v0"] + dl[:, None] * st["lat"][None, :] + dn[:, None] * st["nor"][None, :]
+        st["o"].data.vertices.foreach_set("co", co.astype(np.float32).ravel()); st["o"].data.update(); st["moved"] = True
 ELBOW_R = tuple(float(v) for v in opt("--오른팔꿈치", "-0.13,0.20,0.06").split(","))   # 오른 팔꿈치 쪽 기준점(기타 기준: 길이·위아래·앞뒤) — 기타 위쪽 가장자리 위, 팔뚝이 기타에 얹히게 (사용자 2026-11-29)
 # 코드별 왼손 모양 (누르는 칸, 손가락별 굽힘, 손끝 위아래) — 음악 코드 기록(기타연주곡.py --코드기록)에 맞춰 바꿈
 # 코드별 손가락 벌림(도, 지판 길이 방향: + = 머리 쪽) — 실제 코드처럼 손가락이 서로 다른 칸에 (2026-12-01)
@@ -2172,13 +2243,27 @@ if VIDEO:                                                          # 장마다 �
         cam.data.lens = float(opt("--렌즈", "58")); cam.location = (0.16, -float(opt("--카메라뒤", "2.45")), float(opt("--카메라높이", "1.2"))); cam.rotation_euler = (V((0.16, 0, float(opt("--카메라봄", "1.08")))) - cam.location).to_track_quat("-Z", "Y").to_euler()
     bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE"); CAMB = cam.location.copy()
     for i in ([int(x) for x in opt("--장목록", "").split(",")] if "--장목록" in a else range(i0, min(i1, N))):   # --장목록 12,40,…: 그 장들만 (확인용)
-        off_ = body_move(i / FPS); offc_ = off_ * float(opt("--카메라따라", "0.6")); hands(i / FPS); strap_follow(); face(i / FPS); bg(i / FPS); DECO and DECO.update(i / FPS); FOREST and FOREST['update'](i / FPS); PHOTO and PHOTO['update'](i / FPS);
+        off_ = body_move(i / FPS); offc_ = off_ * float(opt("--카메라따라", "0.6")); hands(i / FPS); strings_vibrate(i / FPS); strap_follow(); face(i / FPS); bg(i / FPS); DECO and DECO.update(i / FPS); FOREST and FOREST['update'](i / FPS); PHOTO and PHOTO['update'](i / FPS);
         if "--빛따라" in a:                                           # 걸어간 만큼 인물 조명(주광·채움·윤곽)도 따라감 (사용자 2026-12-02 숲길: 걸어 나가면 빛 밖으로 벗어나 검은 그림자처럼 보였음)
             if "_LB" not in globals(): globals()["_LB"] = {o_.name: o_.location.copy() for o_ in sc.objects if o_.type == "LIGHT" and o_.parent is None and o_.data.type != "SUN" and not o_.name.startswith("구슬빛")}
             for n_, p_ in _LB.items(): sc.objects[n_].location = p_ + V((off_.x, off_.y, 0))
         bpy.context.view_layer.update()
         if opt("--구도", "") == "오르빗드론": l_, t_, ln_, fs_ = orbit_cam(i / FPS); apply_cam(l_ + offc_, t_ + off_, ln_, fs_)
-        if opt("--구도", "") == "상체": l_, t_, ln_, fs_ = upper_cam(i / FPS); apply_cam(l_ + offc_, t_ + off_, ln_, fs_)   # 카메라는 덜 따라가고(걸음이 보이게) 보는 곳은 인물
+        if opt("--구도", "") == "상체": l_, t_, ln_, fs_ = upper_cam(i / FPS); apply_cam(l_ + offc_, t_ + off_, ln_, fs_)
+        if opt("--구도", "") == "손가락흐름":                           # 손가락 매크로 (사용자 2026-12-06 '손가락이 화면에 꽉 차게, 줄 높이에서 옆으로 흐르듯 지나가기'):
+            #   100mm 매크로, 1번 줄 쪽(아래) 기타 앞판 바로 위 높이에서 손끝을 올려다보며 브리지 쪽 → 지판 쪽으로 천천히 옆으로 흐름, 초점은 손끝
+            u_ = (i / FPS) / max(N / FPS, 1e-3); e_ = u_ * u_ * (3 - 2 * u_) * 0.6 + u_ * 0.4
+            ft_ = sum((MW @ PB[f"{f_}3.R"].tail for f_ in ("Index", "Middle", "Ring") if f"{f_}3.R" in PB), V((0, 0, 0))) / 3
+            ftl_ = G.matrix_world.inverted() @ ft_; SL_ = float(opt("--흐름폭", "0.22"))
+            lcl_ = V((ftl_.x + SL_ * (2 * e_ - 1), ftl_.y - float(opt("--흐름거리", "0.36")), ZT + float(opt("--흐름높이", "0.05"))))
+            lc_ = G.matrix_world @ lcl_; cam.location = lc_; cam.data.lens = float(opt("--렌즈", "100"))
+            up_ = (G.matrix_world.to_3x3() @ V((0, 0, 1))).normalized(); fw_ = (ft_ + up_ * float(opt("--흐름위", "0.018")) - lc_).normalized()   # 손끝보다 조금 위를 봐서 손가락이 잘리지 않게
+            cam.rotation_euler = fw_.to_track_quat("-Z", "Y").to_euler()
+            zc_ = -fw_; xc_ = up_.cross(zc_)
+            if xc_.length > 1e-4:                                       # 화면 위 = 앞판 바깥쪽(줄 위)
+                xc_ = xc_.normalized(); yc_ = zc_.cross(xc_); cam.rotation_euler = mathutils.Matrix((xc_, yc_, zc_)).transposed().to_euler()
+            if "--흐름보기" in a: print("흐름", i, "손끝", tuple(round(v, 3) for v in ft_), "로컬", tuple(round(v, 3) for v in ftl_), "카메라", tuple(round(v, 3) for v in lc_), "앞판위", tuple(round(v, 2) for v in up_))
+            cam.data.dof.use_dof = True; cam.data.dof.focus_distance = (ft_ - lc_).length; cam.data.dof.aperture_fstop = float(opt("--조리개", "4"))   # 카메라는 덜 따라가고(걸음이 보이게) 보는 곳은 인물
         if opt("--구도", "") == "사진무빙" and PHOTO is not None:          # 사진 무대 카메라 (사용자 2026-12-02 '트래킹 인, 줌 인, 트래킹 아웃'): 사진 카메라 자리 근처에서만 움직여 사진이 늘어나지 않게
             C_ = PHOTO["CAM"]; T_ = float(opt("--초", "20")); u_ = (i / FPS) / T_; DI = float(opt("--다가감", "0.5")); L0 = C_["lens"]; ZM = float(opt("--줌배율", "1.8"))
             if u_ < 0.35: e_ = _ease(u_ / 0.35); lc_, ln_ = C_["loc"] + C_["fwd"] * DI * e_, L0                                  # 트래킹 인: 천천히 다가감
@@ -2394,7 +2479,7 @@ if VIDEO:                                                          # 장마다 �
             an += math.radians(float(opt("--오르빗중심", "0")))                 # 가운데 각도 (45 = 인물 왼쪽 앞)
             cam.location = (3.4 * math.sin(an), -3.4 * math.cos(an), 1.35)
             cam.rotation_euler = (V((0, 0, 0.98)) - cam.location).to_track_quat("-Z", "Y").to_euler(); cam.location += offc_
-        if not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론", "사진무빙", "합주", "벌", "영화컷", "다이나믹", "사진근접", "무대컷"): cam.location = CAMB + offc_
+        if not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론", "사진무빙", "합주", "벌", "영화컷", "다이나믹", "사진근접", "무대컷", "손가락흐름"): cam.location = CAMB + offc_
         if "--카메라이동" in a and not ORBIT and opt("--구도", "") not in ("영화", "상체", "오르빗드론", "손", "사진무빙", "합주", "벌", "영화컷", "다이나믹", "사진근접", "무대컷"):   # 광고처럼 다가가기·물러나기 (사용자 2026-11-30 '촬영 기법은 광고처럼 다이나믹')
             for seg_ in opt("--카메라이동", "").split(","):                  #   "시작초-끝초:거리1>거리2" 여럿 (거리 = 카메라뒤 m), 구간 안에서 부드럽게(smoothstep)
                 tr_, dd_ = seg_.split(":"); t0_, t1_ = (float(x_) for x_ in tr_.split("-")); d0_, d1_ = (float(x_) for x_ in dd_.split(">"))
