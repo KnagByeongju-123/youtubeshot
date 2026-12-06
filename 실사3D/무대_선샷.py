@@ -45,10 +45,26 @@ for side in ("L", "R"):
     pb.rotation_euler = (0, 0, 0); pb.rotation_euler[best[2]] = best[3] * down
     print(f"  팔 내림 {side}: 축 {best[2]} 방향 {best[3]:+d} 손 높이 {best[0]:.2f}")
 bpy.context.view_layer.update()
+# 다리 모으기: 시트 자세는 두 발이 벌어져 뻣뻣해 보임 → 허벅지를 안쪽으로 --다리모으기 도, 발이 뜨지 않게 몸을 내림
+legs = math.radians(float(opt("--다리모으기", "5")))
+if legs:
+    def foot(side): bpy.context.view_layer.update(); return arm.matrix_world @ arm.pose.bones["Foot." + side].head
+    z0 = min(foot("L").z, foot("R").z)
+    for side in ("L", "R"):
+        pb = arm.pose.bones.get("UpperLeg." + side)
+        if pb is None: continue
+        pb.rotation_mode = "XYZ"; best = None
+        for ax in range(3):
+            for sg in (1, -1):
+                pb.rotation_euler = (0, 0, 0); pb.rotation_euler[ax] = sg * legs; f = foot(side)
+                if best is None or abs(f.x) < best[0]: best = (abs(f.x), ax, sg)
+        pb.rotation_euler = (0, 0, 0); pb.rotation_euler[best[1]] = best[2] * legs
+    R.location.z -= min(foot("L").z, foot("R").z) - z0; bpy.context.view_layer.update()
+    print(f"  다리 모음: 두 발 사이 {abs(foot('L').x - foot('R').x):.2f}m")
 # 카메라
 cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.collection.objects.link(cam); sc.camera = cam
 SH = {"전신": ((0.35, -5.2, 1.05), (0.0, 0.0, 0.92), 50, 4.0), "무대": ((0.0, -8.6, 1.5), (0.0, 1.0, 2.6), 20, 8.0),
-      "반신": ((0.55, -2.3, 1.42), (0.0, 0.0, 1.30), 85, 2.0), "올려": ((0.6, -2.6, 0.45), (0.0, 0.5, 2.6), 24, 5.6)}
+      "반신": ((0.5, -2.4, 1.48), (0.0, 0.0, 1.36), 60, 2.0), "올려": ((0.6, -2.6, 0.45), (0.0, 0.5, 2.6), 24, 5.6)}
 for nm in opt("--샷", "전신,무대,반신").split(","):
     loc, aim, lens, fst = SH[nm]; cam.location = loc; cam.rotation_euler = (V(aim) - V(loc)).to_track_quat("-Z", "Y").to_euler(); cam.data.lens = lens
     cam.data.dof.use_dof = True; cam.data.dof.focus_distance = (V((0, 0, 1.45)) - V(loc)).length; cam.data.dof.aperture_fstop = fst

@@ -18,6 +18,10 @@ if "--영상" in a and "--구도" not in a and not any(k_ in a for k_ in ("--카
 if "--영상" in a and "--구도" in a and a[a.index("--구도") + 1] == "영화":
     if "--렌즈" not in a: a += ["--렌즈", "50"]
     if "--조리개" not in a: a += ["--조리개", "1.8"]
+if "--무대" in a and a[a.index("--무대") + 1] == "무대1":     # 무대1 = 우주 안뜰 공연 무대 (사용자 2026-12-06 '이것은 무대1 으로 저장') — 안뜰밤 + 우주 분위기 + 전자기타, 스튜디오 빛 없음
+    a[a.index("--무대") + 1] = "안뜰밤"
+    for k_, v_ in (("--분위기", "우주"), ("--조명", "없음"), ("--기타종류", "전자")):
+        if k_ not in a: a += [k_, v_]
 if "--조명" in a and a[a.index("--조명") + 1] == "기본무대":
     a[a.index("--조명") + 1] = "무대"
     for k_, v_ in (("--광고조명", None), ("--렘브란트주광", None), ("--밤", None)):   # 등대 역광 같은 효과는 기본에서 뺌(사용자 2026-11-30) — 필요하면 --등대 6 을 따로
@@ -284,6 +288,39 @@ if opt("--옷색", ""):
             else: newc = col[None, None, :] * fac[..., None] * (1 + grain_ * nz_[..., None])
             rgb[m] = np.clip(newc[m], 0, 1); print(f"  옷 색: {bits[0]} → {bits[1]} ({m.mean() * 100:.1f}%)")
         bimg.pixels.foreach_set(px.reshape(-1)); bimg.update()
+# 네온 옷 (사용자 2026-12-06 '의상은 네온빛이 들어간 의상이 낫지 않아?'): 옷 가장자리(밑단·목선·팔 구멍)를 따라 빛나는 띠
+#   옷 메시의 가장자리 점에서 살을 따라 잰 거리(cm)를 점마다 적어 두고(색 속성 '네온거리'), 재질이 그 거리 --네온폭 m 안을 빛나게 → 몸을 움직여도 띠가 옷에 붙어 감
+#   --네온옷 색(16진, 기본 4FE3FF 청록) · --네온빛 세기(기본 8) · --네온폭(기본 0.012) · --옷바탕 R,G,B(옷 바탕을 이 색으로, 기본 그대로)
+if opt("--네온옷", ""):
+    import bmesh, heapq
+    _nc = opt("--네온옷", "4FE3FF"); _nc = tuple(((int(_nc[i:i + 2], 16) / 255 + 0.055) / 1.055) ** 2.4 for i in (0, 2, 4)); NW_ = float(opt("--네온폭", "0.012"))
+    for o in objs:
+        if o.type != "MESH" or not any(k_ in o.name.lower() for k_ in ("dress", "skirt", "shirt", "top", "suit", "jacket")): continue
+        bm_ = bmesh.new(); bm_.from_mesh(o.data); bm_.verts.ensure_lookup_table(); dist = [9.0] * len(bm_.verts); hq = []
+        for e_ in bm_.edges:
+            if e_.is_boundary:
+                for v_ in e_.verts: dist[v_.index] = 0.0; hq.append((0.0, v_.index))
+        heapq.heapify(hq)
+        while hq:                                                              # 가장자리에서 살을 따라 가장 가까운 거리(3cm 까지만)
+            d_, i_ = heapq.heappop(hq)
+            if d_ > dist[i_] or d_ > 0.03: continue
+            for e_ in bm_.verts[i_].link_edges:
+                j_ = e_.other_vert(bm_.verts[i_]).index; nd_ = d_ + e_.calc_length()
+                if nd_ < dist[j_]: dist[j_] = nd_; heapq.heappush(hq, (nd_, j_))
+        bm_.free(); at_ = o.data.color_attributes.new("네온거리", "FLOAT_COLOR", "POINT")
+        for i_, d_ in enumerate(dist): at_.data[i_].color = (d_, 0, 0, 1)
+        for ms in o.material_slots:
+            if not ms.material or not ms.material.use_nodes: continue
+            m_ = ms.material.copy(); ms.material = m_; nt_ = m_.node_tree; b_ = next(n_ for n_ in nt_.nodes if n_.type == "BSDF_PRINCIPLED")
+            if opt("--옷바탕", ""):
+                for l_ in list(nt_.links):
+                    if l_.to_socket == b_.inputs["Base Color"]: nt_.links.remove(l_)
+                b_.inputs["Base Color"].default_value = (*[float(x_) for x_ in opt("--옷바탕").split(",")], 1)
+            an_ = nt_.nodes.new("ShaderNodeAttribute"); an_.attribute_name = "네온거리"; sp_ = nt_.nodes.new("ShaderNodeSeparateColor")
+            mr_ = nt_.nodes.new("ShaderNodeMapRange"); mr_.inputs[1].default_value = NW_; mr_.inputs[2].default_value = NW_ * 0.5; mr_.inputs[4].default_value = float(opt("--네온빛", "8"))
+            nt_.links.new(an_.outputs["Color"], sp_.inputs[0]); nt_.links.new(sp_.outputs[0], mr_.inputs[0]); nt_.links.new(mr_.outputs[0], b_.inputs["Emission Strength"])
+            b_.inputs["Emission Color"].default_value = (*_nc, 1)
+        print(f"  네온 옷: {o.name} 가장자리 띠 {NW_ * 100:.1f}cm")
 # 머리카락 색 (사용자 2026-11-30 '머리카락 색은 금발로'): 머리·머리카락 재질 그림에서 갈색(색상 5~45°, 채도 > 0.25, 어두운~중간 밝기)만 새 색으로, 결(밝기)은 살림
 #   얼굴 그림 왼쪽 아래(눈알·입속 자리)는 뺌 — 눈동자도 갈색이라 같이 물들었음. --머리색 금발|애쉬|밝은갈색
 HAIRC = {"금발": (214, 172, 104), "애쉬": (190, 178, 160), "밝은갈색": (150, 100, 58)}
@@ -408,6 +445,7 @@ if opt("--무대", "") == "산미겔":     # 산 미겔 3D 안뜰(멕시코 옛 
 if opt("--무대", "") == "안뜰밤":     # 산 미겔을 닮은 밤 공연 안뜰(직접 지은 무대, 출처 표시 없음) — 실사3D/안뜰밤무대.py (사용자 2026-12-06 '산 미겔 닮은 새 무대 · 밤 공연 조명')
     _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "안뜰밤무대.py"); _an = {"__file__": _sp, "__name__": "안뜰밤무대"}; exec(open(_sp, encoding="utf-8").read(), _an)
     _an["build"](sc, opt); bpy.context.view_layer.update()
+    if opt("--분위기", "안뜰") == "우주" or opt("--빛번짐"): _an["post"](sc, float(opt("--빛번짐", "0.3")))   # 우주 분위기는 빛번짐(블룸) 후처리
     BISTRO_CAM = {"loc": V((0.25, -float(opt("--카메라거리", "4.5")), 1.45)), "fwd": V((-0.02, 1.0, -0.06)).normalized(), "lens": float(opt("--기준렌즈", "24"))}
 # 가닥 머리(사용자 2026-12-01): <인물>.긴머리.json 이 있는 GLB 만 (지금은 여자아나운서2 — 예전 5번은 2026-12-03 사용자 결정으로 브릿지 모델(Rocketbox Female_Adult_07)로 교체) — 실사3D/긴머리.py, 바람은 FPV 샷에서 blow()
 HAIR = None; _hs = {}
@@ -757,6 +795,22 @@ def _lin(h): h = h.lstrip("#"); return tuple(((int(h[i:i + 2], 16) / 255 + 0.055
 if GCOL in PASTEL_G or GCOL.startswith("#"):                               # 칠한 파스텔 몸통(새틴 광택), 옆판은 같은 색 조금 짙게 — --기타색 민트 또는 --기타색 '#A8DEC6'
     c_ = _lin(PASTEL_G.get(GCOL, GCOL)); M_TOP = mat("파스텔앞판", c_, 0.32, coat=0.5); M_SIDE = mat("파스텔옆판", tuple(x * 0.8 for x in c_), 0.32, coat=0.5)
     for m_ in (M_TOP, M_SIDE): m_.node_tree.nodes["Principled BSDF"].inputs["Coat Roughness"].default_value = 0.12
+ELEC = opt("--기타종류", "통기타") == "전자"   # 전자기타 (사용자 2026-12-06 '기타도 배경에 어울리는 전자기타'): 얇은 통(4.5cm) 두 뿔 몸통, 픽업·손잡이, 가장자리 빛 띠
+if ELEC:
+    M_CHROME = mat("크롬", (0.85, 0.86, 0.9), 0.12, 1.0); M_PUP = mat("픽업", (0.012, 0.012, 0.014), 0.35); M_PUR = mat("픽업테", (0.02, 0.02, 0.025), 0.2, coat=1.0)
+    M_KNOB = mat("손잡이", (0.02, 0.02, 0.024), 0.25, 0.6)
+    _ec = _lin(opt("--빛띠색", "4FE3FF")); M_EDGE = bpy.data.materials.new("가장자리빛"); M_EDGE.use_nodes = True; _b = M_EDGE.node_tree.nodes["Principled BSDF"]
+    _b.inputs["Base Color"].default_value = (*_ec, 1); _b.inputs["Emission Color"].default_value = (*_ec, 1); _b.inputs["Emission Strength"].default_value = float(opt("--빛띠", "6"))
+    if "--기타색" not in a:                                               # 기본 = 우주 메탈릭: 짙은 남보라 + 잔 반짝이(금속 가루), 거울 같은 칠
+        M_TOP = mat("우주메탈앞판", (0.03, 0.012, 0.09), 0.35, 0.5, coat=1.0); nt = M_TOP.node_tree; b_ = nt.nodes["Principled BSDF"]; b_.inputs["Coat Roughness"].default_value = 0.03
+        tc = nt.nodes.new("ShaderNodeTexCoord"); gr = nt.nodes.new("ShaderNodeTexNoise"); gr.inputs["Scale"].default_value = 6.0; nt.links.new(tc.outputs["Object"], gr.inputs["Vector"])
+        cr = nt.nodes.new("ShaderNodeValToRGB"); el = cr.color_ramp.elements; el[0].position = 0.35; el[0].color = (0.02, 0.01, 0.07, 1); el[1].position = 0.7; el[1].color = (0.07, 0.015, 0.14, 1)
+        vo = nt.nodes.new("ShaderNodeTexVoronoi"); vo.inputs["Scale"].default_value = 900.0; nt.links.new(tc.outputs["Object"], vo.inputs["Vector"])
+        mx = nt.nodes.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.blend_type = "ADD"; mx.inputs["Factor"].default_value = 0.12
+        nt.links.new(gr.outputs["Fac"], cr.inputs["Fac"]); nt.links.new(cr.outputs["Color"], mx.inputs[6]); nt.links.new(vo.outputs["Color"], mx.inputs[7]); nt.links.new(mx.outputs[2], b_.inputs["Base Color"])
+        M_SIDE = M_TOP
+    M_DOT = M_EDGE                                                       # 지판 점도 빛나게
+else: M_DOT = None
 M_NECK = mat("마호가니목", (0.15, 0.05, 0.016), 0.35, coat=0.4, wood=((0.10, 0.032, 0.01), 30.0))
 M_FB = mat("흑단지판", (0.012, 0.007, 0.005), 0.6)
 M_BLACK = mat("울림구멍", (0.004, 0.003, 0.003), 0.9); M_CREAM = mat("상아", (0.80, 0.74, 0.60), 0.35); M_ROS = mat("로제트", (0.04, 0.018, 0.008), 0.4)
@@ -770,6 +824,7 @@ if GCOL == "스팀펑크":                                                    # 
         b_ = m_.node_tree.nodes["Principled BSDF"]; b_.inputs["Coat Weight"].default_value = 0.2; b_.inputs["Coat Roughness"].default_value = 0.3; b_.inputs["Roughness"].default_value = 0.5; b_.inputs["Specular IOR Level"].default_value = 0.2
 if GCOL in PASTEL_G or GCOL.startswith("#"):                                # 파스텔 기타: 흰 진주빛 픽가드, 끈은 --끈색(기본 크림)
     M_PG = mat("흰픽가드", (0.82, 0.81, 0.79), 0.35, coat=0.3); M_STRAP = mat("천끈", _lin(opt("--끈색", "EFE6D2")), 0.7)
+if ELEC: M_GOLD = M_CHROME; M_BRONZE = M_STR                            # 전자기타: 줄감개·끈단추는 크롬, 줄은 모두 쇠줄
 # ── 기타 (로컬: x = 꼬리→머리, y = 위쪽 가장자리 방향, z = 앞판 쪽, 몸통 가운데 원점, 깊이 10cm) ──
 G = bpy.data.objects.new("기타", None); sc.collection.objects.link(G)
 parts = []
@@ -788,8 +843,12 @@ def flat_shape(name, pts, depth, z, m):
     for o2 in sc.objects: o2.select_set(False)          # 선택된 인물까지 메쉬로 굳히지 않게 (뼈와 떨어져 자세가 안 먹었음)
     bpy.context.view_layer.objects.active = o; o.select_set(True); bpy.ops.object.convert(target="MESH"); o.select_set(False)
     o.data.materials.append(m); return link(o)
-body = flat_shape("몸통", outline, 0.10, 0.0, M_TOP); body.data.materials.append(M_SIDE)
-for f in body.data.polygons: f.material_index = 0 if (abs(f.normal.z) > 0.9 and f.center.z > 0) else 1
+E_OUT = [(-0.242, 0.0), (-0.236, 0.075), (-0.205, 0.14), (-0.14, 0.168), (-0.07, 0.15), (-0.01, 0.122), (0.06, 0.128), (0.13, 0.15), (0.185, 0.145), (0.205, 0.122),
+         (0.185, 0.09), (0.155, 0.055), (0.15, 0.032), (0.25, 0.03), (0.25, -0.03), (0.15, -0.034), (0.16, -0.065), (0.2, -0.1), (0.21, -0.128), (0.18, -0.148),
+         (0.12, -0.152), (0.05, -0.138), (-0.02, -0.142), (-0.09, -0.168), (-0.16, -0.172), (-0.215, -0.14), (-0.238, -0.075)]   # 전자기타 몸통(두 뿔, 위 뿔이 짧음) — 직접 그린 모양
+if ELEC: body = flat_shape("몸통", E_OUT, 0.045, ZT - 0.0225, M_TOP); body.data.materials.append(M_SIDE)
+else: body = flat_shape("몸통", outline, 0.10, 0.0, M_TOP); body.data.materials.append(M_SIDE)
+for f in body.data.polygons: f.material_index = 0 if (abs(f.normal.z) > 0.9 and f.center.z > (ZT - 0.0225 if ELEC else 0)) else 1
 if os.environ.get("DBG"):
     import collections; print("DBG 몸통 재질", [m_.name for m_ in body.data.materials], collections.Counter((f.material_index, round(f.normal.z, 1), round(f.center.z, 3)) for f in body.data.polygons if abs(f.normal.z) > 0.5).most_common(6))
 bpy.context.view_layer.objects.active = body; bpy.ops.object.shade_smooth()
@@ -807,29 +866,42 @@ def box(name, x0, x1, w0, w1, z0, z1, m, y=0.0):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
     o = bpy.data.objects.new(name, me); sc.collection.objects.link(o); return link(o, m)
 SH = 0.112                                                         # 울림구멍 가운데
-cyl("로제트겉", 0.064, 0.0008, (SH, 0, ZT + 0.0003), M_ROS); cyl("로제트상아", 0.059, 0.0009, (SH, 0, ZT + 0.0004), M_CREAM)
-cyl("로제트안", 0.0555, 0.001, (SH, 0, ZT + 0.0005), M_ROS)
-HOLE = opt("--울림구멍", "구멍") == "구멍"
-if not HOLE: cyl("울림구멍", 0.051, 0.0012, (SH, 0, ZT + 0.0006), M_BLACK)
-else:
-    # 진짜 구멍 (사용자 2026-12-06 '기타의 울림통은 구멍이 나 있어야 하는 거 아냐?' — 매크로로 보니 검은 원판이 잿빛 판처럼 보였음):
-    #   몸통 속을 비우고(앞·뒤·옆판 두께 3mm) 앞판에 구멍을 뚫음 → 구멍 너머로 어두운 속, 안쪽 버팀목·뒤판의 상표 종이가 살짝 보임
-    M_IN = mat("속나무", (0.30, 0.19, 0.10), 0.75, wood=((0.18, 0.10, 0.05), 40.0))
-    def _cutter(o_):
-        parts.remove(o_); o_.hide_render = True; o_.hide_viewport = True; o_.display_type = "WIRE"; return o_
-    _inn = _cutter(flat_shape("몸통속", [(x * 0.985, y * 0.968) for x, y in outline], 0.094, 0.0, M_IN))
-    _hc = _cutter(cyl("구멍칼", 0.051, 0.04, (SH, 0, ZT), M_IN, verts=96))
-    for cut_ in (_inn, _hc):
-        bo_ = body.modifiers.new("속비움" if cut_ is _inn else "구멍", "BOOLEAN"); bo_.operation = "DIFFERENCE"; bo_.object = cut_; bo_.solver = "EXACT"
-        bo_.material_mode = "TRANSFER"
-    for nm_ in ("로제트겉", "로제트상아", "로제트안"):
-        rz_ = next(o_ for o_ in parts if o_.name.startswith(nm_)); bo_ = rz_.modifiers.new("구멍", "BOOLEAN"); bo_.operation = "DIFFERENCE"; bo_.object = _hc; bo_.solver = "EXACT"
-    for xb_ in (SH + 0.072, SH - 0.075):                                  # 앞판 밑 가로 버팀목
-        box("버팀목", xb_ - 0.004, xb_ + 0.004, 0.30, 0.30, ZT - 0.003 - 0.012, ZT - 0.003, M_IN)
-    box("상표", SH - 0.035, SH + 0.005, 0.05, 0.05, -0.047, -0.0466, mat("상표종이", (0.62, 0.55, 0.40), 0.8))
-pg = flat_shape("픽가드", [(0.13, -0.052), (0.085, -0.066), (0.03, -0.074), (-0.01, -0.095), (0.0, -0.13), (0.05, -0.135), (0.11, -0.115), (0.15, -0.085)], 0.0008, ZT + 0.0005, M_PG)
-box("브리지", -0.066, -0.036, 0.155, 0.155, ZT, ZT + 0.009, M_FB); box("새들", -0.044, -0.041, 0.074, 0.074, ZT + 0.009, ZT + 0.0125, M_CREAM)
-for k in range(6): cyl(f"핀{k}", 0.0028, 0.006, (-0.058, -0.0265 + k * 0.0106, ZT + 0.0105), M_CREAM, verts=16)
+if not ELEC:                                                       # 통기타만: 로제트·울림구멍·픽가드·브리지 핀
+    cyl("로제트겉", 0.064, 0.0008, (SH, 0, ZT + 0.0003), M_ROS); cyl("로제트상아", 0.059, 0.0009, (SH, 0, ZT + 0.0004), M_CREAM)
+    cyl("로제트안", 0.0555, 0.001, (SH, 0, ZT + 0.0005), M_ROS)
+    HOLE = opt("--울림구멍", "구멍") == "구멍"
+    if not HOLE: cyl("울림구멍", 0.051, 0.0012, (SH, 0, ZT + 0.0006), M_BLACK)
+    else:
+        # 진짜 구멍 (사용자 2026-12-06 '기타의 울림통은 구멍이 나 있어야 하는 거 아냐?' — 매크로로 보니 검은 원판이 잿빛 판처럼 보였음):
+        #   몸통 속을 비우고(앞·뒤·옆판 두께 3mm) 앞판에 구멍을 뚫음 → 구멍 너머로 어두운 속, 안쪽 버팀목·뒤판의 상표 종이가 살짝 보임
+        M_IN = mat("속나무", (0.30, 0.19, 0.10), 0.75, wood=((0.18, 0.10, 0.05), 40.0))
+        def _cutter(o_):
+            parts.remove(o_); o_.hide_render = True; o_.hide_viewport = True; o_.display_type = "WIRE"; return o_
+        _inn = _cutter(flat_shape("몸통속", [(x * 0.985, y * 0.968) for x, y in outline], 0.094, 0.0, M_IN))
+        _hc = _cutter(cyl("구멍칼", 0.051, 0.04, (SH, 0, ZT), M_IN, verts=96))
+        for cut_ in (_inn, _hc):
+            bo_ = body.modifiers.new("속비움" if cut_ is _inn else "구멍", "BOOLEAN"); bo_.operation = "DIFFERENCE"; bo_.object = cut_; bo_.solver = "EXACT"
+            bo_.material_mode = "TRANSFER"
+        for nm_ in ("로제트겉", "로제트상아", "로제트안"):
+            rz_ = next(o_ for o_ in parts if o_.name.startswith(nm_)); bo_ = rz_.modifiers.new("구멍", "BOOLEAN"); bo_.operation = "DIFFERENCE"; bo_.object = _hc; bo_.solver = "EXACT"
+        for xb_ in (SH + 0.072, SH - 0.075):                                  # 앞판 밑 가로 버팀목
+            box("버팀목", xb_ - 0.004, xb_ + 0.004, 0.30, 0.30, ZT - 0.003 - 0.012, ZT - 0.003, M_IN)
+        box("상표", SH - 0.035, SH + 0.005, 0.05, 0.05, -0.047, -0.0466, mat("상표종이", (0.62, 0.55, 0.40), 0.8))
+    pg = flat_shape("픽가드", [(0.13, -0.052), (0.085, -0.066), (0.03, -0.074), (-0.01, -0.095), (0.0, -0.13), (0.05, -0.135), (0.11, -0.115), (0.15, -0.085)], 0.0008, ZT + 0.0005, M_PG)
+    box("브리지", -0.066, -0.036, 0.155, 0.155, ZT, ZT + 0.009, M_FB); box("새들", -0.044, -0.041, 0.074, 0.074, ZT + 0.009, ZT + 0.0125, M_CREAM)
+    for k in range(6): cyl(f"핀{k}", 0.0028, 0.006, (-0.058, -0.0265 + k * 0.0106, ZT + 0.0105), M_CREAM, verts=16)
+else:                                                              # 전자기타 부품: 쇠 브리지·꼬리판, 험버커 픽업 2개, 손잡이 4개, 토글 스위치, 가장자리 빛 띠
+    box("전자브리지", -0.066, -0.036, 0.085, 0.085, ZT, ZT + 0.0115, M_CHROME); box("꼬리판", -0.105, -0.088, 0.09, 0.09, ZT, ZT + 0.009, M_CHROME)
+    for k in range(6): box(f"새들{k}", -0.047, -0.038, 0.007, 0.007, ZT + 0.0115, ZT + 0.0128, M_CHROME, y=-0.0265 + k * 0.0106)
+    for xc_ in (0.005, 0.118):
+        box("픽업테", xc_ - 0.024, xc_ + 0.024, 0.088, 0.088, ZT, ZT + 0.004, M_PUR)
+        box("픽업", xc_ - 0.019, xc_ + 0.019, 0.072, 0.072, ZT, ZT + 0.0075, M_PUP)
+        for k in range(6):
+            for dx_ in (-0.009, 0.009): cyl("자석", 0.0022, 0.001, (xc_ + dx_, -0.0265 + k * 0.0106, ZT + 0.0078), M_CHROME, verts=12)
+    for kx_, ky_ in ((-0.115, -0.095), (-0.08, -0.12), (-0.165, -0.085), (-0.13, -0.135)):
+        cyl("손잡이", 0.0105, 0.016, (kx_, ky_, ZT + 0.008), M_KNOB, verts=32); cyl("손잡이빛", 0.0108, 0.0015, (kx_, ky_, ZT + 0.0161), M_EDGE, verts=32)
+    cyl("스위치받침", 0.007, 0.002, (0.09, 0.115, ZT + 0.001), M_CHROME, verts=20); cyl("스위치", 0.0018, 0.022, (0.09, 0.115, ZT + 0.012), M_CHROME, rot=(0.35, 0, 0), verts=10)
+    flat_shape("가장자리빛", [(x * 1.006, y * 1.012) for x, y in E_OUT], 0.0035, ZT - 0.0045, M_EDGE)
 DUST = None
 if "--역광" in a or opt("--구도", "") == "손가락흐름":           # 역광 (사용자 2026-12-06 '줄의 흔들림까지 역광의 느낌도'): 손 너머(줄 위쪽·앞) 따뜻한 빛이 카메라 쪽으로 →
     #   쇠줄이 반짝이는 선으로 빛나고 손가락 가장자리가 밝게 테두리 짐 (기타에 붙어 같이 움직임). --역광 세기(W, 기본 14)
@@ -861,9 +933,9 @@ box("너트", NUT, NUT + 0.005, wid(NUT), wid(NUT), ZFB, ZFB + 0.004, M_CREAM)
 for n in range(1, 21):
     x = NUT - SCALE * (1 - 2 ** (-n / 12)); cyl(f"프렛{n}", 0.0011, wid(x), (x, 0, ZFB), M_FRET, rot=(math.pi / 2, 0, 0), verts=12)
 for n in (3, 5, 7, 9, 15, 17):
-    x = NUT - SCALE * (1 - 2 ** (-(n - 0.5) / 12)); cyl(f"점{n}", 0.003, 0.0006, (x, 0, ZFB + 0.0002), M_CREAM, verts=20)
+    x = NUT - SCALE * (1 - 2 ** (-(n - 0.5) / 12)); cyl(f"점{n}", 0.003, 0.0006, (x, 0, ZFB + 0.0002), (M_DOT or M_CREAM), verts=20)
 x12 = NUT - SCALE * (1 - 2 ** (-11.5 / 12))
-for yy in (-0.011, 0.011): cyl("점12", 0.003, 0.0006, (x12, yy, ZFB + 0.0002), M_CREAM, verts=20)
+for yy in (-0.011, 0.011): cyl("점12", 0.003, 0.0006, (x12, yy, ZFB + 0.0002), (M_DOT or M_CREAM), verts=20)
 # 머리(헤드): 너트에서 뒤로 13° 꺾임
 HD = bpy.data.objects.new("헤드축", None); sc.collection.objects.link(HD); HD.parent = G; HD.location = (NUT + 0.005, 0, ZFB); HD.rotation_euler = (0, math.radians(13), 0)
 hd = box("헤드", 0.0, 0.19, 0.074, 0.088, -0.015, 0.0, M_NECK); hd.parent = HD
@@ -895,7 +967,7 @@ for k in range(6):
     else:
         o = cyl(f"줄{k}", r, d.length, (p0 + p1) / 2, M_STR if k < 2 else M_BRONZE, verts=8)
         o.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
-cyl("끈단추", 0.006, 0.012, (-0.256, 0, 0.0), M_GOLD, rot=(0, math.pi / 2, 0), verts=16)
+cyl("끈단추", 0.006, 0.012, (-0.248, 0, ZT - 0.0225) if ELEC else (-0.256, 0, 0.0), M_GOLD, rot=(0, math.pi / 2, 0), verts=16)
 # 기타 놓기: 목은 인물 왼쪽(+x) 위로 TILT°, 앞판은 카메라 쪽(-y), 뒤판은 재킷 앞 1cm
 TILT = math.radians(float(opt("--기타각", "22"))); CX, CZ = float(opt("--기타x", "-0.11")), float(opt("--기타높이", "0.96"))
 XG = V((math.cos(TILT), 0, math.sin(TILT))); ZG = V((0, -1, 0)); YG = ZG.cross(XG)
@@ -904,7 +976,7 @@ Mg = mathutils.Matrix((XG, YG, ZG)).transposed()
 LAY, YAW = math.radians(float(opt("--앞판눕힘", "14"))), math.radians(float(opt("--목앞으로", "10")))
 Mg = mathutils.Matrix.Rotation(-YAW, 3, "Z") @ mathutils.Matrix.Rotation(-LAY, 3, XG) @ Mg
 GS = float(opt("--기타크기", "0.88"))          # 기타 크기 배율 (작을수록 오른팔이 줄에 닿기 쉬움, 사용자 2026-11-29 '기타를 좀 더 작게')
-CY = front - 0.012 - 0.05 * GS
+CY = front - 0.012 - ((ZT - 0.045) * -1 if ELEC else 0.05) * GS        # 뒤판(통기타 z=-0.05, 전자기타 z=+0.005)이 몸 앞 1.2cm
 G.matrix_world = mathutils.Matrix.Translation((CX, CY, CZ)) @ Mg.to_4x4() @ mathutils.Matrix.Scale(GS, 4); bpy.context.view_layer.update()
 # 뒤판이 몸(재킷) 앞 8mm 에 닿게 앞뒤 자리 맞춤 — 돌리면 몸통 한쪽이 재킷 속으로 들어감
 gap = []
@@ -921,6 +993,14 @@ bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE"
 MW = arm.matrix_world; MWi = MW.inverted(); PB = arm.pose.bones
 STRAP = {}                                                          # 영상용 끈 따라가기 자료 (strap_follow)
 for b in PB: b.rotation_mode = "QUATERNION"
+# 어깨 폭 (사용자 2026-12-06 '어깨넓이만 좀 줄이면 되겠어'): 쇄골 뼈(Shoulder)를 길이 방향으로 --어깨폭 배 줄임 → 어깨 끝이 몸 쪽으로 들어옴.
+#   위팔은 줄어들지 않게 크기를 물려받지 않음(팔 길이·굵기 그대로)
+_SW = float(opt("--어깨폭", "1.0"))
+if _SW != 1.0:
+    for sd in "LR":
+        if f"Shoulder.{sd}" in PB and f"UpperArm.{sd}" in arm.data.bones:
+            arm.data.bones[f"UpperArm.{sd}"].inherit_scale = "NONE"; PB[f"Shoulder.{sd}"].scale = (1.0, _SW, 1.0)
+    bpy.context.view_layer.update(); print("  어깨 폭", _SW)
 def W(n):
     if n not in PB and n.startswith("Toes.") and f"Foot.{n[5:]}" in PB: return MW @ PB[f"Foot.{n[5:]}"].tail   # 발가락 뼈가 없는 인물(여자아나운서4): 발 뼈 끝을 발가락 자리로
     return MW @ PB[n].head
@@ -1879,13 +1959,13 @@ if opt("--끈", "있음") == "있음" and not ACC and not BIKE and not SKATE:   
     ua = W("UpperArm.L"); nk_ = W("Neck")
     OFF = 0.012                                                          # 끈은 몸 겉에서 1.2cm (사용자 2026-11-29 확인: 등 뒤 끈이 허공에 떠 있었음)
     uax = ua.x - 0.05; tz = min(body_top(uax, ua.y) or (ua.z + 0.08), ua.z + 0.085)       # 머리카락 높이를 어깨로 잘못 재지 않게
-    pts = [GW(0.262, 0.0, -0.03),                                                        # 목 쪽 끈 단추
+    pts = [GW(0.19, 0.125, ZT - 0.0225) if ELEC else GW(0.262, 0.0, -0.03),                                                        # 목 쪽 끈 단추
            V((0.14, body_front(0.14, 1.18) - OFF, 1.18)), V((0.15, body_front(0.15, 1.30) - OFF, 1.30)),   # 왼쪽 가슴 앞
            V((uax, ua.y - 0.02, tz + OFF)),                                              # 왼쪽 어깨 위
            V((0.11, body_front(0.11, 1.30, True) + OFF, 1.30)), V((0.0, body_front(0.0, 1.14, True) + OFF, 1.14)),   # 등을 대각선으로
            V((-0.12, body_front(-0.12, 0.99, True) + OFF, 0.99)),
            V((body_side(0.95, -1) - OFF, body_front(-0.10, 0.95, True) * 0.3, 0.95)),   # 오른쪽 허리를 돌아
-           GW(-0.262, 0.0, 0.0)]                                                         # 몸통 꼬리 끈 단추
+           GW(-0.255, 0.0, ZT - 0.0225) if ELEC else GW(-0.262, 0.0, 0.0)]                                                         # 몸통 꼬리 끈 단추
     import bmesh
     def catmull(ps, n=14):
         out = []

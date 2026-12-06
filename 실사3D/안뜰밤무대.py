@@ -7,7 +7,7 @@
    --시간 저녁(기본: 해가 지평선 바로 위, 푸른·주황 하늘, --해높이 4 --해방향 70 --하늘빛 0.35 --노을세기 2.5) | 밤(별·달빛, 더 어두움)
    --식탁 0 이면 식탁·의자를 빼고 찍음 (기본은 양옆에 식탁 12개)
    --천장 반구(기본: 반구 안쪽에 우주 그림 실사3D/안뜰밤/우주하늘.png — 뒤 반쪽에 한 장, 앞 반쪽은 거울, 아래 34%는 지붕선 아래. --하늘그림 <그림> --그림빛 1.0 --그림아래 0.34 --반구반지름 15 --달빛 2200, --하늘그림 0 이면 검은 반구만) | 아치(하늘 그린 원통 아치, --천장하늘 밤|저녁) | 0(진짜 하늘)
-   --분위기 우주 = 보랏빛 대리석 벽·기둥, 짙은 슬레이트 바닥(물기 반사), 청록 네온 선(아치 띠·난간·처마·단상), 단상 윗면 우주 그림, 분수 대신 빛나는 수정, 유리 식탁, 보랏빛 달빛 (기본 = 안뜰: 황토 회벽·벽돌·분수)
+   --분위기 우주 = 보랏빛 대리석 벽·기둥(결 속 푸른·보랏빛 발광), 젖은 흑요석 바닥(틈에서 푸른빛), 청록 네온 선(아치 띠·난간·처마·단상), 단상 윗면 우주 그림, 분수 대신 푸른 반투명 수정 + 떠다니는 빛 알갱이 + 빛나는 외계 풀, 기둥을 감은 빛나는 꽃 덩굴, 짙은 결정 가구·어두운 유리 식탁 + 작은 빛 결정, 안개 0.012, 빛번짐(--빛번짐 0.5), 18mm 샷 (사용자 2026-12-06 그림 + 바깥 프롬프트 참고) (기본 = 안뜰: 황토 회벽·벽돌·분수)
    기타샷: --무대 안뜰밤 --조명 없음 [--안개 0.012] [--무대빛 1.0] [--전구빛 1.0] [--깃발 1(색종이 깃발, 기본은 카페 전구)]
    샘플만: BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/안뜰밤무대.py -- <폴더> [--크기 960x540] [--샘플 96] [--샷 0,1,2]"""
 import bpy, bmesh, math, random, os, sys, mathutils
@@ -47,7 +47,7 @@ def _tile_mat(name, c1, c2, mortar, sx, sy, rough=0.45, bump=0.6):
     nt.links.new(br.outputs["Fac"], bp.inputs["Height"]); bp.invert = True; nt.links.new(bp.outputs[0], b.inputs["Normal"])
     return m
 
-def _marble(name, base, vein, rough=0.25, scale=1.2):
+def _marble(name, base, vein, rough=0.25, scale=1.2, glow=0.0, glow_col=(0.25, 0.35, 1.0)):
     """대리석: 짙은 바탕 + 밝은 결(물결 무늬를 비틀어 갈라진 줄처럼), 반들반들"""
     m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; b = nt.nodes["Principled BSDF"]
     tc = nt.nodes.new("ShaderNodeTexCoord"); n = nt.nodes.new("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = scale * 2; n.inputs["Detail"].default_value = 10; nt.links.new(tc.outputs["Object"], n.inputs["Vector"])
@@ -56,7 +56,35 @@ def _marble(name, base, vein, rough=0.25, scale=1.2):
     cr = nt.nodes.new("ShaderNodeValToRGB"); el = cr.color_ramp.elements; el[0].position = 0.0; el[0].color = (*vein, 1); el[1].position = 0.022; el[1].color = (*base, 1)
     e = el.new(0.7); e.color = (base[0] * 0.7, base[1] * 0.7, base[2] * 0.75, 1)
     nt.links.new(w.outputs["Fac"], cr.inputs[0]); nt.links.new(cr.outputs[0], b.inputs["Base Color"]); b.inputs["Roughness"].default_value = rough; b.inputs["Coat Weight"].default_value = 0.3
+    if glow:      # 결 속에서 빛이 새어 나옴(프롬프트 'glowing internal veins, purple and deep blue')
+        gm = nt.nodes.new("ShaderNodeMapRange"); gm.inputs[1].default_value = 0.03; gm.inputs[2].default_value = 0.0; nt.links.new(w.outputs["Fac"], gm.inputs[0])
+        b.inputs["Emission Color"].default_value = (*glow_col, 1); ml = nt.nodes.new("ShaderNodeMath"); ml.operation = "MULTIPLY"; ml.inputs[1].default_value = glow
+        nt.links.new(gm.outputs[0], ml.inputs[0]); nt.links.new(ml.outputs[0], b.inputs["Emission Strength"])
     return m
+
+def _obsidian_floor(name):
+    """젖은 흑요석 바닥 타일 + 갈라진 틈에서 새어 나오는 푸른·보랏빛(프롬프트 'cracked patterns glowing with subtle bioluminescent energy')"""
+    m = _tile_mat(name, (0.022, 0.022, 0.034), (0.016, 0.016, 0.026), (0.006, 0.006, 0.01), 1.2, 0.8, 0.10, 0.8); nt = m.node_tree; b = nt.nodes["Principled BSDF"]
+    tc = nt.nodes.new("ShaderNodeTexCoord"); vo = nt.nodes.new("ShaderNodeTexVoronoi"); vo.feature = "DISTANCE_TO_EDGE"; vo.inputs["Scale"].default_value = 0.9
+    nz = nt.nodes.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 1.5; nz.inputs["Detail"].default_value = 6; nt.links.new(tc.outputs["Object"], nz.inputs["Vector"])
+    vm = nt.nodes.new("ShaderNodeVectorMath"); vm.operation = "MULTIPLY_ADD"; nt.links.new(nz.outputs["Color"], vm.inputs[0]); vm.inputs[1].default_value = (0.35, 0.35, 0.35); nt.links.new(tc.outputs["Object"], vm.inputs[2]); nt.links.new(vm.outputs[0], vo.inputs["Vector"])
+    cr = nt.nodes.new("ShaderNodeMapRange"); cr.inputs[1].default_value = 0.012; cr.inputs[2].default_value = 0.0; nt.links.new(vo.outputs["Distance"], cr.inputs[0])
+    mask = nt.nodes.new("ShaderNodeTexNoise"); mask.inputs["Scale"].default_value = 0.25; nt.links.new(tc.outputs["Object"], mask.inputs["Vector"])
+    mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs[1].default_value = 0.5; mr.inputs[2].default_value = 0.62; nt.links.new(mask.outputs["Fac"], mr.inputs[0])     # 틈은 군데군데만
+    ml = nt.nodes.new("ShaderNodeMath"); ml.operation = "MULTIPLY"; nt.links.new(cr.outputs[0], ml.inputs[0]); nt.links.new(mr.outputs[0], ml.inputs[1])
+    ml2 = nt.nodes.new("ShaderNodeMath"); ml2.operation = "MULTIPLY"; ml2.inputs[1].default_value = 1.0; nt.links.new(ml.outputs[0], ml2.inputs[0])
+    b.inputs["Emission Color"].default_value = (0.25, 0.3, 1.0, 1); nt.links.new(ml2.outputs[0], b.inputs["Emission Strength"]); b.inputs["Metallic"].default_value = 0.15
+    return m
+
+def post(sc, bloom=0.5):
+    """후처리 빛번짐(프롬프트 'natural camera bloom, glow') — 블렌더 5 합성 노드"""
+    try:
+        ng = bpy.data.node_groups.new("안뜰_후처리", "CompositorNodeTree"); ng.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+        rl = ng.nodes.new("CompositorNodeRLayers"); gl = ng.nodes.new("CompositorNodeGlare"); out = ng.nodes.new("NodeGroupOutput")
+        gl.inputs["Type"].default_value = "Bloom"; gl.inputs["Quality"].default_value = "High"; gl.inputs["Threshold"].default_value = 1.0; gl.inputs["Strength"].default_value = bloom; gl.inputs["Size"].default_value = 0.6
+        ng.links.new(rl.outputs["Image"], gl.inputs["Image"]); ng.links.new(gl.outputs["Image"], out.inputs[0]); sc.compositing_node_group = ng; sc.render.use_compositing = True
+        print("  빛번짐(블룸) 켬", bloom)
+    except Exception as e: print("  빛번짐 못 켬:", e)
 
 class Stage:
     def __init__(s, sc, seed=7, style="안뜰"):
@@ -81,16 +109,20 @@ class Stage:
         s.m_glow = _mat("안뜰_창불빛", (1, 0.7, 0.4), 0.5, emit=(1.0, 0.5, 0.18), es=3.0)
         s.style = style; s.m_neon = _mat("안뜰_네온", (0.2, 0.9, 1.0), 0.3, emit=(0.15, 0.85, 1.0), es=12.0)
         if style == "우주":   # 우주 분위기(사용자 2026-12-06 그림 '이런 느낌도 좋을 것 같아'): 보랏빛 대리석 벽·기둥, 짙은 슬레이트 바닥(물기 반사), 네온 선, 유리 식탁, 수정 조각
-            s.m_wall = _marble("우주_보라대리석", (0.09, 0.045, 0.18), (0.42, 0.34, 0.62), 0.3, 0.5)
+            s.m_wall = _marble("우주_보라대리석", (0.07, 0.035, 0.15), (0.20, 0.13, 0.34), 0.2, 0.5, 0.4, (0.35, 0.3, 1.0))
             s.m_wall2 = _marble("우주_짙은자주벽", (0.10, 0.03, 0.07), (0.30, 0.16, 0.30), 0.5, 0.4)
-            s.m_white = _marble("우주_띠대리석", (0.14, 0.09, 0.26), (0.50, 0.44, 0.70), 0.25, 0.9)
-            s.m_stone = _marble("우주_기둥대리석", (0.11, 0.07, 0.21), (0.48, 0.42, 0.70), 0.2, 0.9)
-            s.m_floor = _tile_mat("우주_슬레이트바닥", (0.035, 0.04, 0.055), (0.025, 0.03, 0.045), (0.01, 0.01, 0.015), 1.2, 0.8, 0.12, 0.8)
+            s.m_white = _marble("우주_띠대리석", (0.10, 0.07, 0.20), (0.24, 0.18, 0.38), 0.15, 0.9, 0.3, (0.3, 0.4, 1.0))
+            s.m_stone = _marble("우주_기둥대리석", (0.06, 0.04, 0.13), (0.22, 0.16, 0.36), 0.12, 0.9, 0.5, (0.5, 0.25, 1.0))
+            s.m_floor = _obsidian_floor("우주_흑요석바닥")
             s.m_dais = _tile_mat("우주_단상", (0.03, 0.03, 0.05), (0.025, 0.025, 0.04), (0.01, 0.01, 0.015), 1.3, 0.65, 0.1, 0.3)
             s.m_flower = _mat("우주_꽃", (0.55, 0.15, 0.85), 0.5, vary=0.4, scale=40.0, emit=(0.5, 0.15, 0.9), es=0.8)
             s.m_leaf = _mat("우주_잎", (0.03, 0.12, 0.10), 0.4, vary=0.5, scale=30.0)
             s.m_glass = bpy.data.materials.new("우주_유리상판"); s.m_glass.use_nodes = True; gb = s.m_glass.node_tree.nodes["Principled BSDF"]
-            gb.inputs["Base Color"].default_value = (0.8, 0.9, 1.0, 1); gb.inputs["Transmission Weight"].default_value = 1.0; gb.inputs["Roughness"].default_value = 0.05; gb.inputs["IOR"].default_value = 1.45
+            gb.inputs["Base Color"].default_value = (0.30, 0.22, 0.45, 1); gb.inputs["Transmission Weight"].default_value = 0.9; gb.inputs["Roughness"].default_value = 0.05; gb.inputs["IOR"].default_value = 1.5   # 어두운 보랏빛 결정 상판
+            s.m_wood = _marble("우주_결정가구", (0.025, 0.02, 0.04), (0.25, 0.2, 0.45), 0.15, 2.0)       # 의자·난간·들보 = 짙은 결정질(반들반들)
+            s.m_flower2 = _mat("우주_청록꽃", (0.1, 0.8, 0.75), 0.5, vary=0.3, scale=40.0, emit=(0.05, 0.9, 0.8), es=1.5)
+            s.m_flower = _mat("우주_꽃", (0.55, 0.15, 0.85), 0.5, vary=0.4, scale=40.0, emit=(0.5, 0.15, 0.9), es=1.5)
+            s.m_tipglow = _mat("우주_빛끝", (0.2, 0.9, 1.0), 0.3, emit=(0.15, 0.85, 1.0), es=2.5)
 
     def obj(s, name, bm, mat, mw=None, smooth=False):
         me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
@@ -141,6 +173,7 @@ class Stage:
             x = i * BAY; w = BAY / 2 - ARCH_R
             s.box(name + f"_기둥받침{i}", (x - w - 0.06, -0.10, zf), (x + w + 0.06, 0.55, zf + 0.35), s.m_stone, mw)
             s.cyl(name + f"_기둥{i}", w * 0.92, zf + 0.35, zf + COLH - 0.22, s.m_stone, (x, 0.225), mw, r2=w * 0.8)
+            if s.style == "우주": s.spiral_vine(name + f"_기둥덩굴{i}", mw @ M.Translation((x, 0.225, zf + 0.35)), w * 0.95, COLH - 0.6)
             s.box(name + f"_기둥머리{i}", (x - w - 0.05, -0.08, zf + COLH - 0.22), (x + w + 0.05, 0.53, zf + COLH), s.m_stone, mw)
         s.box(name + "_회랑바닥", (0, 0, zf), (L, DEPTH + 0.4, zf + 0.08), s.m_dais, mw)       # 회랑 바닥(한 단 높음)
         s.box(name + "_안벽1", (0, DEPTH, zf), (L, DEPTH + 0.4, F2), s.m_wall2, mw)             # 1층 안벽(붉은 회벽) + 문·불 켜진 창
@@ -211,8 +244,15 @@ class Stage:
         s.cyl(name + "_상판", 0.45, 0.72, 0.76, top, mw=mw, seg=28)
         if cloth is not None: s.cyl(name + "_식탁보자락", 0.47, 0.52, 0.745, top, mw=mw, seg=28, r2=0.455)
         s.cyl(name + "_다리", 0.035, 0.06, 0.72, s.m_iron, mw=mw, seg=10); s.cyl(name + "_받침", 0.26, 0.0, 0.06, s.m_iron, mw=mw, seg=20, r2=0.2)
-        s.cyl(name + "_촛불병", 0.04, 0.76, 0.86, s.m_cafe, mw=mw, seg=12)
-        s.light(name + "_촛불", "POINT", V((x, y, zf + 0.84)), 3.0, (1.0, 0.5, 0.15), soft=0.03)
+        if s.style == "우주":   # 식탁 위 작은 빛나는 결정(프롬프트 'tiny glowing tabletop crystals')
+            for k in range(3):
+                h = (0.16, 0.11, 0.08)[k]; bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, segments=6, radius1=0.022, radius2=0.0, depth=h)
+                for v in bm.verts: v.co.z += h / 2
+                s.obj(name + f"_결정{k}", bm, s.m_tipglow, M.Translation((x + (k - 1) * 0.04, y + (0.02 if k == 1 else -0.015), zf + 0.76)) @ M.Rotation((k - 1) * 0.35, 4, "Y"))
+            s.light(name + "_결정빛", "POINT", V((x, y, zf + 0.86)), 4.0, (0.2, 0.75, 1.0), soft=0.03)
+        else:
+            s.cyl(name + "_촛불병", 0.04, 0.76, 0.86, s.m_cafe, mw=mw, seg=12)
+            s.light(name + "_촛불", "POINT", V((x, y, zf + 0.84)), 3.0, (1.0, 0.5, 0.15), soft=0.03)
         for k in range(chairs):
             a = rot + 2 * math.pi * k / chairs + s.rnd.uniform(-0.15, 0.15); d = 0.68 + s.rnd.uniform(-0.03, 0.05)
             cm = M.Translation((x + math.cos(a) * d, y + math.sin(a) * d, zf)) @ M.Rotation(a - math.pi / 2 + s.rnd.uniform(-0.2, 0.2), 4, "Z")
@@ -327,7 +367,7 @@ class Stage:
         """빛나는 수정 무더기(우주 분위기에서 분수 대신): 끝이 뾰족한 육각 기둥 여러 개 + 받침 + 푸른 빛"""
         rn = s.rnd; x, y = at; zf = FLOOR
         m = bpy.data.materials.new("우주_수정"); m.use_nodes = True; b = m.node_tree.nodes["Principled BSDF"]
-        b.inputs["Base Color"].default_value = (0.7, 0.9, 1.0, 1); b.inputs["Transmission Weight"].default_value = 0.85; b.inputs["Roughness"].default_value = 0.08; b.inputs["IOR"].default_value = 1.55
+        b.inputs["Base Color"].default_value = (0.25, 0.65, 1.0, 1); b.inputs["Transmission Weight"].default_value = 0.9; b.inputs["Roughness"].default_value = 0.06; b.inputs["IOR"].default_value = 1.55
         b.inputs["Emission Color"].default_value = (0.35, 0.8, 1.0, 1); b.inputs["Emission Strength"].default_value = 0.45
         s.cyl("수정_받침", 1.3, 0.0, 0.35, s.m_stone, (x, y), seg=8, r2=1.1)
         for k in range(9):
@@ -340,7 +380,19 @@ class Stage:
             off = 0 if k == 0 else rn.uniform(0.25, 0.75)
             mw = M.Translation((x + math.cos(az) * off, y + math.sin(az) * off, zf + 0.3)) @ M.Rotation(az, 4, "Z") @ M.Rotation(tilt, 4, "Y")
             s.obj(f"수정{k}", bm, m, mw)
-        s.light("수정_빛", "POINT", V((x, y, zf + 1.6)), 70.0, (0.3, 0.75, 1.0), soft=0.6)
+        s.light("수정_빛", "POINT", V((x, y, zf + 1.6)), 45.0, (0.3, 0.75, 1.0), soft=0.6)
+        bm = bmesh.new()      # 떠다니는 빛 알갱이(프롬프트 'floating magical particle effects')
+        for _ in range(90):
+            a_ = rn.uniform(0, 6.283); d = rn.uniform(0.9, 2.8); g = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=rn.uniform(0.008, 0.022))
+            for v in g["verts"]: v.co += V((x + math.cos(a_) * d, y + math.sin(a_) * d * 0.7, zf + rn.uniform(0.4, 3.6)))
+        s.obj("수정_빛알갱이", bm, s.m_tipglow, smooth=True)
+        for k in range(14):  # 둘레 외계 풀: 가는 잎 끝이 빛남
+            a_ = rn.uniform(0, 6.283); d = rn.uniform(1.25, 1.9); cx_, cy_ = x + math.cos(a_) * d, y + math.sin(a_) * d * 0.8
+            for j in range(5):
+                h = rn.uniform(0.35, 0.8); t_ = rn.uniform(0.2, 0.5); az = rn.uniform(0, 6.283); bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, segments=5, radius1=0.025, radius2=0.0, depth=h)
+                for v in bm.verts: v.co.z += h / 2
+                mw = M.Translation((cx_, cy_, zf)) @ M.Rotation(az, 4, "Z") @ M.Rotation(t_, 4, "X")
+                s.obj(f"외계풀{k}_{j}", bm, s.m_leaf if j % 2 else s.m_tipglow, mw)
     def fountain(s, at):
         mw = M.Translation((at[0], at[1], FLOOR))
         s.cyl("분수_바깥", 1.55, 0.0, 0.55, s.m_stone, mw=mw, seg=8, r2=1.45); s.cyl("분수_물", 1.28, 0.50, 0.57, s.m_water, mw=mw, seg=32)
@@ -368,6 +420,19 @@ class Stage:
                 for v in g["verts"]: v.co += c
             s.obj(name + "_꽃", bm, s.m_flower, mw, smooth=True)
 
+    def spiral_vine(s, name, mw, r, h, turns=2.2):
+        """기둥을 감고 오르는 빛나는 덩굴(프롬프트 'alien vines and bio-glowing flowers climbing the pillars'): 나선 줄기 + 잎 + 보랏빛·청록 꽃"""
+        rn = s.rnd; bl = bmesh.new(); bf = bmesh.new(); bf2 = bmesh.new(); bs = bmesh.new(); ph = rn.uniform(0, 6.283); n = 70
+        pts = [V((math.cos(ph + 6.283 * turns * t) * (r + 0.02), math.sin(ph + 6.283 * turns * t) * (r + 0.02), h * t)) for t in [k / n for k in range(n + 1)]]
+        for k in range(n):
+            p, q = pts[k], pts[k + 1]; side = V((0, 0, 0.012)); bs.faces.new([bs.verts.new(p - side), bs.verts.new(q - side), bs.verts.new(q + side), bs.verts.new(p + side)])
+        for p in pts:
+            for _ in range(3):
+                c = p + V((rn.uniform(-0.06, 0.06), rn.uniform(-0.06, 0.06), rn.uniform(-0.05, 0.05))); out = V((c.x, c.y, 0)).normalized() * 0.03; c = c + out
+                bm = bf if rn.random() < 0.12 else bf2 if rn.random() < 0.1 else bl
+                a_ = V((rn.uniform(-1, 1), rn.uniform(-1, 1), rn.uniform(-1, 1))).normalized() * rn.uniform(0.04, 0.08); b_ = a_.cross(V((0, 0, 1))).normalized() * 0.03
+                bm.faces.new([bm.verts.new(c - a_), bm.verts.new(c + b_), bm.verts.new(c + a_), bm.verts.new(c - b_)])
+        s.obj(name + "_줄기", bs, s.m_leaf, mw); s.obj(name + "_잎", bl, s.m_leaf, mw); s.obj(name + "_꽃", bf, s.m_flower, mw); s.obj(name + "_꽃2", bf2, getattr(s, "m_flower2", s.m_flower), mw)
     def vine(s, name, mw, w, h):
         """벽을 타고 내려온 꽃 덩굴(부겐빌레아): mw 평면(x 너비 w, z 높이 h) 위에 잎·꽃 조각"""
         rn = s.rnd; bl = bmesh.new(); bf = bmesh.new()
@@ -431,7 +496,7 @@ class Stage:
 
 def build(sc, opt=None):
     opt = opt or (lambda k, d=None: d)
-    haze = float(opt("--안개", "0.006" if opt("--시간", "저녁") != "밤" else "0.012")); kS = float(opt("--무대빛", "0.6" if opt("--시간", "저녁") != "밤" else "1.0")); kB = float(opt("--전구빛", "1.0")); flags = opt("--깃발", "0") != "0"
+    haze = float(opt("--안개", "0.012" if opt("--분위기", "안뜰") == "우주" else "0.006" if opt("--시간", "저녁") != "밤" else "0.012")); kS = float(opt("--무대빛", "0.6" if opt("--시간", "저녁") != "밤" else "1.0")); kB = float(opt("--전구빛", "1.0")); flags = opt("--깃발", "0") != "0"
     style = opt("--분위기", "안뜰"); s = Stage(sc, style=style); s._opt = opt; zf = FLOOR
     nb = int(round(2 * HX / BAY)); Lb = nb * BAY; ns = int(round((Y1 - Y0) / BAY)); Ls = ns * BAY
     s.box("안뜰_바닥", (-HX - 6, Y0 - 14, zf - 0.2), (HX + 6, Y1 + 6, zf), s.m_floor)
@@ -534,8 +599,9 @@ if __name__ == "__main__":
     bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = int(opt("--샘플", "96")); sc.cycles.use_denoising = True
     sc.render.resolution_x, sc.render.resolution_y = W_, H_; sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"; sc.view_settings.exposure = float(opt("--노출", "0.0"))
     build(sc, opt)
+    if opt("--분위기", "안뜰") == "우주" or opt("--빛번짐"): post(sc, float(opt("--빛번짐", "0.3")))
     cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.collection.objects.link(cam); sc.camera = cam
-    SHOTS = [((0.0, -8.5, 1.55), (0.0, 1.0, 2.4), 20), ((-5.8, -6.2, 1.3), (1.0, 1.5, 2.2), 24), ((5.0, -9.5, 6.2), (0.0, 0.5, 1.0), 22), ((1.6, -3.4, 1.2), (-0.3, 0.6, 1.5), 35), ((-0.4, 1.0, 1.5), (0.6, -6.0, 2.6), 16), ((0.0, -6.0, 1.3), (0.0, 2.5, 9.0), 14)]
+    SHOTS = [((0.0, -8.5, 1.55), (0.0, 1.0, 2.4), 18 if opt("--분위기", "안뜰") == "우주" else 20), ((-5.8, -6.2, 1.3), (1.0, 1.5, 2.2), 24), ((5.0, -9.5, 6.2), (0.0, 0.5, 1.0), 22), ((1.6, -3.4, 1.2), (-0.3, 0.6, 1.5), 35), ((-0.4, 1.0, 1.5), (0.6, -6.0, 2.6), 16), ((0.0, -6.0, 1.3), (0.0, 2.5, 9.0), 14)]
     for i in [int(x) for x in opt("--샷", "0,1,2").split(",")]:
         loc, aim, lens = SHOTS[i]; cam.location = loc; cam.rotation_euler = (V(aim) - V(loc)).to_track_quat("-Z", "Y").to_euler(); cam.data.lens = lens
         sc.render.filepath = os.path.join(out, f"안뜰밤_{i}.png"); bpy.ops.render.render(write_still=True); print("저장", sc.render.filepath)
