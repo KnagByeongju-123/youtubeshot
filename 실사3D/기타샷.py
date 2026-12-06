@@ -2635,6 +2635,14 @@ if VIDEO:                                                          # 장마다 �
             apply_cam(l_ + sh_, g_ + sh_, ln_, c_.get("조리개", 4.0)); cam.data.dof.focus_distance = (g_ - l_).length
             if "손가락흐름" in c_: ROLL[0] = 0.0; macro_cam(e_, c_["손가락흐름"] if isinstance(c_["손가락흐름"], dict) else {})   # 컷표에서 손가락 매크로·통 안 카메라 (2026-12-06)
             if "통안" in c_: ROLL[0] = 0.0; inside_cam(e_, c_["통안"] if isinstance(c_["통안"], dict) else {})
+            if "역광등" in c_ or "_CUTBL" in globals():                       # 컷에만 켜는 노을 역광 (사용자 2026-12-06 '연주자 등 뒤에서 실루엣 역광') — 인물 앞 마당 쪽 낮은 곳에서 인물·카메라 쪽으로
+                if "_CUTBL" not in globals():
+                    globals()["_CUTBL"] = bpy.data.objects.new("컷역광", bpy.data.lights.new("컷역광", "SPOT")); sc.collection.objects.link(_CUTBL)
+                    _CUTBL.data.spot_size = math.radians(40); _CUTBL.data.spot_blend = 0.5; _CUTBL.data.shadow_soft_size = 0.08; _CUTBL.data.color = (1.0, 0.55, 0.26)
+                if "역광등" in c_:
+                    bl_ = c_["역광등"]; _CUTBL.location = V(bl_["자리"]) + sh_; _CUTBL.data.energy = float(bl_.get("세기", 2500)); _CUTBL.data.spot_size = math.radians(float(bl_.get("각도", 40)))
+                    _CUTBL.rotation_euler = (V(bl_.get("봄", [0, 0, 1.2])) + sh_ - _CUTBL.location).to_track_quat("-Z", "Y").to_euler()
+                else: _CUTBL.data.energy = 0.0
             if DUST is not None: DUST["o"].hide_render = c_.get("먼지", True) is False      # 반짝이는 먼지는 뒤가 짙은 샷에서만 (사용자 2026-12-06 '배경이 짙은색이 아니면 패쓰') — 컷표 "먼지": false
             if "기타길" in c_: ROLL[0] = 0.0; guitar_cam(e_, c_["기타길"], V(c_.get("카메라2", c_["카메라"])) + sh_, V(c_.get("보는곳2", c_["보는곳"])) + sh_, c_.get("렌즈2", c_["렌즈"]))
         if "--사람만" in a and "_SOLO" not in globals():
