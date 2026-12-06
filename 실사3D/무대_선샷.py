@@ -17,6 +17,8 @@ sc.render.resolution_x, sc.render.resolution_y = W_, H_; sc.view_settings.view_t
 stage = opt("--무대", "안뜰밤")
 if stage == "안뜰밤":
     ns = {"__file__": os.path.join(HERE, "안뜰밤무대.py"), "__name__": "안뜰밤무대"}; exec(open(ns["__file__"], encoding="utf-8").read(), ns); ns["build"](sc, opt)
+elif stage == "돔극장":   # 어안 그림 한 장을 입힌 돔 극장 (돔극장무대.py)
+    ns = {"__file__": os.path.join(HERE, "돔극장무대.py"), "__name__": "돔극장무대"}; exec(open(ns["__file__"], encoding="utf-8").read(), ns); ns["build"](sc, opt)
 # 인물
 before = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=os.path.abspath(glb)); objs = [o for o in bpy.data.objects if o not in before]
 arm = next(o for o in objs if o.type == "ARMATURE")
@@ -64,7 +66,8 @@ if legs:
 # 카메라
 cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.collection.objects.link(cam); sc.camera = cam
 SH = {"전신": ((0.35, -5.2, 1.05), (0.0, 0.0, 0.92), 50, 4.0), "무대": ((0.0, -8.6, 1.5), (0.0, 1.0, 2.6), 20, 8.0),
-      "반신": ((0.5, -2.4, 1.48), (0.0, 0.0, 1.36), 60, 2.0), "올려": ((0.6, -2.6, 0.45), (0.0, 0.5, 2.6), 24, 5.6)}
+      "반신": ((0.5, -2.4, 1.48), (0.0, 0.0, 1.36), 60, 2.0), "올려": ((0.6, -2.6, 0.45), (0.0, 0.5, 2.6), 24, 5.6),
+      "천장": ((0.3, -3.6, 0.9), (0.0, 2.5, 9.0), 14, 8.0), "극장": ((0.0, -9.5, 2.4), (0.0, 2.0, 3.6), 14, 11.0)}
 for nm in opt("--샷", "전신,무대,반신").split(","):
     loc, aim, lens, fst = SH[nm]; cam.location = loc; cam.rotation_euler = (V(aim) - V(loc)).to_track_quat("-Z", "Y").to_euler(); cam.data.lens = lens
     cam.data.dof.use_dof = True; cam.data.dof.focus_distance = (V((0, 0, 1.45)) - V(loc)).length; cam.data.dof.aperture_fstop = fst
