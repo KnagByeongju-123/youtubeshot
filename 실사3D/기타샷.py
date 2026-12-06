@@ -1269,7 +1269,9 @@ def hands(t=None):
                 if d < 0.4: return 0.18 + 0.82 * sm(d / 0.4)            # 튕김
                 return sm(1 - (d - 0.4) / 1.5)                          # 풀림
             k0 = int(math.floor(q)); E = {f_: 0.0 for f_ in ("Thumb", "Index", "Middle", "Ring")}
+            NEND_ = int(round(CODE["연주끝초"] * NOTE)) if CODE and "연주끝초" in CODE else 10 ** 9   # 곡이 끝나면 손가락은 쉼(마지막 음이 풀린 뒤)
             for k_ in range(k0 - 3, k0 + 2):
+                if k_ < 0 or k_ >= NEND_: continue
                 f_ = seq[k_ % len(seq)]; E[f_] = max(E[f_], env_(q - k_))
             AR = float(opt("--아르부드럽", "1.0"))                     # 0 = 손가락만, 1 = 이웃 손가락·손목도
             cpl = {"Index": E["Index"] + 0.25 * AR * E["Middle"], "Middle": E["Middle"] + 0.2 * AR * (E["Index"] + E["Ring"]),
@@ -1333,7 +1335,7 @@ def strings_vibrate(t):
     last = {}
     j1 = int(math.floor(t * NOTE - 0.4))
     for j in range(j1 - int(NOTE * TAU * 4) - 6, j1 + 1):
-        if j < 0: continue
+        if j < 0 or (CODE and "연주끝초" in CODE and j >= round(CODE["연주끝초"] * NOTE)): continue
         tr = (j + 0.4) / NOTE
         if tr > t: continue
         f_ = seq[j % len(seq)]
