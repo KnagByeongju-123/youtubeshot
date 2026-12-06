@@ -833,6 +833,7 @@ def GD(x, y, z): return (Mg @ V((x, y, z))).normalized()     # 방향 (크기 �
 # ── 자세 ──
 bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE")
 MW = arm.matrix_world; MWi = MW.inverted(); PB = arm.pose.bones
+STRAP = {}                                                          # 영상용 끈 따라가기 자료 (strap_follow)
 for b in PB: b.rotation_mode = "QUATERNION"
 def W(n):
     if n not in PB and n.startswith("Toes.") and f"Foot.{n[5:]}" in PB: return MW @ PB[f"Foot.{n[5:]}"].tail   # 발가락 뼈가 없는 인물(여자아나운서4): 발 뼈 끝을 발가락 자리로
@@ -1740,8 +1741,13 @@ if opt("--끈", "있음") == "있음" and not ACC and not BIKE and not SKATE:   
             for k in range(4): bm.faces.new((prev[k], prev[(k + 1) % 4], ring[(k + 1) % 4], ring[k]))
         prev = ring
     me = bpy.data.meshes.new("끈"); bm.to_mesh(me); bm.free(); so = bpy.data.objects.new("가죽끈", me); sc.collection.objects.link(so); so.data.materials.append(M_STRAP)
-    if VIDEO and "--저장" not in a:                                       # 영상: 끈을 가슴 뼈에 붙여 몸짓(좌우 흔들림·숨)을 따라가게
-        mw_s = so.matrix_world.copy(); so.parent = arm; so.parent_type = "BONE"; so.parent_bone = "Chest" if "Chest" in arm.data.bones else "Spine"; bpy.context.view_layer.update(); so.matrix_world = mw_s
+    if VIDEO and "--저장" not in a:                                       # 영상: 끈이 가운데(어깨·가슴·등)는 가슴 뼈를, 두 끝(끈 단추)은 기타를 따라가게
+        # (사용자 2026-12-06 '끈이 어깨 위에서 틱틱 순간이동': 예전엔 가슴 뼈에 붙여 놓고 body_move 가 매 장 위치를 덮어써
+        #  앞 장과 이번 장 가슴 차이만큼만 움직여 튀었음 → 매 장 처음 모양에서 새로 계산 (strap_follow)
+        bpy.context.view_layer.update(); cb_ = "Chest" if "Chest" in arm.data.bones else "Spine"
+        v0_ = np.array([so.matrix_world @ v.co for v in me.vertices], dtype=np.float64); nk_ = len(cp); seg_ = 14
+        sm_ = lambda u: min(u, 1.0) ** 2 * (3 - 2 * min(u, 1.0)); w_ = np.array([min(sm_(k_ / seg_), sm_((nk_ - 1 - k_) / seg_)) for k_ in range(nk_) for _r in range(4)])
+        STRAP.update(obj=so, v0=np.c_[v0_, np.ones(len(v0_))], w=w_[:, None], bone=cb_, C0=(MW @ PB[cb_].matrix).copy(), G0=G.matrix_world.copy())
 bpy.ops.object.mode_set(mode="OBJECT")
 if "--저장" in a:
     # 기타를 멘 인물을 GLB 로 저장 (사용자 2026-11-29 '여자아나운서4기타 로 저장해둬'): 옷(--의상)·지금 자세·기타·끈, 뼈대 그대로
@@ -2017,6 +2023,14 @@ def leg_to(sd, ank, pole):
     d = min((ank - S).length, (l1 + l2) * 0.999); u = (ank - S).normalized(); a_ = (l1 * l1 - l2 * l2 + d * d) / (2 * d); h_ = math.sqrt(max(l1 * l1 - a_ * a_, 0))
     p = pole - S; p = (p - u * p.dot(u)).normalized(); E = S + u * a_ + p * h_
     aim(f"UpperLeg.{sd}", f"LowerLeg.{sd}", E - S); aim(f"LowerLeg.{sd}", f"Foot.{sd}", ank - W(f"LowerLeg.{sd}"))
+def strap_follow():
+    """끈 점마다: 처음 모양 v0 를 가슴 뼈 움직임(가운데)과 기타 움직임(두 끝)을 섞어 옮김 — 매 장 처음 모양에서 계산해 튀지 않음"""
+    if not STRAP: return
+    bpy.context.view_layer.update(); so_ = STRAP["obj"]; so_.matrix_world = mathutils.Matrix.Identity(4)
+    Tc = np.array((MW @ PB[STRAP["bone"]].matrix) @ STRAP["C0"].inverted()); Tg = np.array(G.matrix_world @ STRAP["G0"].inverted())
+    v = STRAP["w"] * (STRAP["v0"] @ Tc.T) + (1 - STRAP["w"]) * (STRAP["v0"] @ Tg.T)
+    so_.data.vertices.foreach_set("co", v[:, :3].astype(np.float32).ravel()); so_.data.update()
+    if os.environ.get("STRAPDBG"): k_ = int(len(v) * 0.4); print("끈점검", [round(x_, 4) for x_ in v[k_, :3]], "어깨", [round(x_, 4) for x_ in W("UpperArm.L")])
 def body_move(t):
     """그 초의 몸 옮김(걷기 거리 + 들썩임)을 몸·기타·끈·그림자판에 넣고 옮긴 양을 돌려줌"""
     if t is None or SIT or not (WALK or BOB > 0 or GT > 0 or FLOW > 0): return V((0, 0, 0))
@@ -2050,7 +2064,6 @@ def body_move(t):
         cur = (MW.to_3x3() @ PB[f"Foot.{sd}"].matrix.to_3x3()).to_quaternion(); rot_world(f"Foot.{sd}", q0 @ cur.inverted())
     c0 = MV["중심"]; nrm = (MV["G"].to_3x3() @ V((0, 0, 1))).normalized(); tl = GT * math.sin(math.pi * t / bt)
     G.matrix_world = mathutils.Matrix.Translation(off) @ mathutils.Matrix.Translation(c0) @ mathutils.Matrix.Rotation(tl, 4, nrm) @ mathutils.Matrix.Translation(-c0) @ MV["G"]
-    if MV["끈"][0]: MV["끈"][0].matrix_world = mathutils.Matrix.Translation(off) @ MV["끈"][1]
     if MV["판"][0] and GPROJ is None: MV["판"][0].location = MV["판"][1] + V((off.x, off.y, 0))
     bpy.context.view_layer.update(); CUR_OFF[0] = off.copy(); return off
 DECO = None
@@ -2129,7 +2142,7 @@ if VIDEO:                                                          # 장마다 �
         cam.data.lens = float(opt("--렌즈", "58")); cam.location = (0.16, -float(opt("--카메라뒤", "2.45")), float(opt("--카메라높이", "1.2"))); cam.rotation_euler = (V((0.16, 0, float(opt("--카메라봄", "1.08")))) - cam.location).to_track_quat("-Z", "Y").to_euler()
     bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE"); CAMB = cam.location.copy()
     for i in ([int(x) for x in opt("--장목록", "").split(",")] if "--장목록" in a else range(i0, min(i1, N))):   # --장목록 12,40,…: 그 장들만 (확인용)
-        off_ = body_move(i / FPS); offc_ = off_ * float(opt("--카메라따라", "0.6")); hands(i / FPS); face(i / FPS); bg(i / FPS); DECO and DECO.update(i / FPS); FOREST and FOREST['update'](i / FPS); PHOTO and PHOTO['update'](i / FPS);
+        off_ = body_move(i / FPS); offc_ = off_ * float(opt("--카메라따라", "0.6")); hands(i / FPS); strap_follow(); face(i / FPS); bg(i / FPS); DECO and DECO.update(i / FPS); FOREST and FOREST['update'](i / FPS); PHOTO and PHOTO['update'](i / FPS);
         if "--빛따라" in a:                                           # 걸어간 만큼 인물 조명(주광·채움·윤곽)도 따라감 (사용자 2026-12-02 숲길: 걸어 나가면 빛 밖으로 벗어나 검은 그림자처럼 보였음)
             if "_LB" not in globals(): globals()["_LB"] = {o_.name: o_.location.copy() for o_ in sc.objects if o_.type == "LIGHT" and o_.parent is None and o_.data.type != "SUN" and not o_.name.startswith("구슬빛")}
             for n_, p_ in _LB.items(): sc.objects[n_].location = p_ + V((off_.x, off_.y, 0))
