@@ -76,6 +76,31 @@ def _obsidian_floor(name):
     b.inputs["Emission Color"].default_value = (0.25, 0.3, 1.0, 1); nt.links.new(ml2.outputs[0], b.inputs["Emission Strength"]); b.inputs["Metallic"].default_value = 0.15
     return m
 
+_AN0 = {}
+def animate(sc, t, dome_deg=0.8, cry=(0.0, 3.6)):
+    """영상용 무대 움직임 (사용자 2026-12-06 '뒤쪽 대형 수정은 서서히 색상이 바뀌고 변경되고 · 하늘 돔도 서서히 돌아가면'): 초 t 의 모습으로
+       하늘 돔 = 가운데 세로축으로 초당 dome_deg° 돎 · 수정 = 색이 청록→파랑→보라→자홍 으로 천천히 갔다 돌아오고(40초 한 번),
+       기둥마다 길이가 숨 쉬듯 늘었다 줄고(±12%, 서로 다른 박자), 무더기 전체가 천천히 돌며(초당 0.6°), 빛 알갱이는 더 빨리 감돎(초당 4°)"""
+    import colorsys
+    R = lambda deg, p: M.Translation(p) @ M.Rotation(math.radians(deg), 4, "Z") @ M.Translation(-p)
+    pc = V((cry[0], cry[1], 0.0))
+    for o in sc.objects:
+        n = o.name
+        if n in ("우주반구", "검은반구") or n.startswith("수정") or n.startswith("외계풀"):
+            if n not in _AN0: _AN0[n] = o.matrix_world.copy()
+            m0 = _AN0[n]
+            if n in ("우주반구", "검은반구"): o.matrix_world = M.Translation(m0.translation) @ M.Rotation(math.radians(dome_deg * t), 4, "Z") @ m0.to_3x3().to_4x4()
+            elif n == "수정_빛알갱이": o.matrix_world = R(4.0 * t, pc) @ m0
+            elif n.startswith("수정") and n[2:].isdigit():
+                k = int(n[2:]); g = 1.0 + 0.12 * math.sin(2 * math.pi * t / (9.0 + 1.7 * k) + k * 1.3)
+                o.matrix_world = R(0.6 * t, pc) @ m0 @ M.Diagonal((1.0, 1.0, g, 1.0))
+    hue = 0.53 + 0.31 * (0.5 - 0.5 * math.cos(2 * math.pi * t / 40.0))          # 청록 0.53 ↔ 자홍 0.84 를 천천히 오감(빨강·초록으로는 안 감)
+    c = colorsys.hsv_to_rgb(hue, 0.7, 1.0); ce = colorsys.hsv_to_rgb(hue, 0.6, 1.0)
+    m = bpy.data.materials.get("우주_수정")
+    if m: b = m.node_tree.nodes["Principled BSDF"]; b.inputs["Base Color"].default_value = (*c, 1); b.inputs["Emission Color"].default_value = (*ce, 1)
+    lt = sc.objects.get("수정_빛")
+    if lt: lt.data.color = ce
+
 def post(sc, bloom=0.5):
     """후처리 빛번짐(프롬프트 'natural camera bloom, glow') — 블렌더 5 합성 노드"""
     try:
@@ -383,8 +408,8 @@ class Stage:
         s.light("수정_빛", "POINT", V((x, y, zf + 1.6)), 45.0, (0.3, 0.75, 1.0), soft=0.6)
         bm = bmesh.new()      # 떠다니는 빛 알갱이(프롬프트 'floating magical particle effects')
         for _ in range(90):
-            a_ = rn.uniform(0, 6.283); d = rn.uniform(0.9, 2.8); g = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=rn.uniform(0.008, 0.022))
-            for v in g["verts"]: v.co += V((x + math.cos(a_) * d, y + math.sin(a_) * d * 0.7, zf + rn.uniform(0.4, 3.6)))
+            a_ = rn.uniform(0, 6.283); d = rn.uniform(0.9, 2.8); r_ = rn.uniform(0.008, 0.022)   # 공마다 matrix 로 바로 그 자리에 (예전엔 verts 를 옮겨 공이 세로로 늘어나 빛줄기처럼 보였음)
+            bmesh.ops.create_icosphere(bm, subdivisions=1, radius=r_, matrix=M.Translation((x + math.cos(a_) * d, y + math.sin(a_) * d * 0.7, zf + rn.uniform(0.4, 3.6))))
         s.obj("수정_빛알갱이", bm, s.m_tipglow, smooth=True)
         for k in range(14):  # 둘레 외계 풀: 가는 잎 끝이 빛남
             a_ = rn.uniform(0, 6.283); d = rn.uniform(1.25, 1.9); cx_, cy_ = x + math.cos(a_) * d, y + math.sin(a_) * d * 0.8

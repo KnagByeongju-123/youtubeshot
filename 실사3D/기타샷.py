@@ -427,7 +427,7 @@ FOREST = None
 if opt("--무대", "") == "환상숲":   # 반딧불·빛의 밤 숲길 (사용자 2026-12-02 '환타지스러운 길을 걸으며 기타를 연주하는 씬') — 실사3D/환상숲길무대.py
     _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "환상숲길무대.py"); FOREST = {"__file__": _sp}; exec(open(_sp, encoding="utf-8").read(), FOREST)
     FOREST["build"](sc, opt)
-PHOTO = None; BISTRO_CAM = None
+PHOTO = None; BISTRO_CAM = None; STAGE_ANIM = None
 if opt("--무대", "") == "사진":   # 사진 한 장을 깊이로 입체 무대로 (사용자 2026-12-02 빛나는 숲 무대 사진) — 실사3D/사진무대.py
     _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "사진무대.py"); PHOTO = {"__file__": _sp}; exec(open(_sp, encoding="utf-8").read(), PHOTO)
     _pb = set(bpy.data.objects); _gz = PHOTO["build"](sc, opt); PHOTO["objs"] = [o_ for o_ in set(bpy.data.objects) - _pb if o_.parent is None]
@@ -446,6 +446,7 @@ if opt("--무대", "") == "안뜰밤":     # 산 미겔을 닮은 밤 공연 안
     _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "안뜰밤무대.py"); _an = {"__file__": _sp, "__name__": "안뜰밤무대"}; exec(open(_sp, encoding="utf-8").read(), _an)
     _an["build"](sc, opt); bpy.context.view_layer.update()
     if opt("--분위기", "안뜰") == "우주" or opt("--빛번짐"): _an["post"](sc, float(opt("--빛번짐", "0.3")))   # 우주 분위기는 빛번짐(블룸) 후처리
+    if opt("--분위기", "안뜰") == "우주" and opt("--무대움직임", "on") == "on": STAGE_ANIM = lambda t_: _an["animate"](sc, t_, float(opt("--돔회전", "0.8")))   # 영상: 하늘 돔 돌기·수정 색·모양 바뀜
     BISTRO_CAM = {"loc": V((0.25, -float(opt("--카메라거리", "4.5")), 1.45)), "fwd": V((-0.02, 1.0, -0.06)).normalized(), "lens": float(opt("--기준렌즈", "24"))}
 # 가닥 머리(사용자 2026-12-01): <인물>.긴머리.json 이 있는 GLB 만 (지금은 여자아나운서2 — 예전 5번은 2026-12-03 사용자 결정으로 브릿지 모델(Rocketbox Female_Adult_07)로 교체) — 실사3D/긴머리.py, 바람은 FPV 샷에서 blow()
 HAIR = None; _hs = {}
@@ -2451,7 +2452,7 @@ if VIDEO:                                                          # 장마다 �
         if xc_.length > 1e-4: xc_ = xc_.normalized(); cam.rotation_euler = mathutils.Matrix((xc_, zc_.cross(xc_), zc_)).transposed().to_euler()
         cam.data.clip_start = 0.002; cam.data.dof.use_dof = True; cam.data.dof.focus_distance = max(0.02, (G.matrix_world @ V((0.09, 0, ZT + 0.0125)) - lc_).length); cam.data.dof.aperture_fstop = _o("통안조리개", "2.8")
     for i in ([int(x) for x in opt("--장목록", "").split(",")] if "--장목록" in a else range(i0, min(i1, N))):   # --장목록 12,40,…: 그 장들만 (확인용)
-        off_ = body_move(i / FPS); offc_ = off_ * float(opt("--카메라따라", "0.6")); hands(i / FPS); strings_vibrate(i / FPS); dust_update(i / FPS); strap_follow(); face(i / FPS); bg(i / FPS); DECO and DECO.update(i / FPS); FOREST and FOREST['update'](i / FPS); PHOTO and PHOTO['update'](i / FPS);
+        off_ = body_move(i / FPS); offc_ = off_ * float(opt("--카메라따라", "0.6")); hands(i / FPS); STAGE_ANIM and STAGE_ANIM(i / FPS); strings_vibrate(i / FPS); dust_update(i / FPS); strap_follow(); face(i / FPS); bg(i / FPS); DECO and DECO.update(i / FPS); FOREST and FOREST['update'](i / FPS); PHOTO and PHOTO['update'](i / FPS);
         if "--빛따라" in a:                                           # 걸어간 만큼 인물 조명(주광·채움·윤곽)도 따라감 (사용자 2026-12-02 숲길: 걸어 나가면 빛 밖으로 벗어나 검은 그림자처럼 보였음)
             if "_LB" not in globals(): globals()["_LB"] = {o_.name: o_.location.copy() for o_ in sc.objects if o_.type == "LIGHT" and o_.parent is None and o_.data.type != "SUN" and not o_.name.startswith("구슬빛")}
             for n_, p_ in _LB.items(): sc.objects[n_].location = p_ + V((off_.x, off_.y, 0))
