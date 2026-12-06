@@ -41,6 +41,10 @@ else:
     bpy.context.view_layer.update()
     W = lambda n, tail=False: arm.matrix_world @ (pb[n].tail if tail else pb[n].head)
     hip = (W("UpperLeg.L") + W("UpperLeg.R")) / 2
+    _dg = bpy.context.evaluated_depsgraph_get()
+    _sz = [(o.matrix_world @ v.co).z for o in meshes if any(k in o.name.lower() for k in ("boot", "shoe", "flat", "heel")) for v in o.evaluated_get(_dg).to_mesh().vertices]
+    SHOE = max(0.0, -min(_sz)) if _sz else 0.0                               # 굽 높은 신발이 처음부터 바닥 밑으로 들어가 있으면 그만큼 발을 올림 (3번 고딕 부츠 6cm)
+    print("신발 바닥 밑 %.3fm" % SHOE)
     HIPZ = float(opt("--엉덩이높이", "0.58" if ROLE == "첼로" else "0.60"))
     mv = Matrix.Translation(V((-hip.x, -hip.y, HIPZ - hip.z)))               # 엉덩이 관절을 원점 위 의자 높이로 (몸은 꼿꼿이 그대로 내려앉음)
     for o in sc.objects:
@@ -60,8 +64,8 @@ else:
     # ── 다리: 발목 목표점(바닥, 무릎 앞) + 발은 바닥에 평평하게(쉬는 자세의 발 방향 그대로)
     FW = float(opt("--발벌림", "0.30" if ROLE == "첼로" else "0.17")); FY = float(opt("--발앞", "0.44"))
     for s, sx in (("L", 1), ("R", -1)):
-        foot = W("Foot." + s); fr = (arm.matrix_world.to_3x3() @ arm.data.bones["Foot." + s].matrix_local.to_3x3()).to_quaternion()
-        ik("lowerleg02." + s, 4, V((sx * FW, -FY, foot.z)), V((sx * FW * 1.4, -1.2, 0.9)), float(opt("--다리폴", "90")))
+        foot = W("Foot." + s) + V((0, 0, hip.z - HIPZ + SHOE)); fr = (arm.matrix_world.to_3x3() @ arm.data.bones["Foot." + s].matrix_local.to_3x3()).to_quaternion()
+        ik("lowerleg02." + s, 4, V((sx * FW, -FY - (float(opt("--왼발앞더", "0.0")) if s == "L" else 0.0), foot.z)), V((sx * FW * 1.4, -1.2, 0.9)), float(opt("--다리폴", "90")))
         cr = pb["Foot." + s].constraints.new("COPY_ROTATION"); cr.target = empty("발방향" + s, foot, fr.to_matrix())
     # ── 악기 불러오기 (models/삼중주/악기.blend — 악기만들기.py)
     with bpy.data.libraries.load(os.path.abspath("models/삼중주/악기.blend")) as (f, t): t.objects = list(f.objects)
@@ -128,22 +132,23 @@ else:
         bpy.ops.mesh.primitive_cube_add(size=1, location=frog + n * 0.010); fg = bpy.context.object; fg.name = "프로그"; fg.scale = (0.05, 0.014, 0.024)
         fg.rotation_euler = Matrix((bdir, n.cross(bdir).normalized(), n)).transposed().to_euler(); fg.data.materials.append(EB)
         up = V((0, 0, 1))
-        hR = (-up * 0.75 + n * 0.55)                                                # 오른손가락: 활대를 넘어 아래·앞으로
+        hR = (-up * float(opt("--오른손아래", "0.80")) + n * 0.50)                                                # 오른손가락: 활대를 넘어 아래·앞으로
         wR = hand_frame("R", hR, bdir, frog + n * 0.020 - bdir * 0.01)
-        ik("lowerarm02.R", 4, wR, shR + V((-0.45, -0.15, -0.30)))
+        ik("lowerarm02.R", 4, wR, shR + V((-0.45, -float(opt("--오른팔꿈치앞", "0.05")), -float(opt("--오른팔꿈치아래", "0.12")))))   # 오른팔꿈치는 옆으로 가슴 높이(3면 자세표)
         # 왼손: 넥(1포지션 근처), 엄지는 넥 뒤, 손가락은 지판 위 — 손 방향은 왼쪽에서 지판을 넘어 오른쪽으로, 손등뼈 줄은 넥 아래쪽으로
         neckp = on_strings(LEN * float(opt("--왼손자리", "0.80")))
         # 첼로 왼손 기본(웹: '손가락 둥글게, 손목 곧게, 팔꿈치 들고, 엄지는 넥 뒤 1·2번 손가락 사이' — iup.edu·celloprofessor.com, 사용자 2026-12-06 '왼손뒤틀림')
         #   팔꿈치 = 왼어깨에서 바깥(왼쪽)·앞·조금 아래로 들어 올린 자리, 손 방향 = 팔꿈치 → 넥 (손목이 꺾이지 않게 팔뚝과 한 줄), 손등뼈 줄 = 넥을 따라 아래(검지가 스크롤 쪽)
         grabL = neckp - n * float(opt("--넥깊이", "0.030"))
         elbL = shL + V((float(opt("--왼팔꿈치옆", "0.32")), -float(opt("--왼팔꿈치앞", "0.16")), -float(opt("--왼팔꿈치아래", "0.06"))))
-        hL = (n * float(opt("--왼손앞", "0.85")) + V((-float(opt("--왼손안", "0.40")), 0, 0))).normalized()   # 손가락 = 앞(지판 쪽)으로, 넥을 왼쪽에서 감쌈
+        hL = (n * float(opt("--왼손앞", "0.50")) + V((-float(opt("--왼손안", "0.80")), 0, 0))).normalized()   # 손가락 = 앞(지판 쪽)으로, 넥을 왼쪽에서 감쌈
         wL = hand_frame("L", hL, -float(opt("--왼손뒤집기", "1")) * d, grabL, near=0.03, depth=0.03)   # 손바닥이 넥을 감싸게 (사용자 2026-12-06 '왼손 뒤집어서 넥을 잡을것')
         wL = wL + hL * float(opt("--왼손당김", "0.09"))                         # 손목을 넥 쪽으로 — 굽힌 손가락 안에 넥이 들어오게(안 하면 주먹이 넥 뒤에 떠 있었음)
         ik("lowerarm02.L", 4, wL, elbL + V((0.25, 0.05, -0.05)))
         print("넥", tuple(round(v_,3) for v_ in neckp), "손목목표", tuple(round(v_,3) for v_ in wL), "팔꿈치", tuple(round(v_,3) for v_ in elbL), "어깨", tuple(round(v_,3) for v_ in shL))
         curl("L", 40); curl("R", 42)
-        for bn, yaw, tilt, nod in (("Neck", 8, 6, 6), ("Head", 8, 6, 6)):          # 고개: 왼쪽(넥 쪽)으로 살짝 돌리고 기울여 숙임
+        rot("Spine", (1, 0, 0), float(opt("--숙임", "9"))); rot("Chest", (1, 0, 0), float(opt("--가슴숙임", "4")))   # 상체를 첼로 쪽으로 살짝 숙임(참고 사진: 첼로 어깨가 가슴에 닿음)
+        for bn, yaw, tilt, nod in (("Neck", 9, 5, 8), ("Head", 9, 5, 10)):          # 고개: 왼쪽(넥 쪽)으로 살짝 돌리고 기울여 숙임
             rot(bn, (0, 1, 0), yaw); rot(bn, (0, 0, 1), -tilt); rot(bn, (1, 0, 0), nod)
     else:
         pi_ = obj["피아노"]
