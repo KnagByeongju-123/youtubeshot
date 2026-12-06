@@ -2387,16 +2387,33 @@ if VIDEO:                                                          # 장마다 �
             #   한 사람은 무대째(전체), 다른 사람은 --사람만(무대는 카메라에 안 보이고 빛·그림자만, 바닥은 그림자만 받음, 투명 PNG)으로 찍어 실사3D/무대컷_합치기.py 로 얹음
             if "_CUTS" not in globals(): globals()["_CUTS"] = _json.load(open(opt("--컷표", ""), encoding="utf-8"))["컷"]
             t_ = i / FPS; k_ = next((j_ for j_, x_ in enumerate(_CUTS) if t_ < x_["끝초"]), len(_CUTS) - 1); c_ = _CUTS[k_]; t0_ = _CUTS[k_ - 1]["끝초"] if k_ else 0.0
-            u_ = min(1.0, max(0.0, (t_ - t0_) / max(1e-6, c_["끝초"] - t0_))); e_ = u_ * u_ * (3 - 2 * u_) if c_.get("흐름", "부드럽게") == "부드럽게" else (u_ if c_.get("흐름") == "고르게" else u_ ** 6 / (u_ ** 6 + (1 - u_) ** 6))   # 휩 = 가운데서 휙
+            u_ = min(1.0, max(0.0, (t_ - t0_) / max(1e-6, c_["끝초"] - t0_))); fl_ = c_.get("흐름", "부드럽게")
+            e_ = {"부드럽게": u_ * u_ * (3 - 2 * u_), "고르게": u_, "가속": u_ ** 2.2, "감속": 1 - (1 - u_) ** 2.2}.get(fl_, u_ ** 6 / (u_ ** 6 + (1 - u_) ** 6))   # 가속 = 점점 빨라짐(급상승·돌진), 감속 = 빨리 와서 멈춤(호버로 이어짐)   # 휩 = 가운데서 휙
             if "--컷인물" in a and str(c_.get("인물", "")) != opt("--컷인물", ""): continue      # 따로 선 두 사람을 컷이 번갈아 보여 줌 (사용자 2026-12-05 '따로 배치'): 내 컷이 아닌 장은 건너뜀
-            sh_ = V((-float(opt("--인물옆", "0")), 0, 0)); l_ = V(c_["카메라"]).lerp(V(c_.get("카메라2", c_["카메라"])), e_); g_ = V(c_["보는곳"]).lerp(V(c_.get("보는곳2", c_["보는곳"])), e_)
+            sh_ = V((-float(opt("--인물옆", "0")), 0, 0)); c_.setdefault("카메라", c_["경로"][0] if "경로" in c_ else [0, -3, 1.3]); l_ = V(c_["카메라"]).lerp(V(c_.get("카메라2", c_["카메라"])), e_); g_ = V(c_["보는곳"]).lerp(V(c_.get("보는곳2", c_["보는곳"])), e_)
             if "오르빗" in c_:                                               # 보는 곳 둘레로 도는 각도(도): 시작 자리에서 e_ 만큼 돌아감
                 q_ = mathutils.Quaternion(V((0, 0, 1)), math.radians(c_["오르빗"]) * e_); l_ = g_ + q_ @ (V(c_["카메라"]) - V(c_["보는곳"]))
+            rl_ = 0.0
+            if "경로" in c_:                                                # FPV 드론 (사용자 2026-12-06 'fpv 드론샷 포함 다이나믹하게 저공 고공 순간이동 후 호버링'): 카메라가 여러 점을 곡선으로 이으며 날아감
+                P_ = [V(p_) for p_ in c_["경로"]]
+                def _cr(e):
+                    x_ = min(max(e, 0.0), 1.0) * (len(P_) - 1); k = min(int(x_), len(P_) - 2); f = x_ - k
+                    p0, p1, p2, p3 = P_[max(k - 1, 0)], P_[k], P_[k + 1], P_[min(k + 2, len(P_) - 1)]
+                    return 0.5 * ((2 * p1) + (-p0 + p2) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (-p0 + 3 * p1 - 3 * p2 + p3) * f ** 3)
+                l_ = _cr(e_)
+                if c_.get("뱅크"):                                            # 방향을 틀 때 드론처럼 기울어짐: 앞뒤 순간의 진행 방향(수평) 차이만큼
+                    d1_, d2_ = _cr(e_) - _cr(e_ - 0.04), _cr(e_ + 0.04) - _cr(e_)
+                    if d1_.xy.length > 1e-4 and d2_.xy.length > 1e-4:
+                        yw_ = math.atan2(d1_.x * d2_.y - d1_.y * d2_.x, d1_.x * d2_.x + d1_.y * d2_.y)
+                        rl_ = float(c_["뱅크"]) * max(-1.0, min(1.0, yw_ / 0.25))
             ln_ = c_["렌즈"] + (c_.get("렌즈2", c_["렌즈"]) - c_["렌즈"]) * e_
+            if c_.get("호버"):                                               # 호버링: 공중에 떠서 천천히 일렁임(위치·기울기)
+                hv_ = float(c_["호버"]); l_ = l_ + V((hv_ * math.sin(0.9 * t_ + 0.4), hv_ * 0.6 * math.sin(1.3 * t_ + 1.7), hv_ * 0.8 * math.sin(0.7 * t_ + 1.0)))
+                rl_ += hv_ * 25 * math.sin(0.8 * t_ + 0.3)
             if c_.get("스냅"): ln_ *= 1.0 + (float(c_["스냅"]) - 1.0) * max(0.0, 1 - (t_ - t0_) / 0.3) ** 2
             hh_ = float(c_.get("흔들", 0.3)) * (l_ - g_).length * 0.004        # 손으로 든 듯한 아주 작은 흔들림
             g_ = g_ + V((hh_ * (math.sin(t_ * 2.3) + 0.5 * math.sin(t_ * 5.1 + 1)), 0, hh_ * (math.sin(t_ * 1.9 + 2) + 0.5 * math.sin(t_ * 4.3))))
-            ROLL[0] = math.radians(c_.get("롤", 0.0)) * (1 - 2 * e_ if c_.get("롤흐름") else 1.0)
+            ROLL[0] = math.radians(c_.get("롤", 0.0)) * (1 - 2 * e_ if c_.get("롤흐름") else 1.0) + math.radians(rl_)
             apply_cam(l_ + sh_, g_ + sh_, ln_, c_.get("조리개", 4.0)); cam.data.dof.focus_distance = (g_ - l_).length
         if "--사람만" in a and "_SOLO" not in globals():
             globals()["_SOLO"] = 1; sc.render.film_transparent = True; sc.render.image_settings.color_mode = "RGBA"; r_ = bpy.data.objects.get("산미겔")
