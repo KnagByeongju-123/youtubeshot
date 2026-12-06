@@ -5,6 +5,8 @@
    모두 직접 만든 모양·재질(받은 자료 없음) → 출처 표시 없이 수익 영상에도 쓸 수 있음
    build(sc, opt) → 인물은 원점(단상 위, 높이 0)에 서서 -Y(카메라 쪽)를 봄. 안뜰 바닥은 -0.30m. 단위 m
    --시간 저녁(기본: 해가 지평선 바로 위, 푸른·주황 하늘, --해높이 4 --해방향 70 --하늘빛 0.35 --노을세기 2.5) | 밤(별·달빛, 더 어두움)
+   --식탁 0 이면 식탁·의자를 빼고 찍음 (기본은 양옆에 식탁 12개)
+   --천장 반구(기본: 검은 대형 반구 + 별, 그린 해·달·행성 5개·블랙홀 — --반구반지름 15 --해자리 58 --달자리 -52 --블랙홀자리 8(도) --블랙홀 0 --달빛 2200) | 아치(하늘 그린 원통 아치, --천장하늘 밤|저녁) | 0(진짜 하늘)
    기타샷: --무대 안뜰밤 --조명 없음 [--안개 0.012] [--무대빛 1.0] [--전구빛 1.0] [--깃발 1(색종이 깃발, 기본은 카페 전구)]
    샘플만: BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/안뜰밤무대.py -- <폴더> [--크기 960x540] [--샘플 96] [--샷 0,1,2]"""
 import bpy, bmesh, math, random, os, sys, mathutils
@@ -170,6 +172,222 @@ class Stage:
         if aim is not None: L.rotation_euler = (V(aim) - V(loc)).to_track_quat("-Z", "Y").to_euler()
         s.lights.append(L); return L
 
+    def table(s, name, at, chairs=3, rot=0.0, cloth=None):
+        """카페 식탁(사용자 2026-12-06 '식탁들도 주변에 배치'): 둥근 나무 상판 + 검은 쇠 다리 + 촛불 유리병(작은 빛) + 둘레 나무 의자. cloth = 식탁보 색"""
+        x, y = at; zf = FLOOR; mw = M.Translation((x, y, zf))
+        top = s.m_wood if cloth is None else (bpy.data.materials.get("안뜰_식탁보%d" % int(sum(cloth) * 100)) or _mat("안뜰_식탁보%d" % int(sum(cloth) * 100), cloth, 0.9, 0.15, 60.0, vary=0.15))
+        s.cyl(name + "_상판", 0.45, 0.72, 0.76, top, mw=mw, seg=28)
+        if cloth is not None: s.cyl(name + "_식탁보자락", 0.47, 0.52, 0.745, top, mw=mw, seg=28, r2=0.455)
+        s.cyl(name + "_다리", 0.035, 0.06, 0.72, s.m_iron, mw=mw, seg=10); s.cyl(name + "_받침", 0.26, 0.0, 0.06, s.m_iron, mw=mw, seg=20, r2=0.2)
+        s.cyl(name + "_촛불병", 0.04, 0.76, 0.86, s.m_cafe, mw=mw, seg=12)
+        s.light(name + "_촛불", "POINT", V((x, y, zf + 0.84)), 3.0, (1.0, 0.5, 0.15), soft=0.03)
+        for k in range(chairs):
+            a = rot + 2 * math.pi * k / chairs + s.rnd.uniform(-0.15, 0.15); d = 0.68 + s.rnd.uniform(-0.03, 0.05)
+            cm = M.Translation((x + math.cos(a) * d, y + math.sin(a) * d, zf)) @ M.Rotation(a - math.pi / 2 + s.rnd.uniform(-0.2, 0.2), 4, "Z")
+            s.chair(name + f"_의자{k}", cm)
+    def chair(s, name, mw):
+        """나무 의자: 앉는 판(높이 0.45) + 다리 4 + 등받이(뒤 = +y 쪽, 탁자 반대편)"""
+        s.box(name + "_판", (-0.21, -0.20, 0.42), (0.21, 0.20, 0.46), s.m_wood, mw)
+        for dx in (-0.18, 0.18):
+            for dy in (-0.17, 0.17): s.box(name + "_다리", (dx - 0.02, dy - 0.02, 0.0), (dx + 0.02, dy + 0.02, 0.42), s.m_wood, mw)
+            s.box(name + "_등기둥", (dx - 0.02, 0.15, 0.46), (dx + 0.02, 0.19, 0.95), s.m_wood, mw)
+        for z in (0.62, 0.78, 0.92): s.box(name + "_등살", (-0.18, 0.155, z - 0.03), (0.18, 0.185, z + 0.03), s.m_wood, mw)
+    def sky_vault(s, y0, y1, half, zs, rise, glow, night=True):
+        """하늘을 그린 둥근 아치 천장(사용자 2026-12-06 '천정은 하늘을 대신할 수 있게 둥근 아치로, 하늘을 묘사'):
+           안뜰과 회랑 지붕 전체를 덮는 원통형 둥근 천장(가로 ±half, 지붕 끝 zs 에서 rise 만큼 솟음, y0~y1) +
+           칸마다 돌 아치 갈빗대. 안쪽 면 = 저녁 하늘 그림(가장자리 살구·분홍빛 → 꼭대기 푸른빛, 길게 흐르는 구름) — 스스로 은은히 빛나 안뜰을 밝힘"""
+        R = (half * half + rise * rise) / (2 * rise); zc = zs + rise - R; amax = math.asin(half / R); nu = 64; nv = max(2, int((y1 - y0) / 0.5))
+        def P(t, y, off=0.0):
+            a = -amax + 2 * amax * t; return V((math.sin(a) * (R - off), y, zc + math.cos(a) * (R - off)))
+        bm = bmesh.new(); vs = [[bm.verts.new(P(i / nu, y0 + (y1 - y0) * j / nv)) for j in range(nv + 1)] for i in range(nu + 1)]
+        for i in range(nu):
+            for j in range(nv): bm.faces.new([vs[i][j], vs[i + 1][j], vs[i + 1][j + 1], vs[i][j + 1]])
+        m = bpy.data.materials.new("안뜰_하늘천장"); m.use_nodes = True; nt = m.node_tree; b = nt.nodes["Principled BSDF"]
+        tc = nt.nodes.new("ShaderNodeTexCoord"); sp = nt.nodes.new("ShaderNodeSeparateXYZ"); nt.links.new(tc.outputs["Object"], sp.inputs[0])
+        ab = nt.nodes.new("ShaderNodeMath"); ab.operation = "ABSOLUTE"; nt.links.new(sp.outputs["X"], ab.inputs[0])
+        mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs[1].default_value = half; mr.inputs[2].default_value = 0.0; nt.links.new(ab.outputs[0], mr.inputs[0])
+        sky = nt.nodes.new("ShaderNodeValToRGB"); el = sky.color_ramp.elements
+        el[0].position = 0.0; el[0].color = (1.0, 0.55, 0.32, 1); el[1].position = 1.0; el[1].color = (0.22, 0.42, 0.85, 1)
+        e = el.new(0.22); e.color = (0.95, 0.48, 0.55, 1); e = el.new(0.45); e.color = (0.62, 0.50, 0.80, 1); e = el.new(0.72); e.color = (0.36, 0.52, 0.90, 1)
+        nt.links.new(mr.outputs[0], sky.inputs[0])
+        mp = nt.nodes.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (0.16, 0.05, 0.16); nt.links.new(tc.outputs["Object"], mp.inputs[0])   # 구름: y 쪽으로 길게
+        n = nt.nodes.new("ShaderNodeTexNoise"); n.inputs["Detail"].default_value = 9; n.inputs["Roughness"].default_value = 0.62; nt.links.new(mp.outputs[0], n.inputs["Vector"])
+        cl = nt.nodes.new("ShaderNodeValToRGB"); cl.color_ramp.elements[0].position = 0.5; cl.color_ramp.elements[0].color = (0, 0, 0, 1); cl.color_ramp.elements[1].position = 0.72; cl.color_ramp.elements[1].color = (1, 1, 1, 1)
+        nt.links.new(n.outputs["Fac"], cl.inputs[0])
+        cc = nt.nodes.new("ShaderNodeValToRGB"); cc.color_ramp.elements[0].color = (1.0, 0.72, 0.62, 1); cc.color_ramp.elements[1].color = (1.0, 0.97, 0.95, 1); nt.links.new(mr.outputs[0], cc.inputs[0])   # 구름 색: 가장자리 노을빛 → 꼭대기 흰빛
+        mx = nt.nodes.new("ShaderNodeMix"); mx.data_type = "RGBA"; nt.links.new(cl.outputs[0], mx.inputs[0]); nt.links.new(sky.outputs[0], mx.inputs[6]); nt.links.new(cc.outputs[0], mx.inputs[7])
+        out = mx.outputs[2]
+        if night:     # 밤하늘 천장(사용자 2026-12-06 '하늘에는 달과 별이 있는 검은색으로'): 거의 검은 남색(가장자리만 아주 옅은 푸른빛) + 크고 작은 별
+            while len(el) > 2: el.remove(el[1])
+            el[0].color = (0.006, 0.008, 0.02, 1); el[1].color = (0.0005, 0.0006, 0.0012, 1)
+            stars = []
+            for sc_, sz, br in ((1.6, 0.05, 4.0), (4.5, 0.07, 1.6)):      # 별 두 겹: 드문 밝은 별 + 촘촘한 작은 별
+                vo = nt.nodes.new("ShaderNodeTexVoronoi"); vo.inputs["Scale"].default_value = sc_; nt.links.new(tc.outputs["Object"], vo.inputs["Vector"])
+                st = nt.nodes.new("ShaderNodeMapRange"); st.inputs[1].default_value = sz; st.inputs[2].default_value = 0.0; nt.links.new(vo.outputs["Distance"], st.inputs[0])
+                pw = nt.nodes.new("ShaderNodeMath"); pw.operation = "POWER"; pw.inputs[1].default_value = 3.0; nt.links.new(st.outputs[0], pw.inputs[0])
+                rb = nt.nodes.new("ShaderNodeSeparateColor"); nt.links.new(vo.outputs["Color"], rb.inputs[0])      # 별마다 밝기 다르게
+                ml = nt.nodes.new("ShaderNodeMath"); ml.operation = "MULTIPLY"; nt.links.new(pw.outputs[0], ml.inputs[0]); nt.links.new(rb.outputs[0], ml.inputs[1])
+                ml2 = nt.nodes.new("ShaderNodeMath"); ml2.operation = "MULTIPLY"; ml2.inputs[1].default_value = br; nt.links.new(ml.outputs[0], ml2.inputs[0]); stars.append(ml2.outputs[0])
+            sm = nt.nodes.new("ShaderNodeMath"); sm.operation = "ADD"; sm.use_clamp = True; nt.links.new(stars[0], sm.inputs[0]); nt.links.new(stars[1], sm.inputs[1])
+            col = nt.nodes.new("ShaderNodeMix"); col.data_type = "RGBA"; nt.links.new(sm.outputs[0], col.inputs[0]); nt.links.new(sky.outputs[0], col.inputs[6]); col.inputs[7].default_value = (0.95, 0.95, 1.0, 1)
+            ec = nt.nodes.new("ShaderNodeMix"); ec.data_type = "RGBA"; nt.links.new(sm.outputs[0], ec.inputs[0]); nt.links.new(sky.outputs[0], ec.inputs[6]); ec.inputs[7].default_value = (6.0, 6.2, 7.0, 1)
+            nt.links.new(col.outputs[2], b.inputs["Base Color"]); nt.links.new(ec.outputs[2], b.inputs["Emission Color"]); b.inputs["Emission Strength"].default_value = glow; b.inputs["Roughness"].default_value = 0.95
+        else:
+            nt.links.new(out, b.inputs["Base Color"]); nt.links.new(out, b.inputs["Emission Color"]); b.inputs["Emission Strength"].default_value = glow; b.inputs["Roughness"].default_value = 0.9
+        s.obj("하늘천장", bm, m, smooth=True)
+        if night:
+            t_, ym = float(s._opt("--달자리", "0.30")), y0 + (y1 - y0) * 0.55; c = P(t_, ym, 0.08); nrm = (V((0, ym, zc)) - P(t_, ym)).normalized()   # 천장 면에서 안쪽(아래)으로 향함
+            q = nrm.to_track_quat("Z", "Y"); mw = M.Translation(c) @ q.to_matrix().to_4x4()
+            mm = bpy.data.materials.new("안뜰_달"); mm.use_nodes = True; nt2 = mm.node_tree; b2 = nt2.nodes["Principled BSDF"]
+            tc2 = nt2.nodes.new("ShaderNodeTexCoord"); n2 = nt2.nodes.new("ShaderNodeTexNoise"); n2.inputs["Scale"].default_value = 2.2; n2.inputs["Detail"].default_value = 6; nt2.links.new(tc2.outputs["Object"], n2.inputs["Vector"])
+            r2 = nt2.nodes.new("ShaderNodeValToRGB"); r2.color_ramp.elements[0].position = 0.4; r2.color_ramp.elements[0].color = (0.62, 0.62, 0.58, 1); r2.color_ramp.elements[1].position = 0.65; r2.color_ramp.elements[1].color = (1.0, 0.97, 0.86, 1)
+            nt2.links.new(n2.outputs["Fac"], r2.inputs[0]); nt2.links.new(r2.outputs[0], b2.inputs["Base Color"]); nt2.links.new(r2.outputs[0], b2.inputs["Emission Color"]); b2.inputs["Emission Strength"].default_value = 6.0
+            bm = bmesh.new(); bmesh.ops.create_circle(bm, cap_ends=True, segments=48, radius=0.95); s.obj("달", bm, mm, mw)
+            hm = bpy.data.materials.new("안뜰_달무리"); hm.use_nodes = True; nt3 = hm.node_tree; b3 = nt3.nodes["Principled BSDF"]; 
+            tc3 = nt3.nodes.new("ShaderNodeTexCoord"); gr = nt3.nodes.new("ShaderNodeTexGradient"); gr.gradient_type = "SPHERICAL"; nt3.links.new(tc3.outputs["Object"], gr.inputs[0])
+            mp3 = nt3.nodes.new("ShaderNodeMapping"); mp3.inputs["Scale"].default_value = (1 / 2.6, 1 / 2.6, 1); nt3.links.new(tc3.outputs["Object"], mp3.inputs[0]); nt3.links.new(mp3.outputs[0], gr.inputs[0])
+            pw3 = nt3.nodes.new("ShaderNodeMath"); pw3.operation = "POWER"; pw3.inputs[1].default_value = 3.0; nt3.links.new(gr.outputs["Fac"], pw3.inputs[0])
+            tr = nt3.nodes.new("ShaderNodeBsdfTransparent"); ems = nt3.nodes.new("ShaderNodeEmission"); ems.inputs[0].default_value = (0.75, 0.82, 1.0, 1); ems.inputs[1].default_value = 1.2
+            mxs = nt3.nodes.new("ShaderNodeMixShader"); nt3.links.new(pw3.outputs[0], mxs.inputs[0]); nt3.links.new(tr.outputs[0], mxs.inputs[1]); nt3.links.new(ems.outputs[0], mxs.inputs[2])
+            nt3.links.new(mxs.outputs[0], nt3.nodes["Material Output"].inputs["Surface"])
+            bm = bmesh.new(); bmesh.ops.create_circle(bm, cap_ends=True, segments=48, radius=2.6); s.obj("달무리", bm, hm, mw @ M.Translation((0, 0, -0.02)))
+        if night and s._opt("--우주", "1") != "0":   # 행성·블랙홀 (천장 면보다 조금 아래에 떠 있음)
+            def at(t, fy, off): pt = P(t, y0 + (y1 - y0) * fy, off); n_ = (V((0, pt.y, zc)) - pt).normalized(); return pt, n_
+            c, n_ = at(0.78, 0.45, 1.6); s.planet("행성_고리", c, 1.1, s._emat("안뜰_행성_고리", [(0.0, (0.55, 0.38, 0.20)), (0.35, (0.85, 0.70, 0.45)), (0.6, (0.62, 0.45, 0.28)), (1.0, (0.92, 0.82, 0.62))], 0.35, wave=True, scale=2.5, dist=3.0, tilt=0.4),
+                                                    ring=((0.95, 0.80, 0.55), (0.55, 0.40, 0.25), 1.2), ring_tilt=(math.radians(68), math.radians(18)))
+            c, n_ = at(0.16, 0.80, 1.6); s.planet("행성_붉은", c, 0.85, s._emat("안뜰_행성_붉은", [(0.0, (0.35, 0.08, 0.03)), (0.5, (0.75, 0.28, 0.10)), (1.0, (0.95, 0.55, 0.30))], 0.4, scale=3.5))
+            c, n_ = at(0.44, 0.12, 1.8); s.planet("행성_푸른", c, 1.0, s._emat("안뜰_행성_푸른", [(0.0, (0.04, 0.18, 0.45)), (0.45, (0.15, 0.45, 0.80)), (0.7, (0.75, 0.88, 1.0)), (1.0, (0.30, 0.60, 0.90))], 0.45, wave=True, scale=1.6, dist=8.0))
+            c, n_ = at(0.70, 0.88, 1.2); s.planet("행성_작은", c, 0.45, s._emat("안뜰_행성_작은", [(0.0, (0.35, 0.33, 0.30)), (1.0, (0.80, 0.78, 0.72))], 0.7, scale=6.0))
+            c, n_ = at(0.60, 0.62, 2.4); s.black_hole(c, 1.0, n_)
+        # 돌 아치 갈빗대(지지대)는 없음(사용자 2026-12-06 '지지대는 삭제')
+        for sx in (-1, 1): s.box("천장받침띠", (min(sx * half, sx * (half - 0.4)), y0, zs - 0.35), (max(sx * half, sx * (half - 0.4)), y1, zs + 0.05), s.m_white)
+        # 뒤쪽 끝막이(반달 벽)도 하늘 그림으로
+        bm = bmesh.new(); bm.faces.new([bm.verts.new(P(i / nu, y1)) for i in range(nu + 1)])   # 둥근 테두리 + 아래 곧은 선으로 닫힌 반달
+        s.obj("하늘천장_뒤막이", bm, m)
+    def _emat(s, name, ramp, emit, wave=None, scale=3.0, dist=4.0, tilt=0.0):
+        """행성 겉면: 줄무늬(wave=띠) 또는 얼룩(noise) 색 + 스스로 은은히 빛남(검은 하늘에서 보이게)"""
+        m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; b = nt.nodes["Principled BSDF"]
+        tc = nt.nodes.new("ShaderNodeTexCoord"); mp = nt.nodes.new("ShaderNodeMapping"); mp.inputs["Rotation"].default_value = (tilt, 0, 0); nt.links.new(tc.outputs["Object"], mp.inputs[0])
+        if wave:
+            t = nt.nodes.new("ShaderNodeTexWave"); t.bands_direction = "Z"; t.inputs["Scale"].default_value = scale; t.inputs["Distortion"].default_value = dist; t.inputs["Detail"].default_value = 6
+        else:
+            t = nt.nodes.new("ShaderNodeTexNoise"); t.inputs["Scale"].default_value = scale; t.inputs["Detail"].default_value = 10
+        nt.links.new(mp.outputs[0], t.inputs["Vector"]); cr = nt.nodes.new("ShaderNodeValToRGB"); el = cr.color_ramp.elements
+        el[0].position, el[0].color = ramp[0][0], (*ramp[0][1], 1); el[1].position, el[1].color = ramp[-1][0], (*ramp[-1][1], 1)
+        for pos, c in ramp[1:-1]: e = el.new(pos); e.color = (*c, 1)
+        nt.links.new(t.outputs["Fac" if not wave else "Color"] if wave is None else t.outputs["Fac"], cr.inputs[0])
+        nt.links.new(cr.outputs[0], b.inputs["Base Color"]); nt.links.new(cr.outputs[0], b.inputs["Emission Color"]); b.inputs["Emission Strength"].default_value = emit; b.inputs["Roughness"].default_value = 0.8
+        return m
+    def _glow_ring(s, name, mw, r0, r1, inner, outer, power, streak=0.0, swirl=0.0):
+        """빛나는 고리(납작한 원판 띠): 안쪽 색 → 바깥 색, 바깥으로 갈수록 투명. streak = 소용돌이 줄무늬 세기"""
+        m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; nt.nodes.remove(nt.nodes["Principled BSDF"])
+        tc = nt.nodes.new("ShaderNodeTexCoord"); sp = nt.nodes.new("ShaderNodeSeparateXYZ"); nt.links.new(tc.outputs["Object"], sp.inputs[0])
+        ln = nt.nodes.new("ShaderNodeVectorMath"); ln.operation = "LENGTH"; nt.links.new(tc.outputs["Object"], ln.inputs[0])
+        mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs[1].default_value = r0; mr.inputs[2].default_value = r1; nt.links.new(ln.outputs["Value"], mr.inputs[0])
+        cr = nt.nodes.new("ShaderNodeValToRGB"); el = cr.color_ramp.elements; el[0].color = (*inner, 1); el[1].color = (*outer, 1); nt.links.new(mr.outputs[0], cr.inputs[0])
+        fade = nt.nodes.new("ShaderNodeMath"); fade.operation = "SUBTRACT"; fade.inputs[0].default_value = 1.0; nt.links.new(mr.outputs[0], fade.inputs[1])
+        pw = nt.nodes.new("ShaderNodeMath"); pw.operation = "POWER"; pw.inputs[1].default_value = 1.6; nt.links.new(fade.outputs[0], pw.inputs[0])
+        strength = pw.outputs[0]
+        if streak:      # 소용돌이: 각도 + 반지름으로 비튼 줄무늬
+            at = nt.nodes.new("ShaderNodeMath"); at.operation = "ARCTAN2"; nt.links.new(sp.outputs["Y"], at.inputs[0]); nt.links.new(sp.outputs["X"], at.inputs[1])
+            tw = nt.nodes.new("ShaderNodeMath"); tw.operation = "MULTIPLY_ADD"; nt.links.new(ln.outputs["Value"], tw.inputs[0]); tw.inputs[1].default_value = swirl; nt.links.new(at.outputs[0], tw.inputs[2])
+            cb = nt.nodes.new("ShaderNodeCombineXYZ"); nt.links.new(tw.outputs[0], cb.inputs[0]); nt.links.new(ln.outputs["Value"], cb.inputs[1])
+            nz = nt.nodes.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 2.5; nz.inputs["Detail"].default_value = 8; nt.links.new(cb.outputs[0], nz.inputs["Vector"])
+            mx = nt.nodes.new("ShaderNodeMapRange"); mx.inputs[1].default_value = 0.3; mx.inputs[2].default_value = 0.7; mx.inputs[3].default_value = 1 - streak; mx.inputs[4].default_value = 1.0; nt.links.new(nz.outputs["Fac"], mx.inputs[0])
+            ml = nt.nodes.new("ShaderNodeMath"); ml.operation = "MULTIPLY"; nt.links.new(pw.outputs[0], ml.inputs[0]); nt.links.new(mx.outputs[0], ml.inputs[1]); strength = ml.outputs[0]
+        em = nt.nodes.new("ShaderNodeEmission"); nt.links.new(cr.outputs[0], em.inputs[0]); sm = nt.nodes.new("ShaderNodeMath"); sm.operation = "MULTIPLY"; sm.inputs[1].default_value = power
+        nt.links.new(strength, sm.inputs[0]); nt.links.new(sm.outputs[0], em.inputs[1])
+        tr = nt.nodes.new("ShaderNodeBsdfTransparent"); ms = nt.nodes.new("ShaderNodeMixShader"); cl = nt.nodes.new("ShaderNodeMath"); cl.operation = "MINIMUM"; cl.inputs[1].default_value = 1.0
+        nt.links.new(strength, cl.inputs[0]); nt.links.new(cl.outputs[0], ms.inputs[0]); nt.links.new(tr.outputs[0], ms.inputs[1]); nt.links.new(em.outputs[0], ms.inputs[2])
+        nt.links.new(ms.outputs[0], nt.nodes["Material Output"].inputs["Surface"])
+        bm = bmesh.new(); vs_o = []; vs_i = []
+        for k in range(96):
+            a = 2 * math.pi * k / 96; vs_o.append(bm.verts.new((math.cos(a) * r1, math.sin(a) * r1, 0))); vs_i.append(bm.verts.new((math.cos(a) * r0, math.sin(a) * r0, 0)))
+        for k in range(96): bm.faces.new([vs_i[k], vs_o[k], vs_o[(k + 1) % 96], vs_i[(k + 1) % 96]])
+        return s.obj(name, bm, m, mw)
+    def planet(s, name, c, r, mat, ring=None, ring_tilt=(0.0, 0.0)):
+        bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=48, v_segments=32, radius=r); o = s.obj(name, bm, mat, M.Translation(c), smooth=True)
+        if ring:
+            mw = M.Translation(c) @ M.Rotation(ring_tilt[0], 4, "X") @ M.Rotation(ring_tilt[1], 4, "Y"); s._glow_ring(name + "_고리", mw, r * 1.35, r * 2.3, ring[0], ring[1], ring[2], streak=0.6, swirl=0.0)
+        return o
+    def black_hole(s, c, r, face):
+        """블랙홀(사용자 2026-12-06 '블랙홀도 보이게'): 검은 구 + 비스듬히 누운 강착 원반(안쪽 흰빛 → 바깥 주황, 소용돌이) + 구를 감싼 빛 고리(뒤쪽 원반이 휘어 보이는 모습)"""
+        bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=48, v_segments=32, radius=r)
+        blk = bpy.data.materials.new("안뜰_블랙홀"); blk.use_nodes = True; bb = blk.node_tree.nodes["Principled BSDF"]; bb.inputs["Base Color"].default_value = (0, 0, 0, 1); bb.inputs["Roughness"].default_value = 1.0; bb.inputs["Specular IOR Level"].default_value = 0.0
+        s.obj("블랙홀", bm, blk, M.Translation(c), smooth=True)
+        q = face.to_track_quat("Z", "Y"); base = M.Translation(c) @ q.to_matrix().to_4x4()
+        s._glow_ring("블랙홀_원반", base @ M.Rotation(math.radians(76), 4, "X") @ M.Rotation(math.radians(8), 4, "Y"), r * 1.25, r * 3.4, (1.0, 0.85, 0.6), (1.0, 0.30, 0.03), 5.0, streak=0.7, swirl=1.8)
+        s._glow_ring("블랙홀_빛고리", base @ M.Translation((0, 0, -r * 0.05)), r * 1.02, r * 1.55, (1.0, 0.70, 0.35), (0.9, 0.25, 0.03), 3.5, streak=0.4, swirl=0.6)
+    def _painted(s, name, ramp, emit, wave=False, scale=3.0, dist=4.0, lit=(-0.45, 0.45), r=1.0):
+        """반구에 그린 행성(납작한 원판): 띠·얼룩 무늬 + 한쪽이 밝고 반대쪽이 어두운 그림자(그림처럼 둥글게 보임)"""
+        m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; b = nt.nodes["Principled BSDF"]
+        tc = nt.nodes.new("ShaderNodeTexCoord")
+        if wave:
+            t = nt.nodes.new("ShaderNodeTexWave"); t.bands_direction = "Y"; t.inputs["Scale"].default_value = scale / r; t.inputs["Distortion"].default_value = dist; t.inputs["Detail"].default_value = 6
+        else:
+            t = nt.nodes.new("ShaderNodeTexNoise"); t.inputs["Scale"].default_value = scale / r; t.inputs["Detail"].default_value = 10
+        nt.links.new(tc.outputs["Object"], t.inputs["Vector"]); cr = nt.nodes.new("ShaderNodeValToRGB"); el = cr.color_ramp.elements
+        el[0].position, el[0].color = ramp[0][0], (*ramp[0][1], 1); el[1].position, el[1].color = ramp[-1][0], (*ramp[-1][1], 1)
+        for pos, c in ramp[1:-1]: e = el.new(pos); e.color = (*c, 1)
+        nt.links.new(t.outputs["Fac"], cr.inputs[0])
+        vm = nt.nodes.new("ShaderNodeVectorMath"); vm.operation = "SUBTRACT"; vm.inputs[1].default_value = (lit[0] * r, lit[1] * r, 0); nt.links.new(tc.outputs["Object"], vm.inputs[0])
+        ln = nt.nodes.new("ShaderNodeVectorMath"); ln.operation = "LENGTH"; nt.links.new(vm.outputs[0], ln.inputs[0])
+        sh = nt.nodes.new("ShaderNodeMapRange"); sh.inputs[1].default_value = 0.0; sh.inputs[2].default_value = 1.75 * r; sh.inputs[3].default_value = 1.0; sh.inputs[4].default_value = 0.08; nt.links.new(ln.outputs["Value"], sh.inputs[0])
+        mx = nt.nodes.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.blend_type = "MULTIPLY"; mx.inputs[0].default_value = 1.0; nt.links.new(cr.outputs[0], mx.inputs[6])
+        gc = nt.nodes.new("ShaderNodeCombineColor"); nt.links.new(sh.outputs[0], gc.inputs[0]); nt.links.new(sh.outputs[0], gc.inputs[1]); nt.links.new(sh.outputs[0], gc.inputs[2]); nt.links.new(gc.outputs[0], mx.inputs[7])
+        nt.links.new(mx.outputs[2], b.inputs["Base Color"]); nt.links.new(mx.outputs[2], b.inputs["Emission Color"]); b.inputs["Emission Strength"].default_value = emit; b.inputs["Roughness"].default_value = 0.9
+        return m
+    def sky_dome(s, cx, cy, zs, R):
+        """검은 대형 반구 천장(사용자 2026-12-06 '천정은 검은색 대형 반구가 덮고 있는 형상으로, 반구에 달과 해, 행성들이 그려져 있게'):
+           안뜰과 회랑 지붕 전체를 덮는 반구(지붕 끝 zs 에서 반지름 R) 안쪽 = 검은 하늘 + 별, 그 위에 해·달·행성·블랙홀을 납작한 그림(원판)으로 붙임"""
+        bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=96, v_segments=48, radius=R)
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < -0.01], context="VERTS")
+        m = bpy.data.materials.new("안뜰_검은반구"); m.use_nodes = True; nt = m.node_tree; b = nt.nodes["Principled BSDF"]
+        b.inputs["Base Color"].default_value = (0.0006, 0.0007, 0.0014, 1); b.inputs["Roughness"].default_value = 1.0; b.inputs["Specular IOR Level"].default_value = 0.0
+        tc = nt.nodes.new("ShaderNodeTexCoord"); stars = []
+        for sc_, sz, br in ((0.9, 0.05, 5.0), (2.6, 0.07, 2.0)):      # 별 두 겹: 드문 밝은 별 + 촘촘한 작은 별 (밝기 제각각)
+            vo = nt.nodes.new("ShaderNodeTexVoronoi"); vo.inputs["Scale"].default_value = sc_; nt.links.new(tc.outputs["Object"], vo.inputs["Vector"])
+            st = nt.nodes.new("ShaderNodeMapRange"); st.inputs[1].default_value = sz; st.inputs[2].default_value = 0.0; nt.links.new(vo.outputs["Distance"], st.inputs[0])
+            pw = nt.nodes.new("ShaderNodeMath"); pw.operation = "POWER"; pw.inputs[1].default_value = 3.0; nt.links.new(st.outputs[0], pw.inputs[0])
+            rb = nt.nodes.new("ShaderNodeSeparateColor"); nt.links.new(vo.outputs["Color"], rb.inputs[0])
+            ml = nt.nodes.new("ShaderNodeMath"); ml.operation = "MULTIPLY"; nt.links.new(pw.outputs[0], ml.inputs[0]); nt.links.new(rb.outputs[0], ml.inputs[1])
+            ml2 = nt.nodes.new("ShaderNodeMath"); ml2.operation = "MULTIPLY"; ml2.inputs[1].default_value = br; nt.links.new(ml.outputs[0], ml2.inputs[0]); stars.append(ml2.outputs[0])
+        sm = nt.nodes.new("ShaderNodeMath"); sm.operation = "ADD"; nt.links.new(stars[0], sm.inputs[0]); nt.links.new(stars[1], sm.inputs[1])
+        b.inputs["Emission Color"].default_value = (0.92, 0.94, 1.0, 1); nt.links.new(sm.outputs[0], b.inputs["Emission Strength"])
+        dome = s.obj("검은반구", bm, m, M.Translation((cx, cy, zs)), smooth=True)
+        def place(az, el, rmax=1.0):
+            off = rmax * rmax / (2 * R) + 0.12      # az: 뒤(+y)에서 오른쪽(+x)으로 도, el: 위로 도 → 반구 안쪽 면 위 자리와 안쪽을 보는 방향
+            a, e = math.radians(az), math.radians(el); d = V((math.sin(a) * math.cos(e), math.cos(a) * math.cos(e), math.sin(e)))
+            p = V((cx, cy, zs)) + d * (R - off); q = (-d).to_track_quat("Z", "Y"); return M.Translation(p) @ q.to_matrix().to_4x4()
+        def disc(name, mw, r, mat):
+            bm = bmesh.new(); bmesh.ops.create_circle(bm, cap_ends=True, segments=64, radius=r); return s.obj(name, bm, mat, mw)
+        O = s._opt
+        # 해: 금빛 원판 + 둘레 빛무리
+        mw = place(float(O("--해자리", "58")), 20, 4.6); sun = bpy.data.materials.new("안뜰_그린해"); sun.use_nodes = True; sb = sun.node_tree.nodes["Principled BSDF"]
+        sb.inputs["Base Color"].default_value = (1.0, 0.65, 0.2, 1); sb.inputs["Emission Color"].default_value = (1.0, 0.62, 0.18, 1); sb.inputs["Emission Strength"].default_value = 3.0
+        disc("그린해", mw, 2.0, sun); s._glow_ring("그린해_빛무리", mw @ M.Translation((0, 0, -0.02)), 2.0, 4.6, (1.0, 0.55, 0.12), (0.8, 0.2, 0.02), 2.5, streak=0.5, swirl=0.0)
+        # 달: 얼룩진 은빛 원판 + 옅은 달무리
+        mw = place(float(O("--달자리", "-52")), 42, 3.8); mm = s._painted("안뜰_그린달", [(0.35, (0.55, 0.55, 0.52)), (0.65, (0.98, 0.96, 0.88))], 3.0, scale=2.4, lit=(0.3, 0.2), r=1.7)
+        disc("그린달", mw, 1.7, mm); s._glow_ring("그린달_달무리", mw @ M.Translation((0, 0, -0.02)), 1.7, 3.8, (0.7, 0.78, 1.0), (0.3, 0.4, 0.7), 0.8)
+        # 행성들 (그림 원판)
+        P_ = [("고리행성", -24, 17, 1.7, [(0.0, (0.55, 0.38, 0.20)), (0.35, (0.85, 0.70, 0.45)), (0.6, (0.62, 0.45, 0.28)), (1.0, (0.92, 0.82, 0.62))], True, 2.5, 3.0),
+              ("붉은행성", 80, 44, 1.1, [(0.0, (0.35, 0.08, 0.03)), (0.5, (0.75, 0.28, 0.10)), (1.0, (0.95, 0.55, 0.30))], False, 3.5, 0),
+              ("푸른행성", -80, 24, 1.4, [(0.0, (0.04, 0.18, 0.45)), (0.45, (0.15, 0.45, 0.80)), (0.7, (0.75, 0.88, 1.0)), (1.0, (0.30, 0.60, 0.90))], True, 1.6, 8.0),
+              ("작은행성", 32, 72, 0.7, [(0.0, (0.35, 0.33, 0.30)), (1.0, (0.80, 0.78, 0.72))], False, 6.0, 0),
+              ("초록행성", 150, 30, 0.9, [(0.0, (0.05, 0.25, 0.12)), (1.0, (0.45, 0.75, 0.45))], True, 2.0, 5.0)]
+        for nm, az, el, r, ramp, wave, sc_, dist in P_:
+            mw = place(az, el, r * (2.3 if nm == "고리행성" else 1.0)); disc(nm, mw, r, s._painted("안뜰_" + nm, ramp, 0.6, wave=wave, scale=sc_, dist=dist, r=r))
+            if nm == "고리행성":   # 비스듬한 고리(납작한 타원 띠): 앞쪽 반만 행성 앞, 뒤쪽은 행성 뒤
+                ring = mw @ M.Rotation(math.radians(-14), 4, "Z") @ M.Scale(0.32, 4, (0, 1, 0))
+                s._glow_ring("고리행성_고리", ring @ M.Translation((0, 0, -0.01)), r * 1.35, r * 2.3, (0.95, 0.80, 0.55), (0.55, 0.40, 0.25), 1.0, streak=0.6)
+        # 블랙홀: 검은 원 + 누운 강착 원반(타원) + 감싼 빛 고리
+        if O("--블랙홀", "1") != "0":
+            mw = place(float(O("--블랙홀자리", "8")), 48, 5.1); r = 1.5; blk = bpy.data.materials.new("안뜰_그린블랙홀"); blk.use_nodes = True; bb = blk.node_tree.nodes["Principled BSDF"]
+            bb.inputs["Base Color"].default_value = (0, 0, 0, 1); bb.inputs["Roughness"].default_value = 1.0; bb.inputs["Specular IOR Level"].default_value = 0.0
+            s._glow_ring("그린블랙홀_원반", mw @ M.Translation((0, 0, -0.03)) @ M.Rotation(math.radians(8), 4, "Z") @ M.Scale(0.28, 4, (0, 1, 0)), r * 1.25, r * 3.4, (1.0, 0.85, 0.6), (1.0, 0.30, 0.03), 5.0, streak=0.7, swirl=1.8)
+            disc("그린블랙홀", mw @ M.Translation((0, 0, -0.01)), r, blk)
+            s._glow_ring("그린블랙홀_빛고리", mw @ M.Translation((0, 0, -0.005)), r * 1.0, r * 1.5, (1.0, 0.70, 0.35), (0.9, 0.25, 0.03), 3.5, streak=0.4, swirl=0.6)
+        return dome
     def fountain(s, at):
         mw = M.Translation((at[0], at[1], FLOOR))
         s.cyl("분수_바깥", 1.55, 0.0, 0.55, s.m_stone, mw=mw, seg=8, r2=1.45); s.cyl("분수_물", 1.28, 0.50, 0.57, s.m_water, mw=mw, seg=32)
@@ -261,7 +479,7 @@ class Stage:
 def build(sc, opt=None):
     opt = opt or (lambda k, d=None: d)
     haze = float(opt("--안개", "0.006" if opt("--시간", "저녁") != "밤" else "0.012")); kS = float(opt("--무대빛", "0.6" if opt("--시간", "저녁") != "밤" else "1.0")); kB = float(opt("--전구빛", "1.0")); flags = opt("--깃발", "0") != "0"
-    s = Stage(sc); zf = FLOOR
+    s = Stage(sc); s._opt = opt; zf = FLOOR
     nb = int(round(2 * HX / BAY)); Lb = nb * BAY; ns = int(round((Y1 - Y0) / BAY)); Ls = ns * BAY
     s.box("안뜰_바닥", (-HX - 6, Y0 - 14, zf - 0.2), (HX + 6, Y1 + 6, zf), s.m_floor)
     s.wing("뒤", nb, M.Translation((-Lb / 2, Y1, 0)))                                                     # 뒤 회랑 (인물 뒤)
@@ -273,6 +491,11 @@ def build(sc, opt=None):
     # 돌 단상(공연 자리): 위 = 높이 0, 앞·옆 계단 한 단
     s.box("단상", (-2.6, -1.5, zf), (2.6, 1.7, -0.002), s.m_dais); s.box("단상_테", (-2.68, -1.58, -0.07), (2.68, 1.78, -0.004), s.m_stone); s.box("단상_계단", (-3.0, -1.9, zf), (3.0, 2.0, zf + 0.15), s.m_stone)
     s.fountain((0.0, 3.6))
+    if opt("--식탁", "1") != "0":   # 식탁 배치 — 카메라 길(단상 앞 |x| < 2.8)은 비움
+        CL = [None, (0.55, 0.12, 0.10), (0.85, 0.78, 0.62), (0.15, 0.30, 0.38)]
+        for i, (x, y, n_) in enumerate([(-5.4, -5.6, 3), (-4.2, -3.0, 2), (-5.4, -0.4, 3), (-5.8, 2.0, 2), (5.4, -5.2, 3), (4.3, -2.6, 2), (5.4, -0.1, 3), (5.8, 2.1, 2),
+                                         (-3.6, -6.4, 2), (3.7, -6.5, 2), (-4.0, 4.3, 2), (4.0, 4.3, 2)]):
+            s.table(f"식탁{i}", (x, y), n_, rot=s.rnd.uniform(0, 6.28), cloth=CL[i % 4])
     # 화분·덩굴
     for i, (x, y, h, r, fl) in enumerate([(-3.4, 1.9, 1.5, 0.55, False), (3.4, 1.9, 1.5, 0.55, False), (-HX + 0.9, -1.0, 1.1, 0.42, True), (HX - 0.9, -1.0, 1.1, 0.42, True),
                                           (-HX + 0.9, -4.2, 1.3, 0.5, False), (HX - 0.9, -4.2, 1.3, 0.5, False), (-2.2, Y1 - 0.5, 0.9, 0.4, True), (2.2, Y1 - 0.5, 0.9, 0.4, True),
@@ -300,6 +523,15 @@ def build(sc, opt=None):
     s.light("주광_오른", "SPOT", V((4.6, -5.2, F2 + 1.3)), 900 * kS, WW, aim=(0.0, 0.0, 1.1), deg=20, soft=0.12, blend=0.4)
     for sx, col in ((-1, TL), (1, MG)):                                                                    # 뒤 회랑 아치를 물들이는 바닥 조명
         s.light(f"아치빛{sx}", "SPOT", V((sx * 5.0, Y1 - 1.6, zf + 0.15)), 500 * kS, col, aim=(sx * 5.0, Y1 + 1.0, 3.2), deg=95, soft=0.2, blend=0.6)
+    ceil = opt("--천장", "반구")
+    if ceil == "반구":   # 검은 대형 반구(기본): 안뜰 한가운데 위, 지붕 끝 높이에서 반지름 15m — 건물 네 귀퉁이까지 덮음
+        s.sky_dome(0.0, (Y0 - 3.0 + Y1 + DEPTH + 0.5) / 2, TOP + 0.5, float(opt("--반구반지름", "15")))
+    elif ceil == "아치":   # 예전: 하늘 그린 원통 아치 천장(--천장하늘 밤|저녁)
+        night_ceil = opt("--천장하늘", "밤") == "밤"
+        s.sky_vault(Y0 - 3.0, Y1 + DEPTH + 0.5, HX + DEPTH + 0.5, TOP + 0.8, float(opt("--천장높이", "4.0")), float(opt("--천장빛", "1.0" if night_ceil else "1.2")), night_ceil)
+    if ceil in ("반구", "아치") and opt("--천장하늘", "밤") == "밤":   # 검은 천장은 안뜰을 비추지 못함 → 천장 아래 숨은 넓은 달빛(카메라엔 안 보임)
+        L = s.light("달빛채움", "AREA", V((-1.5, -0.5, TOP + 0.6)), float(opt("--달빛", "2200")), (0.70, 0.78, 1.0), aim=(0.5, 0.5, 0.0)); L.data.shape = "RECTANGLE"; L.data.size = 2 * HX; L.data.size_y = Y1 - Y0
+        L.visible_camera = False; L.visible_glossy = False
     if opt("--시간", "저녁") == "밤":     # 밤하늘: 짙은 남색 + 별, 푸른 달빛
         w = bpy.data.worlds.new("안뜰밤하늘"); w.use_nodes = True; sc.world = w; nt = w.node_tree; bg = nt.nodes["Background"]
         tc = nt.nodes.new("ShaderNodeTexCoord"); n = nt.nodes.new("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = 900.0; n.inputs["Detail"].default_value = 0
@@ -320,7 +552,7 @@ def build(sc, opt=None):
         fill = s.light("하늘채움", "SUN", V((0, 0, 20)), 0.25, (0.55, 0.65, 1.0)); fill.rotation_euler = (math.radians(30), 0, math.radians(200)); fill.data.angle = math.radians(40)
     if haze > 0:                                                                                          # 옅은 안개(빛줄기가 보이게)
         bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.0)
-        for v in bm.verts: v.co = V((v.co.x * (2 * HX + 0.2), v.co.y * (Y1 - Y0 + 8), v.co.z * (TOP + 1.5))) + V((0, (Y0 - 8 + Y1) / 2, zf + (TOP + 1.5) / 2))
+        for v in bm.verts: v.co = V((v.co.x * (2 * HX + 0.2), v.co.y * (Y1 - Y0 + 8), v.co.z * (F2 + 1.2))) + V((0, (Y0 - 8 + Y1) / 2, zf + (F2 + 1.2) / 2))
         m = bpy.data.materials.new("안뜰_안개"); m.use_nodes = True; nt = m.node_tree; nt.nodes.remove(nt.nodes["Principled BSDF"])
         pv = nt.nodes.new("ShaderNodeVolumePrincipled"); pv.inputs["Density"].default_value = haze; pv.inputs["Anisotropy"].default_value = 0.45; pv.inputs["Color"].default_value = (0.9, 0.92, 1, 1)
         nt.links.new(pv.outputs[0], nt.nodes["Material Output"].inputs["Volume"]); o = s.obj("안뜰_안개", bm, m); o.display_type = "WIRE"
@@ -336,7 +568,7 @@ if __name__ == "__main__":
     sc.render.resolution_x, sc.render.resolution_y = W_, H_; sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"; sc.view_settings.exposure = float(opt("--노출", "0.0"))
     build(sc, opt)
     cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.collection.objects.link(cam); sc.camera = cam
-    SHOTS = [((0.0, -8.5, 1.55), (0.0, 1.0, 2.4), 20), ((-5.8, -6.2, 1.3), (1.0, 1.5, 2.2), 24), ((5.0, -9.5, 6.2), (0.0, 0.5, 1.0), 22), ((1.6, -3.4, 1.2), (-0.3, 0.6, 1.5), 35), ((-0.4, 1.0, 1.5), (0.6, -6.0, 2.6), 16)]
+    SHOTS = [((0.0, -8.5, 1.55), (0.0, 1.0, 2.4), 20), ((-5.8, -6.2, 1.3), (1.0, 1.5, 2.2), 24), ((5.0, -9.5, 6.2), (0.0, 0.5, 1.0), 22), ((1.6, -3.4, 1.2), (-0.3, 0.6, 1.5), 35), ((-0.4, 1.0, 1.5), (0.6, -6.0, 2.6), 16), ((0.0, -6.0, 1.3), (0.0, 2.5, 9.0), 14)]
     for i in [int(x) for x in opt("--샷", "0,1,2").split(",")]:
         loc, aim, lens = SHOTS[i]; cam.location = loc; cam.rotation_euler = (V(aim) - V(loc)).to_track_quat("-Z", "Y").to_euler(); cam.data.lens = lens
         sc.render.filepath = os.path.join(out, f"안뜰밤_{i}.png"); bpy.ops.render.render(write_still=True); print("저장", sc.render.filepath)
