@@ -451,6 +451,11 @@ if opt("--무대", "") == "산미겔":     # 산 미겔 3D 안뜰(멕시코 옛 
     _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "산미겔무대.py"); _sm = {"__file__": _sp, "__name__": "산미겔무대"}; exec(open(_sp, encoding="utf-8").read(), _sm)
     _sm["load"](sc, opt("--자리", "분수앞"), float(opt("--인물옆", "0")), float(opt("--해높이", "38")), float(opt("--해방향", "150")), float(opt("--하늘빛", "1.0")), float(opt("--길폭", "1.3")), float(opt("--길길이", "6.5")), abs(float(opt("--인물옆", "0")))); bpy.context.view_layer.update()
     BISTRO_CAM = {"loc": V((0.25, -float(opt("--카메라거리", "3.8")), 1.45)), "fwd": V((-0.02, 1.0, -0.06)).normalized(), "lens": float(opt("--기준렌즈", "24"))}
+if opt("--무대", "") == "우주돔":     # 건물 없이 둥근 단상 + 어안 우주 그림 반구 돔 (사용자 2026-12-06 '무대는 없이 테스트') — 실사3D/안뜰밤무대.py 의 build_dome
+    _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "안뜰밤무대.py"); _an = {"__file__": _sp, "__name__": "안뜰밤무대"}; exec(open(_sp, encoding="utf-8").read(), _an)
+    if "--하늘그림" not in a: a += ["--하늘그림", os.path.join(os.path.dirname(os.path.abspath(__file__)), "안뜰밤", "우주돔_어안.jpg")]
+    _an["build_dome"](sc, opt); bpy.context.view_layer.update(); _an["post"](sc, float(opt("--빛번짐", "0.3")))
+    BISTRO_CAM = {"loc": V((0.25, -float(opt("--카메라거리", "4.5")), 1.45)), "fwd": V((-0.02, 1.0, -0.06)).normalized(), "lens": float(opt("--기준렌즈", "24"))}
 if opt("--무대", "") == "안뜰밤":     # 산 미겔을 닮은 밤 공연 안뜰(직접 지은 무대, 출처 표시 없음) — 실사3D/안뜰밤무대.py (사용자 2026-12-06 '산 미겔 닮은 새 무대 · 밤 공연 조명')
     _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "안뜰밤무대.py"); _an = {"__file__": _sp, "__name__": "안뜰밤무대"}; exec(open(_sp, encoding="utf-8").read(), _an)
     _an["build"](sc, opt); bpy.context.view_layer.update()
@@ -2931,6 +2936,8 @@ for shot in SHOTS:
         cam.data.lens = 50; cam.location = (1.7, -1.7, 1.25); tgt = V((0.0, 0, 1.05))
     elif shot.startswith("영화"):                                    # 영화식 카메라의 그 초 장면 (확인용)
         l_, t_, ln_, fs_ = film_cam(float(shot[2:])); apply_cam(l_ + OFF_, t_ + OFF_, ln_, fs_); sc.render.filepath = os.path.join(os.path.abspath(folder), f"{OUTP}_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", shot); continue
+    elif shot.startswith("돔올려"):                                   # 낮은 곳에서 올려다봄 — 인물 뒤로 하늘 돔이 크게 (사용자 2026-12-06 '모델 뒤에 땅 두고 샘플샷'), 돔올려20 = 20° 돈 자리
+        an = math.radians(float(shot[3:] or 0)); cam.data.lens = 20; cam.location = (2.6 * math.sin(an), -2.6 * math.cos(an), 0.45); tgt = V((0, 0, 2.3))
     elif shot.startswith("오르빗"):                                   # 오르빗 한 장 (오르빗30 = 30° 돈 자리)
         an = math.radians(float(shot[3:] or 0)); cam.data.lens = 40; cam.location = (3.4 * math.sin(an), -3.4 * math.cos(an), 1.35); tgt = V((0, 0, 0.98))
     elif shot in ("앉음", "앉음옆"):                                  # 앉은 전신 (벤치까지) — 앞 / 왼쪽 앞 40°

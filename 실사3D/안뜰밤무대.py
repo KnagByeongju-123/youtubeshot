@@ -360,19 +360,32 @@ class Stage:
         bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < -0.01], context="VERTS")
         pic = s._opt("--하늘그림", os.path.join(os.path.dirname(os.path.abspath(__file__)), "안뜰밤", "우주하늘.png"))
         if pic and pic != "0" and os.path.exists(pic):   # 우주 그림을 반구 안쪽에(사용자 2026-12-06 '이것을 하늘돔에 넣는 게 나을 것 같아')
+            img_ = bpy.data.images.load(pic); iw_, ih_ = img_.size
+            fish = s._opt("--하늘모양", "어안" if abs(iw_ - ih_) <= 2 else "펼침") == "어안"
             uv = bm.loops.layers.uv.new("UVMap"); v_lo = float(s._opt("--그림아래", "0.34"))   # 그림 아래 34%(땅·풀·바위)는 지붕선 아래로
+            # 어안(동그란) 그림 (사용자 2026-12-06 '모델 뒤에 땅 두고'): 그림 동그라미 = 돔 아래 테두리, 하늘 가운데 = 돔 꼭대기, 그림 아래(땅) = 모델 뒤(+Y)
+            #   --어안중심 0.5,0.596 (돔 꼭대기에 올 그림 자리, UV) --어안반지름 0.47 (동그라미 반지름, 테두리 무지개 띠는 잘라냄)
+            fc_ = [float(x) for x in s._opt("--어안중심", "0.5,0.596").split(",")]; fr_ = float(s._opt("--어안반지름", "0.47"))
             for f in bm.faces:
                 us = []
                 for lp in f.loops:
                     d = lp.vert.co.normalized(); az = math.degrees(math.atan2(d.x, d.y)); el = math.degrees(math.asin(max(-1.0, min(1.0, d.z))))
+                    if fish:
+                        dx, dy = math.sin(math.radians(az)), -math.cos(math.radians(az))   # +Y(모델 뒤) → 그림 아래, +X → 그림 오른쪽
+                        ox, oy = fc_[0] - 0.5, fc_[1] - 0.5; bq = ox * dx + oy * dy
+                        tmax = -bq + math.sqrt(max(0.0, bq * bq - (ox * ox + oy * oy - fr_ * fr_)))   # 그 방향으로 동그라미 테두리까지 거리
+                        t_ = tmax * (1 - max(0.0, el) / 90); us.append((fc_[0] + dx * t_, fc_[1] + dy * t_)); continue
                     if abs(az) > 90: az = math.copysign(180 - abs(az), az)     # 앞 반쪽은 거울
                     us.append(((az + 90) / 180, v_lo + (1 - v_lo) * el / 90))
                 for lp, u_ in zip(f.loops, us): lp[uv].uv = u_
             m = bpy.data.materials.new("안뜰_우주반구"); m.use_nodes = True; nt = m.node_tree; b = nt.nodes["Principled BSDF"]
-            tx = nt.nodes.new("ShaderNodeTexImage"); tx.image = bpy.data.images.load(pic); tx.extension = "EXTEND"; tx.interpolation = "Cubic"
+            tx = nt.nodes.new("ShaderNodeTexImage"); tx.image = img_; tx.extension = "EXTEND"; tx.interpolation = "Cubic"
             dk = nt.nodes.new("ShaderNodeMix"); dk.data_type = "RGBA"; dk.blend_type = "MULTIPLY"; dk.inputs[0].default_value = 1.0; dk.inputs[7].default_value = (0.05, 0.05, 0.05, 1)
             nt.links.new(tx.outputs["Color"], dk.inputs[6]); nt.links.new(dk.outputs[2], b.inputs["Base Color"])      # 바탕은 어둡게(숨은 달빛에 바래지 않게), 그림은 스스로 빛남
             col = tx.outputs["Color"]
+            if fish:   # 어안 그림은 꼭대기에 소용돌이가 없음 → 꼭대기 바꾸기 없이 그대로
+                nt.links.new(col, dk.inputs[6]); nt.links.new(col, b.inputs["Emission Color"]); b.inputs["Emission Strength"].default_value = float(s._opt("--그림빛", "1.0")); b.inputs["Roughness"].default_value = 1.0; b.inputs["Specular IOR Level"].default_value = 0.0
+                return s.obj("우주반구", bm, m, M.Translation((cx, cy, zs)), smooth=True)
             # 꼭대기: 그림 윗줄이 한 점으로 모여 소용돌이처럼 보임 → 위 65°~82° 사이에서 그림 윗부분의 짙은 보랏빛 밤 + 별로 부드럽게 바꿈
             tc = nt.nodes.new("ShaderNodeTexCoord"); sp = nt.nodes.new("ShaderNodeSeparateXYZ"); nt.links.new(tc.outputs["Object"], sp.inputs[0])
             fz = nt.nodes.new("ShaderNodeMapRange"); fz.inputs[1].default_value = R * math.sin(math.radians(65)); fz.inputs[2].default_value = R * math.sin(math.radians(82)); nt.links.new(sp.outputs["Z"], fz.inputs[0])
@@ -617,13 +630,34 @@ def build(sc, opt=None):
         except Exception: pass
     print(f"  안뜰밤 무대: 물체 {len(s.root.children)}개, 빛 {len(s.lights)}개"); return s.root
 
+def build_dome(sc, opt=None):
+    """우주돔 무대(사용자 2026-12-06 '반구형 무대 + 반구형 돔 안 배경' → '무대는 없이 테스트'): 안뜰 건물 없이
+       둥근 단상(위 = 높이 0, 인물 자리) + 흑요석 바닥 + 그 위를 통째로 덮는 반구 돔(안쪽에 어안 우주 그림, 땅 쪽 = 인물 뒤) + 무대 빛
+       --돔반지름 12 --단상반지름 2.4 --단상높이 0.3 --돔빛 1.0(그림빛) --무대빛 1.0"""
+    opt = opt or (lambda k, d=None: d)
+    s = Stage(sc, style="우주"); s._opt = opt; kS = float(opt("--무대빛", "1.0"))
+    R = float(opt("--돔반지름", "12")); r = float(opt("--단상반지름", "2.4")); h = float(opt("--단상높이", "0.3")); z0 = -h
+    bm = bmesh.new(); bmesh.ops.create_circle(bm, cap_ends=True, segments=128, radius=R + 0.5); s.obj("돔_바닥", bm, _obsidian_floor("돔_흑요석바닥"), M.Translation((0, 0, z0)))
+    bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=96, radius1=r + 0.12, radius2=r, depth=h)
+    s.obj("돔_단상", bm, s.m_dais, M.Translation((0, 0, z0 / 2)), smooth=True)
+    for k_, (rr, zz) in enumerate(((r, -0.01), (r + 0.12, z0 + 0.02))):     # 단상 가장자리 네온 띠 두 줄
+        bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=False, segments=96, radius1=rr + 0.012, radius2=rr + 0.012, depth=0.02); s.obj(f"돔_네온띠{k_}", bm, s.m_neon, M.Translation((0, 0, zz)))
+    s.sky_dome(0.0, 0.0, z0, R)
+    WW, MG, TL = (1.0, 0.86, 0.68), (1.0, 0.08, 0.55), (0.05, 0.75, 1.0)
+    s.light("돔_주광", "SPOT", V((1.6, -4.2, 4.2)), 1400 * kS, WW, aim=(0.0, 0.0, 1.1), deg=22, soft=0.15, blend=0.45)
+    s.light("돔_채움", "SPOT", V((-3.2, -3.6, 2.6)), 350 * kS, (0.75, 0.7, 1.0), aim=(0.0, 0.0, 1.0), deg=35, soft=0.4, blend=0.6)
+    s.light("돔_윤곽왼", "SPOT", V((-2.6, 2.8, 3.4)), 900 * kS, MG, aim=(0.0, 0.0, 1.2), deg=20, soft=0.1, blend=0.4)
+    s.light("돔_윤곽오른", "SPOT", V((2.6, 2.8, 3.4)), 900 * kS, TL, aim=(0.0, 0.0, 1.2), deg=20, soft=0.1, blend=0.4)
+    w = bpy.data.worlds.new("돔_세상"); w.use_nodes = True; sc.world = w; w.node_tree.nodes["Background"].inputs[0].default_value = (0, 0, 0, 1)
+    print(f"  우주돔 무대: 물체 {len(s.root.children)}개, 빛 {len(s.lights)}개"); return s.root
+
 if __name__ == "__main__":
     a = sys.argv[sys.argv.index("--") + 1:]
     def opt(k, d=None): return a[a.index(k) + 1] if k in a else d
     out = a[0]; os.makedirs(out, exist_ok=True); W_, H_ = (int(x) for x in opt("--크기", "960x540").split("x"))
     bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = int(opt("--샘플", "96")); sc.cycles.use_denoising = True
     sc.render.resolution_x, sc.render.resolution_y = W_, H_; sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"; sc.view_settings.exposure = float(opt("--노출", "0.0"))
-    build(sc, opt)
+    (build_dome if opt("--무대", "") == "우주돔" else build)(sc, opt)
     if opt("--분위기", "안뜰") == "우주" or opt("--빛번짐"): post(sc, float(opt("--빛번짐", "0.3")))
     cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.collection.objects.link(cam); sc.camera = cam
     SHOTS = [((0.0, -8.5, 1.55), (0.0, 1.0, 2.4), 18 if opt("--분위기", "안뜰") == "우주" else 20), ((-5.8, -6.2, 1.3), (1.0, 1.5, 2.2), 24), ((5.0, -9.5, 6.2), (0.0, 0.5, 1.0), 22), ((1.6, -3.4, 1.2), (-0.3, 0.6, 1.5), 35), ((-0.4, 1.0, 1.5), (0.6, -6.0, 2.6), 16), ((0.0, -6.0, 1.3), (0.0, 2.5, 9.0), 14)]
