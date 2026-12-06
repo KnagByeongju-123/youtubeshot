@@ -26,8 +26,11 @@ def m(s):
 VO = {"Am": [None, 45, 52, 57, 60, 64], "C": [None, 48, 52, 55, 60, 64], "G": [43, 47, 50, 55, 59, 67], "G7": [43, 47, 50, 55, 59, 65],
       "D7": [None, None, 50, 57, 60, 66], "Dm": [None, None, 50, 57, 62, 65], "E": [40, 47, 52, 56, 59, 64], "E7": [40, 47, 50, 56, 59, 64],
       "Em": [40, 47, 52, 55, 59, 64], "F": [41, 48, 53, 57, 60, 65], "A7": [None, 45, 52, 55, 61, 64], "C7": [None, 48, 52, 58, 60, 64],
-      "Bb": [None, 46, 53, 58, 62, 65], "Gm": [43, 50, 55, 58, 62, 67], "Cm": [None, 48, 55, 60, 63, 67], "D": [None, None, 50, 57, 62, 66], "A": [None, 45, 52, 57, 61, 64]}
-SHAPE = {"G": "G7", "E": "E7", "Em": "E7", "A7": "Am", "A": "Am", "D": "D7"}                # 영상 왼손 모양 이름(기타샷 CHORD_SHAPES 에 있는 것)
+      "Bb": [None, 46, 53, 58, 62, 65], "Gm": [43, 50, 55, 58, 62, 67], "Cm": [None, 48, 55, 60, 63, 67], "D": [None, None, 50, 57, 62, 66], "A": [None, 45, 52, 57, 61, 64],
+      # CCM 에 흔한 열린 울림 코드 (사용자 2026-12-06 'CCM 느낌으로'): 2·1번 줄에 레·솔을 걸어 두는 G 계열
+      "Cadd9": [None, 48, 52, 55, 62, 64], "Em7": [40, 47, 52, 55, 62, 67], "Gs": [43, 47, 50, 55, 62, 67], "Dsus4": [None, None, 50, 57, 62, 67],
+      "Am7": [None, 45, 52, 55, 60, 64], "Dsus2": [None, None, 50, 57, 62, 64], "Asus4": [None, 45, 52, 57, 62, 64]}
+SHAPE = {"G": "G7", "E": "E7", "Em": "E7", "A7": "Am", "A": "Am", "D": "D7", "Cadd9": "C", "Em7": "E7", "Gs": "G7", "Dsus4": "D7", "Am7": "Am", "Dsus2": "D7", "Asus4": "Am"}                # 영상 왼손 모양 이름(기타샷 CHORD_SHAPES 에 있는 것)
 def sv(c, s): return VO[c][5 - s]                                             # 줄 s(0=1번 줄)의 음
 def bass_str(c): return max(s for s in range(6) if sv(c, s) is not None)
 METER = opt("--박자", "3/4"); UNITS = {"3/4": 3, "4/4": 4, "6/8": 6}[METER]       # 마디당 박(6/8 은 8분음표 6개)
@@ -85,7 +88,7 @@ def arp(part, b, c1, c2, quiet=1.0):
                 s = FS[ch]; play(TR[part], part, T(b, x) + (0.004 if len(tok) > 1 else 0), sv(c, s), FN[ch], s, 1.2, 0.30 * d, 0.48, 0.9)
 def scale_for(c):
     root = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}[tonic[0]] + (-1 if "b" in tonic[1:2] else 0)
-    minor = tonic.endswith("m"); steps = (0, 2, 3, 5, 7, 8, 10) if minor else (0, 2, 4, 5, 7, 9, 11)
+    minor = tonic.endswith("m") and not tonic.endswith("sm"); steps = (0, 2, 3, 5, 7, 8, 10) if minor else (0, 2, 4, 5, 7, 9, 11)
     pcs = {(root + s_) % 12 for s_ in steps} | {n % 12 for n in VO[c] if n is not None}
     if minor and c in ("E", "E7", "A7", "D7", "G7"): pcs -= {(root + 10) % 12}     # 단조 딸림화음에선 이끔음
     return sorted(pcs)
@@ -104,7 +107,7 @@ def auto_melody():
                 cands = [n for n in range(LO, HI + 1) if n % 12 in chord_pc]
                 tgt = cur + rng.choice([-4, -2, 2, 3, 4]) if not last_bar else cur
                 tgt += 2 if cur < 65 else -2 if cur > 76 else 0
-                if last_bar: cands = [n for n in range(LO, HI + 1) if n % 12 == m(tonic.rstrip("m") + "4") % 12]
+                if last_bar: cands = [n for n in range(LO, HI + 1) if n % 12 == m(tonic[0] + ("b" if tonic[1:2] == "b" else "#" if tonic[1:2] == "#" else "") + "4") % 12]
                 cur = min(cands, key=lambda n: abs(n - tgt) + (0.5 if n == cur else 0))
             else:
                 sc = scale_for(c); up = rng.random() < (0.3 if cur > 75 else 0.7 if cur < 65 else 0.5)
