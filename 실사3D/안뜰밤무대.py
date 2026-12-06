@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """밤 공연 안뜰 무대 — 산 미겔을 닮은 새 무대를 블렌더로 직접 지음 (사용자 2026-12-06 '산미겔 무대에서 유사하게 만들었으면' → '산 미겔 닮은 새 무대 · 밤 공연 조명')
    2층 아치 회랑이 세 면을 두른 옛 저택 안뜰(황토 회벽·돌기둥·나무 난간·기와 처마·붉은 벽돌 바닥) + 가운데 분수 + 돌 단상(공연 자리)
-   밤: 별 하늘·달빛, 줄 전구, 벽 등, 색종이 깃발, 무대 조명 탑 2개(자홍·청록·호박 빛줄기, 옅은 안개)
+   밤: 별 하늘·달빛, 줄 전구·카페 전구(큰 둥근 호박빛 전구), 벽 등, 무대 조명 탑 2개(자홍·청록·호박 빛줄기, 옅은 안개)
    모두 직접 만든 모양·재질(받은 자료 없음) → 출처 표시 없이 수익 영상에도 쓸 수 있음
    build(sc, opt) → 인물은 원점(단상 위, 높이 0)에 서서 -Y(카메라 쪽)를 봄. 안뜰 바닥은 -0.30m. 단위 m
-   기타샷: --무대 안뜰밤 --조명 없음 [--안개 0.012] [--무대빛 1.0] [--전구빛 1.0] [--깃발 1]
+   기타샷: --무대 안뜰밤 --조명 없음 [--안개 0.012] [--무대빛 1.0] [--전구빛 1.0] [--깃발 1(색종이 깃발, 기본은 카페 전구)]
    샘플만: BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/안뜰밤무대.py -- <폴더> [--크기 960x540] [--샘플 96] [--샷 0,1,2]"""
 import bpy, bmesh, math, random, os, sys, mathutils
 V = mathutils.Vector; M = mathutils.Matrix
@@ -60,6 +60,7 @@ class Stage:
         s.m_flower = _mat("안뜰_꽃", (0.65, 0.04, 0.28), 0.6, vary=0.4, scale=40.0)
         s.m_water = _mat("안뜰_물", (0.01, 0.05, 0.06), 0.03, 0.15, 6.0, emit=(0.05, 0.5, 0.6), es=0.25)
         s.m_bulb = _mat("안뜰_전구", (1, 0.8, 0.5), 0.3, emit=(1.0, 0.62, 0.28), es=40.0)
+        s.m_cafe = _mat("안뜰_카페전구", (1.0, 0.6, 0.3), 0.15, emit=(1.0, 0.4, 0.09), es=7.0)
         s.m_lamp = _mat("안뜰_등불", (1, 0.7, 0.4), 0.3, emit=(1.0, 0.55, 0.2), es=25.0)
         s.m_door = _mat("안뜰_문", (0.07, 0.10, 0.11), 0.6, 0.4, 50.0, vary=0.3)
         s.m_glow = _mat("안뜰_창불빛", (1, 0.7, 0.4), 0.5, emit=(1.0, 0.5, 0.18), es=3.0)
@@ -205,7 +206,7 @@ class Stage:
             bm.faces.new([bm.verts.new(c - a), bm.verts.new(c + b_), bm.verts.new(c + a), bm.verts.new(c - b_)])
         s.obj(name + "_잎", bl, s.m_leaf, mw); s.obj(name + "_꽃", bf, s.m_flower, mw)
 
-    def string_lights(s, name, a, b, sag, step=0.42, watt=6.0, every=4, flags=False):
+    def string_lights(s, name, a, b, sag, step=0.42, watt=6.0, every=4, flags=False, cafe=False):
         """줄 전구: a→b 로 늘어진 줄 + 빛나는 전구(한 덩어리) + 몇 개마다 진짜 빛. flags = 색종이 깃발"""
         a, b = V(a), V(b); n = max(2, int((b - a).length / step)); bm = bmesh.new(); bw = bmesh.new(); pts = []
         for i in range(n + 1):
@@ -223,6 +224,16 @@ class Stage:
                 key = "안뜰_깃발%d" % k; m = bpy.data.materials.get(key) or _mat(key, c, 0.8, emit=c, es=0.15)
                 s.obj(name + f"_깃발{k}", bms[k], m)
             return
+        if cafe:      # 카페 전구(사용자 2026-12-06 '깃발 대신 카페용 전구'): 검은 소켓에 매달린 큰 둥근 유리 전구, 호박빛
+            bs = bmesh.new()
+            for i in range(1, n):
+                p = pts[i]
+                g = bmesh.ops.create_cone(bs, cap_ends=True, segments=10, radius1=0.022, radius2=0.018, depth=0.07)
+                for v in g["verts"]: v.co += p + V((0, 0, -0.04))
+                g = bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=10, radius=0.055)
+                for v in g["verts"]: v.co = V((v.co.x, v.co.y, v.co.z * 1.25)) + p + V((0, 0, -0.135))
+                if i % every == 0: s.light(name + f"_빛{i}", "POINT", p + V((0, 0, -0.14)), watt, (1.0, 0.55, 0.22), soft=0.05)
+            s.obj(name + "_소켓", bs, s.m_iron, smooth=True); s.obj(name + "_전구", bm, s.m_cafe, smooth=True); return
         for i in range(1, n):
             g = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.035)
             for v in g["verts"]: v.co += pts[i] + V((0, 0, -0.06))
@@ -248,7 +259,7 @@ class Stage:
 
 def build(sc, opt=None):
     opt = opt or (lambda k, d=None: d)
-    haze = float(opt("--안개", "0.012")); kS = float(opt("--무대빛", "1.0")); kB = float(opt("--전구빛", "1.0")); flags = opt("--깃발", "1") != "0"
+    haze = float(opt("--안개", "0.012")); kS = float(opt("--무대빛", "1.0")); kB = float(opt("--전구빛", "1.0")); flags = opt("--깃발", "0") != "0"
     s = Stage(sc); zf = FLOOR
     nb = int(round(2 * HX / BAY)); Lb = nb * BAY; ns = int(round((Y1 - Y0) / BAY)); Ls = ns * BAY
     s.box("안뜰_바닥", (-HX - 6, Y0 - 14, zf - 0.2), (HX + 6, Y1 + 6, zf), s.m_floor)
@@ -275,8 +286,11 @@ def build(sc, opt=None):
     for i, (ya, yb) in enumerate([(-5.6, -2.2), (-2.2, 1.2), (1.2, 4.6), (-5.6, 1.2), (4.6, -2.2)]):
         s.string_lights(f"줄전구{i}", (-HX + 0.2, ya, zs), (HX - 0.2, yb, zs), 1.5 + 0.2 * (i % 2), watt=7.0 * kB, every=4)
     s.string_lights("줄전구_뒤", (-Lb / 2 + 0.2, Y1 + 0.05, F2 - 0.3), (Lb / 2 - 0.2, Y1 + 0.05, F2 - 0.3), 0.25, step=0.35, watt=5.0 * kB, every=5)
-    if flags:
+    if flags:     # 색종이 깃발은 기본 끔(사용자 2026-12-06 '상단부 깃발은 제거' → 카페 전구로), --깃발 1 이면 다시 걺
         s.string_lights("깃발0", (-HX + 0.2, -4.0, zs - 0.5), (HX - 0.2, -0.4, zs - 0.5), 1.0, step=0.36, flags=True); s.string_lights("깃발1", (-HX + 0.2, 2.8, zs - 0.5), (HX - 0.2, -0.8, zs - 0.5), 1.0, step=0.36, flags=True)
+    else:
+        s.string_lights("카페전구0", (-HX + 0.2, -4.0, zs - 0.5), (HX - 0.2, -0.4, zs - 0.5), 1.0, step=0.55, watt=9.0 * kB, every=2, cafe=True)
+        s.string_lights("카페전구1", (-HX + 0.2, 2.8, zs - 0.5), (HX - 0.2, -0.8, zs - 0.5), 1.0, step=0.55, watt=9.0 * kB, every=2, cafe=True)
     # 무대 조명 탑 2개(단상 뒤 양옆): 자홍·청록 역광 + 호박빛, 그리고 앞 위에서 단상을 비추는 따뜻한 주광 2개
     MG, TL, AM, WW = (1.0, 0.08, 0.55), (0.05, 0.75, 1.0), (1.0, 0.55, 0.12), (1.0, 0.86, 0.68)
     s.tower("조명탑_왼", (-3.6, 2.3), 4.4, [((-1.0, -0.5, 0.0), MG, 26), ((0.0, 0.0, 1.2), TL, 22), ((1.8, -2.5, 0.0), AM, 30)], 2600 * kS)
