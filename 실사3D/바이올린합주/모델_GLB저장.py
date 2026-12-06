@@ -62,6 +62,47 @@ for o in sc.objects:
         kill = [v for v in bm.verts if ((gi in v[dl] and v[dl][gi] > 0.0) == md.invert_vertex_group)]
         bmesh.ops.delete(bm, geom=kill, context="VERTS"); bm.to_mesh(o.data); bm.free(); vg = md.vertex_group; o.modifiers.remove(md); print("  가림 지움", o.name, vg, len(kill))
     for md in [m for m in o.modifiers if m.type == "SUBSURF"]: o.modifiers.remove(md)
+# 연주 자세를 GLB 의 기본 모양으로 굳힘 — GLB 는 블렌더의 '부피 보존' 휘기를 못 해 팔을 든 어깨가 접혀 주름·혹이 생김(사용자 지적 2026-12-06)
+#  → 블렌더에서 보이는 모양(부피 보존 휘기)을 메시에 그대로 넣고, 지금 자세를 뼈의 기본 자세로 바꿈(뼈는 살아 있어 다른 자세로 움직일 수 있음)
+arm = next(o for o in sc.objects if o.type == "ARMATURE")
+bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get()
+def deformed(o):
+    e = o.evaluated_get(dg); return [v.co.copy() for v in e.data.vertices]
+baked = {}
+for o in sc.objects:
+    if o.type != "MESH" or not any(m.type == "ARMATURE" and m.object == arm for m in o.modifiers): continue
+    keep = [m for m in o.modifiers if m.type != "ARMATURE"]
+    for m in keep: m.show_viewport = False
+    kb = o.data.shape_keys.key_blocks if o.data.shape_keys else []
+    if kb:
+        o.show_only_shape_key = True; shapes = []
+        for i in range(len(kb)):
+            o.active_shape_key_index = i; bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get(); shapes.append(deformed(o))
+        o.show_only_shape_key = False; o.active_shape_key_index = 0
+    else:
+        bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get(); shapes = [deformed(o)]
+    for m in keep: m.show_viewport = True
+    if len(shapes[0]) != len(o.data.vertices): print("  굳히기 건너뜀(점 수 다름)", o.name); continue
+    baked[o.name] = shapes
+# 지금 보이는 뼈 자세를 그대로 적고, 자세를 움직이던 장치(제약·드라이버·움직임·프레임 함수)를 떼어 냄
+vis = {pb.name: pb.matrix.copy() for pb in arm.pose.bones}
+for h in (bpy.app.handlers.frame_change_pre, bpy.app.handlers.frame_change_post): h.clear()
+for pb in arm.pose.bones:
+    for c in list(pb.constraints): pb.constraints.remove(c)
+if arm.animation_data:
+    arm.animation_data.action = None
+    for d in list(arm.animation_data.drivers): arm.animation_data.drivers.remove(d)
+def depth(b): return 0 if not b.parent else 1 + depth(b.parent)
+for pb in sorted(arm.pose.bones, key=depth):
+    pb.matrix = vis[pb.name]; bpy.context.view_layer.update()
+bpy.ops.object.select_all(action="DESELECT"); bpy.context.view_layer.objects.active = arm; arm.select_set(True)
+bpy.ops.object.mode_set(mode="POSE"); bpy.ops.pose.armature_apply(selected=False); bpy.ops.object.mode_set(mode="OBJECT")
+for n, shapes in baked.items():
+    o = sc.objects[n]; kb = o.data.shape_keys.key_blocks if o.data.shape_keys else []
+    flat = [c for co in shapes[0] for c in co]; o.data.vertices.foreach_set("co", flat)
+    for i, k in enumerate(kb): k.data.foreach_set("co", [c for co in shapes[i] for c in co])
+    o.data.update()
+print("  자세 굳힘", len(baked), "개 메시")
 # 연주 자세를 한 장 움직임으로 넣음(뼈는 그대로 살아 있음 — 다른 프로그램에서 열면 그 자세로 보임)
 arm = next(o for o in sc.objects if o.type == "ARMATURE")
 for pb in arm.pose.bones:
