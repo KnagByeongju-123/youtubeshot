@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
-"""밤 공연 안뜰 무대 — 산 미겔을 닮은 새 무대를 블렌더로 직접 지음 (사용자 2026-12-06 '산미겔 무대에서 유사하게 만들었으면' → '산 미겔 닮은 새 무대 · 밤 공연 조명')
+"""저녁(기본)·밤 공연 안뜰 무대 — 산 미겔을 닮은 새 무대를 블렌더로 직접 지음 (사용자 2026-12-06 '산미겔 무대에서 유사하게 만들었으면' → '산 미겔 닮은 새 무대 · 밤 공연 조명')
    2층 아치 회랑이 세 면을 두른 옛 저택 안뜰(황토 회벽·돌기둥·나무 난간·기와 처마·붉은 벽돌 바닥) + 가운데 분수 + 돌 단상(공연 자리)
    밤: 별 하늘·달빛, 줄 전구·카페 전구(큰 둥근 호박빛 전구), 벽 등, 무대 조명 탑 2개(자홍·청록·호박 빛줄기, 옅은 안개)
    모두 직접 만든 모양·재질(받은 자료 없음) → 출처 표시 없이 수익 영상에도 쓸 수 있음
    build(sc, opt) → 인물은 원점(단상 위, 높이 0)에 서서 -Y(카메라 쪽)를 봄. 안뜰 바닥은 -0.30m. 단위 m
+   --시간 저녁(기본: 해가 지평선 바로 위, 푸른·주황 하늘, --해높이 4 --해방향 70 --하늘빛 0.35 --노을세기 2.5) | 밤(별·달빛, 더 어두움)
    기타샷: --무대 안뜰밤 --조명 없음 [--안개 0.012] [--무대빛 1.0] [--전구빛 1.0] [--깃발 1(색종이 깃발, 기본은 카페 전구)]
    샘플만: BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/안뜰밤무대.py -- <폴더> [--크기 960x540] [--샘플 96] [--샷 0,1,2]"""
 import bpy, bmesh, math, random, os, sys, mathutils
@@ -259,7 +260,7 @@ class Stage:
 
 def build(sc, opt=None):
     opt = opt or (lambda k, d=None: d)
-    haze = float(opt("--안개", "0.012")); kS = float(opt("--무대빛", "1.0")); kB = float(opt("--전구빛", "1.0")); flags = opt("--깃발", "0") != "0"
+    haze = float(opt("--안개", "0.006" if opt("--시간", "저녁") != "밤" else "0.012")); kS = float(opt("--무대빛", "0.6" if opt("--시간", "저녁") != "밤" else "1.0")); kB = float(opt("--전구빛", "1.0")); flags = opt("--깃발", "0") != "0"
     s = Stage(sc); zf = FLOOR
     nb = int(round(2 * HX / BAY)); Lb = nb * BAY; ns = int(round((Y1 - Y0) / BAY)); Ls = ns * BAY
     s.box("안뜰_바닥", (-HX - 6, Y0 - 14, zf - 0.2), (HX + 6, Y1 + 6, zf), s.m_floor)
@@ -299,12 +300,24 @@ def build(sc, opt=None):
     s.light("주광_오른", "SPOT", V((4.6, -5.2, F2 + 1.3)), 900 * kS, WW, aim=(0.0, 0.0, 1.1), deg=20, soft=0.12, blend=0.4)
     for sx, col in ((-1, TL), (1, MG)):                                                                    # 뒤 회랑 아치를 물들이는 바닥 조명
         s.light(f"아치빛{sx}", "SPOT", V((sx * 5.0, Y1 - 1.6, zf + 0.15)), 500 * kS, col, aim=(sx * 5.0, Y1 + 1.0, 3.2), deg=95, soft=0.2, blend=0.6)
-    # 밤하늘: 짙은 남색 + 별, 푸른 달빛
-    w = bpy.data.worlds.new("안뜰밤하늘"); w.use_nodes = True; sc.world = w; nt = w.node_tree; bg = nt.nodes["Background"]
-    tc = nt.nodes.new("ShaderNodeTexCoord"); n = nt.nodes.new("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = 900.0; n.inputs["Detail"].default_value = 0
-    cr = nt.nodes.new("ShaderNodeValToRGB"); cr.color_ramp.elements[0].position = 0.775; cr.color_ramp.elements[0].color = (0.004, 0.007, 0.02, 1); cr.color_ramp.elements[1].position = 0.83; cr.color_ramp.elements[1].color = (0.7, 0.75, 1.0, 1)
-    nt.links.new(tc.outputs["Generated"], n.inputs["Vector"]); nt.links.new(n.outputs["Fac"], cr.inputs[0]); nt.links.new(cr.outputs[0], bg.inputs[0]); bg.inputs[1].default_value = 1.0
-    moon = s.light("달빛", "SUN", V((0, 0, 20)), 0.06, (0.55, 0.7, 1.0)); moon.rotation_euler = (math.radians(50), 0, math.radians(35)); moon.data.angle = math.radians(1.5)
+    if opt("--시간", "저녁") == "밤":     # 밤하늘: 짙은 남색 + 별, 푸른 달빛
+        w = bpy.data.worlds.new("안뜰밤하늘"); w.use_nodes = True; sc.world = w; nt = w.node_tree; bg = nt.nodes["Background"]
+        tc = nt.nodes.new("ShaderNodeTexCoord"); n = nt.nodes.new("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = 900.0; n.inputs["Detail"].default_value = 0
+        cr = nt.nodes.new("ShaderNodeValToRGB"); cr.color_ramp.elements[0].position = 0.775; cr.color_ramp.elements[0].color = (0.004, 0.007, 0.02, 1); cr.color_ramp.elements[1].position = 0.83; cr.color_ramp.elements[1].color = (0.7, 0.75, 1.0, 1)
+        nt.links.new(tc.outputs["Generated"], n.inputs["Vector"]); nt.links.new(n.outputs["Fac"], cr.inputs[0]); nt.links.new(cr.outputs[0], bg.inputs[0]); bg.inputs[1].default_value = 1.0
+        moon = s.light("달빛", "SUN", V((0, 0, 20)), 0.06, (0.55, 0.7, 1.0)); moon.rotation_euler = (math.radians(50), 0, math.radians(35)); moon.data.angle = math.radians(1.5)
+    else:     # 저녁 무렵(사용자 2026-12-06 '저녁 무렵 조명이 낫겠어, 너무 어두워'): 해가 뒤 회랑 너머 지평선 바로 위 — 하늘은 위 푸른빛·아래 주황빛, 안뜰은 부드러운 하늘빛 + 지붕 끝에 노을빛
+        el = float(opt("--해높이", "4")); w = bpy.data.worlds.new("안뜰저녁하늘"); w.use_nodes = True; sc.world = w; nt = w.node_tree; bg = nt.nodes["Background"]
+        st = nt.nodes.new("ShaderNodeTexSky")
+        try: st.sky_type = "MULTIPLE_SCATTERING"
+        except Exception: pass
+        st.sun_elevation = math.radians(el); st.sun_rotation = math.radians(float(opt("--해방향", "70")))
+        try: st.sun_intensity = 0.5; st.sun_size = math.radians(2.0); st.air_density = 1.4; st.aerosol_density = 2.0
+        except Exception: pass
+        nt.links.new(st.outputs[0], bg.inputs[0]); bg.inputs[1].default_value = float(opt("--하늘빛", "0.35"))
+        sun = s.light("노을빛", "SUN", V((0, 0, 20)), float(opt("--노을세기", "2.5")), (1.0, 0.5, 0.22)); sun.data.angle = math.radians(3.0)
+        sun.rotation_euler = (math.radians(90 - el), 0, math.radians(float(opt("--해방향", "70")) + 90))
+        fill = s.light("하늘채움", "SUN", V((0, 0, 20)), 0.25, (0.55, 0.65, 1.0)); fill.rotation_euler = (math.radians(30), 0, math.radians(200)); fill.data.angle = math.radians(40)
     if haze > 0:                                                                                          # 옅은 안개(빛줄기가 보이게)
         bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.0)
         for v in bm.verts: v.co = V((v.co.x * (2 * HX + 0.2), v.co.y * (Y1 - Y0 + 8), v.co.z * (TOP + 1.5))) + V((0, (Y0 - 8 + Y1) / 2, zf + (TOP + 1.5) / 2))
