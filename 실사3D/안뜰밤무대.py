@@ -655,6 +655,9 @@ def build_dome(sc, opt=None):
     s.light("돔_채움", "SPOT", V((-3.2, -3.6, 2.6)), 350 * kS, (0.75, 0.7, 1.0), aim=(0.0, 0.0, 1.0), deg=35, soft=0.4, blend=0.6)
     s.light("돔_윤곽왼", "SPOT", V((-2.6, 2.8, 3.4)), 900 * kS, MG, aim=(0.0, 0.0, 1.2), deg=20, soft=0.1, blend=0.4)
     s.light("돔_윤곽오른", "SPOT", V((2.6, 2.8, 3.4)), 900 * kS, TL, aim=(0.0, 0.0, 1.2), deg=20, soft=0.1, blend=0.4)
+    if float(opt("--해", "0")) > 0:   # 낮 그림(꽃 들판 등): 햇빛 --해 3 (세기) --해높이 50 --해방향 60
+        sun = s.light("돔_햇빛", "SUN", V((0, 0, 20)), float(opt("--해", "3")), (1.0, 0.93, 0.82)); sun.data.angle = math.radians(2.0)
+        sun.rotation_euler = (math.radians(90 - float(opt("--해높이", "50"))), 0, math.radians(float(opt("--해방향", "60"))))
     w = bpy.data.worlds.new("돔_세상"); w.use_nodes = True; sc.world = w; w.node_tree.nodes["Background"].inputs[0].default_value = (0, 0, 0, 1)
     print(f"  우주돔 무대: 물체 {len(s.root.children)}개, 빛 {len(s.lights)}개"); return s.root
 
