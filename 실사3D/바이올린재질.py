@@ -137,20 +137,71 @@ def fingerboard(vio, strings, mat):
     return ob
 
 
+def f_holes(vio, body, bridge):
+    """앞판 f홀 두 개(사용자 2026-12-06 '바이올린 울림통이 구멍이 나 있어? 없으면 추가'): 몸통이 한 덩어리라 실제로 뚫지 않고,
+       앞판 겉면에 꼭 붙는 얇은 f 모양(안쪽이 어두운 구멍 빛깔)을 얹음. 치수는 실제 바이올린(mm) — 브리지 선이 f홀 가운데 홈에 옴
+       · 위 눈 반지름 3.4mm(두 위 눈 사이 42mm), 아래 눈 4.6mm, 줄기는 S 자로 굽고 가운데가 가장 넓음(약 6.5mm) + 가운데 양옆 작은 홈"""
+    import bmesh
+    U = 1.0 / 8.7278                                                     # 1 mm = 몸통 단위
+    bm_ = body.matrix_local.inverted() @ bridge.matrix_local
+    yb = min((bm_ @ v.co).y for v in bridge.data.vertices) * 0.5 + max((bm_ @ v.co).y for v in bridge.data.vertices) * 0.5
+    dg = bpy.context.evaluated_depsgraph_get(); ev = body.evaluated_get(dg)
+    def onto(x, y):                                                      # 몸통 앞판(+z) 위의 점
+        ok, loc, nrm, _ = ev.ray_cast(V((x, y, 30.0)), V((0, 0, -1)), depsgraph=dg)
+        return (loc + nrm * 0.03) if ok else V((x, y, 3.0))
+    def bez(t, P):
+        a = 1 - t; return P[0] * a ** 3 + P[1] * 3 * a * a * t + P[2] * 3 * a * t * t + P[3] * t ** 3
+    P = [V((21, 34)), V((17, 16)), V((52, -16)), V((47, -34))]            # mm, 브리지 가운데 기준, +y = 스크롤 쪽
+    vs, fs = [], []
+    def add_strip(L, R):
+        o = len(vs); n = len(L)
+        for a, b in zip(L, R): vs.extend([a, b])
+        for i in range(n - 1): fs.append((o + 2 * i, o + 2 * i + 1, o + 2 * i + 3, o + 2 * i + 2))
+    def add_disc(cx, cy, r, sx):
+        o = len(vs); vs.append(onto(sx * cx * U, yb + cy * U)); K = 20
+        for k in range(K):
+            a = 2 * math.pi * k / K; vs.append(onto(sx * (cx + r * math.cos(a)) * U, yb + (cy + r * math.sin(a)) * U))
+        for k in range(K): fs.append((o, o + 1 + k, o + 1 + (k + 1) % K))
+    for sx in (1, -1):
+        N = 48; L, R = [], []
+        for i in range(N + 1):
+            t = i / N; c = bez(t, P); d = (bez(min(1, t + 1e-3), P) - bez(max(0, t - 1e-3), P)).normalized(); nn = V((-d.y, d.x))
+            w = 0.9 + 2.35 * math.sin(math.pi * t) ** 0.8                  # 반폭 mm: 눈 쪽 가늘고 가운데 넓게
+            if abs(t - 0.5) < 0.035: w += 1.1 * (1 - abs(t - 0.5) / 0.035)  # 가운데 양옆 홈(노치)
+            a, b = c + nn * w, c - nn * w
+            L.append(onto(sx * a.x * U, yb + a.y * U)); R.append(onto(sx * b.x * U, yb + b.y * U))
+        if sx < 0: L, R = R, L                                           # 거울로 뒤집힌 면 방향 바로잡기
+        add_strip(L, R); add_disc(P[0].x, P[0].y, 3.4, sx); add_disc(P[3].x, P[3].y, 4.6, sx)
+    me = bpy.data.meshes.new("f홀"); me.from_pydata([tuple(v) for v in vs], [], fs); me.validate()
+    for p_ in me.polygons: p_.use_smooth = True
+    m = bpy.data.materials.new("f홀_구멍"); nt, b = _bsdf(m)
+    b.inputs["Base Color"].default_value = (0.006, 0.0035, 0.002, 1); b.inputs["Roughness"].default_value = 0.95
+    if "Specular IOR Level" in b.inputs: b.inputs["Specular IOR Level"].default_value = 0.0
+    me.materials.append(m)
+    ob = bpy.data.objects.new("f홀", me); (body.users_collection[0] if body.users_collection else bpy.context.scene.collection).objects.link(ob)
+    ob.parent = body; ob.matrix_parent_inverse.identity()
+    for p_ in me.polygons:                                               # 모든 면이 앞(+z)을 보게
+        if p_.normal.z < 0: p_.flip()
+    return ob
+
+
 def apply(sc):
     vio = next((o for o in sc.objects if o.name.startswith("바이올린") and o.type == "EMPTY"), None)
     if vio is None: print("바이올린재질: 바이올린을 못 찾음"); return
     W = wood("바이올린_나무_실사"); EB = ebony("흑단_실사"); BR = bridge_maple("브리지_단풍")
     SE = metal("줄_E", (0.86, 0.86, 0.88), 0.18); SW = metal("줄_감은", (0.80, 0.74, 0.62), 0.30)
-    strings = None
+    strings = None; body = None; bridge = None
     for c in vio.children:
         if c.type != "MESH" or not c.data.materials: continue
         mn = c.data.materials[0].name
         if mn.startswith("줄"): strings = c; c.data.materials[0] = SW
-        elif mn.startswith("바이올린나무"): c.data.materials[0] = W
+        elif mn.startswith("바이올린나무"): c.data.materials[0] = W; body = c
         elif mn.startswith("흑단"):
             ML = c.matrix_local; zs = [(ML @ v.co).z for v in c.data.vertices]
             c.data.materials[0] = BR if max(zs) < 0 else EB                    # 몸통 위 가운데(z<0) = 브리지, 머리 쪽 = 줄감개
+            if max(zs) < 0: bridge = c
     if strings is not None:
         fingerboard(vio, strings, EB)
-    print("바이올린재질: 가문비 앞판·단풍 플레임 뒤판·니스, 흑단 지판·줄감개, 단풍 브리지, 금속 줄")
+    if body is not None and bridge is not None and not any(c.name.startswith("f홀") for c in body.children):
+        f_holes(vio, body, bridge)
+    print("바이올린재질: f홀, 가문비 앞판·단풍 플레임 뒤판·니스, 흑단 지판·줄감개, 단풍 브리지, 금속 줄")
