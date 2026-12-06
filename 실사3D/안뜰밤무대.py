@@ -7,6 +7,7 @@
    --시간 저녁(기본: 해가 지평선 바로 위, 푸른·주황 하늘, --해높이 4 --해방향 70 --하늘빛 0.35 --노을세기 2.5) | 밤(별·달빛, 더 어두움)
    --식탁 0 이면 식탁·의자를 빼고 찍음 (기본은 양옆에 식탁 12개)
    --천장 반구(기본: 반구 안쪽에 우주 그림 실사3D/안뜰밤/우주하늘.png — 뒤 반쪽에 한 장, 앞 반쪽은 거울, 아래 34%는 지붕선 아래. --하늘그림 <그림> --그림빛 1.0 --그림아래 0.34 --반구반지름 15 --달빛 2200, --하늘그림 0 이면 검은 반구만) | 아치(하늘 그린 원통 아치, --천장하늘 밤|저녁) | 0(진짜 하늘)
+   --분위기 우주 = 보랏빛 대리석 벽·기둥, 짙은 슬레이트 바닥(물기 반사), 청록 네온 선(아치 띠·난간·처마·단상), 단상 윗면 우주 그림, 분수 대신 빛나는 수정, 유리 식탁, 보랏빛 달빛 (기본 = 안뜰: 황토 회벽·벽돌·분수)
    기타샷: --무대 안뜰밤 --조명 없음 [--안개 0.012] [--무대빛 1.0] [--전구빛 1.0] [--깃발 1(색종이 깃발, 기본은 카페 전구)]
    샘플만: BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/안뜰밤무대.py -- <폴더> [--크기 960x540] [--샘플 96] [--샷 0,1,2]"""
 import bpy, bmesh, math, random, os, sys, mathutils
@@ -46,8 +47,19 @@ def _tile_mat(name, c1, c2, mortar, sx, sy, rough=0.45, bump=0.6):
     nt.links.new(br.outputs["Fac"], bp.inputs["Height"]); bp.invert = True; nt.links.new(bp.outputs[0], b.inputs["Normal"])
     return m
 
+def _marble(name, base, vein, rough=0.25, scale=1.2):
+    """대리석: 짙은 바탕 + 밝은 결(물결 무늬를 비틀어 갈라진 줄처럼), 반들반들"""
+    m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; b = nt.nodes["Principled BSDF"]
+    tc = nt.nodes.new("ShaderNodeTexCoord"); n = nt.nodes.new("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = scale * 2; n.inputs["Detail"].default_value = 10; nt.links.new(tc.outputs["Object"], n.inputs["Vector"])
+    w = nt.nodes.new("ShaderNodeTexWave"); w.inputs["Scale"].default_value = scale; w.inputs["Distortion"].default_value = 9.0; w.inputs["Detail"].default_value = 8; w.wave_profile = "SIN"
+    vm = nt.nodes.new("ShaderNodeVectorMath"); vm.operation = "ADD"; nt.links.new(tc.outputs["Object"], vm.inputs[0]); nt.links.new(n.outputs["Color"], vm.inputs[1]); nt.links.new(vm.outputs[0], w.inputs["Vector"])
+    cr = nt.nodes.new("ShaderNodeValToRGB"); el = cr.color_ramp.elements; el[0].position = 0.0; el[0].color = (*vein, 1); el[1].position = 0.022; el[1].color = (*base, 1)
+    e = el.new(0.7); e.color = (base[0] * 0.7, base[1] * 0.7, base[2] * 0.75, 1)
+    nt.links.new(w.outputs["Fac"], cr.inputs[0]); nt.links.new(cr.outputs[0], b.inputs["Base Color"]); b.inputs["Roughness"].default_value = rough; b.inputs["Coat Weight"].default_value = 0.3
+    return m
+
 class Stage:
-    def __init__(s, sc, seed=7):
+    def __init__(s, sc, seed=7, style="안뜰"):
         s.sc = sc; s.rnd = random.Random(seed); s.root = bpy.data.objects.new("안뜰밤", None); sc.collection.objects.link(s.root); s.lights = []
         s.m_wall = _mat("안뜰_황토벽", (0.62, 0.33, 0.13), 0.9, 0.35, 14.0, vary=0.45)
         s.m_wall2 = _mat("안뜰_붉은벽", (0.42, 0.10, 0.06), 0.9, 0.35, 14.0, vary=0.4)
@@ -67,6 +79,18 @@ class Stage:
         s.m_lamp = _mat("안뜰_등불", (1, 0.7, 0.4), 0.3, emit=(1.0, 0.55, 0.2), es=25.0)
         s.m_door = _mat("안뜰_문", (0.07, 0.10, 0.11), 0.6, 0.4, 50.0, vary=0.3)
         s.m_glow = _mat("안뜰_창불빛", (1, 0.7, 0.4), 0.5, emit=(1.0, 0.5, 0.18), es=3.0)
+        s.style = style; s.m_neon = _mat("안뜰_네온", (0.2, 0.9, 1.0), 0.3, emit=(0.15, 0.85, 1.0), es=12.0)
+        if style == "우주":   # 우주 분위기(사용자 2026-12-06 그림 '이런 느낌도 좋을 것 같아'): 보랏빛 대리석 벽·기둥, 짙은 슬레이트 바닥(물기 반사), 네온 선, 유리 식탁, 수정 조각
+            s.m_wall = _marble("우주_보라대리석", (0.09, 0.045, 0.18), (0.42, 0.34, 0.62), 0.3, 0.5)
+            s.m_wall2 = _marble("우주_짙은자주벽", (0.10, 0.03, 0.07), (0.30, 0.16, 0.30), 0.5, 0.4)
+            s.m_white = _marble("우주_띠대리석", (0.14, 0.09, 0.26), (0.50, 0.44, 0.70), 0.25, 0.9)
+            s.m_stone = _marble("우주_기둥대리석", (0.11, 0.07, 0.21), (0.48, 0.42, 0.70), 0.2, 0.9)
+            s.m_floor = _tile_mat("우주_슬레이트바닥", (0.035, 0.04, 0.055), (0.025, 0.03, 0.045), (0.01, 0.01, 0.015), 1.2, 0.8, 0.12, 0.8)
+            s.m_dais = _tile_mat("우주_단상", (0.03, 0.03, 0.05), (0.025, 0.025, 0.04), (0.01, 0.01, 0.015), 1.3, 0.65, 0.1, 0.3)
+            s.m_flower = _mat("우주_꽃", (0.55, 0.15, 0.85), 0.5, vary=0.4, scale=40.0, emit=(0.5, 0.15, 0.9), es=0.8)
+            s.m_leaf = _mat("우주_잎", (0.03, 0.12, 0.10), 0.4, vary=0.5, scale=30.0)
+            s.m_glass = bpy.data.materials.new("우주_유리상판"); s.m_glass.use_nodes = True; gb = s.m_glass.node_tree.nodes["Principled BSDF"]
+            gb.inputs["Base Color"].default_value = (0.8, 0.9, 1.0, 1); gb.inputs["Transmission Weight"].default_value = 1.0; gb.inputs["Roughness"].default_value = 0.05; gb.inputs["IOR"].default_value = 1.45
 
     def obj(s, name, bm, mat, mw=None, smooth=False):
         me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
@@ -112,6 +136,7 @@ class Stage:
         L = n * BAY; zf = FLOOR
         s.arch_wall(name + "_1층아치", n, zf + COLH, zf + COLH, ARCH_R, F2 - 0.25, 0.45, s.m_wall, mw)
         s.box(name + "_띠", (-0.05, -0.08, F2 - 0.25), (L + 0.05, 0.53, F2), s.m_white, mw)
+        s.neon(name + "_네온띠", (0, -0.10, F2 - 0.25), (L, -0.10, F2 - 0.25), mw); s.neon(name + "_네온띠위", (0, -0.10, F2 + 0.02), (L, -0.10, F2 + 0.02), mw, 0.02)
         for i in range(n + 1):                                         # 돌기둥: 받침·몸통·머리
             x = i * BAY; w = BAY / 2 - ARCH_R
             s.box(name + f"_기둥받침{i}", (x - w - 0.06, -0.10, zf), (x + w + 0.06, 0.55, zf + 0.35), s.m_stone, mw)
@@ -144,6 +169,7 @@ class Stage:
                 s.box(name + f"_2층문{i}", (xc - 0.55, DEPTH - 0.06, F2 + 0.1), (xc + 0.55, DEPTH, F2 + 2.3), s.m_door, mw)
                 s.box(name + f"_2층창불{i}", (xc - 0.35, DEPTH - 0.08, F2 + 1.3), (xc + 0.35, DEPTH - 0.05, F2 + 2.1), s.m_glow, mw)
         s.box(name + "_도리", (0, 0.08, TOP - 0.45), (L, 0.34, TOP - 0.25), s.m_wood, mw)
+        s.neon(name + "_네온처마", (0, 0.06, TOP - 0.47), (L, 0.06, TOP - 0.47), mw); s.neon(name + "_네온난간", (0, 0.09, F2 + 1.10), (L, 0.09, F2 + 1.10), mw, 0.02)
         s.box(name + "_난간위", (0, 0.10, F2 + 1.02), (L, 0.24, F2 + 1.09), s.m_wood, mw); s.box(name + "_난간아래", (0, 0.13, F2 + 0.18), (L, 0.21, F2 + 0.23), s.m_wood, mw)
         bm = bmesh.new()                                                 # 난간살(한 덩어리)
         for i in range(int(L / 0.14)):
@@ -159,6 +185,11 @@ class Stage:
         for i in range(nseg): bm.faces.new([bm.verts[2 * i], bm.verts[2 * i + 2], bm.verts[2 * i + 3], bm.verts[2 * i + 1]])
         o = s.obj(name + "_기와", bm, s.m_roof, mw); sd = o.modifiers.new("두께", "SOLIDIFY"); sd.thickness = 0.07
 
+    def neon(s, name, p0, p1, mw=None, w=0.03):
+        """네온 선(가는 빛 막대) — 우주 분위기에서만"""
+        if s.style != "우주": return
+        p0, p1 = V(p0), V(p1); mn = V((min(p0.x, p1.x), min(p0.y, p1.y), min(p0.z, p1.z))) - V((w, w, w)) / 2; mx = V((max(p0.x, p1.x), max(p0.y, p1.y), max(p0.z, p1.z))) + V((w, w, w)) / 2
+        s.box(name, mn, mx, s.m_neon, mw)
     def lantern(s, name, p, watt):
         """벽 등: 검은 쇠 틀 + 빛나는 속 + 따뜻한 점 빛"""
         mw = M.Translation(p)
@@ -175,7 +206,8 @@ class Stage:
     def table(s, name, at, chairs=3, rot=0.0, cloth=None):
         """카페 식탁(사용자 2026-12-06 '식탁들도 주변에 배치'): 둥근 나무 상판 + 검은 쇠 다리 + 촛불 유리병(작은 빛) + 둘레 나무 의자. cloth = 식탁보 색"""
         x, y = at; zf = FLOOR; mw = M.Translation((x, y, zf))
-        top = s.m_wood if cloth is None else (bpy.data.materials.get("안뜰_식탁보%d" % int(sum(cloth) * 100)) or _mat("안뜰_식탁보%d" % int(sum(cloth) * 100), cloth, 0.9, 0.15, 60.0, vary=0.15))
+        if s.style == "우주": cloth = None
+        top = getattr(s, "m_glass", None) if s.style == "우주" else s.m_wood if cloth is None else (bpy.data.materials.get("안뜰_식탁보%d" % int(sum(cloth) * 100)) or _mat("안뜰_식탁보%d" % int(sum(cloth) * 100), cloth, 0.9, 0.15, 60.0, vary=0.15))
         s.cyl(name + "_상판", 0.45, 0.72, 0.76, top, mw=mw, seg=28)
         if cloth is not None: s.cyl(name + "_식탁보자락", 0.47, 0.52, 0.745, top, mw=mw, seg=28, r2=0.455)
         s.cyl(name + "_다리", 0.035, 0.06, 0.72, s.m_iron, mw=mw, seg=10); s.cyl(name + "_받침", 0.26, 0.0, 0.06, s.m_iron, mw=mw, seg=20, r2=0.2)
@@ -291,6 +323,24 @@ class Stage:
         m = bpy.data.materials.new("안뜰_검은반구"); m.use_nodes = True; b = m.node_tree.nodes["Principled BSDF"]   # 그림이 없으면 검은 반구만 (예전에 그린 해·달·행성·블랙홀은 사용자 2026-12-06 '기존 그림은 삭제'로 지움)
         b.inputs["Base Color"].default_value = (0.0006, 0.0007, 0.0014, 1); b.inputs["Roughness"].default_value = 1.0; b.inputs["Specular IOR Level"].default_value = 0.0
         return s.obj("검은반구", bm, m, M.Translation((cx, cy, zs)), smooth=True)
+    def crystal(s, at):
+        """빛나는 수정 무더기(우주 분위기에서 분수 대신): 끝이 뾰족한 육각 기둥 여러 개 + 받침 + 푸른 빛"""
+        rn = s.rnd; x, y = at; zf = FLOOR
+        m = bpy.data.materials.new("우주_수정"); m.use_nodes = True; b = m.node_tree.nodes["Principled BSDF"]
+        b.inputs["Base Color"].default_value = (0.7, 0.9, 1.0, 1); b.inputs["Transmission Weight"].default_value = 0.85; b.inputs["Roughness"].default_value = 0.08; b.inputs["IOR"].default_value = 1.55
+        b.inputs["Emission Color"].default_value = (0.35, 0.8, 1.0, 1); b.inputs["Emission Strength"].default_value = 0.45
+        s.cyl("수정_받침", 1.3, 0.0, 0.35, s.m_stone, (x, y), seg=8, r2=1.1)
+        for k in range(9):
+            h = rn.uniform(0.8, 2.6) if k else 3.1; r = h * rn.uniform(0.1, 0.14); tilt = 0 if k == 0 else rn.uniform(0.15, 0.55); az = rn.uniform(0, 6.283)
+            bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, segments=6, radius1=r, radius2=r, depth=h * 0.78)
+            for v in bm.verts: v.co.z += h * 0.39
+            g = bmesh.ops.create_cone(bm, cap_ends=True, segments=6, radius1=r, radius2=0.0, depth=h * 0.22)
+            for v in g["verts"]: v.co.z += h * 0.78 + h * 0.11
+            bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.001)
+            off = 0 if k == 0 else rn.uniform(0.25, 0.75)
+            mw = M.Translation((x + math.cos(az) * off, y + math.sin(az) * off, zf + 0.3)) @ M.Rotation(az, 4, "Z") @ M.Rotation(tilt, 4, "Y")
+            s.obj(f"수정{k}", bm, m, mw)
+        s.light("수정_빛", "POINT", V((x, y, zf + 1.6)), 70.0, (0.3, 0.75, 1.0), soft=0.6)
     def fountain(s, at):
         mw = M.Translation((at[0], at[1], FLOOR))
         s.cyl("분수_바깥", 1.55, 0.0, 0.55, s.m_stone, mw=mw, seg=8, r2=1.45); s.cyl("분수_물", 1.28, 0.50, 0.57, s.m_water, mw=mw, seg=32)
@@ -382,7 +432,7 @@ class Stage:
 def build(sc, opt=None):
     opt = opt or (lambda k, d=None: d)
     haze = float(opt("--안개", "0.006" if opt("--시간", "저녁") != "밤" else "0.012")); kS = float(opt("--무대빛", "0.6" if opt("--시간", "저녁") != "밤" else "1.0")); kB = float(opt("--전구빛", "1.0")); flags = opt("--깃발", "0") != "0"
-    s = Stage(sc); s._opt = opt; zf = FLOOR
+    style = opt("--분위기", "안뜰"); s = Stage(sc, style=style); s._opt = opt; zf = FLOOR
     nb = int(round(2 * HX / BAY)); Lb = nb * BAY; ns = int(round((Y1 - Y0) / BAY)); Ls = ns * BAY
     s.box("안뜰_바닥", (-HX - 6, Y0 - 14, zf - 0.2), (HX + 6, Y1 + 6, zf), s.m_floor)
     s.wing("뒤", nb, M.Translation((-Lb / 2, Y1, 0)))                                                     # 뒤 회랑 (인물 뒤)
@@ -393,7 +443,21 @@ def build(sc, opt=None):
         s.box("모서리지붕", (sx * (HX - 0.7), Y1 - 0.7, TOP + 0.25), (sx * (HX + DEPTH + 0.6), Y1 + DEPTH + 0.6, TOP + 0.4), s.m_roof)
     # 돌 단상(공연 자리): 위 = 높이 0, 앞·옆 계단 한 단
     s.box("단상", (-2.6, -1.5, zf), (2.6, 1.7, -0.002), s.m_dais); s.box("단상_테", (-2.68, -1.58, -0.07), (2.68, 1.78, -0.004), s.m_stone); s.box("단상_계단", (-3.0, -1.9, zf), (3.0, 2.0, zf + 0.15), s.m_stone)
-    s.fountain((0.0, 3.6))
+    if style == "우주":
+        s.crystal((0.0, 3.6))
+        # 단상 윗면에 우주 그림 + 둘레 네온 두 줄
+        pic = opt("--하늘그림", os.path.join(os.path.dirname(os.path.abspath(__file__)), "안뜰밤", "우주하늘.png"))
+        if pic and pic != "0" and os.path.exists(pic):
+            md = bpy.data.materials.new("우주_단상그림"); md.use_nodes = True; nt = md.node_tree; b = nt.nodes["Principled BSDF"]
+            tx = nt.nodes.new("ShaderNodeTexImage"); tx.image = bpy.data.images.get(os.path.basename(pic)) or bpy.data.images.load(pic)
+            nt.links.new(tx.outputs["Color"], b.inputs["Base Color"]); nt.links.new(tx.outputs["Color"], b.inputs["Emission Color"]); b.inputs["Emission Strength"].default_value = 0.35; b.inputs["Roughness"].default_value = 0.08; b.inputs["Coat Weight"].default_value = 1.0
+            bm = bmesh.new(); uv = bm.loops.layers.uv.new("UVMap"); vs = [bm.verts.new(p) for p in ((-2.6, -1.5, 0.0), (2.6, -1.5, 0.0), (2.6, 1.7, 0.0), (-2.6, 1.7, 0.0))]; f = bm.faces.new(vs)
+            for lp, u_ in zip(f.loops, ((0.1, 0.35), (0.9, 0.35), (0.9, 0.85), (0.1, 0.85))): lp[uv].uv = u_
+            s.obj("단상그림", bm, md)
+        for k, (x0, y0, x1, y1, z) in enumerate([(-2.68, -1.58, 2.68, 1.78, 0.0), (-3.0, -1.9, 3.0, 2.0, zf + 0.15)]):
+            s.neon(f"단상네온{k}a", (x0, y0, z), (x1, y0, z)); s.neon(f"단상네온{k}b", (x0, y1, z), (x1, y1, z)); s.neon(f"단상네온{k}c", (x0, y0, z), (x0, y1, z)); s.neon(f"단상네온{k}d", (x1, y0, z), (x1, y1, z))
+    else:
+        s.fountain((0.0, 3.6))
     if opt("--식탁", "1") != "0":   # 식탁 배치 — 카메라 길(단상 앞 |x| < 2.8)은 비움
         CL = [None, (0.55, 0.12, 0.10), (0.85, 0.78, 0.62), (0.15, 0.30, 0.38)]
         for i, (x, y, n_) in enumerate([(-5.4, -5.6, 3), (-4.2, -3.0, 2), (-5.4, -0.4, 3), (-5.8, 2.0, 2), (5.4, -5.2, 3), (4.3, -2.6, 2), (5.4, -0.1, 3), (5.8, 2.1, 2),
@@ -433,7 +497,7 @@ def build(sc, opt=None):
         night_ceil = opt("--천장하늘", "밤") == "밤"
         s.sky_vault(Y0 - 3.0, Y1 + DEPTH + 0.5, HX + DEPTH + 0.5, TOP + 0.8, float(opt("--천장높이", "4.0")), float(opt("--천장빛", "1.0" if night_ceil else "1.2")), night_ceil)
     if ceil in ("반구", "아치") and opt("--천장하늘", "밤") == "밤":   # 검은 천장은 안뜰을 비추지 못함 → 천장 아래 숨은 넓은 달빛(카메라엔 안 보임)
-        L = s.light("달빛채움", "AREA", V((-1.5, -0.5, TOP + 0.6)), float(opt("--달빛", "2200")), (0.70, 0.78, 1.0), aim=(0.5, 0.5, 0.0)); L.data.shape = "RECTANGLE"; L.data.size = 2 * HX; L.data.size_y = Y1 - Y0
+        L = s.light("달빛채움", "AREA", V((-1.5, -0.5, TOP + 0.6)), float(opt("--달빛", "2200")), (0.62, 0.52, 1.0) if style == "우주" else (0.70, 0.78, 1.0), aim=(0.5, 0.5, 0.0)); L.data.shape = "RECTANGLE"; L.data.size = 2 * HX; L.data.size_y = Y1 - Y0
         L.visible_camera = False; L.visible_glossy = False
     if opt("--시간", "저녁") == "밤":     # 밤하늘: 짙은 남색 + 별, 푸른 달빛
         w = bpy.data.worlds.new("안뜰밤하늘"); w.use_nodes = True; sc.world = w; nt = w.node_tree; bg = nt.nodes["Background"]
