@@ -4,7 +4,7 @@
      긴 음은 부풀었다 잦아듦(메사 디 보체), 마침 앞 음엔 떤꾸밈음(트릴), 둘째 A 는 꾸밈을 더함
    · 하프시코드: 밝은 줄 튕김(카플러스-스트롱) 왼손 베이스 + 오른손 화음 펼침, 첼로: 마디 첫 박 베이스를 길게
    · 활 방향 바뀜 시각을 <결과>_활.json 에 적음(연주 움직임에 씀: 음마다 활이 내려가고·올라감)
-   사용: .supertonic_venv/bin/python 실사3D/바로크샹송.py <결과.wav> [--곡 고엽풍(기본)|바로크|인기|개선|개선2|개선3|촛불왈츠(가단조 3/4 느린 왈츠, 1분)|파리의오후(마단조 3/4 샹송 뮈제트 왈츠, 2중주 가능, 1분)|즐거운무도회(라장조 4/4 활기찬 곡, 1분)|장엄비가(라단조 4/4 느리게, 장엄·우울·심오, 30초 안, 이중주 가능)] [--빠르기 76(고엽풍 64, 1분판 70)] [--반복 1] [--길이 1분(기본)|전체 (고엽풍)] [--바이올린 고급(기본)|보통] [--반주 없음(기본, 바이올린 독주)|있음] [--이중주 1 (둘째 바이올린 — 즐거운무도회·파리의오후, 활 시각은 <결과>_활2.json)] [--기타 고급(기본)|보통 (줄 소리)] [--기타울림 고급(기본)|보통 (몸통 울림)]
+   사용: .supertonic_venv/bin/python 실사3D/바로크샹송.py <결과.wav> [--곡 고엽풍(기본)|바로크|인기|개선|개선2|개선3|촛불왈츠(가단조 3/4 느린 왈츠, 1분)|파리의오후(마단조 3/4 샹송 뮈제트 왈츠, 2중주 가능, 1분)|즐거운무도회(라장조 4/4 활기찬 곡, 1분)|장엄비가(라단조 4/4 느리게, 장엄·우울·심오, 30초 안, 이중주 가능, --합주 1 = 현악 4성부)] [--빠르기 76(고엽풍 64, 1분판 70)] [--반복 1] [--길이 1분(기본)|전체 (고엽풍)] [--바이올린 고급(기본)|보통] [--반주 없음(기본, 바이올린 독주)|있음] [--이중주 1 (둘째 바이올린 — 즐거운무도회·파리의오후, 활 시각은 <결과>_활2.json)] [--기타 고급(기본)|보통 (줄 소리)] [--기타울림 고급(기본)|보통 (몸통 울림)]
    고엽풍: 쓸쓸한 가을 샹송(사사조 4/4, 새로 지은 가락, 나일론 기타 반주, 바이올린 포르타멘토)"""
 import sys, json
 import numpy as np, soundfile as sf
@@ -300,8 +300,13 @@ if opt("--곡", "고엽풍") == "장엄비가":
             ("A7", [("C#5", 1, ""), ("E5", 1, ""), ("A5", 2, "")]),
             ("Bb", [("D6", 2, ""), ("C6", 1, ""), ("Bb5", 1, "")]),
             ("Eb", [("G5", 1.5, ""), ("F5", .5, ""), ("Eb5", 1, ""), ("D5", 1, "")]),
-            ("A7", [("C#5", 2, "t"), ("E5", 1, ""), ("A4", 1, "")]),
+            ("A7", [("C#5", 2, ""), ("E5", 1, ""), ("A4", 1, "")]),               # 떤꾸밈음 없음(사용자 2026-12-06 '삐삐삐삐 짧게 끊는 기술은 쓰지 말고')
             ("Dm", [("D4", 3, ""), ("r", 1, "")])]
+    LEGATO_ALL = True                                                     # 한 마디 안은 활을 바꾸지 않고 길게 이어 켬
+    # 합주(--합주 1, 사용자 2026-12-06 '합주곡으로'): 제1·제2 바이올린 + 비올라(가운데 화음) + 첼로(낮은 뿌리음을 길게)
+    SONG3 = [[("F3", 4, "")], [("D3", 2, ""), ("F3", 2, "")], [("Bb3", 2, ""), ("D3", 2, "")], [("A3", 2, ""), ("G3", 2, "")],
+             [("Bb3", 4, "")], [("G3", 2, ""), ("Bb3", 2, "")], [("E3", 2, ""), ("G3", 2, "")], [("F3", 3, ""), ("r", 1, "")]]
+    CELLO = [[("D2", 4)], [("Bb2", 4)], [("G2", 4)], [("A2", 4)], [("Bb2", 4)], [("Eb2", 4)], [("A2", 4)], [("D2", 3), ("r", 1)]]
     SONG2 = [[("A3", 2, ""), ("F4", 2, "")], [("F4", 2, ""), ("D4", 2, "")], [("D4", 2, ""), ("G4", 2, "")], [("E4", 2, ""), ("C#4", 2, "")],
              [("F4", 2, ""), ("D4", 2, "")], [("Eb4", 2, ""), ("Bb3", 2, "")], [("A3", 2, ""), ("G4", 2, "")], [("A3", 3, ""), ("r", 1, "")]]
     for _b in SONG: assert abs(sum(x[1] for x in _b[1]) - 4) < 1e-6, _b
@@ -440,6 +445,7 @@ def phrase_amp(bi, frac):                                             # 4마디 
     if not EXPR: return 1.0
     x = (bi % 4 + frac) / 4; return 0.82 + 0.3 * np.sin(np.pi * min(1, x / 0.8)) ** 1.2 if x < 0.8 else 0.82 + 0.3 * (1 - (x - 0.8) / 0.2) * 0.6
 def slur_groups(notes):                                               # 마디 안 음들의 활묶음 번호
+    if globals().get("LEGATO_ALL"): return [0] * len(notes)              # 길게 이어 켜는 곡: 한 마디 = 활 한 번
     g = []; cur = -1; run = 0
     for i_, (nm, d, orn) in enumerate(notes):
         short = d <= 0.5 and nm != "r" and orn == ""
@@ -451,6 +457,8 @@ def put(buf, t0, sig):
     i = int(t0 * SR); j = min(len(buf), i + len(sig)); buf[i:j] += sig[: j - i]
 DUET = opt("--이중주", "0") == "1" and "SONG2" in globals()             # 둘째 바이올린(곡에 SONG2 가 있을 때만)
 V2 = np.zeros_like(V); BOWS2 = []
+ENS = opt("--합주", "0") == "1" and "SONG3" in globals()                # 현악 합주: 비올라(SONG3)·첼로(CELLO) 더함
+V3 = np.zeros_like(V); BOWS3 = []; CE = np.zeros_like(V)
 def play_voice(notes, t0, Qb, bi, grp, ST, Vb, BOWS, vol=1.0):
     global bowdir, prev, GID
     bowdir, prev, GID = ST["bowdir"], ST["prev"], ST["GID"]; lastg = None; V = Vb
@@ -459,7 +467,7 @@ def play_voice(notes, t0, Qb, bi, grp, ST, Vb, BOWS, vol=1.0):
             for ni, (nm, d, orn) in enumerate(notes):
                 if nm == "r": p += d * Qb; beat += d; continue
                 mi = m(nm); dur = d * Qb
-                legato = EXPR and lastg == grp[ni]
+                legato = (EXPR or globals().get("LEGATO_ALL", False)) and lastg == grp[ni]
                 if not legato and lastg is not None: bowdir *= -1
                 if lastg is None and BOWS: bowdir *= -1
                 lastg = grp[ni]; GID += 0 if legato else 1
@@ -469,7 +477,7 @@ def play_voice(notes, t0, Qb, bi, grp, ST, Vb, BOWS, vol=1.0):
                 else:
                         tr = hz(mi + (1 if nm[0] in "EB" else 2)) if orn == "t" else None
                         sl = hz(prev) if STYLE == "고엽풍" and prev and abs(mi - prev) >= 3 and rng.random() < 0.6 else None
-                        sig = violin(hz(mi), dur * (0.97 if d < 1 else 0.99), amp, swell=0.25 if d >= 1.5 else 0.0, trill=tr, last=last_bar, slide_from=sl)
+                        sig = violin(hz(mi), dur * (1.02 if legato or globals().get("LEGATO_ALL") else (0.97 if d < 1 else 0.99)), amp, swell=0.25 if d >= 1.5 else 0.0, trill=tr, last=last_bar, slide_from=sl)
                         if orn == "o":                                                               # 모르덴트: 음-아래음-음 빠르게
                             lo = violin(hz(mi - 2), 0.07, 0.3); sig[:len(lo)] = sig[:len(lo)] * np.linspace(0.3, 1, len(lo)) + lo * 0.6
                 prev = mi
@@ -477,7 +485,7 @@ def play_voice(notes, t0, Qb, bi, grp, ST, Vb, BOWS, vol=1.0):
                 if not REC: put(V, p, sympathetic(mi, dur))
                 BOWS.append({"시작": round(p, 3), "길이": round(dur, 3), "방향": "내림" if bowdir > 0 else "올림", "음": nm, "활묶음": GID}); p += dur; beat += d
     ST["bowdir"], ST["prev"], ST["GID"] = bowdir, prev, GID
-ST1 = {"bowdir": 1, "prev": 0, "GID": 0}; ST2 = {"bowdir": 1, "prev": 0, "GID": 0}
+ST1 = {"bowdir": 1, "prev": 0, "GID": 0}; ST2 = {"bowdir": 1, "prev": 0, "GID": 0}; ST3 = {"bowdir": 1, "prev": 0, "GID": 0}
 for bi, (ch, notes) in enumerate(SONG):
     t0 = BS[bi]; R, tones = chord(ch); Qb = Q * BF[bi]
     if SOLO: pass
@@ -493,11 +501,19 @@ for bi, (ch, notes) in enumerate(SONG):
             put(H, t0 + b * Q, harpsi(hz(tones[(k + 1) % len(tones)] + 24), Q, 0.16))
         put(C, t0, cello(hz(R + 12 if R + 12 < 50 else R), BAR * 0.95, 0.35))
     play_voice(notes, t0, Qb, bi, slur_groups(notes), ST1, V, BOWS)
-    if DUET: play_voice(SONG2[bi], t0, Qb, bi, slur_groups(SONG2[bi]), ST2, V2, BOWS2, vol=0.8)
+    if DUET or ENS: play_voice(SONG2[bi], t0, Qb, bi, slur_groups(SONG2[bi]), ST2, V2, BOWS2, vol=0.8)
+    if ENS:
+        play_voice(SONG3[bi], t0, Qb, bi, slur_groups(SONG3[bi]), ST3, V3, BOWS3, vol=0.62)
+        pc = t0
+        for nm_, d_ in CELLO[bi]:
+            if nm_ != "r": put(CE, pc, cello(hz(m(nm_)), d_ * Qb * 1.02, 0.30))
+            pc += d_ * Qb
 V = body(V) if not REC else V                                         # 녹음은 진짜 몸통 울림이 이미 들어 있음
 if STYLE == "고엽풍" and GB: H = _G["guitar_body"](H)
-if DUET: V2 = body(V2) if not REC else V2
+if DUET or ENS: V2 = body(V2) if not REC else V2
+if ENS: V3 = body(V3) if not REC else V3; DUET = True
 VL, VR = (V * 0.85 + V2 * 0.40, V * 0.45 + V2 * 0.80) if DUET else (V, V)   # 이중주: 첫째 왼쪽·둘째 오른쪽으로 조금 벌림
+if ENS: VL, VR = VL + V3 * 0.55 + CE * 0.75, VR + V3 * 0.70 + CE * 0.70   # 비올라 가운데 조금 오른쪽, 첼로 가운데
 mix = np.stack([VL, VR], 1) if SOLO else np.stack([(VL if DUET else V * 0.95) + H * 0.55 + C * 0.6, (VR if DUET else V * 0.85) + H * 0.65 + C * 0.55], 1)   # 독주는 가운데, 반주가 있으면 바이올린 조금 왼쪽
 n = int(3.0 * SR); ir = rng.standard_normal((n, 2)) * np.exp(-np.arange(n) / (0.62 * SR))[:, None]; ir[:int(0.03 * SR)] = 0   # 홀 울림 (조금 길게)
 for d_, g_ in ((0.031, 0.5), (0.047, 0.4), (0.063, 0.3)): ir[int(d_ * SR)] += g_ * 40                                         # 이른 되울림
