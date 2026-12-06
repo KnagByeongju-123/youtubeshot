@@ -1184,14 +1184,38 @@ def hands(t=None):
         rest = {"Index": 0.38, "Middle": 0.38, "Ring": 0.36, "Little": 0.30}
         fit_hand("R", GW(0.09, -0.012, ZFB + 0.013), GW(0.08, 0.08, ZT + 0.07), GW(*ELBOW_R),
                  GD(0.12, -0.62, -0.78), GD(0.0, 0.78, -0.62), 0.38, 0.15, per=rest)
-        q = t * NOTE; seq = ("Thumb", "Index", "Middle", "Ring", "Middle", "Index"); fn = seq[int(q) % len(seq)]; ph_ = q - int(q)
-        pl = math.sin(math.pi * min(ph_ / 0.35, 1.0)) if ph_ < 0.35 else 0.0          # 튕김: 짧게 손바닥 쪽으로 굽혔다가 돌아옴
-        # 엄지 (사용자 2026-12-01 '아르페지오에서 엄지는 바깥에서 안쪽으로 줄을 튕겨야'): 손바닥 쪽으로 굽히지 않고,
-        #   평소엔 손가락에서 벌어져(바깥) 베이스 줄 위에 있다가, 칠 때 손바닥 면을 따라 검지 쪽(안쪽)으로 쓸어내려 줄을 튕기고 천천히 돌아감
-        tq = t * NOTE; tph = tq - int(tq); thumb_on = seq[int(tq) % len(seq)] == "Thumb"
-        sw = (-1.0 + 2.0 * min(tph / 0.25, 1.0) ** 1.5) if (thumb_on and tph < 0.25) else (1.0 - 2.0 * min((tph - 0.25) / 0.6, 1.0) if thumb_on else -1.0)
-        thumb_strings("R", sw)
-        if pl > 0 and fn != "Thumb": curl("R", 0.0, only=(fn,), per={fn: PLUCK * pl})
+        q = t * NOTE; seq = ("Thumb", "Index", "Middle", "Ring", "Middle", "Index")
+        if "--예전아르페지오" in a:                                     # 예전: 한 손가락만 짧게 굽혔다 바로 멈춤 (비교용)
+            fn = seq[int(q) % len(seq)]; ph_ = q - int(q)
+            pl = math.sin(math.pi * min(ph_ / 0.35, 1.0)) if ph_ < 0.35 else 0.0
+            tq = t * NOTE; tph = tq - int(tq); thumb_on = seq[int(tq) % len(seq)] == "Thumb"
+            sw = (-1.0 + 2.0 * min(tph / 0.25, 1.0) ** 1.5) if (thumb_on and tph < 0.25) else (1.0 - 2.0 * min((tph - 0.25) / 0.6, 1.0) if thumb_on else -1.0)
+            thumb_strings("R", sw)
+            if pl > 0 and fn != "Thumb": curl("R", 0.0, only=(fn,), per={fn: PLUCK * pl})
+        else:
+            # 부드러운 아르페지오 (사용자 2026-12-06 '아르페지오 오른손이 딱딱하게 움직임'): 예전엔 한 손가락만 0.06초 굽혔다 '딱' 멈추고
+            #   나머지 손가락·손목은 꼼짝 안 해서 기계처럼 보였음 → 손가락마다 ① 줄에 미리 닿으며 살짝 굽음(준비) ② 줄을 밀어 튕김
+            #   ③ 천천히 풀림(1.5음) 이 겹쳐 이어지고, 이웃 손가락이 따라 조금 움직이며(약지↔새끼), 손목도 튕길 때마다 아주 조금 줄 쪽으로 눌렸다 숨쉬듯 흔들림
+            sm = lambda x: (lambda c: c * c * (3 - 2 * c))(min(1.0, max(0.0, x)))
+            def env_(d):                                               # d = 그 손가락이 칠 때부터 지난 음 수
+                if d < -0.5: return 0.0
+                if d < 0.0: return 0.18 * sm((d + 0.5) / 0.5)           # 준비: 줄에 손끝을 얹음
+                if d < 0.4: return 0.18 + 0.82 * sm(d / 0.4)            # 튕김
+                return sm(1 - (d - 0.4) / 1.5)                          # 풀림
+            k0 = int(math.floor(q)); E = {f_: 0.0 for f_ in ("Thumb", "Index", "Middle", "Ring")}
+            for k_ in range(k0 - 3, k0 + 2):
+                f_ = seq[k_ % len(seq)]; E[f_] = max(E[f_], env_(q - k_))
+            AR = float(opt("--아르부드럽", "1.0"))                     # 0 = 손가락만, 1 = 이웃 손가락·손목도
+            cpl = {"Index": E["Index"] + 0.25 * AR * E["Middle"], "Middle": E["Middle"] + 0.2 * AR * (E["Index"] + E["Ring"]),
+                   "Ring": E["Ring"] + 0.25 * AR * E["Middle"], "Little": 0.55 * AR * E["Ring"] + 0.1 * AR * E["Middle"]}
+            if AR > 0:                                                  # 손목(손가락보다 먼저): 튕길 때 줄 쪽으로 1° 남짓 눌림 + 박자에 맞춘 아주 작은 흔들림
+                bt_ = (CODE["박초"] if CODE else 0.5); tot = sum(E.values())
+                pn_ = palm_now("R"); ax_ = pn_.cross(V((0, 0, 1))); ax_ = ax_.normalized() if ax_.length > 1e-4 else V((1, 0, 0))
+                rot_world("Hand.R", mathutils.Quaternion(ax_, math.radians(AR * (1.2 * min(tot, 1.5) + 0.8 * math.sin(2 * math.pi * t / (2 * bt_))))))
+                rot_world("Hand.R", mathutils.Quaternion(palm_now("R"), math.radians(AR * 1.5 * (E["Thumb"] - 0.4 * E["Ring"]))))
+            # 엄지: 바깥(-1)에서 안쪽(+1)으로 쓸어 튕기고 천천히 돌아옴
+            thumb_strings("R", -1.0 + 2.0 * E["Thumb"])
+            curl("R", 0.0, only=("Index", "Middle", "Ring", "Little"), per={f_: PLUCK * 0.85 * (v_ - float(opt("--아르중심", "0.28"))) for f_, v_ in cpl.items()})   # 평균 굽힘이 쉼 자세와 같게(겹친 움직임에 손이 갈고리처럼 오므라들지 않게)
     else:
         # 스트로크: 손가락을 거의 펴서 줄 위에 살짝 얹고 위아래로 긁음 — 사용자 '오므리지 말고 줄에 살짝 얹은 느낌, 자연스럽게 펴'
         #   기본 = 손 모음 (사용자 2026-12-01 '스트로크는 손을 모아야 됨, 손바닥으로 스트로크는 아닌 듯'): 피크를 쥔 듯 검지를 굽히고 엄지를 그 위에 얹고,
