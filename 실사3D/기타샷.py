@@ -288,6 +288,15 @@ if opt("--옷색", ""):
             else: newc = col[None, None, :] * fac[..., None] * (1 + grain_ * nz_[..., None])
             rgb[m] = np.clip(newc[m], 0, 1); print(f"  옷 색: {bits[0]} → {bits[1]} ({m.mean() * 100:.1f}%)")
         bimg.pixels.foreach_set(px.reshape(-1)); bimg.update()
+# 옷 그림 바꾸기 (사용자 2026-12-06 무대1 'D2-19' — 층층 치마 홀터 드레스를 원래 빨간 물방울 무늬로): --옷그림 "재질이름일부=그림.png" — 그 옷 재질의 바탕 그림을 통째로 바꿈
+if opt("--옷그림", ""):
+    _k, _f = opt("--옷그림", "").split("=", 1); _img = bpy.data.images.load(os.path.abspath(_f))
+    for o in objs:
+        if o.type != "MESH": continue
+        for ms in o.material_slots:
+            if ms.material and ms.material.use_nodes and _k in ms.material.name:
+                for nd in ms.material.node_tree.nodes:
+                    if nd.type == "TEX_IMAGE" and nd.image and nd.image.colorspace_settings.name == "sRGB": nd.image = _img; print("  옷 그림:", ms.material.name, "←", _f)
 # 네온 옷 (사용자 2026-12-06 '의상은 네온빛이 들어간 의상이 낫지 않아?'): 옷 가장자리(밑단·목선·팔 구멍)를 따라 빛나는 띠
 #   옷 메시의 가장자리 점에서 살을 따라 잰 거리(cm)를 점마다 적어 두고(색 속성 '네온거리'), 재질이 그 거리 --네온폭 m 안을 빛나게 → 몸을 움직여도 띠가 옷에 붙어 감
 #   --네온옷 색(16진, 기본 4FE3FF 청록) · --네온빛 세기(기본 8) · --네온폭(기본 0.012) · --옷바탕 R,G,B(옷 바탕을 이 색으로, 기본 그대로)
@@ -315,7 +324,7 @@ if opt("--네온옷", ""):
             if opt("--옷바탕", ""):
                 for l_ in list(nt_.links):
                     if l_.to_socket == b_.inputs["Base Color"]: nt_.links.remove(l_)
-                b_.inputs["Base Color"].default_value = (*[float(x_) for x_ in opt("--옷바탕").split(",")], 1)
+                b_.inputs["Base Color"].default_value = (*[float(x_) for x_ in opt("--옷바탕", "").split(",")], 1)
             an_ = nt_.nodes.new("ShaderNodeAttribute"); an_.attribute_name = "네온거리"; sp_ = nt_.nodes.new("ShaderNodeSeparateColor")
             mr_ = nt_.nodes.new("ShaderNodeMapRange"); mr_.inputs[1].default_value = NW_; mr_.inputs[2].default_value = NW_ * 0.5; mr_.inputs[4].default_value = float(opt("--네온빛", "8"))
             nt_.links.new(an_.outputs["Color"], sp_.inputs[0]); nt_.links.new(sp_.outputs[0], mr_.inputs[0]); nt_.links.new(mr_.outputs[0], b_.inputs["Emission Strength"])
