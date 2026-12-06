@@ -804,11 +804,28 @@ else:
 pg = flat_shape("픽가드", [(0.13, -0.052), (0.085, -0.066), (0.03, -0.074), (-0.01, -0.095), (0.0, -0.13), (0.05, -0.135), (0.11, -0.115), (0.15, -0.085)], 0.0008, ZT + 0.0005, M_PG)
 box("브리지", -0.066, -0.036, 0.155, 0.155, ZT, ZT + 0.009, M_FB); box("새들", -0.044, -0.041, 0.074, 0.074, ZT + 0.009, ZT + 0.0125, M_CREAM)
 for k in range(6): cyl(f"핀{k}", 0.0028, 0.006, (-0.058, -0.0265 + k * 0.0106, ZT + 0.0105), M_CREAM, verts=16)
+DUST = None
 if "--역광" in a or opt("--구도", "") == "손가락흐름":           # 역광 (사용자 2026-12-06 '줄의 흔들림까지 역광의 느낌도'): 손 너머(줄 위쪽·앞) 따뜻한 빛이 카메라 쪽으로 →
     #   쇠줄이 반짝이는 선으로 빛나고 손가락 가장자리가 밝게 테두리 짐 (기타에 붙어 같이 움직임). --역광 세기(W, 기본 14)
     _bd = bpy.data.lights.new("역광", "AREA"); _bd.energy = float(opt("--역광", "14") if opt("--역광", "14")[0].isdigit() else 14); _bd.size = 0.12; _bd.color = (1.0, 0.74, 0.46)
     _bl = bpy.data.objects.new("역광", _bd); sc.collection.objects.link(_bl); _bl.parent = G
     _bp = V((0.09, 0.45, 0.30)); _bl.location = _bp; _bl.rotation_euler = (V((0.09, -0.02, 0.06)) - _bp).to_track_quat("-Z", "Y").to_euler()
+    # 떠다니는 먼지 (사용자 2026-12-06 '줄이 떨면서 미세먼지도 반사되어 비치는 것도 멋질 듯'): 손 둘레 공중에 아주 작은 알갱이(0.15~0.5mm)가
+    #   역광을 받아 반짝이며 천천히 떠다님 — 초점 밖 알갱이는 둥근 빛망울로 번짐. --먼지 개수(0 = 끔)
+    NDUST = int(opt("--먼지", "220"))
+    if NDUST > 0:
+        import bmesh as _bm_
+        _rg = np.random.default_rng(11); _ms = bpy.data.meshes.new("먼지"); _b = _bm_.new(); _bm_.ops.create_icosphere(_b, subdivisions=1, radius=1.0); _ico = np.array([v.co[:] for v in _b.verts], np.float32)
+        _fc = [[v.index for v in f.verts] for f in _b.faces]; _b.free(); _nv = len(_ico)
+        _ms.from_pydata([tuple(c) for c in np.tile(_ico, (NDUST, 1))], [], [[i_ + k_ * _nv for i_ in f_] for k_ in range(NDUST) for f_ in _fc]); _ms.update()
+        _md = bpy.data.materials.new("먼지빛"); _md.use_nodes = True; _nt = _md.node_tree; _nt.nodes.clear()
+        _em = _nt.nodes.new("ShaderNodeEmission"); _em.inputs[0].default_value = (1.0, 0.86, 0.66, 1); _em.inputs[1].default_value = float(opt("--먼지빛", "6"))
+        _out = _nt.nodes.new("ShaderNodeOutputMaterial"); _nt.links.new(_em.outputs[0], _out.inputs[0]); _ms.materials.append(_md)
+        _do = bpy.data.objects.new("먼지", _ms); sc.collection.objects.link(_do); _do.parent = G; _do.visible_shadow = False
+        DUST = dict(o=_do, ico=_ico, n=NDUST, lo=np.array((0.09 - 0.13, -0.11, ZT + 0.005)), span=np.array((0.26, 0.22, 0.17)),
+                    p0=_rg.random((NDUST, 3)), vel=_rg.normal(0, 1, (NDUST, 3)) * np.array((0.012, 0.010, 0.006)) + np.array((0.0, 0.0, 0.004)),
+                    wa=_rg.uniform(0.002, 0.006, (NDUST, 3)), wf=_rg.uniform(0.15, 0.6, (NDUST, 3)), wp=_rg.uniform(0, 6.28, (NDUST, 3)),
+                    r=(_rg.uniform(0.15, 0.5, NDUST) ** 1.0 * 0.001).astype(np.float32))
 def wid(x): return 0.0435 + (0.056 - 0.0435) * (NUT - x) / (NUT - 0.163)      # 지판 폭
 FB_END = NUT - SCALE * (1 - 2 ** (-20 / 12))
 box("지판", FB_END, NUT, wid(FB_END), wid(NUT), ZT, ZFB, M_FB)
@@ -1189,14 +1206,26 @@ def thumb_strings(sd, s):
     nm = f"Thumb3.{sd}"
     if nm not in PB: thumb_sweep(sd, s); return
     p0 = thumb_tip_local(sd); u = (s + 1) / 2
-    ys = float(opt("--엄지줄", "0.024")); tgt_l = V((p0.x, ys - 0.016 * u, ZT + 0.0125 + float(opt("--엄지높이", "0.006"))))
+    ys = float(opt("--엄지줄", "0.024")); tgt_l = V((p0.x, ys - 0.016 * u, ZT + 0.0125 + float(opt("--엄지높이", "-0.002"))))
     tgt = G.matrix_world @ tgt_l
-    for _ in range(int(opt("--엄지반복", "8"))):
-        for b, w in ((f"Thumb3.{sd}", 1.0), (f"Thumb2.{sd}", 0.9), (f"Thumb1.{sd}", float(opt("--엄지뿌리무게", "0.7")))):
+    def _ccd():
+      for _ in range(int(opt("--엄지반복", "16"))):
+        for b, w in ((f"Thumb3.{sd}", 1.0), (f"Thumb2.{sd}", 0.9), (f"Thumb1.{sd}", float(opt("--엄지뿌리무게", "1.0")))):
             bpy.context.view_layer.update(); tip = MW @ PB[nm].tail; h = MW @ PB[b].head
             v1, v2 = tip - h, tgt - h
             if v1.length < 1e-5 or v2.length < 1e-5: continue
             q = v1.rotation_difference(v2); ang = min(q.angle * w, math.radians(35)); rot_world(b, mathutils.Quaternion(q.axis, ang))
+    _ccd()
+    # 엄지가 줄까지 못 내려가면(엄지 마디만으론 1.5cm 떠 있었음, 사용자 2026-12-06 '엄지는 줄에 닿지 않는 것 같음') 손을 손가락 축 둘레로 엄지 쪽으로 살짝 굴려 내림
+    for _ in range(4):
+        p_ = thumb_tip_local(sd)
+        if p_ is None or p_.z - tgt_l.z < 0.0015 or f"Middle1.{sd}" not in PB: break
+        bpy.context.view_layer.update(); hp_ = MW @ PB[f"Hand.{sd}"].head; ax_ = (MW @ PB[f"Middle1.{sd}"].head - hp_).normalized()
+        tip_ = MW @ PB[nm].tail; want_ = G.matrix_world @ V((p_.x, p_.y, tgt_l.z))
+        v1_ = tip_ - hp_; v2_ = want_ - hp_; v1_ -= ax_ * v1_.dot(ax_); v2_ -= ax_ * v2_.dot(ax_)
+        if v1_.length < 1e-4 or v2_.length < 1e-4: break
+        an_ = v1_.angle(v2_) * (1 if v1_.cross(v2_).dot(ax_) > 0 else -1); an_ = max(-math.radians(float(opt("--손굴림최대", "25"))), min(math.radians(float(opt("--손굴림최대", "25"))), an_))
+        rot_world(f"Hand.{sd}", mathutils.Quaternion(ax_, an_)); _ccd()
     if "--엄지보기" in a:
         p = thumb_tip_local(sd); print(f"엄지끝 y={p.y:.3f} z={p.z:.3f} (목표 y={tgt_l.y:.3f} z={tgt_l.z:.3f}, 처음 y={p0.y:.3f} z={p0.z:.3f})")
 def hands(t=None):
@@ -1253,6 +1282,8 @@ def hands(t=None):
             # 엄지: 바깥(-1)에서 안쪽(+1)으로 쓸어 튕기고 천천히 돌아옴
             thumb_strings("R", -1.0 + 2.0 * E["Thumb"])
             curl("R", 0.0, only=("Index", "Middle", "Ring", "Little"), per={f_: PLUCK * 0.85 * (v_ - float(opt("--아르중심", "0.28"))) for f_, v_ in cpl.items()})   # 평균 굽힘이 쉼 자세와 같게(겹친 움직임에 손이 갈고리처럼 오므라들지 않게)
+            if "--엄지보기" in a:
+                bpy.context.view_layer.update(); print("손끝 높이(줄 0.0625)", {f_: round((G.matrix_world.inverted() @ (MW @ PB[f"{f_}3.R"].tail)).z, 4) for f_ in ("Thumb", "Index", "Middle", "Ring", "Little") if f"{f_}3.R" in PB})
     else:
         # 스트로크: 손가락을 거의 펴서 줄 위에 살짝 얹고 위아래로 긁음 — 사용자 '오므리지 말고 줄에 살짝 얹은 느낌, 자연스럽게 펴'
         #   기본 = 손 모음 (사용자 2026-12-01 '스트로크는 손을 모아야 됨, 손바닥으로 스트로크는 아닌 듯'): 피크를 쥔 듯 검지를 굽히고 엄지를 그 위에 얹고,
@@ -1284,6 +1315,13 @@ def hands(t=None):
     TH = GW(xf - 0.012, -0.006, ZT - 0.031)
     for k_ in (1, 2):
         for _ in range(3): aim(f"Thumb{k_}.L", f"Thumb{k_ + 1}.L", TH - W(f"Thumb{k_}.L"))
+def dust_update(t):
+    """먼지 알갱이가 천천히 떠다님(아래위로 살랑, 조금씩 위로 떠오름) — 상자 밖으로 나가면 반대편에서 다시 들어옴"""
+    if DUST is None or t is None: return
+    d = DUST; p = d["lo"] + ((d["p0"] * d["span"] + d["vel"] * t + d["wa"] * np.sin(2 * np.pi * d["wf"] * t + d["wp"]) - 0) % d["span"])
+    co = (p[:, None, :] + d["ico"][None, :, :] * d["r"][:, None, None]).reshape(-1, 3).astype(np.float32)
+    d["o"].data.vertices.foreach_set("co", co.ravel()); d["o"].data.update()
+    if "--먼지보기" in a: print("먼지", co.min(0).round(3), co.max(0).round(3), "반지름", d["r"].min(), d["r"].max(), "점", len(d["o"].data.vertices), len(co))
 BASS_STR = {"Am": 4, "A7": 4, "C": 4, "C7": 4, "Dm": 3, "D7": 3, "E": 5, "E7": 5, "G": 5, "G7": 5, "F": 5, "Gm": 5, "Bb": 4, "Cm": 4, "Eb": 4}
 def strings_vibrate(t):
     """줄 떨림 (사용자 2026-12-06 '기타줄 튕길 때 줄의 흔들림까지'): 실제 줄은 1초에 수백 번 떨려 영상(24장/초)엔 못 담김 →
@@ -2243,7 +2281,7 @@ if VIDEO:                                                          # 장마다 �
         cam.data.lens = float(opt("--렌즈", "58")); cam.location = (0.16, -float(opt("--카메라뒤", "2.45")), float(opt("--카메라높이", "1.2"))); cam.rotation_euler = (V((0.16, 0, float(opt("--카메라봄", "1.08")))) - cam.location).to_track_quat("-Z", "Y").to_euler()
     bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE"); CAMB = cam.location.copy()
     for i in ([int(x) for x in opt("--장목록", "").split(",")] if "--장목록" in a else range(i0, min(i1, N))):   # --장목록 12,40,…: 그 장들만 (확인용)
-        off_ = body_move(i / FPS); offc_ = off_ * float(opt("--카메라따라", "0.6")); hands(i / FPS); strings_vibrate(i / FPS); strap_follow(); face(i / FPS); bg(i / FPS); DECO and DECO.update(i / FPS); FOREST and FOREST['update'](i / FPS); PHOTO and PHOTO['update'](i / FPS);
+        off_ = body_move(i / FPS); offc_ = off_ * float(opt("--카메라따라", "0.6")); hands(i / FPS); strings_vibrate(i / FPS); dust_update(i / FPS); strap_follow(); face(i / FPS); bg(i / FPS); DECO and DECO.update(i / FPS); FOREST and FOREST['update'](i / FPS); PHOTO and PHOTO['update'](i / FPS);
         if "--빛따라" in a:                                           # 걸어간 만큼 인물 조명(주광·채움·윤곽)도 따라감 (사용자 2026-12-02 숲길: 걸어 나가면 빛 밖으로 벗어나 검은 그림자처럼 보였음)
             if "_LB" not in globals(): globals()["_LB"] = {o_.name: o_.location.copy() for o_ in sc.objects if o_.type == "LIGHT" and o_.parent is None and o_.data.type != "SUN" and not o_.name.startswith("구슬빛")}
             for n_, p_ in _LB.items(): sc.objects[n_].location = p_ + V((off_.x, off_.y, 0))
@@ -2255,7 +2293,9 @@ if VIDEO:                                                          # 장마다 �
             u_ = (i / FPS) / max(N / FPS, 1e-3); e_ = u_ * u_ * (3 - 2 * u_) * 0.6 + u_ * 0.4
             ft_ = sum((MW @ PB[f"{f_}3.R"].tail for f_ in ("Index", "Middle", "Ring") if f"{f_}3.R" in PB), V((0, 0, 0))) / 3
             ftl_ = G.matrix_world.inverted() @ ft_; SL_ = float(opt("--흐름폭", "0.22"))
-            lcl_ = V((ftl_.x + SL_ * (2 * e_ - 1), ftl_.y - float(opt("--흐름거리", "0.36")), ZT + float(opt("--흐름높이", "0.05"))))
+            lcl_ = V((ftl_.x + SL_ * (2 * e_ - 1), ftl_.y + (1 if opt("--흐름쪽", "아래") == "위" else -1) * float(opt("--흐름거리", "0.36")), ZT + float(opt("--흐름높이", "0.05"))))
+            if opt("--흐름쪽", "아래") == "브리지":                       # 줄을 따라 브리지 쪽에서 (손끝·엄지가 줄 높이에 닿는지 보기 좋음)
+                lcl_ = V((ftl_.x - float(opt("--흐름거리", "0.36")), ftl_.y + 0.5 * SL_ * (2 * e_ - 1), ZT + float(opt("--흐름높이", "0.05"))))
             lc_ = G.matrix_world @ lcl_; cam.location = lc_; cam.data.lens = float(opt("--렌즈", "100"))
             up_ = (G.matrix_world.to_3x3() @ V((0, 0, 1))).normalized(); fw_ = (ft_ + up_ * float(opt("--흐름위", "0.018")) - lc_).normalized()   # 손끝보다 조금 위를 봐서 손가락이 잘리지 않게
             cam.rotation_euler = fw_.to_track_quat("-Z", "Y").to_euler()
