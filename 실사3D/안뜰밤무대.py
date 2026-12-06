@@ -632,16 +632,23 @@ def build(sc, opt=None):
 
 def build_dome(sc, opt=None):
     """우주돔 무대(사용자 2026-12-06 '반구형 무대 + 반구형 돔 안 배경' → '무대는 없이 테스트'): 안뜰 건물 없이
-       둥근 단상(위 = 높이 0, 인물 자리) + 흑요석 바닥 + 그 위를 통째로 덮는 반구 돔(안쪽에 어안 우주 그림, 땅 쪽 = 인물 뒤) + 무대 빛
+       육면체 단상(기본, --단상모양 원 = 둥근 단상, 위 = 높이 0, 인물 자리) + 흑요석 바닥 + 그 위를 통째로 덮는 반구 돔(안쪽에 어안 우주 그림, 땅 쪽 = 인물 뒤) + 무대 빛
        --돔반지름 12 --단상반지름 2.4 --단상높이 0.3 --돔빛 1.0(그림빛) --무대빛 1.0"""
     opt = opt or (lambda k, d=None: d)
     s = Stage(sc, style="우주"); s._opt = opt; kS = float(opt("--무대빛", "1.0"))
     R = float(opt("--돔반지름", "12")); r = float(opt("--단상반지름", "2.4")); h = float(opt("--단상높이", "0.3")); z0 = -h
     bm = bmesh.new(); bmesh.ops.create_circle(bm, cap_ends=True, segments=128, radius=R + 0.5); s.obj("돔_바닥", bm, _obsidian_floor("돔_흑요석바닥"), M.Translation((0, 0, z0)))
-    bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=96, radius1=r + 0.12, radius2=r, depth=h)
-    s.obj("돔_단상", bm, s.m_dais, M.Translation((0, 0, z0 / 2)), smooth=True)
-    for k_, (rr, zz) in enumerate(((r, -0.01), (r + 0.12, z0 + 0.02))):     # 단상 가장자리 네온 띠 두 줄
-        bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=False, segments=96, radius1=rr + 0.012, radius2=rr + 0.012, depth=0.02); s.obj(f"돔_네온띠{k_}", bm, s.m_neon, M.Translation((0, 0, zz)))
+    if opt("--단상모양", "사각") == "사각":   # 육면체 단상 (사용자 2026-12-06 '원구 안에 육면체의 무대 배치가 나을 듯'): 가로 --단상가로 5.2 × 깊이 --단상깊이 3.6, 위 = 높이 0, 계단 한 단
+        hx, hy = float(opt("--단상가로", "5.2")) / 2, float(opt("--단상깊이", "3.6")) / 2
+        s.box("돔_단상", (-hx, -hy, z0), (hx, hy, -0.002), s.m_dais); s.box("돔_단상테", (-hx - 0.08, -hy - 0.08, -0.07), (hx + 0.08, hy + 0.08, -0.004), s.m_stone)
+        s.box("돔_단상계단", (-hx - 0.4, -hy - 0.4, z0), (hx + 0.4, hy + 0.4, z0 + h / 2), s.m_stone)
+        for k_, (x0, y0, x1, y1, z) in enumerate([(-hx - 0.08, -hy - 0.08, hx + 0.08, hy + 0.08, 0.0), (-hx - 0.4, -hy - 0.4, hx + 0.4, hy + 0.4, z0 + h / 2)]):   # 모서리 네온 선
+            s.neon(f"돔_네온{k_}a", (x0, y0, z), (x1, y0, z)); s.neon(f"돔_네온{k_}b", (x0, y1, z), (x1, y1, z)); s.neon(f"돔_네온{k_}c", (x0, y0, z), (x0, y1, z)); s.neon(f"돔_네온{k_}d", (x1, y0, z), (x1, y1, z))
+    else:   # 둥근 단상(--단상모양 원)
+        bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=96, radius1=r + 0.12, radius2=r, depth=h)
+        s.obj("돔_단상", bm, s.m_dais, M.Translation((0, 0, z0 / 2)), smooth=True)
+        for k_, (rr, zz) in enumerate(((r, -0.01), (r + 0.12, z0 + 0.02))):     # 단상 가장자리 네온 띠 두 줄
+            bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=False, segments=96, radius1=rr + 0.012, radius2=rr + 0.012, depth=0.02); s.obj(f"돔_네온띠{k_}", bm, s.m_neon, M.Translation((0, 0, zz)))
     s.sky_dome(0.0, 0.0, z0, R)
     WW, MG, TL = (1.0, 0.86, 0.68), (1.0, 0.08, 0.55), (0.05, 0.75, 1.0)
     s.light("돔_주광", "SPOT", V((1.6, -4.2, 4.2)), 1400 * kS, WW, aim=(0.0, 0.0, 1.1), deg=22, soft=0.15, blend=0.45)
