@@ -637,8 +637,12 @@ def build_dome(sc, opt=None):
     opt = opt or (lambda k, d=None: d)
     s = Stage(sc, style="우주"); s._opt = opt; kS = float(opt("--무대빛", "1.0"))
     R = float(opt("--돔반지름", "12")); r = float(opt("--단상반지름", "2.4")); h = float(opt("--단상높이", "0.3")); z0 = -h
-    bm = bmesh.new(); bmesh.ops.create_circle(bm, cap_ends=True, segments=128, radius=R + 0.5); s.obj("돔_바닥", bm, _obsidian_floor("돔_흑요석바닥"), M.Translation((0, 0, z0)))
-    if opt("--단상모양", "사각") == "사각":   # 육면체 단상 (사용자 2026-12-06 '원구 안에 육면체의 무대 배치가 나을 듯'): 가로 --단상가로 5.2 × 깊이 --단상깊이 3.6, 위 = 높이 0, 계단 한 단
+    shape = opt("--단상모양", "사각")
+    if shape == "없음": h = 0.0; z0 = 0.0   # 단상 없이 바닥에 바로 섬 (사용자 2026-12-06 '단상은 없이')
+    fl = _mat("돔_풀바닥", (0.10, 0.22, 0.05), 0.85, 0.6, 60.0, vary=0.5) if opt("--바닥", "흑요석") == "풀" else _obsidian_floor("돔_흑요석바닥")   # --바닥 풀 = 낮 꽃 들판용
+    bm = bmesh.new(); bmesh.ops.create_circle(bm, cap_ends=True, segments=128, radius=R + 0.5); s.obj("돔_바닥", bm, fl, M.Translation((0, 0, z0)))
+    if shape == "없음": pass
+    elif shape == "사각":   # 육면체 단상 (사용자 2026-12-06 '원구 안에 육면체의 무대 배치가 나을 듯'): 가로 --단상가로 5.2 × 깊이 --단상깊이 3.6, 위 = 높이 0, 계단 한 단
         hx, hy = float(opt("--단상가로", "5.2")) / 2, float(opt("--단상깊이", "3.6")) / 2
         s.box("돔_단상", (-hx, -hy, z0), (hx, hy, -0.002), s.m_dais); s.box("돔_단상테", (-hx - 0.08, -hy - 0.08, -0.07), (hx + 0.08, hy + 0.08, -0.004), s.m_stone)
         s.box("돔_단상계단", (-hx - 0.4, -hy - 0.4, z0), (hx + 0.4, hy + 0.4, z0 + h / 2), s.m_stone)
