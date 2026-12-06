@@ -204,6 +204,7 @@ def camat(t):
 #   렌즈는 컷마다 여러 종류 사용 가능(사용자 2026-12-05): 24~28 광각 · 32~40 전경 · 50~60 표준 · 85 망원, [시작,끝] 다르면 줌
 CUTS = json.load(open(opt("--컷", ""), encoding="utf-8")) if opt("--컷", "") else None
 SPOT = {"얼굴": (eL + eR) / 2, "상반신": CH, "바이올린": VC, "전신": V((0, 0, headc.z * 0.55)), "발": V((0, 0, 0.35))}
+FOC = [None]
 def cutat(T):
     s0 = 0.0
     for i, c in enumerate(CUTS):
@@ -215,7 +216,11 @@ def cutat(T):
             sh = c.get("흔들림", 0.0) * 0.012                              # 손에 든 카메라처럼 아주 조금
             tgt = tgt + V((math.sin(T * 1.7) * sh, math.cos(T * 1.3) * sh, math.sin(T * 2.1 + 1) * sh))
             off = V((math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el)))
-            return tgt + off * d, tgt, L("렌즈", 50), c.get("조리개", 2.8), i
+            loc = tgt + off * d
+            if "위치" in c:                                                # 무대 좌표로 정한 카메라 길(천장 크레인·드론 상승, 사용자 2026-12-06 돔 극장)
+                loc = V(c["위치"][0]).lerp(V(c["위치"][-1]), k); tgt = V(c["보기"][0]).lerp(V(c["보기"][-1]), k) if "보기" in c else tgt
+            FOC[0] = SPOT[c["초점"][0]].lerp(SPOT[c["초점"][-1]], ease(x)) if "초점" in c else None   # 랙포커스: 카메라는 두고 초점만 옮김
+            return loc, tgt, L("렌즈", 50), c.get("조리개", 2.8), i
         s0 = c["끝"]
 # ── 역광: 빛때(TL)에 카메라→바이올린→빛 한 줄
 TL = float(opt("--빛때", "0.55")); cL, tL = camat(TL)
@@ -296,7 +301,7 @@ def frame(t, path):
     sc.view_settings.exposure = EXP0 + (float(opt("--번짐", "1.2")) * k * k if BACK else 0)
     fdist = (EYE - loc).length if t < 0.5 else (CH + V((0, -0.1, 0.25)) - loc).length
     cam.data.dof.focus_distance = fdist; F0, F1 = (float(x) for x in opt("--조리개", "1.4,1.8").split(",")); cam.data.dof.aperture_fstop = F0 + (F1 - F0) * ease(t)   # 작을수록 배경이 흐림
-    if CUTS: cam.data.dof.focus_distance = (tgt - loc).length; cam.data.dof.aperture_fstop = fst_
+    if CUTS: cam.data.dof.focus_distance = ((FOC[0] if FOC[0] is not None else tgt) - loc).length; cam.data.dof.aperture_fstop = fst_
     sc.render.filepath = path; bpy.ops.render.render(write_still=True)
     print(f"장 t={t:.3f} 빛각 {ang:.1f}° 노출 {sc.view_settings.exposure:+.2f}", flush=True)
 FPS = 24; NF = int(float(opt("--초", "5")) * FPS)
