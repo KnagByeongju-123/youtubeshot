@@ -2937,7 +2937,7 @@ for shot in SHOTS:
     elif shot.startswith("영화"):                                    # 영화식 카메라의 그 초 장면 (확인용)
         l_, t_, ln_, fs_ = film_cam(float(shot[2:])); apply_cam(l_ + OFF_, t_ + OFF_, ln_, fs_); sc.render.filepath = os.path.join(os.path.abspath(folder), f"{OUTP}_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", shot); continue
     elif shot.startswith("돔올려"):                                   # 낮은 곳에서 올려다봄 — 인물 뒤로 하늘 돔이 크게 (사용자 2026-12-06 '모델 뒤에 땅 두고 샘플샷'), 돔올려20 = 20° 돈 자리
-        an = math.radians(float(shot[3:] or 0)); cam.data.lens = 20; cam.location = (2.6 * math.sin(an), -2.6 * math.cos(an), 0.45); tgt = V((0, 0, 2.3))
+        an = math.radians(float(shot[3:] or 0)); cam.data.lens = 22; cam.location = (3.2 * math.sin(an), -3.2 * math.cos(an), 0.7); tgt = V((0, 0, 1.75))
     elif shot.startswith("오르빗"):                                   # 오르빗 한 장 (오르빗30 = 30° 돈 자리)
         an = math.radians(float(shot[3:] or 0)); cam.data.lens = 40; cam.location = (3.4 * math.sin(an), -3.4 * math.cos(an), 1.35); tgt = V((0, 0, 0.98))
     elif shot in ("앉음", "앉음옆"):                                  # 앉은 전신 (벤치까지) — 앞 / 왼쪽 앞 40°
