@@ -12,7 +12,7 @@ need() { python3 -c "
 import os; print(','.join(str(i) for i in range($S,$E) if not os.path.exists('$OUT/f%04d.png'%i)))"; }
 for try in 1 2 3; do
   L=$(need); [ -z "$L" ] && break
-  BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/기타샷.py models/glb/여자아나운서2_드레스.glb $OUT $C --장목록 $L > /tmp/찍기.log 2>&1
+  BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/기타샷.py models/glb/여자아나운서2_D2-19.glb $OUT $C --장목록 $L > /tmp/찍기.log 2>&1
 done
 M=$(need); [ -n "$M" ] && { echo "못 찍은 장: $M (로그 /tmp/찍기.log)"; exit 1; }
 echo "[$(date +%T)] 찍기 끝 $(ls $OUT/f*.png | wc -l)장"
