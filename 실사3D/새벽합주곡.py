@@ -4,17 +4,24 @@
    · 3번(가락, 왼쪽): 한 옥타브 위, 1초에 4음(--음 4), 3번째 마디(6초)부터 — 약지 음(1번 줄)이 가락
    6/8 한 마디 3초 × 12마디(36초) + 울림 3.5초. 코드: Am F C G | Am F Dm E7 | F G Am Am
    소리는 손가락이 줄을 놓는 순간(그 음 차례 + 0.4음)에 남
-   사용: python 실사3D/새벽합주곡.py <결과.wav>  → <결과>.json (기타샷 --코드표 용, 3번은 --음 4 --연주시작 6)"""
+   사용: python 실사3D/새벽합주곡.py <결과.wav> [--곡 1|2|3]  → <결과>.json (기타샷 --코드표 용, 3번은 json "3번" 의 --음·--연주시작)
+   곡 (사용자 2026-12-06 '합주곡 3종류를 줘 고를게'): 1 「노을 회랑」 가단조 한 마디 3초 · 2 「금빛 마당」 다장조 밝게 2.7초 · 3 「돌담 그림자」 라단조 느리게 3.3초"""
 import sys, os, json
 import numpy as np, soundfile as sf
-a = sys.argv[1:]; out = a[0]
-SR = 44100; BAR = 3.0; rng = np.random.default_rng(8)
+a = sys.argv[1:]; out = a[0]; NO = int(a[a.index("--곡") + 1]) if "--곡" in a else 1
+SONGS = {1: dict(이름="노을 회랑", BAR=3.0, PROG=["Am", "F", "C", "G", "Am", "F", "Dm", "E7", "F", "G", "Am", "Am"],
+                 MEL={2: (79, 76), 3: (74, 71), 4: (72, 76), 5: (77, 81), 6: (77, 74), 7: (76, 80), 8: (81, 77), 9: (79, 74), 10: (76, 72), 11: (76, 81)}),
+         2: dict(이름="금빛 마당", BAR=2.7, PROG=["C", "G", "Am", "F", "C", "F", "G7", "C", "F", "G7", "C", "C"],
+                 MEL={2: (76, 72), 3: (77, 81), 4: (79, 76), 5: (81, 77), 6: (79, 74), 7: (76, 72), 8: (77, 81), 9: (79, 77), 10: (76, 79), 11: (84, 79)}),
+         3: dict(이름="돌담 그림자", BAR=3.3, PROG=["Dm", "Bb", "C", "F", "Gm", "Dm", "A7", "Dm", "Bb", "A7", "Dm"],
+                 MEL={2: (79, 76), 3: (77, 81), 4: (79, 82), 5: (81, 77), 6: (76, 73), 7: (74, 77), 8: (77, 82), 9: (81, 79), 10: (74, 81)})}
+SG = SONGS[NO]
+SR = 44100; BAR = SG["BAR"]; rng = np.random.default_rng(8 + NO)
 _G = {}; exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "고급기타.py"), encoding="utf-8").read(), _G)
 pluck = _G["pluck_hq"]; hz = lambda n: 440 * 2 ** ((n - 69) / 12)
 SH = {"Am": (45, 57, 60, 64), "F": (41, 57, 60, 65), "C": (48, 55, 60, 64), "G": (43, 55, 59, 67),
-      "Dm": (50, 57, 62, 65), "E7": (40, 56, 62, 64)}
-PROG = ["Am", "F", "C", "G", "Am", "F", "Dm", "E7", "F", "G", "Am", "Am"]
-MEL = {2: (79, 76), 3: (74, 71), 4: (72, 76), 5: (77, 81), 6: (77, 74), 7: (76, 80), 8: (81, 77), 9: (79, 74), 10: (76, 72), 11: (76, 81)}   # 3번 약지 가락(마디마다 두 음)
+      "Dm": (50, 57, 62, 65), "E7": (40, 56, 62, 64), "G7": (43, 55, 59, 65), "Bb": (46, 58, 62, 65), "Gm": (43, 55, 58, 67), "A7": (45, 57, 61, 64)}
+PROG = SG["PROG"]; MEL = SG["MEL"]   # MEL = 3번 약지 가락(마디마다 두 음)
 NB = len(PROG); END = NB * BAR; IN3 = 2 * BAR; TOTAL = END + 3.5
 T1 = np.zeros(int(SR * TOTAL) + SR); T2 = np.zeros_like(T1)
 def put(tr, t, s):
@@ -25,15 +32,15 @@ for b, c in enumerate(PROG):
     bs, s3, s2, s1 = SH[c]; last = b == NB - 1
     # 2번: 1초 2음 — 엄지 베이스 · 검지 3번 줄 · 중지 2번 줄 · 약지 1번 줄 · 중지 · 검지
     for j, (n, amp, br) in enumerate([(bs, 0.60, 0.36), (s3, 0.38, 0.42), (s2, 0.36, 0.44), (s1, 0.42, 0.46), (s2, 0.33, 0.44), (s3, 0.31, 0.42)]):
-        tt = t0 + (j + 0.4) / 2.0 + rng.normal(0, 0.005)
+        tt = t0 + (j + 0.4) * BAR / 6 + rng.normal(0, 0.005)
         put(T2, tt, pluck(hz(n), (4.2 if j == 0 else 3.0) * (1.5 if last else 1), amp * (1 - 0.06 * j if last else 1), br, sustain=1.3 if last else 1.15))
     # 3번: 1초 4음, 한 옥타브 위, 마디에 두 바퀴 — 약지가 가락
     if b >= 2:
         m1, m2 = MEL[b]
         for cyc, top in enumerate((m1, m2)):
             for j, (n, amp, br) in enumerate([(bs + 12, 0.40, 0.42), (s3 + 12, 0.30, 0.50), (s2 + 12, 0.30, 0.52), (top, 0.56, 0.58), (s2 + 12, 0.27, 0.52), (s3 + 12, 0.25, 0.50)]):
-                k = cyc * 6 + j; tt = t0 + (k + 0.4) / 4.0 + rng.normal(0, 0.004)
-                if j == 3: amp *= 1.0 + 0.15 * np.sin(np.pi * (b - 2) / 9)          # 가운데(6~8마디)로 갈수록 가락이 살짝 커짐
+                k = cyc * 6 + j; tt = t0 + (k + 0.4) * BAR / 12 + rng.normal(0, 0.004)
+                if j == 3: amp *= 1.0 + 0.15 * np.sin(np.pi * (b - 2) / (NB - 3))          # 가운데(6~8마디)로 갈수록 가락이 살짝 커짐
                 put(T1, tt, pluck(hz(n), (3.4 if j == 3 else 2.4) * (1.6 if last else 1), amp * (1 - 0.04 * k if last else 1), br, sustain=1.35 if last else 1.15))
 g1, g2 = _G["guitar_body"](T1), _G["guitar_body"](T2)
 L = g1 * 0.74 + g2 * 0.46; R = g1 * 0.44 + g2 * 0.76
@@ -45,6 +52,6 @@ def room(x):
 L, R = room(L), room(R); n = int(SR * TOTAL); st = np.stack([L[:n], R[:n]], 1); st = st / np.abs(st).max() * 0.86
 f = int(2.0 * SR); st[-f:] *= np.linspace(1, 0, f)[:, None]
 sf.write(out, st, SR)
-json.dump({"곡": "노을 회랑", "박자": "6/8", "박초": BAR / 2, "길이초": TOTAL, "아르페지오_초당": 2.0, "연주끝초": END,
-           "3번": {"음": 4.0, "연주시작": IN3}, "코드": LOG}, open(os.path.splitext(out)[0] + ".json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+json.dump({"곡": SG["이름"], "박자": "6/8", "박초": BAR / 2, "길이초": round(TOTAL, 2), "아르페지오_초당": round(6 / BAR, 4), "연주끝초": round(END, 2),
+           "3번": {"음": round(12 / BAR, 4), "연주시작": round(IN3, 2)}, "코드": LOG}, open(os.path.splitext(out)[0] + ".json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 print("길이", TOTAL, "초 →", out)
