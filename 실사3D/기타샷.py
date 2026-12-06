@@ -110,6 +110,10 @@ _SLIM = float(opt("--팔살", "0.88"))
 if _SLIM != 1.0:
     _ns = {}; exec(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "애니3D", "팔_가늘게.py"), encoding="utf-8").read().split("if __name__")[0], _ns)
     _ns["slim_arms"](objs, arm, _SLIM)
+_SHO = float(opt("--어깨살", "1.0"))                                     # 어깨 근육살(삼각근) 줄이기 (사용자 2026-12-06 '어깨 근육살 조금 줄여') — 0.85 = 15% 줄임, 1 = 그대로
+if _SHO != 1.0:
+    _ns = {}; exec(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "애니3D", "팔_가늘게.py"), encoding="utf-8").read().split("if __name__")[0], _ns)
+    _ns["slim_shoulders"](objs, arm, _SHO)
 # 발·구두 틈을 메운 '틈막음_밝음'(살색) 조각이 다리를 꼬면 구두 안쪽 뒤꿈치에 분홍 날개처럼 드러났음 (사용자 2026-11-29 '오른쪽 구두 안쪽 수정')
 #   → 구두색(틈막음_어두움과 같은 색)으로. --틈살색 이면 예전대로
 if "--틈살색" not in a and "틈막음_밝음" in bpy.data.materials and "틈막음_어두움" in bpy.data.materials:
