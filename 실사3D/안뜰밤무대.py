@@ -1,0 +1,315 @@
+# -*- coding: utf-8 -*-
+"""밤 공연 안뜰 무대 — 산 미겔을 닮은 새 무대를 블렌더로 직접 지음 (사용자 2026-12-06 '산미겔 무대에서 유사하게 만들었으면' → '산 미겔 닮은 새 무대 · 밤 공연 조명')
+   2층 아치 회랑이 세 면을 두른 옛 저택 안뜰(황토 회벽·돌기둥·나무 난간·기와 처마·붉은 벽돌 바닥) + 가운데 분수 + 돌 단상(공연 자리)
+   밤: 별 하늘·달빛, 줄 전구, 벽 등, 색종이 깃발, 무대 조명 탑 2개(자홍·청록·호박 빛줄기, 옅은 안개)
+   모두 직접 만든 모양·재질(받은 자료 없음) → 출처 표시 없이 수익 영상에도 쓸 수 있음
+   build(sc, opt) → 인물은 원점(단상 위, 높이 0)에 서서 -Y(카메라 쪽)를 봄. 안뜰 바닥은 -0.30m. 단위 m
+   기타샷: --무대 안뜰밤 --조명 없음 [--안개 0.012] [--무대빛 1.0] [--전구빛 1.0] [--깃발 1]
+   샘플만: BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/안뜰밤무대.py -- <폴더> [--크기 960x540] [--샘플 96] [--샷 0,1,2]"""
+import bpy, bmesh, math, random, os, sys, mathutils
+V = mathutils.Vector; M = mathutils.Matrix
+FLOOR = -0.30          # 안뜰 바닥 높이 (단상 위 = 0)
+HX, Y0, Y1 = 8.0, -7.0, 5.5   # 안뜰 안쪽 넓이: x ±8, y -7(카메라 쪽, 열림) ~ 5.5(뒤 회랑)
+BAY = 3.2; COLH = 2.9; ARCH_R = 1.25; F2 = 4.6; DEPTH = 2.8; TOP = 8.0   # 아치 칸 너비, 기둥 높이, 아치 반지름, 2층 바닥, 회랑 깊이, 처마 높이
+
+def _mat(name, col, rough=0.8, bump=0.0, scale=8.0, metal=0.0, vary=0.0, emit=None, es=0.0):
+    m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; b = nt.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (*col, 1); b.inputs["Roughness"].default_value = rough; b.inputs["Metallic"].default_value = metal
+    if emit: b.inputs["Emission Color"].default_value = (*emit, 1); b.inputs["Emission Strength"].default_value = es
+    if bump or vary:
+        tc = nt.nodes.new("ShaderNodeTexCoord"); n = nt.nodes.new("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = scale; n.inputs["Detail"].default_value = 8
+        nt.links.new(tc.outputs["Object"], n.inputs["Vector"])
+        if bump:
+            bp = nt.nodes.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = bump; bp.inputs["Distance"].default_value = 0.02
+            nt.links.new(n.outputs["Fac"], bp.inputs["Height"]); nt.links.new(bp.outputs[0], b.inputs["Normal"])
+        if vary:      # 얼룩: 큰 무늬로 색을 어둡게·밝게
+            n2 = nt.nodes.new("ShaderNodeTexNoise"); n2.inputs["Scale"].default_value = scale * 0.12; n2.inputs["Detail"].default_value = 6; nt.links.new(tc.outputs["Object"], n2.inputs["Vector"])
+            mx = nt.nodes.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.blend_type = "MULTIPLY"; mx.inputs[6].default_value = (*col, 1)
+            cr = nt.nodes.new("ShaderNodeValToRGB"); cr.color_ramp.elements[0].position = 0.3; cr.color_ramp.elements[0].color = (1 - vary, 1 - vary, 1 - vary, 1); cr.color_ramp.elements[1].position = 0.7
+            nt.links.new(n2.outputs["Fac"], cr.inputs[0]); nt.links.new(cr.outputs[0], mx.inputs[7]); mx.inputs[0].default_value = 1.0; nt.links.new(mx.outputs[2], b.inputs["Base Color"])
+    return m
+
+def _tile_mat(name, c1, c2, mortar, sx, sy, rough=0.45, bump=0.6):
+    """벽돌·타일 바닥 (Brick 무늬, 살짝 젖은 듯 빛이 비침)"""
+    m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; b = nt.nodes["Principled BSDF"]
+    tc = nt.nodes.new("ShaderNodeTexCoord"); br = nt.nodes.new("ShaderNodeTexBrick"); br.inputs["Scale"].default_value = 1.0
+    br.inputs["Color1"].default_value = (*c1, 1); br.inputs["Color2"].default_value = (*c2, 1); br.inputs["Mortar"].default_value = (*mortar, 1)
+    br.inputs["Mortar Size"].default_value = 0.012; br.inputs["Brick Width"].default_value = sx; br.inputs["Row Height"].default_value = sy
+    nt.links.new(tc.outputs["Object"], br.inputs["Vector"]); nt.links.new(br.outputs["Color"], b.inputs["Base Color"])
+    n = nt.nodes.new("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = 3.0; n.inputs["Detail"].default_value = 6; nt.links.new(tc.outputs["Object"], n.inputs["Vector"])
+    mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs[1].default_value = 0.35; mr.inputs[2].default_value = 0.7; mr.inputs[3].default_value = rough * 0.55; mr.inputs[4].default_value = rough * 1.6
+    nt.links.new(n.outputs["Fac"], mr.inputs[0]); nt.links.new(mr.outputs[0], b.inputs["Roughness"])
+    bp = nt.nodes.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = bump; bp.inputs["Distance"].default_value = 0.01
+    nt.links.new(br.outputs["Fac"], bp.inputs["Height"]); bp.invert = True; nt.links.new(bp.outputs[0], b.inputs["Normal"])
+    return m
+
+class Stage:
+    def __init__(s, sc, seed=7):
+        s.sc = sc; s.rnd = random.Random(seed); s.root = bpy.data.objects.new("안뜰밤", None); sc.collection.objects.link(s.root); s.lights = []
+        s.m_wall = _mat("안뜰_황토벽", (0.62, 0.33, 0.13), 0.9, 0.35, 14.0, vary=0.45)
+        s.m_wall2 = _mat("안뜰_붉은벽", (0.42, 0.10, 0.06), 0.9, 0.35, 14.0, vary=0.4)
+        s.m_white = _mat("안뜰_흰띠", (0.72, 0.66, 0.55), 0.85, 0.25, 18.0, vary=0.3)
+        s.m_stone = _mat("안뜰_돌", (0.46, 0.42, 0.36), 0.8, 0.5, 30.0, vary=0.35)
+        s.m_wood = _mat("안뜰_나무", (0.12, 0.065, 0.035), 0.6, 0.4, 40.0, vary=0.3)
+        s.m_roof = _mat("안뜰_기와", (0.45, 0.17, 0.09), 0.75, 0.5, 20.0, vary=0.4)
+        s.m_floor = _tile_mat("안뜰_벽돌바닥", (0.40, 0.17, 0.10), (0.30, 0.12, 0.07), (0.12, 0.10, 0.09), 0.42, 0.21)
+        s.m_dais = _tile_mat("안뜰_단상돌", (0.42, 0.38, 0.33), (0.34, 0.31, 0.27), (0.10, 0.09, 0.08), 0.8, 0.4, 0.5, 0.4)
+        s.m_iron = _mat("안뜰_검은쇠", (0.02, 0.02, 0.022), 0.45, metal=0.9)
+        s.m_pot = _mat("안뜰_화분", (0.50, 0.22, 0.12), 0.8, 0.3, 20.0, vary=0.3)
+        s.m_leaf = _mat("안뜰_잎", (0.05, 0.16, 0.04), 0.5, vary=0.5, scale=30.0)
+        s.m_flower = _mat("안뜰_꽃", (0.65, 0.04, 0.28), 0.6, vary=0.4, scale=40.0)
+        s.m_water = _mat("안뜰_물", (0.01, 0.05, 0.06), 0.03, 0.15, 6.0, emit=(0.05, 0.5, 0.6), es=0.25)
+        s.m_bulb = _mat("안뜰_전구", (1, 0.8, 0.5), 0.3, emit=(1.0, 0.62, 0.28), es=40.0)
+        s.m_lamp = _mat("안뜰_등불", (1, 0.7, 0.4), 0.3, emit=(1.0, 0.55, 0.2), es=25.0)
+        s.m_door = _mat("안뜰_문", (0.07, 0.10, 0.11), 0.6, 0.4, 50.0, vary=0.3)
+        s.m_glow = _mat("안뜰_창불빛", (1, 0.7, 0.4), 0.5, emit=(1.0, 0.5, 0.18), es=3.0)
+
+    def obj(s, name, bm, mat, mw=None, smooth=False):
+        me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+        if smooth:
+            for p in me.polygons: p.use_smooth = True
+        o = bpy.data.objects.new(name, me); s.sc.collection.objects.link(o); o.parent = s.root
+        if mat: me.materials.append(mat)
+        if mw is not None: o.matrix_world = mw
+        return o
+    def box(s, name, mn, mx, mat, mw=None):
+        bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.0)
+        c = (V(mn) + V(mx)) / 2; d = V(mx) - V(mn)
+        for v in bm.verts: v.co = V((v.co.x * d.x, v.co.y * d.y, v.co.z * d.z)) + c
+        return s.obj(name, bm, mat, mw)
+    def cyl(s, name, r, z0, z1, mat, at=(0, 0), mw=None, r2=None, seg=20):
+        bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, segments=seg, radius1=r, radius2=r if r2 is None else r2, depth=z1 - z0)
+        for v in bm.verts: v.co += V((at[0], at[1], (z0 + z1) / 2))
+        return s.obj(name, bm, mat, mw, smooth=True)
+
+    def arch_wall(s, name, n, z0, zc, r, ztop, thick, mat, mw, bay=BAY):
+        """아치 n칸 벽: 칸마다 아치 구멍(기둥 꼭대기 zc 에서 반원 r)을 뚫은 판, x 는 0~n*bay, y 두께"""
+        bm = bmesh.new(); seg = 14
+        for i in range(n):
+            x0 = i * bay; xc = x0 + bay / 2
+            prof = [(xc - r, z0)] + [(xc - r * math.cos(math.pi * k / seg), zc + r * math.sin(math.pi * k / seg)) for k in range(seg + 1)] + [(xc + r, z0)]
+            top = [(x0, z0)] + [(x0 + bay * k / seg, ztop) for k in range(seg + 1)] + [(x0 + bay, z0)]
+            top[1] = (x0, ztop); top[-2] = (x0 + bay, ztop)
+            for side in (0.0, thick):
+                vs_p = [bm.verts.new((p[0], side, p[1])) for p in prof]; vs_t = [bm.verts.new((p[0], side, p[1])) for p in top]
+                for k in range(len(prof) - 1):
+                    f = [vs_p[k], vs_p[k + 1], vs_t[k + 1], vs_t[k]]
+                    try: bm.faces.new(f if side else f[::-1])
+                    except ValueError: pass
+            for k in range(len(prof) - 1):      # 아치 안쪽 면
+                a, b_ = prof[k], prof[k + 1]
+                bm.faces.new([bm.verts.new((a[0], 0, a[1])), bm.verts.new((a[0], thick, a[1])), bm.verts.new((b_[0], thick, b_[1])), bm.verts.new((b_[0], 0, b_[1]))])
+        tv = [bm.verts.new(p) for p in ((0, 0, ztop), (n * bay, 0, ztop), (n * bay, thick, ztop), (0, thick, ztop))]; bm.faces.new(tv)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0005); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        return s.obj(name, bm, mat, mw)
+
+    def wing(s, name, n, mw, door_every=1):
+        """2층 아치 회랑 한 면 (x 0~n*BAY 가 안뜰 쪽 앞면, +y 가 건물 안쪽). mw 로 자리에 놓음"""
+        L = n * BAY; zf = FLOOR
+        s.arch_wall(name + "_1층아치", n, zf + COLH, zf + COLH, ARCH_R, F2 - 0.25, 0.45, s.m_wall, mw)
+        s.box(name + "_띠", (-0.05, -0.08, F2 - 0.25), (L + 0.05, 0.53, F2), s.m_white, mw)
+        for i in range(n + 1):                                         # 돌기둥: 받침·몸통·머리
+            x = i * BAY; w = BAY / 2 - ARCH_R
+            s.box(name + f"_기둥받침{i}", (x - w - 0.06, -0.10, zf), (x + w + 0.06, 0.55, zf + 0.35), s.m_stone, mw)
+            s.cyl(name + f"_기둥{i}", w * 0.92, zf + 0.35, zf + COLH - 0.22, s.m_stone, (x, 0.225), mw, r2=w * 0.8)
+            s.box(name + f"_기둥머리{i}", (x - w - 0.05, -0.08, zf + COLH - 0.22), (x + w + 0.05, 0.53, zf + COLH), s.m_stone, mw)
+        s.box(name + "_회랑바닥", (0, 0, zf), (L, DEPTH + 0.4, zf + 0.08), s.m_dais, mw)       # 회랑 바닥(한 단 높음)
+        s.box(name + "_안벽1", (0, DEPTH, zf), (L, DEPTH + 0.4, F2), s.m_wall2, mw)             # 1층 안벽(붉은 회벽) + 문·불 켜진 창
+        s.box(name + "_걸레받이", (0, DEPTH - 0.03, zf), (L, DEPTH, zf + 0.9), s.m_white, mw)
+        s.box(name + "_천장1", (0, 0.45, F2 - 0.25), (L, DEPTH, F2 - 0.12), s.m_wood, mw)
+        for i in range(int(L / 0.8)): s.box(name + f"_들보{i}", (0.4 + i * 0.8 - 0.06, 0.45, F2 - 0.42), (0.4 + i * 0.8 + 0.06, DEPTH, F2 - 0.25), s.m_wood, mw)
+        for i in range(n):
+            xc = i * BAY + BAY / 2
+            if i % 2 == door_every % 2:
+                s.box(name + f"_문틀{i}", (xc - 0.75, DEPTH - 0.08, zf + 0.08), (xc + 0.75, DEPTH, zf + 2.55), s.m_stone, mw)
+                s.box(name + f"_문{i}", (xc - 0.62, DEPTH - 0.11, zf + 0.08), (xc + 0.62, DEPTH - 0.05, zf + 2.42), s.m_door, mw)
+            else:
+                s.box(name + f"_창틀{i}", (xc - 0.6, DEPTH - 0.08, zf + 1.0), (xc + 0.6, DEPTH, zf + 2.4), s.m_wood, mw)
+                s.box(name + f"_창{i}", (xc - 0.5, DEPTH - 0.1, zf + 1.1), (xc + 0.5, DEPTH - 0.06, zf + 2.3), s.m_glow, mw)
+                for k in range(5): s.box(name + f"_창살{i}_{k}", (xc - 0.5 + k * 0.25 - 0.012, DEPTH - 0.14, zf + 1.1), (xc - 0.5 + k * 0.25 + 0.012, DEPTH - 0.1, zf + 2.3), s.m_iron, mw)
+            s.lantern(name + f"_벽등{i}", mw @ V((i * BAY, DEPTH - 0.18, zf + 2.55)), 18.0) if 0 < i < n else None
+        # 2층: 나무 기둥·난간·안벽·기와 처마
+        s.box(name + "_2층바닥", (0, 0, F2), (L, DEPTH + 0.4, F2 + 0.1), s.m_dais, mw)
+        s.box(name + "_안벽2", (0, DEPTH, F2), (L, DEPTH + 0.4, TOP + 0.3), s.m_wall, mw)
+        for i in range(2 * n + 1):
+            x = i * BAY / 2
+            s.box(name + f"_2층기둥{i}", (x - 0.09, 0.12, F2 + 0.1), (x + 0.09, 0.30, TOP - 0.45), s.m_wood, mw)
+            s.box(name + f"_2층받침{i}", (x - 0.32, 0.12, TOP - 0.62), (x + 0.32, 0.30, TOP - 0.45), s.m_wood, mw)
+            if i < 2 * n and i % 2 == 0:
+                xc = x + BAY / 2
+                s.box(name + f"_2층문{i}", (xc - 0.55, DEPTH - 0.06, F2 + 0.1), (xc + 0.55, DEPTH, F2 + 2.3), s.m_door, mw)
+                s.box(name + f"_2층창불{i}", (xc - 0.35, DEPTH - 0.08, F2 + 1.3), (xc + 0.35, DEPTH - 0.05, F2 + 2.1), s.m_glow, mw)
+        s.box(name + "_도리", (0, 0.08, TOP - 0.45), (L, 0.34, TOP - 0.25), s.m_wood, mw)
+        s.box(name + "_난간위", (0, 0.10, F2 + 1.02), (L, 0.24, F2 + 1.09), s.m_wood, mw); s.box(name + "_난간아래", (0, 0.13, F2 + 0.18), (L, 0.21, F2 + 0.23), s.m_wood, mw)
+        bm = bmesh.new()                                                 # 난간살(한 덩어리)
+        for i in range(int(L / 0.14)):
+            x = 0.07 + i * 0.14
+            r_ = bmesh.ops.create_cube(bm, size=1.0)
+            for v in r_["verts"]: v.co = V((v.co.x * 0.03 + x, v.co.y * 0.03 + 0.17, v.co.z * 0.8 + F2 + 0.62))
+        s.obj(name + "_난간살", bm, s.m_wood, mw)
+        bm = bmesh.new(); nseg = int(L / 0.24)                           # 기와 처마: 안뜰 쪽으로 기운 물결 지붕
+        for i in range(nseg + 1):
+            x = L * i / nseg; up = 0.05 * (1 if i % 2 else -1)
+            bm.verts.new((x, -0.75, TOP - 0.42 + up)); bm.verts.new((x, DEPTH + 0.5, TOP + 0.75 + up))
+        bm.verts.ensure_lookup_table()
+        for i in range(nseg): bm.faces.new([bm.verts[2 * i], bm.verts[2 * i + 2], bm.verts[2 * i + 3], bm.verts[2 * i + 1]])
+        o = s.obj(name + "_기와", bm, s.m_roof, mw); sd = o.modifiers.new("두께", "SOLIDIFY"); sd.thickness = 0.07
+
+    def lantern(s, name, p, watt):
+        """벽 등: 검은 쇠 틀 + 빛나는 속 + 따뜻한 점 빛"""
+        mw = M.Translation(p)
+        s.box(name + "_틀", (-0.09, -0.09, -0.02), (0.09, 0.09, 0.0), s.m_iron, mw); s.box(name + "_갓", (-0.11, -0.11, 0.30), (0.11, 0.11, 0.33), s.m_iron, mw)
+        s.box(name + "_불", (-0.07, -0.07, 0.0), (0.07, 0.07, 0.30), s.m_lamp, mw)
+        s.light(name + "_빛", "POINT", p + V((0, 0, 0.15)), watt, (1.0, 0.6, 0.28), soft=0.08)
+    def light(s, name, kind, loc, power, col, aim=None, deg=40.0, soft=0.05, blend=0.3):
+        d = bpy.data.lights.new(name, kind); d.energy = power; d.color = col; d.shadow_soft_size = soft
+        if kind == "SPOT": d.spot_size = math.radians(deg); d.spot_blend = blend
+        L = bpy.data.objects.new(name, d); s.sc.collection.objects.link(L); L.parent = s.root; L.location = loc
+        if aim is not None: L.rotation_euler = (V(aim) - V(loc)).to_track_quat("-Z", "Y").to_euler()
+        s.lights.append(L); return L
+
+    def fountain(s, at):
+        mw = M.Translation((at[0], at[1], FLOOR))
+        s.cyl("분수_바깥", 1.55, 0.0, 0.55, s.m_stone, mw=mw, seg=8, r2=1.45); s.cyl("분수_물", 1.28, 0.50, 0.57, s.m_water, mw=mw, seg=32)
+        s.cyl("분수_기둥", 0.20, 0.5, 1.45, s.m_stone, mw=mw, r2=0.13); s.cyl("분수_그릇", 0.25, 1.40, 1.62, s.m_stone, mw=mw, r2=0.75)
+        s.cyl("분수_그릇물", 0.66, 1.60, 1.63, s.m_water, mw=mw, seg=24); s.cyl("분수_윗기둥", 0.09, 1.6, 2.05, s.m_stone, mw=mw, r2=0.06); s.cyl("분수_꼭지", 0.05, 2.05, 2.2, s.m_stone, mw=mw, r2=0.16)
+        s.light("분수_물빛", "POINT", V((at[0], at[1], FLOOR + 0.95)), 25.0, (0.2, 0.8, 0.9), soft=0.3)
+
+    def plant(s, name, at, h=1.2, r=0.45, flower=False):
+        """화분 + 잎 덩이(작은 잎 조각 여러 장)"""
+        mw = M.Translation((at[0], at[1], at[2] if len(at) > 2 else FLOOR))
+        s.cyl(name + "_화분", 0.20, 0.0, 0.42, s.m_pot, mw=mw, r2=0.30)
+        bm = bmesh.new(); rn = s.rnd
+        for _ in range(int(260 * r / 0.45)):
+            th = rn.uniform(0, 6.283); el = rn.uniform(-0.2, 1.5); rr = r * rn.uniform(0.35, 1.0)
+            c = V((math.cos(th) * math.cos(el) * rr, math.sin(th) * math.cos(el) * rr, 0.45 + h * 0.45 + math.sin(el) * h * 0.5))
+            a = V((rn.uniform(-1, 1), rn.uniform(-1, 1), rn.uniform(-0.6, 1))).normalized() * rn.uniform(0.10, 0.2); b_ = a.cross(V((rn.uniform(-1, 1), rn.uniform(-1, 1), 1))).normalized() * 0.05
+            bm.faces.new([bm.verts.new(c - a), bm.verts.new(c + b_), bm.verts.new(c + a), bm.verts.new(c - b_)])
+        s.obj(name + "_잎", bm, s.m_leaf, mw)
+        s.cyl(name + "_줄기", 0.025, 0.4, 0.45 + h * 0.5, s.m_wood, mw=mw, seg=6)
+        if flower:
+            bm = bmesh.new()
+            for _ in range(70):
+                th = rn.uniform(0, 6.283); el = rn.uniform(0.0, 1.5); c = V((math.cos(th) * math.cos(el) * r, math.sin(th) * math.cos(el) * r, 0.45 + h * 0.45 + math.sin(el) * h * 0.5))
+                g = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=rn.uniform(0.03, 0.055))
+                for v in g["verts"]: v.co += c
+            s.obj(name + "_꽃", bm, s.m_flower, mw, smooth=True)
+
+    def vine(s, name, mw, w, h):
+        """벽을 타고 내려온 꽃 덩굴(부겐빌레아): mw 평면(x 너비 w, z 높이 h) 위에 잎·꽃 조각"""
+        rn = s.rnd; bl = bmesh.new(); bf = bmesh.new()
+        for _ in range(int(420 * w * h / 6)):
+            x = rn.uniform(0, w); z = h * (1 - rn.random() ** 1.6 * (0.55 + 0.45 * math.sin(x * 2.1) ** 2)); y = -rn.uniform(0.02, 0.22)
+            bm = bf if rn.random() < 0.45 else bl; c = V((x, y, z))
+            a = V((rn.uniform(-1, 1), rn.uniform(-0.4, 0.4), rn.uniform(-1, 1))).normalized() * rn.uniform(0.06, 0.12); b_ = V((rn.uniform(-1, 1), rn.uniform(-0.4, 0.4), rn.uniform(-1, 1))).normalized() * 0.05
+            bm.faces.new([bm.verts.new(c - a), bm.verts.new(c + b_), bm.verts.new(c + a), bm.verts.new(c - b_)])
+        s.obj(name + "_잎", bl, s.m_leaf, mw); s.obj(name + "_꽃", bf, s.m_flower, mw)
+
+    def string_lights(s, name, a, b, sag, step=0.42, watt=6.0, every=4, flags=False):
+        """줄 전구: a→b 로 늘어진 줄 + 빛나는 전구(한 덩어리) + 몇 개마다 진짜 빛. flags = 색종이 깃발"""
+        a, b = V(a), V(b); n = max(2, int((b - a).length / step)); bm = bmesh.new(); bw = bmesh.new(); pts = []
+        for i in range(n + 1):
+            t = i / n; pts.append(a.lerp(b, t) + V((0, 0, -4 * sag * t * (1 - t))))
+        for i in range(n):
+            p, q = pts[i], pts[i + 1]; d = (q - p); side = d.cross(V((0, 0, 1))).normalized() * 0.006; up = V((0, 0, 0.006))
+            bw.faces.new([bw.verts.new(p - side), bw.verts.new(q - side), bw.verts.new(q + side), bw.verts.new(p + side)]); bw.faces.new([bw.verts.new(p - up), bw.verts.new(q - up), bw.verts.new(q + up), bw.verts.new(p + up)])
+        s.obj(name + "_줄", bw, s.m_iron)
+        if flags:
+            cols = [(0.85, 0.05, 0.25), (0.95, 0.55, 0.05), (0.05, 0.55, 0.6), (0.9, 0.8, 0.1), (0.45, 0.1, 0.6), (0.1, 0.5, 0.15)]; bms = [bmesh.new() for _ in cols]
+            for i in range(n):
+                p, q = pts[i], pts[i + 1]; g = 0.04 * (q - p); k = i % len(cols); sw = (q - p).cross(V((0, 0, 1))).normalized() * s.rnd.uniform(-0.05, 0.05)
+                bms[k].faces.new([bms[k].verts.new(p + g), bms[k].verts.new(q - g), bms[k].verts.new(q - g + V((0, 0, -0.30)) + sw), bms[k].verts.new(p + g + V((0, 0, -0.30)) + sw)])
+            for k, c in enumerate(cols):
+                key = "안뜰_깃발%d" % k; m = bpy.data.materials.get(key) or _mat(key, c, 0.8, emit=c, es=0.15)
+                s.obj(name + f"_깃발{k}", bms[k], m)
+            return
+        for i in range(1, n):
+            g = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.035)
+            for v in g["verts"]: v.co += pts[i] + V((0, 0, -0.06))
+            if i % every == 0: s.light(name + f"_빛{i}", "POINT", pts[i] + V((0, 0, -0.07)), watt, (1.0, 0.62, 0.30), soft=0.04)
+        s.obj(name + "_전구", bm, s.m_bulb, smooth=True)
+
+    def tower(s, name, at, h, aims, power):
+        """무대 조명 탑: 검은 쇠 기둥(트러스 모양) + 가로대 + 색 스포트 여러 개 (aims = [(겨눌 곳, 색, 벌림각)])"""
+        x, y = at; z0 = FLOOR
+        for dx, dy in ((-0.14, -0.14), (0.14, -0.14), (0.14, 0.14), (-0.14, 0.14)): s.cyl(name + "_다리", 0.022, z0, z0 + h, s.m_iron, (x + dx, y + dy), seg=8)
+        for k in range(int(h / 0.45) + 1):
+            z = z0 + k * 0.45
+            s.box(name + "_가로", (x - 0.15, y - 0.15, z - 0.012), (x + 0.15, y - 0.125, z + 0.012), s.m_iron); s.box(name + "_가로", (x - 0.15, y + 0.125, z - 0.012), (x + 0.15, y + 0.15, z + 0.012), s.m_iron)
+            s.box(name + "_가로", (x - 0.15, y - 0.15, z - 0.012), (x - 0.125, y + 0.15, z + 0.012), s.m_iron); s.box(name + "_가로", (x + 0.125, y - 0.15, z - 0.012), (x + 0.15, y + 0.15, z + 0.012), s.m_iron)
+        s.box(name + "_받침", (x - 0.45, y - 0.45, z0), (x + 0.45, y + 0.45, z0 + 0.05), s.m_iron); s.box(name + "_가로대", (x - 0.9, y - 0.03, z0 + h), (x + 0.9, y + 0.03, z0 + h + 0.06), s.m_iron)
+        for i, (aim, col, deg) in enumerate(aims):
+            px = x - 0.75 + 1.5 * i / max(1, len(aims) - 1); p = V((px, y, z0 + h - 0.22)); q = (V(aim) - p).to_track_quat("-Z", "Y")
+            mw = M.Translation(p) @ q.to_matrix().to_4x4()
+            s.cyl(name + f"_등통{i}", 0.11, -0.05, 0.25, s.m_iron, mw=mw, r2=0.08, seg=16)
+            key = "안뜰_렌즈_%d_%d_%d" % tuple(int(c * 9) for c in col); m = bpy.data.materials.get(key) or _mat(key, col, 0.2, emit=col, es=60.0)
+            s.cyl(name + f"_렌즈{i}", 0.10, -0.06, -0.05, m, mw=mw, seg=16)
+            s.light(name + f"_스포트{i}", "SPOT", p + q @ V((0, 0, -0.08)), power, col, aim=aim, deg=deg, soft=0.04, blend=0.25)
+
+def build(sc, opt=None):
+    opt = opt or (lambda k, d=None: d)
+    haze = float(opt("--안개", "0.012")); kS = float(opt("--무대빛", "1.0")); kB = float(opt("--전구빛", "1.0")); flags = opt("--깃발", "1") != "0"
+    s = Stage(sc); zf = FLOOR
+    nb = int(round(2 * HX / BAY)); Lb = nb * BAY; ns = int(round((Y1 - Y0) / BAY)); Ls = ns * BAY
+    s.box("안뜰_바닥", (-HX - 6, Y0 - 14, zf - 0.2), (HX + 6, Y1 + 6, zf), s.m_floor)
+    s.wing("뒤", nb, M.Translation((-Lb / 2, Y1, 0)))                                                     # 뒤 회랑 (인물 뒤)
+    s.wing("왼", ns, M.Translation((-HX, Y1, 0)) @ M.Rotation(math.radians(90), 4, "Z") @ M.Translation((-Ls, 0, 0)), door_every=0)   # 왼쪽(x-) 회랑
+    s.wing("오른", ns, M.Translation((HX, Y1, 0)) @ M.Rotation(math.radians(-90), 4, "Z"), door_every=0)                               # 오른쪽(x+) 회랑
+    for sx in (-1, 1):                                                                                    # 뒤 모서리를 메우는 벽·지붕
+        s.box("모서리벽", (sx * HX, Y1, zf), (sx * (HX + DEPTH + 0.4), Y1 + DEPTH + 0.4, TOP + 0.3), s.m_wall)
+        s.box("모서리지붕", (sx * (HX - 0.7), Y1 - 0.7, TOP + 0.25), (sx * (HX + DEPTH + 0.6), Y1 + DEPTH + 0.6, TOP + 0.4), s.m_roof)
+    # 돌 단상(공연 자리): 위 = 높이 0, 앞·옆 계단 한 단
+    s.box("단상", (-2.6, -1.5, zf), (2.6, 1.7, -0.002), s.m_dais); s.box("단상_테", (-2.68, -1.58, -0.07), (2.68, 1.78, -0.004), s.m_stone); s.box("단상_계단", (-3.0, -1.9, zf), (3.0, 2.0, zf + 0.15), s.m_stone)
+    s.fountain((0.0, 3.6))
+    # 화분·덩굴
+    for i, (x, y, h, r, fl) in enumerate([(-3.4, 1.9, 1.5, 0.55, False), (3.4, 1.9, 1.5, 0.55, False), (-HX + 0.9, -1.0, 1.1, 0.42, True), (HX - 0.9, -1.0, 1.1, 0.42, True),
+                                          (-HX + 0.9, -4.2, 1.3, 0.5, False), (HX - 0.9, -4.2, 1.3, 0.5, False), (-2.2, Y1 - 0.5, 0.9, 0.4, True), (2.2, Y1 - 0.5, 0.9, 0.4, True),
+                                          (-5.4, Y1 - 0.5, 1.2, 0.45, False), (5.4, Y1 - 0.5, 1.2, 0.45, False), (-1.9, 3.3, 0.7, 0.33, True), (1.9, 3.3, 0.7, 0.33, True)]):
+        s.plant(f"화분{i}", (x, y), h, r, fl)
+    for i in range(nb + 1): s.plant(f"난간화분{i}", (-Lb / 2 + i * BAY + 0.5, Y1 + 0.05, F2 + 1.09), 0.35, 0.25, i % 2 == 0)
+    s.vine("덩굴_뒤왼", M.Translation((-Lb / 2 + 0.2, Y1 - 0.02, F2 - 1.6)), 2.6, 2.6); s.vine("덩굴_뒤오른", M.Translation((Lb / 2 - 3.4, Y1 - 0.02, F2 - 1.2)), 3.2, 2.2)
+    s.vine("덩굴_왼", M.Translation((-HX + 0.02, 1.2, F2 - 1.5)) @ M.Rotation(math.radians(90), 4, "Z") @ M.Scale(-1, 4, (0, 1, 0)), 3.0, 2.5)
+    s.vine("덩굴_오른", M.Translation((HX - 0.02, -1.8, F2 - 1.5)) @ M.Rotation(math.radians(90), 4, "Z"), 3.0, 2.5)
+    # 줄 전구: 2층 난간 사이를 가로지름 + 뒤 처마 따라 / 색종이 깃발 두 줄
+    zs = F2 + 1.9
+    for i, (ya, yb) in enumerate([(-5.6, -2.2), (-2.2, 1.2), (1.2, 4.6), (-5.6, 1.2), (4.6, -2.2)]):
+        s.string_lights(f"줄전구{i}", (-HX + 0.2, ya, zs), (HX - 0.2, yb, zs), 1.5 + 0.2 * (i % 2), watt=7.0 * kB, every=4)
+    s.string_lights("줄전구_뒤", (-Lb / 2 + 0.2, Y1 + 0.05, F2 - 0.3), (Lb / 2 - 0.2, Y1 + 0.05, F2 - 0.3), 0.25, step=0.35, watt=5.0 * kB, every=5)
+    if flags:
+        s.string_lights("깃발0", (-HX + 0.2, -4.0, zs - 0.5), (HX - 0.2, -0.4, zs - 0.5), 1.0, step=0.36, flags=True); s.string_lights("깃발1", (-HX + 0.2, 2.8, zs - 0.5), (HX - 0.2, -0.8, zs - 0.5), 1.0, step=0.36, flags=True)
+    # 무대 조명 탑 2개(단상 뒤 양옆): 자홍·청록 역광 + 호박빛, 그리고 앞 위에서 단상을 비추는 따뜻한 주광 2개
+    MG, TL, AM, WW = (1.0, 0.08, 0.55), (0.05, 0.75, 1.0), (1.0, 0.55, 0.12), (1.0, 0.86, 0.68)
+    s.tower("조명탑_왼", (-3.6, 2.3), 4.4, [((-1.0, -0.5, 0.0), MG, 26), ((0.0, 0.0, 1.2), TL, 22), ((1.8, -2.5, 0.0), AM, 30)], 2600 * kS)
+    s.tower("조명탑_오른", (3.6, 2.3), 4.4, [((-1.8, -2.5, 0.0), AM, 30), ((0.0, 0.0, 1.2), MG, 22), ((1.0, -0.5, 0.0), TL, 26)], 2600 * kS)
+    s.light("주광_왼", "SPOT", V((-4.6, -5.2, F2 + 1.3)), 1500 * kS, WW, aim=(0.0, 0.0, 1.1), deg=20, soft=0.12, blend=0.4)
+    s.light("주광_오른", "SPOT", V((4.6, -5.2, F2 + 1.3)), 900 * kS, WW, aim=(0.0, 0.0, 1.1), deg=20, soft=0.12, blend=0.4)
+    for sx, col in ((-1, TL), (1, MG)):                                                                    # 뒤 회랑 아치를 물들이는 바닥 조명
+        s.light(f"아치빛{sx}", "SPOT", V((sx * 5.0, Y1 - 1.6, zf + 0.15)), 500 * kS, col, aim=(sx * 5.0, Y1 + 1.0, 3.2), deg=95, soft=0.2, blend=0.6)
+    # 밤하늘: 짙은 남색 + 별, 푸른 달빛
+    w = bpy.data.worlds.new("안뜰밤하늘"); w.use_nodes = True; sc.world = w; nt = w.node_tree; bg = nt.nodes["Background"]
+    tc = nt.nodes.new("ShaderNodeTexCoord"); n = nt.nodes.new("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = 900.0; n.inputs["Detail"].default_value = 0
+    cr = nt.nodes.new("ShaderNodeValToRGB"); cr.color_ramp.elements[0].position = 0.775; cr.color_ramp.elements[0].color = (0.004, 0.007, 0.02, 1); cr.color_ramp.elements[1].position = 0.83; cr.color_ramp.elements[1].color = (0.7, 0.75, 1.0, 1)
+    nt.links.new(tc.outputs["Generated"], n.inputs["Vector"]); nt.links.new(n.outputs["Fac"], cr.inputs[0]); nt.links.new(cr.outputs[0], bg.inputs[0]); bg.inputs[1].default_value = 1.0
+    moon = s.light("달빛", "SUN", V((0, 0, 20)), 0.06, (0.55, 0.7, 1.0)); moon.rotation_euler = (math.radians(50), 0, math.radians(35)); moon.data.angle = math.radians(1.5)
+    if haze > 0:                                                                                          # 옅은 안개(빛줄기가 보이게)
+        bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.0)
+        for v in bm.verts: v.co = V((v.co.x * (2 * HX + 0.2), v.co.y * (Y1 - Y0 + 8), v.co.z * (TOP + 1.5))) + V((0, (Y0 - 8 + Y1) / 2, zf + (TOP + 1.5) / 2))
+        m = bpy.data.materials.new("안뜰_안개"); m.use_nodes = True; nt = m.node_tree; nt.nodes.remove(nt.nodes["Principled BSDF"])
+        pv = nt.nodes.new("ShaderNodeVolumePrincipled"); pv.inputs["Density"].default_value = haze; pv.inputs["Anisotropy"].default_value = 0.45; pv.inputs["Color"].default_value = (0.9, 0.92, 1, 1)
+        nt.links.new(pv.outputs[0], nt.nodes["Material Output"].inputs["Volume"]); o = s.obj("안뜰_안개", bm, m); o.display_type = "WIRE"
+        try: sc.cycles.volume_step_rate = 4.0; sc.cycles.volume_max_steps = 64
+        except Exception: pass
+    print(f"  안뜰밤 무대: 물체 {len(s.root.children)}개, 빛 {len(s.lights)}개"); return s.root
+
+if __name__ == "__main__":
+    a = sys.argv[sys.argv.index("--") + 1:]
+    def opt(k, d=None): return a[a.index(k) + 1] if k in a else d
+    out = a[0]; os.makedirs(out, exist_ok=True); W_, H_ = (int(x) for x in opt("--크기", "960x540").split("x"))
+    bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = int(opt("--샘플", "96")); sc.cycles.use_denoising = True
+    sc.render.resolution_x, sc.render.resolution_y = W_, H_; sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"; sc.view_settings.exposure = float(opt("--노출", "0.0"))
+    build(sc, opt)
+    cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.collection.objects.link(cam); sc.camera = cam
+    SHOTS = [((0.0, -8.5, 1.55), (0.0, 1.0, 2.4), 20), ((-5.8, -6.2, 1.3), (1.0, 1.5, 2.2), 24), ((5.0, -9.5, 6.2), (0.0, 0.5, 1.0), 22), ((1.6, -3.4, 1.2), (-0.3, 0.6, 1.5), 35), ((-0.4, 1.0, 1.5), (0.6, -6.0, 2.6), 16)]
+    for i in [int(x) for x in opt("--샷", "0,1,2").split(",")]:
+        loc, aim, lens = SHOTS[i]; cam.location = loc; cam.rotation_euler = (V(aim) - V(loc)).to_track_quat("-Z", "Y").to_euler(); cam.data.lens = lens
+        sc.render.filepath = os.path.join(out, f"안뜰밤_{i}.png"); bpy.ops.render.render(write_still=True); print("저장", sc.render.filepath)
