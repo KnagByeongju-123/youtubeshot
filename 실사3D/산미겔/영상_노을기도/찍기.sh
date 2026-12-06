@@ -1,10 +1,10 @@
 #!/bin/bash
 # 「노을 기도」 산 미겔 해질녘 합주 영상 — 조각 하나를 처음부터 끝까지 (사용자 2026-12-06 '1024 사이즈로 본편 영상을 촬영')
-# 사용: bash 실사3D/산미겔/영상_노을기도/찍기.sh <조각번호 1~5> [시작장 끝장(제외)]   (run_in_background, 시간 제한 2시간)
+# 사용: bash 실사3D/산미겔/영상_노을기도/찍기.sh <조각번호 1~5> [시작장 끝장(제외)]   (다시 찍기 예: bash 찍기.sh 3a 436 509)   (run_in_background, 시간 제한 2시간)
 # 하는 일: 블렌더·무대 준비(없으면) → 맡은 장 중 아직 없는 장만 3번·2번 차례로 찍기(끊겨도 다시 돌리면 이어서) → 조각 mp4 → 메인에 푸시
 set -u
 cd "$(dirname "$0")/../../.."
-N=$1; S=${2:-$(( (N-1)*218 ))}; E=${3:-$(( N*218 ))}; [ $E -gt 1086 ] && E=1086;   # 다시 찍기: bash 찍기.sh 3a 436 509 OUT=/tmp/기도장면; D=실사3D/산미겔/영상_노을기도; mkdir -p $OUT
+N=$1; S=${2:-$(( (N-1)*218 ))}; E=${3:-$(( N*218 ))}; [ $E -gt 1086 ] && E=1086; OUT=/tmp/기도장면; D=실사3D/산미겔/영상_노을기도; mkdir -p $OUT
 echo "[$(date +%T)] 조각 $N: $S~$((E-1))장"
 [ -x .bpy_venv/bin/python ] || { python3.11 -m venv .bpy_venv && .bpy_venv/bin/pip -q install bpy; }
 [ -f models/sanmiguel/SanMiguel.blend ] || .bpy_venv/bin/python -I 실사3D/산미겔_준비.py > /tmp/무대준비.log 2>&1
