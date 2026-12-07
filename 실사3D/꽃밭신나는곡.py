@@ -32,13 +32,25 @@ def strum(t, ch, down, amp, dur):
         if dur < 1:   # 손바닥으로 살짝 눌러 짧게 끊는 느낌(다음 긁기 전에 잦아듦)
             m = int(SR * (dur + 0.06)); s = s.copy(); s[m:] = 0; s[max(0, m - 1500):m] *= np.linspace(1, 0, min(1500, m))
         put(gtr, t + j * 0.009, s)
+ARG = a[a.index("--아르구간") + 1] if "--아르구간" in a else "12,15"     # 이 구간(초)은 손가락으로 한 줄씩 뜯음 (사용자 2026-12-07 '12~15초 사이에는 아르페지오 주법'), 없음 = 모두 스트로크
+ARSEG = None if ARG == "없음" else tuple(float(x) for x in ARG.split(","))
+ARP_NOTE = 4.0                                                         # 1초에 4음 = 8분음표, 기타샷 --아르구간 의 손가락 차례(엄지-검지-중지-약지-중지-검지)와 같음
 PAT = [(1, 1.0), (0, 0.0), (1, 0.8), (0, 0.65), (0, 0.0), (0, 0.65), (1, 0.85), (0, 0.6)]   # 8분음표 8칸: (내림?, 세기) — 'D . D U . U D U'
 LOG = []
 for b, ch in enumerate(PROG):
     t0 = b * BAR; LOG.append({"시작초": round(t0, 3), "코드": ch, "구간": "가" if b < 8 else "나" if b < 16 else "다"})
     for k, (dn, amp) in enumerate(PAT):
         if amp == 0: continue
+        if ARSEG and ARSEG[0] <= t0 + k * BEAT / 2 < ARSEG[1]: continue
         strum(t0 + k * BEAT / 2 + rng.normal(0, 0.004), ch, dn == 1, amp * (0.75 if b < 2 else 1.0) * (0.8 if 8 <= b < 16 else 1.0), BEAT / 2 * 0.9)
+if ARSEG:   # 아르페지오: j 번째 음 = j/4 초, 엄지 → 베이스 줄, 검지 3번 · 중지 2번 · 약지 1번 줄 (줄 번호 kk: 0 = 1번 줄)
+    SEQ = ("Thumb", "Index", "Middle", "Ring", "Middle", "Index"); FS = {"Index": 2, "Middle": 1, "Ring": 0}
+    BASS = {"Am": 4, "C": 4, "Dm": 3, "G7": 5, "F": 5}
+    for j in range(int(round(ARSEG[0] * ARP_NOTE)), int(round(ARSEG[1] * ARP_NOTE))):
+        tj = j / ARP_NOTE; ch = PROG[min(NB - 1, int(tj // BAR))]; v = VO[ch]
+        f = SEQ[j % len(SEQ)]; kk = BASS[ch] if f == "Thumb" else FS[f]
+        n = v[len(v) - 1 - kk] if kk < len(v) else v[0]
+        put(gtr, tj + rng.normal(0, 0.003), pl(n, 1.6, (1.05 if f == "Thumb" else 0.85) * (0.9 + 0.1 * rng.random()), 0.5, 1.3))
 strum(END, "C", True, 1.1, 3.5)    # 마지막 C 를 한 번 크게, 길게
 LOG.append({"시작초": round(END, 3), "코드": "C", "구간": "끝"})
 # 가락(나 구간): 8분음표 단위 (마디 안 박자, 음, 길이(8분 칸))
@@ -103,6 +115,6 @@ L = L + 0.12 * room(L, 0.0); R = R + 0.12 * room(R, 1.1)
 n = int(SR * TOTAL); st = np.stack([L[:n], R[:n]], 1); st = st / np.abs(st).max() * 0.89
 f = int(2.0 * SR); st[-f:] *= np.linspace(1, 0, f)[:, None]
 sf.write(out, st, SR)
-json.dump({"곡": "꽃밭 소풍", "박자": "4/4", "빠르기": BPM, "박초": BEAT, "길이초": round(TOTAL, 1), "긁기_초당왕복": 2.0, "연주끝초": END + 0.5, "코드": LOG},
+json.dump({"곡": "꽃밭 소풍", "박자": "4/4", "빠르기": BPM, "박초": BEAT, "길이초": round(TOTAL, 1), "긁기_초당왕복": 2.0, "아르페지오_초당": ARP_NOTE, "아르구간": list(ARSEG) if ARSEG else None, "연주끝초": END + 0.5, "코드": LOG},
           open(os.path.splitext(out)[0] + ".json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 print("길이", round(TOTAL, 1), "초 →", out)
