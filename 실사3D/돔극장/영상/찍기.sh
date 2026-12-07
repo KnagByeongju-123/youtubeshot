@@ -13,7 +13,7 @@ import os; print(sum(1 for i in range($S,$E) if not os.path.exists('$OUT/장/%04
 for try in 1 2 3; do
   [ "$(need)" = "0" ] && break
   .bpy_venv/bin/python -I 실사3D/바이올린_오르빗샷.py -- 실사3D/바이올린합주/자세10.blend 실사3D/돔극장/극장돔.jpg $OUT \
-    --무대 돔극장 --모델 여자아나운서10 --얼굴방위 0 --컷 $D/컷.json --활 $D/활.json --초 26 --크기 960x540 --샘플 24 \
+    --무대 돔극장 --모델 여자아나운서10 --얼굴방위 0 --컷 $D/컷.json --활 $D/활.json --초 26 --크기 960x540 --샘플 24 --활중심 0.35 \
     --시작장 $S --끝장 $((E-1)) > /tmp/돔찍기.log 2>&1
 done
 M=$(need); [ "$M" != "0" ] && { echo "못 찍은 장 $M 개 (로그 /tmp/돔찍기.log)"; exit 1; }
