@@ -475,6 +475,10 @@ if opt("--무대", "") == "우주돔":     # 건물 없이 둥근 단상 + 어�
     _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "안뜰밤무대.py"); _an = {"__file__": _sp, "__name__": "안뜰밤무대"}; exec(open(_sp, encoding="utf-8").read(), _an)
     if "--하늘그림" not in a: a += ["--하늘그림", os.path.join(os.path.dirname(os.path.abspath(__file__)), "안뜰밤", "우주돔_어안.jpg")]
     _an["build_dome"](sc, opt); bpy.context.view_layer.update(); _an["post"](sc, float(opt("--빛번짐", "0.3")))
+SEASON = None
+if "--계절" in a:                    # 봄 → 가을 계절 전환 (사용자 2026-12-07 「꽃밭 소풍」 '계절이 서서히 바뀜') — 실사3D/계절전환.py
+    _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "계절전환.py"); _se = {"__file__": _sp, "__name__": "계절전환"}; exec(open(_sp, encoding="utf-8").read(), _se)
+    SEASON = _se["build"](sc, opt, objs, a)
     BISTRO_CAM = {"loc": V((0.25, -float(opt("--카메라거리", "4.5")), 1.45)), "fwd": V((-0.02, 1.0, -0.06)).normalized(), "lens": float(opt("--기준렌즈", "24"))}
 if opt("--무대", "") == "안뜰밤":     # 산 미겔을 닮은 밤 공연 안뜰(직접 지은 무대, 출처 표시 없음) — 실사3D/안뜰밤무대.py (사용자 2026-12-06 '산 미겔 닮은 새 무대 · 밤 공연 조명')
     _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "안뜰밤무대.py"); _an = {"__file__": _sp, "__name__": "안뜰밤무대"}; exec(open(_sp, encoding="utf-8").read(), _an)
@@ -2630,7 +2634,7 @@ if VIDEO:                                                          # 장마다 �
         if xc_.length > 1e-4: xc_ = xc_.normalized(); cam.rotation_euler = mathutils.Matrix((xc_, zc_.cross(xc_), zc_)).transposed().to_euler()
         cam.data.clip_start = 0.002; cam.data.dof.use_dof = True; cam.data.dof.focus_distance = max(0.02, (G.matrix_world @ V((0.09, 0, ZT + 0.0125)) - lc_).length); cam.data.dof.aperture_fstop = _o("통안조리개", "2.8")
     for i in ([int(x) for x in opt("--장목록", "").split(",")] if "--장목록" in a else range(i0, min(i1, N))):   # --장목록 12,40,…: 그 장들만 (확인용)
-        off_ = body_move(i / FPS); offc_ = off_ * float(opt("--카메라따라", "0.6")); hands(i / FPS); STAGE_ANIM and STAGE_ANIM(i / FPS); strings_vibrate(i / FPS); dust_update(i / FPS); strap_follow(); face(i / FPS); bg(i / FPS); DECO and DECO.update(i / FPS); FOREST and FOREST['update'](i / FPS); PHOTO and PHOTO['update'](i / FPS);
+        off_ = body_move(i / FPS); offc_ = off_ * float(opt("--카메라따라", "0.6")); hands(i / FPS); STAGE_ANIM and STAGE_ANIM(i / FPS); SEASON and SEASON(i / FPS); strings_vibrate(i / FPS); dust_update(i / FPS); strap_follow(); face(i / FPS); bg(i / FPS); DECO and DECO.update(i / FPS); FOREST and FOREST['update'](i / FPS); PHOTO and PHOTO['update'](i / FPS);
         if "--빛따라" in a:                                           # 걸어간 만큼 인물 조명(주광·채움·윤곽)도 따라감 (사용자 2026-12-02 숲길: 걸어 나가면 빛 밖으로 벗어나 검은 그림자처럼 보였음)
             if "_LB" not in globals(): globals()["_LB"] = {o_.name: o_.location.copy() for o_ in sc.objects if o_.type == "LIGHT" and o_.parent is None and o_.data.type != "SUN" and not o_.name.startswith("구슬빛")}
             for n_, p_ in _LB.items(): sc.objects[n_].location = p_ + V((off_.x, off_.y, 0))

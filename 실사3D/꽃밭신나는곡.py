@@ -15,6 +15,12 @@ _G = {}; exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "고
 pluck = _G["pluck_hq"]; hz = lambda n: 440 * 2 ** ((n - 69) / 12)
 VO = {"C": (48, 52, 55, 60, 64), "G7": (43, 47, 50, 55, 59, 65), "Am": (45, 52, 57, 60, 64), "F": (41, 48, 53, 57, 60, 65), "Dm": (50, 57, 62, 65)}   # 실제 운지 음(낮은 줄 → 높은 줄)
 PROG = ["C", "G7", "Am", "F"] * 4 + ["Dm", "G7"]
+AUT = tuple(float(x) for x in a[a.index("--가을") + 1].split(",")) if "--가을" in a else None   # 가을로 바뀌는 구간(초) (사용자 2026-12-07 '가을 장면은 분위기 다르게'): 빠르기는 같게,
+if AUT:                                                                #   그 뒤는 Am F C G7(쓸쓸한 단조로 시작) · 북·손뼉이 잦아들고 · 긁기는 부드럽게 · 가락은 길게 · 울림은 넓게
+    PROG = ["C", "G7", "Am", "F"] * 3 + ["Am", "F", "C", "G7"] + ["Dm", "G7"]
+def autumn(t):
+    if not AUT: return 0.0
+    x = min(1.0, max(0.0, (t - AUT[0]) / (AUT[1] - AUT[0]))); return x * x * (3 - 2 * x)
 NB = len(PROG); END = NB * BAR; TOTAL = END + 4.0
 gtr = np.zeros(int(SR * TOTAL) + SR); lead = np.zeros_like(gtr); drum = np.zeros_like(gtr)
 def put(buf, t, s):
@@ -42,7 +48,8 @@ for b, ch in enumerate(PROG):
     for k, (dn, amp) in enumerate(PAT):
         if amp == 0: continue
         if ARSEG and ARSEG[0] <= t0 + k * BEAT / 2 < ARSEG[1]: continue
-        strum(t0 + k * BEAT / 2 + rng.normal(0, 0.004), ch, dn == 1, amp * (0.75 if b < 2 else 1.0) * (0.8 if 8 <= b < 16 else 1.0), BEAT / 2 * 0.9)
+        tk = t0 + k * BEAT / 2; au = autumn(tk)
+        strum(tk + rng.normal(0, 0.004), ch, dn == 1, amp * (0.75 if b < 2 else 1.0) * (0.8 if 8 <= b < 16 else 1.0) * (1 - 0.3 * au) * (1 - 0.35 * au * (dn != 1)), BEAT / 2 * (0.9 + 0.5 * au))
 if ARSEG:   # 아르페지오: j 번째 음 = j/4 초, 엄지 → 베이스 줄, 검지 3번 · 중지 2번 · 약지 1번 줄 (줄 번호 kk: 0 = 1번 줄)
     SEQ = ("Thumb", "Index", "Middle", "Ring", "Middle", "Index"); FS = {"Index": 2, "Middle": 1, "Ring": 0}
     BASS = {"Am": 4, "C": 4, "Dm": 3, "G7": 5, "F": 5}
@@ -62,6 +69,8 @@ MEL = [[(0, 76, 2), (2, 79, 2), (4, 79, 1), (5, 77, 1), (6, 76, 2)],          # 
        [(0, 77, 2), (2, 74, 2), (4, 79, 2), (6, 77, 2)],
        [(0, 76, 2), (2, 81, 1), (3, 79, 1), (4, 76, 2), (6, 72, 2)],
        [(0, 77, 1), (1, 76, 1), (2, 74, 2), (4, 79, 4)]]
+if AUT:   # 가을 가락 (13~16마디, Am F C G7): 길게 끌며 내려앉음
+    MEL[4:8] = [[(0, 76, 4), (4, 72, 4)], [(0, 77, 3), (3, 76, 1), (4, 72, 4)], [(0, 76, 2), (2, 79, 2), (4, 76, 4)], [(0, 74, 4), (4, 71, 2), (6, 74, 2)]]
 for i, bar in enumerate(MEL):
     t0 = (8 + i) * BAR
     for pos, n, ln in bar:
@@ -104,6 +113,8 @@ if ACOUSTIC:   # 통기타: 몸통 울림을 입히고 일그러짐 없이
 g = tone(gtr, 90, 5000, 1.2); ld = tone(lead, 150, 6000, 1.6)
 ldL, ldR = ld.copy(), ld.copy(); dk = int(0.25 * SR); ldR[dk:] += 0.3 * ld[:-dk]; dk2 = int(0.5 * SR); ldL[dk2:] += 0.18 * ld[:-dk2]
 dr = drum / (np.abs(drum).max() + 1e-9)
+TT = np.arange(len(dr)) / SR; AU = np.array([autumn(x) for x in TT[::441]]); AU = np.interp(TT, TT[::441], AU)
+dr = dr * (1 - 0.85 * AU)                                               # 가을: 북·손뼉이 잦아듦
 L = 0.62 * chorus(g, 0.0) + 0.42 * ldL + 0.55 * dr
 R = 0.62 * chorus(g, np.pi) + 0.42 * ldR + 0.55 * dr
 def room(x, sp):
@@ -111,10 +122,10 @@ def room(x, sp):
     for dms, fb in ((23.1, 0.72), (27.7, 0.71), (31.3, 0.70), (35.9, 0.69)):
         D = int((dms + sp) * SR / 1000); aa = np.zeros(D + 1); aa[0] = 1; aa[D] = -fb; y += lfilter([1.0], aa, x)
     bl2, al2 = butter(1, 5000 / (SR / 2), "low"); return lfilter(bl2, al2, y) / 4
-L = L + 0.12 * room(L, 0.0); R = R + 0.12 * room(R, 1.1)
+L = L + (0.12 + 0.18 * AU[:len(L)]) * room(L, 0.0); R = R + (0.12 + 0.18 * AU[:len(R)]) * room(R, 1.1)   # 가을: 울림이 넓어짐
 n = int(SR * TOTAL); st = np.stack([L[:n], R[:n]], 1); st = st / np.abs(st).max() * 0.89
 f = int(2.0 * SR); st[-f:] *= np.linspace(1, 0, f)[:, None]
 sf.write(out, st, SR)
-json.dump({"곡": "꽃밭 소풍", "박자": "4/4", "빠르기": BPM, "박초": BEAT, "길이초": round(TOTAL, 1), "긁기_초당왕복": 2.0, "아르페지오_초당": ARP_NOTE, "아르구간": list(ARSEG) if ARSEG else None, "연주끝초": END + 0.5, "코드": LOG},
+json.dump({"곡": "꽃밭 소풍", "박자": "4/4", "빠르기": BPM, "박초": BEAT, "길이초": round(TOTAL, 1), "긁기_초당왕복": 2.0, "아르페지오_초당": ARP_NOTE, "아르구간": list(ARSEG) if ARSEG else None, "가을": list(AUT) if AUT else None, "연주끝초": END + 0.5, "코드": LOG},
           open(os.path.splitext(out)[0] + ".json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 print("길이", round(TOTAL, 1), "초 →", out)
