@@ -668,6 +668,8 @@ def place(i, who=None):
     cam.location = (c0.x + r_ * math.sin(th), c0.y - r_ * math.cos(th), hc)
     if "--고정카메라" in a:   # 카메라가 인물을 따라가지 않고 한 자리에 (x,y,z,보는x,보는y,보는z[,렌즈mm]) — 인물이 카메라 쪽으로 걸어오는 장면용
         v7 = [float(q) for q in a[a.index("--고정카메라") + 1].split(",")]
+        if "--고정카메라2" in a:   # 두 번째 자리로 영상 내내 천천히 옮김(달리 인, 사용자 2026-12-07 '무릎 위 → 상반신 천천히 다가감')
+            w7 = [float(q) for q in a[a.index("--고정카메라2") + 1].split(",")]; v7 = [p0 + (p1 - p0) * s for p0, p1 in zip(v7, w7)]
         cam.location = mathutils.Vector(v7[:3]); d = mathutils.Vector(v7[3:6]) - cam.location
         cam.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
         if len(v7) > 6: cam.data.lens = v7[6]
