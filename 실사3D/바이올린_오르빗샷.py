@@ -167,6 +167,8 @@ if opt("--바이올린재질", "1") != "0":                                     
     _vp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "바이올린재질.py"); _VM = {"__file__": _vp}; exec(open(_vp, encoding="utf-8").read(), _VM); _VM["apply"](sc)
 if DOME and float(opt("--옷광택", "0.3")) < 1:                          # 핀 조명에 드레스가 비닐처럼 번들거림 → 천처럼 무광(사용자 2026-12-06 '번들거림 줄이고')
     DOMEM["matte_cloth"]([o for o in sc.objects if o.name in IMP], float(opt("--옷광택", "0.3")))
+if DOME and float(opt("--머리윤기", "0")) > 0:                            # 머리카락 윤기(사용자 2026-12-07, 0.6 = 돔 영상에 쓴 값)
+    DOMEM["gloss_hair"]([o for o in sc.objects if o.name in IMP], float(opt("--머리윤기", "0")))
 arm = next(o for o in sc.objects if o.type == "ARMATURE"); MW = arm.matrix_world; pb = arm.pose.bones
 eL, eR = eyes_now()
 headc = MW @ pb["head"].head; headc = V((headc.x, headc.y, (eL.z + eR.z) / 2))
@@ -289,6 +291,15 @@ if opt("--움직임", "1") != "0":
 def frame(t, path):
     for tm in WAVE_T: tm.outputs[0].default_value = t * float(opt("--초", "5")) * float(opt("--물결빠르기", "0.35"))
     if MOVE: MOVE(t * float(opt("--초", "5")) + float(opt("--곡시작", "0")))
+    if opt("--손목보기", "0") == "1":                                   # 오른손목 꺾임 각도 재기(사용자 2026-12-07 '오른쪽 손목이 저정도 꺾인게 맞는지')
+        bpy.context.view_layer.update()
+        for a_ in [o for o in bpy.context.scene.objects if o.type == "ARMATURE" and "wrist.R" in o.pose.bones]:
+            P_ = a_.pose.bones; fa = (a_.matrix_world.to_3x3() @ P_["lowerarm02.R"].matrix.to_3x3()); hd = (a_.matrix_world.to_3x3() @ P_["wrist.R"].matrix.to_3x3())
+            B_ = a_.data.bones; fa0 = B_["lowerarm02.R"].matrix_local.to_3x3(); hd0 = B_["wrist.R"].matrix_local.to_3x3()
+            Rr = (fa.inverted() @ hd) @ (fa0.inverted() @ hd0).inverted()        # 차렷 자세 대비 손이 아래팔에 대해 돈 것(아래팔 좌표)
+            ax, ang = Rr.to_quaternion().to_axis_angle(); hy0 = (fa0.inverted() @ hd0).col[1].normalized(); hyn = Rr @ hy0
+            print("손목 t=%.2f초 꺾임 %.0f° (축 %s) 손끝방향 앞뒤 %.0f° 옆 %.0f°" % (t * float(opt("--초", "5")), math.degrees(ang), tuple(round(x, 2) for x in ax),
+                  math.degrees(math.atan2(hyn.z, hyn.y)) - math.degrees(math.atan2(hy0.z, hy0.y)), math.degrees(math.atan2(hyn.x, hyn.y)) - math.degrees(math.atan2(hy0.x, hy0.y))), flush=True)
     if CUTS:
         loc, tgt, lens_, fst_, ci = cutat(t * float(opt("--초", "5"))); cam.data.lens = lens_
     else:

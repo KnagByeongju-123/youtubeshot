@@ -117,3 +117,22 @@ def matte_cloth(objs, gloss=0.3):
                     for l in list(sp.links): m.node_tree.links.remove(l)
                     sp.default_value = 0.5 * gloss
             print(f"  옷 무광: {o.name} / {m.name}")
+
+
+def gloss_hair(objs, shine=0.6):
+    """머리카락에 윤기(사용자 2026-12-07 '머리카락이 좀 윤기가 흐르는게 나을것같아'): 이름에 hair 가 든 메시 재질의
+       거칠기를 0.7 → 0.7-0.45·shine 로 낮추고 반사 세기를 올리며, 얇은 코팅(0.3·shine, 거칠기 0.25)으로 핀 조명에 결 따라 밝은 띠가 생기게"""
+    done = set()
+    for o in objs:
+        if o is None or o.type != "MESH" or "hair" not in o.name.lower(): continue
+        for m in o.data.materials:
+            if not m or not m.use_nodes or m.name in done: continue
+            done.add(m.name)
+            for b in m.node_tree.nodes:
+                if b.type != "BSDF_PRINCIPLED": continue
+                for k, v in (("Roughness", 0.7 - 0.45 * shine), ("Specular IOR Level", 0.5 + 0.4 * shine), ("Coat Weight", 0.3 * shine), ("Coat Roughness", 0.25)):
+                    i = b.inputs.get(k)
+                    if i is None: continue
+                    for l in list(i.links): m.node_tree.links.remove(l)
+                    i.default_value = v
+            print(f"  머리 윤기: {o.name} / {m.name}")
