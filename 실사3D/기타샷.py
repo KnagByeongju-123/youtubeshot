@@ -3104,7 +3104,7 @@ if "--입장면초" in a and SHOTS:
     bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE"); OFF_ = body_move(float(opt("--입장면초", "0"))); hands(float(opt("--입장면초", "0"))); bpy.ops.object.mode_set(mode="OBJECT"); bpy.context.view_layer.update()
 for shot in SHOTS:
     if shot == "전신": cam.data.lens = 85; cam.location = (0.0, -4.6, 0.95); tgt = V((0.0, 0, 0.84))
-    elif shot == "상반신": cam.data.lens = 58; cam.location = (0.16, -2.45, 1.2); tgt = V((0.16, 0, 1.08))
+    elif shot == "상반신": _d = float(opt("--상반신거리", "2.45")); cam.data.lens = 58; cam.location = (0.16, -_d, 1.2 + 0.06 * (_d - 2.45)); tgt = V((0.16, 0, 1.08 + 0.08 * (_d - 2.45)))   # --상반신거리 3.0 = 뒤로 빼서 머리까지 (사용자 2026-12-07)
     elif shot == "손":                                            # 두 손 가까이 (자세 확인용)
         mid = (W("Hand.R") + W("Hand.L")) / 2 + V((0.0, 0, -0.02)); cam.data.lens = 45; cam.location = mid + V((-0.08, -1.05, 0.22)); tgt = mid
     elif shot in ("자전거옆", "자전거앞"):                              # 자전거 전체 (사용자 2026-11-30 자전거 타는 샷): 옆 = 인물 왼쪽에서 옆모습, 앞 = 왼쪽 앞 40°
