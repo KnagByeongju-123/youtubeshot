@@ -13,7 +13,7 @@ OUT = a[0]
 def opt(k, d): return a[a.index(k) + 1] if k in a else d
 W_, H_ = (int(v) for v in opt("--크기", "960x540").split("x")); SAMPLES = int(opt("--샘플", "32"))
 CAM = [float(v) for v in opt("--카메라", "-3,-25,11,1,1,1.6,30").split(",")]
-NGRASS = int(opt("--풀", "300")); TREES = opt("--나무", "1") == "1"
+NGRASS = int(opt("--풀", "0")); TREES = opt("--나무", "1") == "1"
 rng = random.Random(3)
 _o = urllib.request.build_opener(); _o.addheaders = [("User-Agent", "asset-fetcher/1.0")]; urllib.request.install_opener(_o)
 def api(p): return json.load(urllib.request.urlopen("https://api.polyhaven.com/" + p))
@@ -190,12 +190,12 @@ def seg_dist(px, py, pts):
         vx, vy = x1 - x0, y1 - y0; tt = np.clip(((px - x0) * vx + (py - y0) * vy) / (vx * vx + vy * vy), 0, 1)
         d = np.minimum(d, np.hypot(px - x0 - tt * vx, py - y0 - tt * vy))
     return d
-PATHS = [[(0.5, -45), (0.8, -24), (0, -12), (0, -3)], [(-45, -10), (-22, -8), (-9, -5), (-2, -2)], [(45, 2), (24, 1), (9, -1), (2, -1)], [(0, 4), (2, 12), (5, 24), (6, 45)]]
+PATHS = [[(0.5, -45), (0.8, -24), (0, -12), (0, -3)], [(-45, -10), (-22, -8), (-9, -5), (-2, -2)], [(45, 2), (24, 1), (9, -1), (2, -1)], [(0, 4), (-3, 10), (-5, 24), (-6, 45)]]
 d = np.min([seg_dist(X, Y, p) for p in PATHS], axis=0)
 dirt = np.clip((2.4 - d) / 1.2, 0, 1)
 plaza = np.clip((1 - ((X / 8.5) ** 2 + ((Y + 2) / 6.5) ** 2)) * 3.0, 0, 1)
 mask = np.zeros((R, R, 4), np.float32); mask[..., 0] = np.maximum(dirt, plaza * 0.6); mask[..., 1] = plaza; mask[..., 3] = 1
-im = bpy.data.images.new("땅가림", R, R, float_buffer=True); im.pixels.foreach_set(mask.ravel()); im.colorspace_settings.name = "Non-Color"
+im = bpy.data.images.new("땅가림", R, R, float_buffer=True); im.pixels.foreach_set(mask.ravel()); im.update(); im.pack(); im.colorspace_settings.name = "Non-Color"
 me = bpy.data.meshes.new("땅"); bm = bmesh.new(); bmesh.ops.create_grid(bm, x_segments=120, y_segments=120, size=S / 2)
 uvl = bm.loops.layers.uv.new()
 for f in bm.faces:
@@ -220,7 +220,7 @@ def layer(tex, tile, tint):
         L.new(mp.outputs["Vector"], n.inputs["Vector"]); out.append(n.outputs["Color"])
     mu = N.new("ShaderNodeMix"); mu.data_type = "RGBA"; mu.blend_type = "MULTIPLY"; mu.inputs["Factor"].default_value = 1; L.new(out[0], mu.inputs[6]); mu.inputs[7].default_value = (*tint, 1)
     return mu.outputs[2], out[1], out[2]
-G = layer("leafy_grass", 2.5, (0.95, 1.0, 0.8)); Dt = layer("dirt", 3.0, (1.0, 0.92, 0.8)); C = layer("cobblestone_floor_01", 2.2, (1.0, 0.95, 0.88))
+G = layer("leafy_grass", 2.5, (0.62, 0.85, 0.42)); Dt = layer("dirt", 3.0, (1.0, 0.92, 0.8)); C = layer("cobblestone_floor_01", 2.2, (1.0, 0.95, 0.88))
 def edge(fac_socket, lo, hi):   # 가림 + 얼룩 → 부드럽고 들쭉날쭉한 경계
     ad = N.new("ShaderNodeMath"); ad.operation = "ADD"; L.new(fac_socket, ad.inputs[0])
     sb = N.new("ShaderNodeMath"); sb.operation = "SUBTRACT"; L.new(nz.outputs["Fac"], sb.inputs[0]); sb.inputs[1].default_value = 0.5
@@ -269,7 +269,7 @@ LIB.hide_render = False
 bpy.context.view_layer.layer_collection.children["_부품"].exclude = True     # 원본 부품은 숨기고 인스턴스만 보임
 
 # 통·상자·양동이 (집 앞)
-for (x, y) in [(-5.0, 0.2), (-5.6, -0.4), (4.6, 0.0), (5.3, 0.8), (11.5, -3.8), (-12.5, 8.8)]: put("Barrel_01", x + rng.uniform(-.2, .2), y, s=rng.uniform(0.9, 1.05))
+for (x, y) in [(-5.0, 0.2), (-5.6, -0.4), (4.6, 0.0), (5.3, 0.8), (11.5, -3.8), (-12.5, 8.8)]: put("wine_barrel_01", x + rng.uniform(-.2, .2), y, s=rng.uniform(0.9, 1.05))
 for (x, y) in [(-6.2, 0.9), (5.8, -0.6), (12.3, -4.6), (4.0, 0.9)]: put("wooden_crate_01", x, y, s=0.9)
 put("wooden_crate_02", 5.9, -0.5, z=ground_z(5.8, -0.6) + 0.33, s=0.85); put("wooden_bucket_01", -3.2, -6.6); put("wine_barrel_01", 9.8, -1.2, rz=1.2)
 for (x, y, s) in [(-10.5, -14, 0.9), (14, -16, 0.7), (-21, 2, 1.2), (19, 9, 1.0), (-6, -20, 0.6), (7, -21, 0.8)]: put("boulder_01", x, y, s=s)
@@ -294,18 +294,18 @@ def fence(pts, gap=2.0):
                 xm, ym = x + (x1 - x0) / n / 2, y + (y1 - y0) / n / 2; zm = ground_z(xm, ym)
                 for hz in (0.45, 0.85): box("울타리가로대", (L_ / n + 0.15, 0.07, 0.1), (xm, ym, zm + hz + rng.uniform(-.03, .03)), (rng.uniform(-.03, .03), 0, ang), M_TIMBER)
 fence([(3.4, -30), (3.6, -20), (3.4, -12.5)]); fence([(-3.4, -30), (-3.6, -21), (-4.2, -13)]); fence([(11, -9.5), (20, -9), (28, -8)])
-fence([(-24, -12.5), (-16, -12), (-9, -10.5)]); fence([(-4, 7.5), (-1.5, 13)])
+fence([(-24, -12.5), (-16, -12), (-9, -10.5)]); fence([(-6, 8.5), (-8, 14)])
 
 # 등불 기둥 (나무 기둥 + 팔 + 등불)
 for (x, y, rz) in [(3.0, -10.5, math.pi), (-2.9, -15.5, 0), (9.6, -2.0, 2.4), (-9.0, -4.0, 0.5)]:
     z = ground_z(x, y); box("등불기둥", (0.16, 0.16, 2.8), (x, y, z + 1.4), mat=M_TIMBER)
     ax, ay = x + 0.45 * math.cos(rz), y + 0.45 * math.sin(rz); box("등불팔", (0.75, 0.1, 0.1), ((x + ax) / 2, (y + ay) / 2, z + 2.65), (0, 0, rz), M_TIMBER)
-    put("Lantern_01", ax, ay, rz=rz, z=z + 2.25, s=1.3)
+    put("Lantern_01", ax, ay, rz=rz, z=z + 2.1, s=1.8)
 
 # 나무 · 고사리 · 풀
 if TREES:
-    spots = [(-22, 18), (-6, 22), (10, 24), (22, 16), (-26, -2), (26, -2), (-12, 26), (20, 28), (-24, 30), (2, 32), (28, 20), (-30, 12)]
-    for k, (x, y) in enumerate(spots): put(["island_tree_01", "island_tree_02", "island_tree_03"][k % 3], x + rng.uniform(-2, 2), y + rng.uniform(-2, 2), s=rng.uniform(0.55, 0.75))
+    spots = [(-22, 18), (-6, 22), (10, 24), (22, 16), (-31, 9), (27, 4), (-12, 26), (20, 28), (-24, 30), (2, 32), (28, 20), (-30, 12)]
+    for k, (x, y) in enumerate(spots): put(["island_tree_01", "island_tree_02", "island_tree_03"][k % 3], x + rng.uniform(-2, 2), y + rng.uniform(-2, 2), s=rng.uniform(1.8, 2.6))
 for _ in range(40):
     x, y = rng.uniform(-28, 28), rng.uniform(-30, 20)
     if not is_path(x, y, 0.04) and all(math.hypot(x - hx, y - hy) > 5 for _, hx, hy, *_r in HOUSES): put("fern_02", x, y, s=rng.uniform(0.5, 0.9))
@@ -313,7 +313,7 @@ placed = 0
 while placed < NGRASS:
     x, y = rng.uniform(-30, 30), rng.uniform(-32, 26)
     if is_path(x, y, 0.04) or any(math.hypot(x - hx, y - hy) < 4.5 for _, hx, hy, *_r in HOUSES): continue
-    put("grass_medium_01" if placed % 2 else "grass_medium_02", x, y, s=rng.uniform(0.12, 0.22)); placed += 1
+    put("grass_medium_01" if placed % 2 else "grass_medium_02", x, y, s=rng.uniform(0.35, 0.55)); placed += 1
 
 # ── 빛: 저녁 들판 하늘(HDR) + 따뜻한 해 ──
 w = bpy.data.worlds.new("세상"); sc.world = w; w.use_nodes = True; wn = w.node_tree; wn.nodes.clear()
@@ -321,7 +321,7 @@ env = wn.nodes.new("ShaderNodeTexEnvironment"); env.image = bpy.data.images.load
 bg = wn.nodes.new("ShaderNodeBackground"); bg.inputs["Strength"].default_value = 0.7; outw = wn.nodes.new("ShaderNodeOutputWorld")
 wn.links.new(env.outputs["Color"], bg.inputs["Color"]); wn.links.new(bg.outputs["Background"], outw.inputs["Surface"])
 sun = bpy.data.objects.new("해", bpy.data.lights.new("해", "SUN")); sc.collection.objects.link(sun)
-sun.data.energy = 4.2; sun.data.color = (1.0, 0.86, 0.68); sun.data.angle = math.radians(1.5); sun.rotation_euler = (math.radians(58), 0, math.radians(-38))
+sun.data.energy = 3.4; sun.data.color = (1.0, 0.86, 0.68); sun.data.angle = math.radians(1.5); sun.rotation_euler = (math.radians(58), 0, math.radians(-38))
 
 cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.collection.objects.link(cam); sc.camera = cam
 cam.location = CAM[:3]; cam.rotation_euler = (Vector(CAM[3:6]) - Vector(CAM[:3])).to_track_quat("-Z", "Y").to_euler(); cam.data.lens = CAM[6]
