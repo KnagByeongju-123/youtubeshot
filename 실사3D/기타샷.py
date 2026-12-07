@@ -1460,8 +1460,21 @@ def finger_string(sd, fn, k, d):
             bs_.append(round(math.degrees(math.atan2(pd.cross(cd).dot(ax), pd.dot(cd)))))
         kn_ = MW @ PB[f"{fn}1.{sd}"].head; L_ = sum((MW @ PB[f"{fn}{kk}.{sd}"].tail - MW @ PB[f"{fn}{kk}.{sd}"].head).length for kk in (1, 2, 3))
         print(f"  중지 d={d} 굽힘 {bs_} 남은오차 {(tip - tgt).length * 1000:.1f}mm 뿌리→목표 {(tgt - kn_).length * 1000:.0f}mm 손가락길이 {L_ * 1000:.0f}mm 뿌리높이(줄위) {((Gi @ kn_).z - sz) * 1000:.0f}mm")
-def hands(t=None):
-    """t=None: 정지 샷. t(초): 오른손은 위아래로 줄을 긁고(초당 STRUM 번 왕복), 왼손은 1초마다 코드를 바꿈"""
+def hands(t=None, _force=None):
+    """t=None: 정지 샷. t(초): 오른손은 위아래로 줄을 긁고(초당 STRUM 번 왕복), 왼손은 1초마다 코드를 바꿈
+       --아르구간 12,15 (사용자 2026-12-07 '12~15초 사이에는 아르페지오 주법'): 그 구간만 손가락으로 뜯고, 끝나기 0.2초 전부터 스트로크 손으로 부드럽게 옮겨 감"""
+    if _force is None and t is not None and ARSEG:
+        w_ = min(1.0, max(0.0, (t - (ARSEG[1] - 0.2)) / 0.2)) if ARSEG[0] <= t < ARSEG[1] else 1.0
+        if 0.0 < w_ < 1.0:                                              # 두 손 모양을 다 만든 뒤 오른팔·손 뼈를 섞음
+            nm_ = [k for k in PB.keys() if k.endswith(".R") and k[:-2].rstrip("123") in ("Shoulder", "UpperArm", "ForeArm", "Hand", "Thumb", "Index", "Middle", "Ring", "Little")]
+            hands(t, "아르페지오"); A_ = {k: PB[k].matrix_basis.copy() for k in nm_}
+            hands(t, "스트로크"); B_ = {k: PB[k].matrix_basis.copy() for k in nm_}
+            ws_ = w_ * w_ * (3 - 2 * w_)
+            for k in nm_:
+                la, ra, sa = A_[k].decompose(); lb, rb, sb = B_[k].decompose()
+                PB[k].matrix_basis = mathutils.Matrix.LocRotScale(la.lerp(lb, ws_), ra.slerp(rb, ws_), sa.lerp(sb, ws_))
+            bpy.context.view_layer.update(); return
+    RM_ = _force or (("아르페지오" if ARSEG[0] <= t < ARSEG[1] else RMODE) if (ARSEG and t is not None) else RMODE)
     ch0_name = ch1_name = ""
     if t is None: sy, sz, ch0, ch1, u = 0.0, 0.0, CHORDS[0], CHORDS[0], 1.0
     else:
@@ -1483,12 +1496,12 @@ def hands(t=None):
         u = u * u * (3 - 2 * u)
         if u >= 1.0: ch0 = ch1; ch0_name = ch1_name; u = 0.0
     sway(t)
-    if t is not None and RMODE in ("아르페지오", "악보"):
+    if t is not None and RM_ in ("아르페지오", "악보"):
         # 아르페지오: 손목은 울림구멍 위에 거의 그대로, 손가락을 줄에 걸치고 엄지-검지-중지-약지-중지-검지 차례로 한 줄씩 튕김 (초당 NOTE 번)
         rest = {"Index": 0.38, "Middle": 0.38, "Ring": 0.36, "Little": 0.30}
         fit_hand("R", GW(0.09, -0.012, ZFB + float(opt("--아르손높이", "-0.004"))), GW(0.08, 0.08, ZT + 0.07), GW(*ELBOW_R),   # 손끝이 줄에 닿게 (예전 0.013 은 매크로로 보니 손끝이 줄 위 4~7mm 에 떠 있었음, 2026-12-06)
                  GD(0.12, -0.62, -0.78), GD(0.0, 0.78, -0.62), 0.38, 0.15, per=rest)
-        q = t * NOTE; seq = ("Thumb", "Index", "Middle", "Ring", "Middle", "Index")
+        q = t * NOTE + AOFF; seq = ("Thumb", "Index", "Middle", "Ring", "Middle", "Index")
         if "--예전아르페지오" in a:                                     # 예전: 한 손가락만 짧게 굽혔다 바로 멈춤 (비교용)
             fn = seq[int(q) % len(seq)]; ph_ = q - int(q)
             pl = math.sin(math.pi * min(ph_ / 0.35, 1.0)) if ph_ < 0.35 else 0.0
@@ -1510,6 +1523,7 @@ def hands(t=None):
             D = {f_: None for f_ in E}; K = {"Thumb": BASS_STR.get(chord_at(t), 4), "Index": 2, "Middle": 1, "Ring": 0}   # 손가락마다 지금 맡은 음의 진행(d)·줄
             NEND_ = int(round(CODE["연주끝초"] * NOTE)) if CODE and "연주끝초" in CODE else 10 ** 9   # 곡이 끝나면 손가락은 쉼(마지막 음이 풀린 뒤)
             NST_ = int(round(float(opt("--연주시작", "0")) * NOTE))                  # 늦게 들어오는 사람 (합주에서 가락이 3번째 마디부터)
+            if ARSEG: NST_ = max(NST_, int(round(ARSEG[0] * NOTE))); NEND_ = min(NEND_, int(round(ARSEG[1] * NOTE)))
             if SCORE:                                                   # 악보를 따라: 음마다 그 손가락이 소리 나는 때(튕김 0.4 지점)에 맞춰 준비·튕김·풀림 (한 음 = 0.25초 눈금)
                 import bisect as _bs
                 for e_ in SCORE[_bs.bisect_left(SCORE_T, t - 0.6):_bs.bisect_right(SCORE_T, t + 0.3)]:
@@ -1588,17 +1602,18 @@ def strings_vibrate(t):
     """줄 떨림 (사용자 2026-12-06 '기타줄 튕길 때 줄의 흔들림까지'): 실제 줄은 1초에 수백 번 떨려 영상(24장/초)엔 못 담김 →
        폰 영상에서 보이는 '물결치며 흐르는 줄'(롤링 셔터 물결)처럼: 튕긴 줄이 1~1.5mm 폭으로 물결치다 0.9초 남짓 동안 잦아듦.
        아르페지오 차례(엄지 → 베이스 줄, 검지 3번 · 중지 2번 · 약지 1번 줄)대로, 손가락이 줄을 놓는 순간(튕김 0.4음)부터"""
-    if not STRINGS or t is None or RMODE not in ("아르페지오", "악보"): return
+    if not STRINGS or t is None or (RMODE not in ("아르페지오", "악보") and not ARSEG): return
     seq = ("Thumb", "Index", "Middle", "Ring", "Middle", "Index"); FS = {"Index": 2, "Middle": 1, "Ring": 0}
     TAU = float(opt("--줄잦아듦", "0.9")); AMP = float(opt("--줄떨림폭", "1.0"))
     last = {}
     if SCORE:                                                           # 악보: 음마다 적힌 줄이 그 소리 나는 때부터 떨림
         import bisect as _bs
         for e_ in SCORE[_bs.bisect_left(SCORE_T, t - TAU * 5):_bs.bisect_right(SCORE_T, t)]: last[e_[2]] = max(last.get(e_[2], -1.0), e_[0])
-    j1 = int(math.floor(t * NOTE - 0.4)) if not SCORE else -10 ** 6
+    j1 = int(math.floor(t * NOTE - 0.4 + AOFF)) if not SCORE else -10 ** 6
     for j in range(j1 - int(NOTE * TAU * 4) - 6, j1 + 1):
         if j < round(float(opt("--연주시작", "0")) * NOTE) or (CODE and "연주끝초" in CODE and j >= round(CODE["연주끝초"] * NOTE)): continue
-        tr = (j + 0.4) / NOTE
+        if ARSEG and not (ARSEG[0] * NOTE <= j < ARSEG[1] * NOTE): continue
+        tr = (j + 0.4 - AOFF) / NOTE
         if tr > t: continue
         f_ = seq[j % len(seq)]
         if f_ == "Thumb":
@@ -1644,7 +1659,9 @@ CHORD_SHAPES = {"Gm": (3.0, {"Index": 0.80, "Middle": 0.85, "Ring": 0.75, "Littl
                 "A7": (1.5, {"Index": 0.60, "Middle": 0.90, "Ring": 0.85, "Little": 0.45}, 0.004)}
 import json as _json
 CODE = _json.load(open(opt("--코드표", ""), encoding="utf-8")) if "--코드표" in a else None
-STRUM = float(opt("--긁기", "2.0")); RMODE = opt("--오른손", "스트로크"); NOTE = float(opt("--음", str(CODE["아르페지오_초당"]) if CODE else "5")); PLUCK = float(opt("--튕김", "0.7"))   # --오른손 스트로크|아르페지오 (사용자 2026-11-29 '아르페지오, 스트로크도')
+STRUM = float(opt("--긁기", "2.0")); RMODE = opt("--오른손", "스트로크"); NOTE = float(opt("--음", str(CODE["아르페지오_초당"]) if CODE else "5")); PLUCK = float(opt("--튕김", "0.7"))
+ARSEG = tuple(float(x) for x in opt("--아르구간", "").split(",")) if opt("--아르구간", "") else None   # 스트로크 곡에서 이 구간(초)만 아르페지오 (사용자 2026-12-07)
+AOFF = 0.4 if ("--아르박맞춤" in a or ARSEG) else 0.0              # 소리 나는 순간(튕김 0.4음)을 박자 눈금 j/NOTE 에 맞춤 — 곡이 박에 맞춰 뜯을 때   # --오른손 스트로크|아르페지오 (사용자 2026-11-29 '아르페지오, 스트로크도')
 SCORE = sorted(CODE["악보"][opt("--파트", "2")]) if (RMODE == "악보" and CODE and "악보" in CODE) else None   # 아르페지오 생성기 악보: [소리 나는 초, 손가락, 줄, 음] (사용자 2026-12-06 '아르페지오 생성기')
 SCORE_T = [e[0] for e in SCORE] if SCORE else []
 ACC = opt("--악기", "기타") == "아코디언"
