@@ -486,6 +486,10 @@ if opt("--무대", "") == "안뜰밤":     # 산 미겔을 닮은 밤 공연 안
     if opt("--분위기", "안뜰") == "우주" or opt("--빛번짐"): _an["post"](sc, float(opt("--빛번짐", "0.3")))   # 우주 분위기는 빛번짐(블룸) 후처리
     if opt("--분위기", "안뜰") == "우주" and opt("--무대움직임", "on") == "on": STAGE_ANIM = lambda t_: _an["animate"](sc, t_, float(opt("--돔회전", "0.8")))   # 영상: 하늘 돔 돌기·수정 색·모양 바뀜
     BISTRO_CAM = {"loc": V((0.25, -float(opt("--카메라거리", "4.5")), 1.45)), "fwd": V((-0.02, 1.0, -0.06)).normalized(), "lens": float(opt("--기준렌즈", "24"))}
+if opt("--무대", "") == "중세마을":   # 저녁 환타지 중세 마을 광장 (사용자 2026-12-07 '기타연주샷') — 실사3D/중세마을만들기.py 를 무대로(--마을자리 x,y 가 인물 자리, --세월·--환상·--저녁 그대로 넘어감)
+    _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "중세마을만들기.py"); _mv = {"__file__": _sp, "__name__": "중세마을", "STAGE_ARGS": a + (["--마을자리", "0.5,-3"] if "--마을자리" not in a else [])}
+    exec(open(_sp, encoding="utf-8").read(), _mv); bpy.context.view_layer.update()
+    BISTRO_CAM = {"loc": V((0.25, -float(opt("--카메라거리", "4.2")), 1.45)), "fwd": V((-0.02, 1.0, -0.06)).normalized(), "lens": float(opt("--기준렌즈", "28"))}
 # 가닥 머리(사용자 2026-12-01): <인물>.긴머리.json 이 있는 GLB 만 (지금은 여자아나운서2 — 예전 5번은 2026-12-03 사용자 결정으로 브릿지 모델(Rocketbox Female_Adult_07)로 교체) — 실사3D/긴머리.py, 바람은 FPV 샷에서 blow()
 HAIR = None; _hs = {}
 if "--긴머리끔" not in a:

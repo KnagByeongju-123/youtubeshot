@@ -1,7 +1,7 @@
 """중세 유럽풍 실사 마을 (블렌더 Cycles, 그래픽카드 없이) — 사용자 2026-12-07 '이런 모습'(돌 1층 + 나무 골조 회벽 2층 + 기와 지붕, 자갈 광장·흙길·울타리·등불·우물·통·나무)
    모든 겉면 그림·물건은 Poly Haven(CC0, 상업 사용 가능) — models/polyhaven/_tex/<이름>/, models/polyhaven/<모델>/ 에 받아 둠
    집은 직접 조립: 돌벽 1층 → 앞뒤로 튀어나온 2층 회벽(지티) → 나무 골조(기둥·가로대·빗대) → 앞을 보는 박공지붕(기와) → 굴뚝·창·문
-   사용: .bpy_venv/bin/python -I 실사3D/중세마을.py <결과.png> [--크기 960x540] [--샘플 32] [--저장 <마을.blend>] [--카메라 x,y,z,보는x,보는y,보는z,렌즈]
+   사용: .bpy_venv/bin/python -I 실사3D/중세마을만들기.py <결과.png> [--크기 960x540] [--샘플 32] [--저장 <마을.blend>] [--카메라 x,y,z,보는x,보는y,보는z,렌즈]
          [--풀 0] [--나무 1] [--반바퀴 5] [--저녁] [--해방향 35] [--세월 1.0] [--환상] [--빛번짐 0.45] [--하늘밝기 0.45] [--인물 <glb> --인물자리 x,y,도]"""
 import bpy, bmesh, math, os, random, sys, json, urllib.request
 from mathutils import Vector, Euler
