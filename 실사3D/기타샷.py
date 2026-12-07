@@ -210,6 +210,26 @@ for o in objs:
                 tL = float(np.clip(0.5 + ((co0[v.index] - mid) @ latn) / (0.03 * HG), 0, 1)); tL = tL * tL * (3 - 2 * tL); tw_ = wl_ + wr_
                 o.vertex_groups[iL].add([v.index], tw_ * tL, "REPLACE"); o.vertex_groups[iR].add([v.index], tw_ * (1 - tL), "REPLACE"); fixed += 1
         print(f"  다리 꼬기: 왼·오른 다리가 섞인 살 {fixed}점을 자기 쪽 다리로")
+# 옷 물들이기 (사용자 2026-12-07 '옷 색상은 어울리는 색으로' — 7번 검은 정장을 꽃밭에 맞게): --옷물 "suit=E9DCC0;bootie=9C7350"
+#   재질 이름에 앞말(suit·bootie·dress 등)이 든 옷만, 그림의 어두운 곳(밝기 --옷물문턱 0.22 아래 = 검은 천)을 새 색으로 — 밝은 셔츠는 그대로, 주름 결은 밝기로 살림
+if opt("--옷물", ""):
+    for part in opt("--옷물", "").split(";"):
+        key, hx = part.split("="); cc = tuple(int(hx[i:i + 2], 16) / 255 for i in (0, 2, 4)); cl = tuple(c ** 2.2 for c in cc); thr = float(opt("--옷물문턱", "0.22"))
+        for o in objs:
+            if o.type != "MESH": continue
+            for ms in o.material_slots:
+                mt = ms.material
+                if not mt or not mt.use_nodes or key.lower() not in mt.name.lower() or mt.get("옷물"): continue
+                nt = mt.node_tree; bsdf = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
+                if bsdf is None or not bsdf.inputs["Base Color"].is_linked: continue
+                src = bsdf.inputs["Base Color"].links[0].from_socket
+                bw = nt.nodes.new("ShaderNodeRGBToBW"); nt.links.new(src, bw.inputs[0])
+                mk = nt.nodes.new("ShaderNodeMapRange"); mk.inputs[1].default_value = thr; mk.inputs[2].default_value = thr * 0.55; nt.links.new(bw.outputs[0], mk.inputs[0])   # 어두울수록 1
+                sh = nt.nodes.new("ShaderNodeMath"); sh.operation = "MULTIPLY_ADD"; sh.inputs[1].default_value = 5.0; sh.inputs[2].default_value = 0.62; nt.links.new(bw.outputs[0], sh.inputs[0])   # 주름 결: 0.62 + 5×밝기
+                nc = nt.nodes.new("ShaderNodeMix"); nc.data_type = "RGBA"; nc.blend_type = "MULTIPLY"; nc.inputs[0].default_value = 1.0; nc.inputs[6].default_value = (*cl, 1)
+                cv = nt.nodes.new("ShaderNodeCombineColor"); [nt.links.new(sh.outputs[0], cv.inputs[i]) for i in range(3)]; nt.links.new(cv.outputs[0], nc.inputs[7])
+                mx_ = nt.nodes.new("ShaderNodeMix"); mx_.data_type = "RGBA"; nt.links.new(mk.outputs[0], mx_.inputs[0]); nt.links.new(src, mx_.inputs[6]); nt.links.new(nc.outputs[2], mx_.inputs[7])
+                nt.links.new(mx_.outputs[2], bsdf.inputs["Base Color"]); mt["옷물"] = 1; print(f"  옷 물들임: {mt.name} → #{hx}")
 # 의상 바꾸기: 옷 그림에서 남색(색상 195~255°, 채도 > 0.12)만 새 색으로 — 밝기 결(주름·그림자)은 살림 (사용자 2026-11-29 '의상은 3번' = 아이보리 트위드)
 OUTFITS = {"3": ((226, 212, 184), "트위드"), "5": ((172, 128, 84), "울"),       # 5 = 카멜 베이지 (사용자 2026-11-29)
            "6": ((112, 36, 44), "울"), "7": ((188, 140, 48), "울"), "8": ((168, 78, 42), "울"), "9": ((98, 98, 58), "울"), "10": ((96, 62, 42), "울"),
