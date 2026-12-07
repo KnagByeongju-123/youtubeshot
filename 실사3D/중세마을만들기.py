@@ -2,7 +2,7 @@
    모든 겉면 그림·물건은 Poly Haven(CC0, 상업 사용 가능) — models/polyhaven/_tex/<이름>/, models/polyhaven/<모델>/ 에 받아 둠
    집은 직접 조립: 돌벽 1층 → 앞뒤로 튀어나온 2층 회벽(지티) → 나무 골조(기둥·가로대·빗대) → 앞을 보는 박공지붕(기와) → 굴뚝·창·문
    사용: .bpy_venv/bin/python -I 실사3D/중세마을만들기.py <결과.png> [--크기 960x540] [--샘플 32] [--저장 <마을.blend>] [--카메라 x,y,z,보는x,보는y,보는z,렌즈]
-         [--풀 0] [--나무 1] [--반바퀴 5] [--저녁] [--해방향 35] [--세월 1.0] [--환상] [--빛번짐 0.45] [--하늘밝기 0.45] [--인물 <glb> --인물자리 x,y,도]"""
+         [--풀 0] [--나무 1] [--반바퀴 5] [--저녁] [--해방향 35] [--세월 1.0] [--환상] [--환상빛] [--빛번짐 0.45] [--하늘밝기 0.45] [--인물 <glb> --인물자리 x,y,도]"""
 import bpy, bmesh, math, os, random, sys, json, urllib.request
 from mathutils import Vector, Euler
 
@@ -400,37 +400,38 @@ if FANTASY:   # 환타지 분위기(사용자 2026-12-07 '환타지스러움 추
         while True:
             x, y = fr.uniform(-rad, rad), fr.uniform(-rad, rad * 0.9)
             if all(math.hypot(x - hx, y - hy) > pad for hx, hy in HC): return x, y
-    # 반딧불 (금빛·하늘빛)
-    for nm, col, k, cnt in (("반딧불_금", (1.0, 0.72, 0.3), 30, 170), ("반딧불_하늘", (0.35, 0.85, 1.0), 25, 90)):
-        pts = []
-        for _ in range(cnt):
-            x, y = free_spot(24); pts.append((x, y, ground_z(x, y) + fr.uniform(0.3, 3.5), fr.uniform(0.018, 0.04)))
-        spheres(nm, pts, em(nm, col, k))
-    for _ in range(7):   # 몇 개는 진짜 빛을 내 둘레를 물들임
-        x, y = free_spot(14); lt = bpy.data.objects.new("빛알", bpy.data.lights.new("빛알", "POINT")); sc.collection.objects.link(lt)
-        lt.data.energy = 25; lt.data.color = fr.choice([(1.0, 0.7, 0.3), (0.4, 0.85, 1.0), (0.8, 0.5, 1.0)]); lt.data.shadow_soft_size = 0.1
-        lt.location = (x, y, ground_z(x, y) + fr.uniform(0.8, 2.5)); spheres("빛알공", [(*lt.location, 0.06)], em("빛알재질", lt.data.color[:], 40))
-    # 하늘로 오르는 종이 등불
-    me = bpy.data.meshes.new("하늘등불"); bm = bmesh.new()
-    for _ in range(45):
-        x, y = fr.uniform(-30, 30), fr.uniform(0, 55); z = fr.uniform(5, 22); r_ = fr.uniform(0.25, 0.4)
-        g = bmesh.ops.create_cone(bm, cap_ends=True, segments=10, radius1=r_ * 0.8, radius2=r_, depth=r_ * 1.8)
-        for v in g["verts"]: v.co += Vector((x, y, z))
-    bm.to_mesh(me); bm.free(); o = bpy.data.objects.new("하늘등불", me); sc.collection.objects.link(o); me.materials.append(em("등불종이", (1.0, 0.5, 0.18), 18)); o.visible_shadow = False
-    # 빛나는 버섯 (집 둘레·나무 밑)
-    stem = flat("버섯대", (0.85, 0.82, 0.72), 0.6); caps = [em("버섯갓_하늘", (0.2, 0.8, 1.0), 6), em("버섯갓_보라", (0.7, 0.35, 1.0), 6)]
-    for k_ in range(26):
-        hx, hy = HC[k_ % len(HC)]; ang = fr.uniform(0, 6.28); d_ = fr.uniform(3.9, 5.2); cx_, cy_ = hx + d_ * math.cos(ang), hy + d_ * math.sin(ang)
-        if is_path(cx_, cy_, 0.04): continue
-        cap = caps[k_ % 2]
-        for _ in range(fr.randint(3, 6)):
-            x, y = cx_ + fr.uniform(-0.4, 0.4), cy_ + fr.uniform(-0.4, 0.4); z = ground_z(x, y); h = fr.uniform(0.15, 0.45); r_ = h * fr.uniform(0.45, 0.7)
-            cyl("버섯대", r_ * 0.22, h, (x, y, z + h / 2), stem, verts=8); c_ = cyl("버섯갓", r_, r_ * 0.55, (x, y, z + h + r_ * 0.2), cap, verts=16, r2=r_ * 0.15)
-        lt = bpy.data.objects.new("버섯빛", bpy.data.lights.new("버섯빛", "POINT")); sc.collection.objects.link(lt); lt.data.energy = 6; lt.data.color = cap.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value[:3]
-        lt.location = (cx_, cy_, ground_z(cx_, cy_) + 0.35)
-    # 빛나는 우물물
-    bw = M_WATER.node_tree.nodes["Principled BSDF"]; bw.inputs["Emission Color"].default_value = (0.2, 0.75, 1.0, 1); bw.inputs["Emission Strength"].default_value = 4
-    lt = bpy.data.objects.new("우물빛", bpy.data.lights.new("우물빛", "POINT")); sc.collection.objects.link(lt); lt.data.energy = 80; lt.data.color = (0.3, 0.8, 1.0); lt.location = (wx, wy, wz + 1.0)
+    if "--환상빛" in a:   # 반딧불·빛알·하늘 등불·빛나는 버섯·빛나는 우물 — 사용자 2026-12-07 '환타지조명삭제' 로 기본은 뺌(켜려면 --환상빛)
+        # 반딧불 (금빛·하늘빛)
+        for nm, col, k, cnt in (("반딧불_금", (1.0, 0.72, 0.3), 30, 170), ("반딧불_하늘", (0.35, 0.85, 1.0), 25, 90)):
+            pts = []
+            for _ in range(cnt):
+                x, y = free_spot(24); pts.append((x, y, ground_z(x, y) + fr.uniform(0.3, 3.5), fr.uniform(0.018, 0.04)))
+            spheres(nm, pts, em(nm, col, k))
+        for _ in range(7):   # 몇 개는 진짜 빛을 내 둘레를 물들임
+            x, y = free_spot(14); lt = bpy.data.objects.new("빛알", bpy.data.lights.new("빛알", "POINT")); sc.collection.objects.link(lt)
+            lt.data.energy = 25; lt.data.color = fr.choice([(1.0, 0.7, 0.3), (0.4, 0.85, 1.0), (0.8, 0.5, 1.0)]); lt.data.shadow_soft_size = 0.1
+            lt.location = (x, y, ground_z(x, y) + fr.uniform(0.8, 2.5)); spheres("빛알공", [(*lt.location, 0.06)], em("빛알재질", lt.data.color[:], 40))
+        # 하늘로 오르는 종이 등불
+        me = bpy.data.meshes.new("하늘등불"); bm = bmesh.new()
+        for _ in range(45):
+            x, y = fr.uniform(-30, 30), fr.uniform(0, 55); z = fr.uniform(5, 22); r_ = fr.uniform(0.25, 0.4)
+            g = bmesh.ops.create_cone(bm, cap_ends=True, segments=10, radius1=r_ * 0.8, radius2=r_, depth=r_ * 1.8)
+            for v in g["verts"]: v.co += Vector((x, y, z))
+        bm.to_mesh(me); bm.free(); o = bpy.data.objects.new("하늘등불", me); sc.collection.objects.link(o); me.materials.append(em("등불종이", (1.0, 0.5, 0.18), 18)); o.visible_shadow = False
+        # 빛나는 버섯 (집 둘레·나무 밑)
+        stem = flat("버섯대", (0.85, 0.82, 0.72), 0.6); caps = [em("버섯갓_하늘", (0.2, 0.8, 1.0), 6), em("버섯갓_보라", (0.7, 0.35, 1.0), 6)]
+        for k_ in range(26):
+            hx, hy = HC[k_ % len(HC)]; ang = fr.uniform(0, 6.28); d_ = fr.uniform(3.9, 5.2); cx_, cy_ = hx + d_ * math.cos(ang), hy + d_ * math.sin(ang)
+            if is_path(cx_, cy_, 0.04): continue
+            cap = caps[k_ % 2]
+            for _ in range(fr.randint(3, 6)):
+                x, y = cx_ + fr.uniform(-0.4, 0.4), cy_ + fr.uniform(-0.4, 0.4); z = ground_z(x, y); h = fr.uniform(0.15, 0.45); r_ = h * fr.uniform(0.45, 0.7)
+                cyl("버섯대", r_ * 0.22, h, (x, y, z + h / 2), stem, verts=8); c_ = cyl("버섯갓", r_, r_ * 0.55, (x, y, z + h + r_ * 0.2), cap, verts=16, r2=r_ * 0.15)
+            lt = bpy.data.objects.new("버섯빛", bpy.data.lights.new("버섯빛", "POINT")); sc.collection.objects.link(lt); lt.data.energy = 6; lt.data.color = cap.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value[:3]
+            lt.location = (cx_, cy_, ground_z(cx_, cy_) + 0.35)
+        # 빛나는 우물물
+        bw = M_WATER.node_tree.nodes["Principled BSDF"]; bw.inputs["Emission Color"].default_value = (0.2, 0.75, 1.0, 1); bw.inputs["Emission Strength"].default_value = 4
+        lt = bpy.data.objects.new("우물빛", bpy.data.lights.new("우물빛", "POINT")); sc.collection.objects.link(lt); lt.data.energy = 80; lt.data.color = (0.3, 0.8, 1.0); lt.location = (wx, wy, wz + 1.0)
     # 하늘: 카메라에는 보랏빛 노을 그러데이션(+별), 빛은 HDR 을 보랏빛으로 물들여
     tcw = wn.nodes.new("ShaderNodeTexCoord"); sep_ = wn.nodes.new("ShaderNodeSeparateXYZ"); wn.links.new(tcw.outputs["Generated"], sep_.inputs[0])
     cr = wn.nodes.new("ShaderNodeValToRGB"); wn.links.new(sep_.outputs["Z"], cr.inputs[0]); el = cr.color_ramp.elements
