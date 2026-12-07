@@ -374,7 +374,12 @@ class Stage:
                         dx, dy = math.sin(math.radians(az)), -math.cos(math.radians(az))   # +Y(모델 뒤) → 그림 아래, +X → 그림 오른쪽
                         ox, oy = fc_[0] - 0.5, fc_[1] - 0.5; bq = ox * dx + oy * dy
                         tmax = -bq + math.sqrt(max(0.0, bq * bq - (ox * ox + oy * oy - fr_ * fr_)))   # 그 방향으로 동그라미 테두리까지 거리
-                        t_ = tmax * (1 - max(0.0, el) / 90); us.append((fc_[0] + dx * t_, fc_[1] + dy * t_)); continue
+                        hz_ = s._opt("--어안지평", "")   # 지평선 낮추기 '0.69,6' = 그림 속 지평선(동그라미 반지름 대비 0.69)을 돔 높이 6° 에 — 3D 꽃밭과 이어지게
+                        if hz_:
+                            rh_, eh_ = (float(x) for x in hz_.split(",")); e_ = max(0.0, el)
+                            t_ = tmax * (rh_ * (90 - e_) / (90 - eh_) if e_ >= eh_ else rh_ + (1 - rh_) * (eh_ - e_) / eh_)
+                        else: t_ = tmax * (1 - max(0.0, el) / 90)
+                        us.append((fc_[0] + dx * t_, fc_[1] + dy * t_)); continue
                     if abs(az) > 90: az = math.copysign(180 - abs(az), az)     # 앞 반쪽은 거울
                     us.append(((az + 90) / 180, v_lo + (1 - v_lo) * el / 90))
                 for lp, u_ in zip(f.loops, us): lp[uv].uv = u_
@@ -630,6 +635,46 @@ def build(sc, opt=None):
         except Exception: pass
     print(f"  안뜰밤 무대: 물체 {len(s.root.children)}개, 빛 {len(s.lights)}개"); return s.root
 
+def flower_field(s, R, n_fl=4000, n_gr=60000, clear=0.45, seed=11):
+    """3D 꽃밭(사용자 2026-12-07 '주인공이 꽃밭에 있어야될듯'): 인물 둘레 반지름 R 안에 풀잎 + 양귀비·데이지·노란 꽃·분홍 꽃·라벤더 (직접 만든 단순 모양, 색마다 한 물체)"""
+    rnd = random.Random(seed)
+    def pm(name, col, rough=0.55, sss=0.0):
+        m = bpy.data.materials.new(name); m.use_nodes = True; b = m.node_tree.nodes["Principled BSDF"]; b.inputs["Base Color"].default_value = (*col, 1); b.inputs["Roughness"].default_value = rough
+        try: b.inputs["Subsurface Weight"].default_value = sss; b.inputs["Subsurface Radius"].default_value = (0.05, 0.05, 0.02)
+        except Exception: pass
+        return m
+    M_ = {"줄기": pm("꽃_줄기", (0.06, 0.20, 0.03)), "빨강": pm("꽃_양귀비", (0.75, 0.04, 0.01), 0.45, 0.3), "하양": pm("꽃_데이지", (0.85, 0.85, 0.82), 0.5, 0.3),
+          "노랑": pm("꽃_노랑", (0.95, 0.55, 0.02), 0.45, 0.3), "분홍": pm("꽃_분홍", (0.80, 0.25, 0.45), 0.45, 0.3), "보라": pm("꽃_라벤더", (0.25, 0.12, 0.55), 0.5, 0.2),
+          "가운데": pm("꽃_가운데", (0.9, 0.6, 0.02), 0.6), "검정": pm("꽃_검은속", (0.02, 0.02, 0.015), 0.6), "풀": pm("꽃_풀잎", (0.09, 0.26, 0.04), 0.5, 0.15)}
+    B = {k: bmesh.new() for k in M_}
+    def spot(rmin):
+        while True:
+            r = math.sqrt(rnd.uniform(rmin ** 2, R ** 2)); a = rnd.uniform(0, 2 * math.pi); return r * math.cos(a), r * math.sin(a)
+    for _ in range(n_gr):   # 풀잎: 가는 세모
+        x, y = spot(0.0); h = rnd.uniform(0.12, 0.38) * (0.4 if math.hypot(x, y) < clear else 1); a = rnd.uniform(0, math.pi); w = rnd.uniform(0.006, 0.012)
+        lx, ly = rnd.uniform(-0.08, 0.08), rnd.uniform(-0.08, 0.08); bm = B["풀"]
+        v = [bm.verts.new((x - w * math.cos(a), y - w * math.sin(a), 0)), bm.verts.new((x + w * math.cos(a), y + w * math.sin(a), 0)), bm.verts.new((x + lx, y + ly, h))]; bm.faces.new(v)
+    kinds = ["빨강"] * 30 + ["하양"] * 22 + ["노랑"] * 22 + ["분홍"] * 12 + ["보라"] * 14
+    for _ in range(n_fl):
+        x, y = spot(clear); k = rnd.choice(kinds); h = rnd.uniform(0.22, 0.55); tx, ty = rnd.uniform(-0.06, 0.06), rnd.uniform(-0.06, 0.06); top = V((x + tx, y + ty, h))
+        bm = B["줄기"]; w = 0.004; v = [bm.verts.new((x - w, y, 0)), bm.verts.new((x + w, y, 0)), bm.verts.new((top.x + w, top.y, top.z)), bm.verts.new((top.x - w, top.y, top.z))]; bm.faces.new(v)
+        v = [bm.verts.new((x, y - w, 0)), bm.verts.new((x, y + w, 0)), bm.verts.new((top.x, top.y + w, top.z)), bm.verts.new((top.x, top.y - w, top.z))]; bm.faces.new(v)
+        rot = M.Rotation(rnd.uniform(-0.45, 0.45), 4, "X") @ M.Rotation(rnd.uniform(-0.45, 0.45), 4, "Y"); sz = rnd.uniform(1.1, 1.7)
+        mw = M.Translation(top) @ rot @ M.Scale(sz, 4)
+        if k == "보라":   # 라벤더: 작은 공 여러 개를 세로로
+            for j in range(7): bmesh.ops.create_icosphere(B["보라"], subdivisions=1, radius=0.011 - j * 0.0008, matrix=mw @ M.Translation((0, 0, j * 0.018)))
+            continue
+        rad = {"빨강": 0.05, "하양": 0.035, "노랑": 0.03, "분홍": 0.045}[k]
+        if k in ("빨강", "노랑"):   # 컵 모양 꽃잎
+            bmesh.ops.create_cone(B[k], cap_ends=False, segments=10, radius1=rad * 0.35, radius2=rad, depth=rad * 0.8, matrix=mw @ M.Translation((0, 0, rad * 0.4)))
+            bmesh.ops.create_cone(B["검정" if k == "빨강" else "가운데"], cap_ends=True, segments=8, radius1=rad * 0.3, radius2=rad * 0.2, depth=rad * 0.3, matrix=mw @ M.Translation((0, 0, rad * 0.25)))
+        else:                      # 납작한 접시 꽃 + 노란 가운데
+            bmesh.ops.create_cone(B[k], cap_ends=True, segments=14, radius1=rad, radius2=rad * 0.9, depth=0.004, matrix=mw)
+            bmesh.ops.create_cone(B["가운데"], cap_ends=True, segments=8, radius1=rad * 0.3, radius2=rad * 0.22, depth=0.012, matrix=mw @ M.Translation((0, 0, 0.005)))
+    for k, bm in B.items():
+        if len(bm.verts): s.obj(f"꽃밭_{k}", bm, M_[k])
+    print(f"  꽃밭: 꽃 {n_fl}송이, 풀잎 {n_gr}개")
+
 def build_dome(sc, opt=None):
     """우주돔 무대(사용자 2026-12-06 '반구형 무대 + 반구형 돔 안 배경' → '무대는 없이 테스트'): 안뜰 건물 없이
        육면체 단상(기본, --단상모양 원 = 둥근 단상, 위 = 높이 0, 인물 자리) + 흑요석 바닥 + 그 위를 통째로 덮는 반구 돔(안쪽에 어안 우주 그림, 땅 쪽 = 인물 뒤) + 무대 빛
@@ -641,6 +686,7 @@ def build_dome(sc, opt=None):
     if shape == "없음": h = 0.0; z0 = 0.0   # 단상 없이 바닥에 바로 섬 (사용자 2026-12-06 '단상은 없이')
     fl = _mat("돔_풀바닥", (0.10, 0.22, 0.05), 0.85, 0.6, 60.0, vary=0.5) if opt("--바닥", "흑요석") == "풀" else _obsidian_floor("돔_흑요석바닥")   # --바닥 풀 = 낮 꽃 들판용
     bm = bmesh.new(); bmesh.ops.create_circle(bm, cap_ends=True, segments=128, radius=R + 0.5); s.obj("돔_바닥", bm, fl, M.Translation((0, 0, z0)))
+    if opt("--꽃밭", "0") != "0": flower_field(s, R - 0.3, int(opt("--꽃수", "4000")), int(opt("--풀수", "60000")))
     if shape == "없음": pass
     elif shape == "사각":   # 육면체 단상 (사용자 2026-12-06 '원구 안에 육면체의 무대 배치가 나을 듯'): 가로 --단상가로 5.2 × 깊이 --단상깊이 3.6, 위 = 높이 0, 계단 한 단
         hx, hy = float(opt("--단상가로", "5.2")) / 2, float(opt("--단상깊이", "3.6")) / 2
