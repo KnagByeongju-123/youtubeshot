@@ -767,8 +767,10 @@ def body_top(x, y):                                                 # 그 자리
     m = (np.abs(BODY[:, 0] - x) < 0.025) & (np.abs(BODY[:, 1] - y) < 0.03)
     return float(BODY[m, 2].max()) if m.any() else None
 def body_side(z, sgn):                                              # 그 높이 몸 옆 끝 x (sgn=-1 오른쪽, 허리·엉덩이)
-    m = (np.abs(BODY[:, 2] - z) < 0.02) & (np.abs(BODY[:, 1] - np.median(BODY[:, 1])) < 0.06) & (np.abs(BODY[:, 0]) < 0.25)
-    return float((BODY[m, 0] * sgn).max() * sgn)
+    for wy_ in (0.06, 0.12, 0.25, 9.0):                              # 몸 가운데 둘레에서 못 찾으면 범위를 넓힘 (남자모델 2번은 0.06 안에 점이 없어 멈췄음, 2026-12-07)
+        m = (np.abs(BODY[:, 2] - z) < 0.02) & (np.abs(BODY[:, 1] - np.median(BODY[:, 1])) < wy_) & (np.abs(BODY[:, 0]) < 0.25)
+        if m.any(): return float((BODY[m, 0] * sgn).max() * sgn)
+    return 0.16 * sgn
 print("허리 앞면 y", round(front, 3))
 # ── 재질 ──
 def mat(name, col, rough=0.4, metal=0.0, coat=0.0, wood=None):
@@ -1039,6 +1041,15 @@ if _SW != 1.0:
 def W(n):
     if n not in PB and n.startswith("Toes.") and f"Foot.{n[5:]}" in PB: return MW @ PB[f"Foot.{n[5:]}"].tail   # 발가락 뼈가 없는 인물(여자아나운서4): 발 뼈 끝을 발가락 자리로
     return MW @ PB[n].head
+def tip_w(nm):
+    """끝마디 뼈(…3.R)의 손끝 자리(월드). 보통은 뼈 끝(tail). 뼈 끝이 엉터리인 모델(남자모델 2번: cm 단위로 만들어져 끝마디 뼈 길이가 2~4m 로 잡힘, 2026-12-07)은
+       끝마디 시작점에서 앞 마디 방향으로 앞 마디 길이의 0.9 만큼"""
+    h3 = MW @ PB[nm].head; t3 = MW @ PB[nm].tail; pn = nm.replace("3.", "2.")
+    if pn not in PB: return t3
+    h2 = MW @ PB[pn].head; seg = (h3 - h2).length
+    if (t3 - h3).length <= 2.5 * seg + 0.005: return t3
+    d = (t3 - h3).normalized() if (t3 - h3).length > 1e-6 else (h3 - h2).normalized()
+    return h3 + d * seg * 0.9
 def rot_world(name, q):
     pb = PB[name]; R = (MWi.to_3x3() @ q.to_matrix() @ MW.to_3x3()).to_4x4()
     pb.matrix = mathutils.Matrix.Translation(pb.head) @ R @ mathutils.Matrix.Translation(-pb.head) @ pb.matrix; bpy.context.view_layer.update()
@@ -1339,7 +1350,7 @@ def thumb_sweep(sd, s):
 def thumb_tip_local(sd):
     """엄지 끝(Thumb3 끝)의 기타 로컬 좌표 (y = 줄을 가로지르는 방향, + 쪽이 6번 굵은 줄)"""
     bpy.context.view_layer.update(); nm = f"Thumb3.{sd}"
-    return G.matrix_world.inverted() @ (MW @ PB[nm].tail) if nm in PB else None
+    return G.matrix_world.inverted() @ (tip_w(nm)) if nm in PB else None
 def thumb_strings(sd, s, k=None, d=None):
     """엄지가 기타 줄 위에 있게 (사용자 2026-12-04 '아르페지오 때 오른손 엄지는 기타줄을 벗어나지 않은 위치에, 지금은 많이 벗어남'):
        재 보니 엄지 끝이 6번 줄 바깥 2.6cm·줄 위 2.4cm 에 떠 있었음(쓸기만으로는 못 고침) → 엄지 세 마디를 차례로 돌려(CCD)
@@ -1355,7 +1366,7 @@ def thumb_strings(sd, s, k=None, d=None):
     def _ccd():
       for _ in range(int(opt("--엄지반복", "16"))):
         for b, w in ((f"Thumb3.{sd}", 1.0), (f"Thumb2.{sd}", 0.9), (f"Thumb1.{sd}", float(opt("--엄지뿌리무게", "1.0")))):
-            bpy.context.view_layer.update(); tip = MW @ PB[nm].tail; h = MW @ PB[b].head
+            bpy.context.view_layer.update(); tip = tip_w(nm); h = MW @ PB[b].head
             v1, v2 = tip - h, tgt - h
             if v1.length < 1e-5 or v2.length < 1e-5: continue
             q = v1.rotation_difference(v2); ang = min(q.angle * w, math.radians(35)); rot_world(b, mathutils.Quaternion(q.axis, ang))
@@ -1365,7 +1376,7 @@ def thumb_strings(sd, s, k=None, d=None):
         p_ = thumb_tip_local(sd)
         if p_ is None or p_.z - tgt_l.z < 0.0015 or f"Middle1.{sd}" not in PB: break
         bpy.context.view_layer.update(); hp_ = MW @ PB[f"Hand.{sd}"].head; ax_ = (MW @ PB[f"Middle1.{sd}"].head - hp_).normalized()
-        tip_ = MW @ PB[nm].tail; want_ = G.matrix_world @ V((p_.x, p_.y, tgt_l.z))
+        tip_ = tip_w(nm); want_ = G.matrix_world @ V((p_.x, p_.y, tgt_l.z))
         v1_ = tip_ - hp_; v2_ = want_ - hp_; v1_ -= ax_ * v1_.dot(ax_); v2_ -= ax_ * v2_.dot(ax_)
         if v1_.length < 1e-4 or v2_.length < 1e-4: break
         an_ = v1_.angle(v2_) * (1 if v1_.cross(v2_).dot(ax_) > 0 else -1); an_ = max(-math.radians(float(opt("--손굴림최대", "25"))), min(math.radians(float(opt("--손굴림최대", "25"))), an_))
@@ -1385,7 +1396,7 @@ def pluck_measure(t, E):
     for fn, k in (("Thumb", BASS_STR.get(cn_, 4)), ("Index", 2), ("Middle", 1), ("Ring", 0)):
         nm = f"{fn}3.R"
         if nm not in PB: continue
-        p = Gi @ (MW @ PB[nm].tail); sy, sz = string_yz(k, p.x)
+        p = Gi @ (tip_w(nm)); sy, sz = string_yz(k, p.x)
         out.append(f"{fn[:2]}{k + 1}:E{E.get(fn, 0):.2f} 옆{(p.y - sy) * 1000:+5.1f} 위{(p.z - sz) * 1000:+5.1f} x{p.x * 1000:4.0f}")
     print(f"손끝 t={t:5.2f}", " | ".join(out))
 def strum_pos(c):
@@ -1430,10 +1441,14 @@ def finger_string(sd, fn, k, d):
     px = (Gi @ (MW @ PB[f"{fn}1.{sd}"].head)).x + float(opt("--손끝앞", "0.0"))   # 줄 길이 방향 자리는 손가락 뿌리 마디에 맞춰 고정 (손끝 자리를 쓰면 굽힐 때 브리지 쪽으로 미끄러지며 줄 밑으로 파고들었음)
     sy, sz = string_yz(k, px); dy, dz = pluck_path(d, 1)
     tgt = G.matrix_world @ V((px, sy + dy / 1000, sz + dz / 1000))
-    def bdir(b): return (MW @ PB[b].tail - MW @ PB[b].head).normalized()
-    for _ in range(int(opt("--손끝반복", "12"))):
+    def bdir(b):                                                       # 마디 방향 = 다음 마디 시작점 쪽 (뼈 끝이 엉터리인 모델도 맞게)
+        k_ = int(b[-3]); nx_ = b[:-3] + f"{k_ + 1}" + b[-2:]
+        return ((MW @ PB[nx_].head if k_ < 3 and nx_ in PB else tip_w(b)) - MW @ PB[b].head).normalized()
+    for _ in range(int(opt("--손끝반복", "40"))):                     # 손끝이 0.5mm 안에 오면 멈춤 (0번 약지처럼 거의 펴야 닿으면 12번으론 4mm 남았음)
+        bpy.context.view_layer.update()
+        if (tip_w(tipn) - tgt).length < 0.0005: break
         for kk, w in ((2, 1.0), (1, 0.8), (3, 0.0)):                     # 끝마디(3)는 따로 풀지 않고 가운데 마디 굽힘의 --끝마디비 0.65 로 따라감 (사람 손가락처럼; 따로 풀면 끝마디만 84° 꺾여 갈고리 · 마디에 주름)
-            b = f"{fn}{kk}.{sd}"; bpy.context.view_layer.update(); tip = MW @ PB[tipn].tail; h = MW @ PB[b].head
+            b = f"{fn}{kk}.{sd}"; bpy.context.view_layer.update(); tip = tip_w(tipn); h = MW @ PB[b].head
             v1, v2 = tip - h, tgt - h
             if v1.length < 1e-5 or v2.length < 1e-5: continue
             if kk == 1:
@@ -1453,13 +1468,13 @@ def finger_string(sd, fn, k, d):
             rot_world(b, mathutils.Quaternion(ax, max(-math.radians(20), min(math.radians(20), an))))
             bpy.context.view_layer.update(); b1 = bend_()
             if b1 < math.radians(-5) or b1 > math.radians(110): rot_world(b, mathutils.Quaternion(ax, min(math.radians(110), max(math.radians(-5), b1)) - b1))
-    if "--손끝디버그" in a and fn == "Middle":
-        bpy.context.view_layer.update(); tip = MW @ PB[tipn].tail; bs_ = []
+    if "--손끝디버그" in a and fn == opt("--디버그손가락", "Middle"):
+        bpy.context.view_layer.update(); tip = tip_w(tipn); bs_ = []
         for kk in (2, 3):
             pd = bdir(f"{fn}{kk - 1}.{sd}"); ax = pd.cross(palm_now(sd)).normalized(); cd = bdir(f"{fn}{kk}.{sd}")
             bs_.append(round(math.degrees(math.atan2(pd.cross(cd).dot(ax), pd.dot(cd)))))
-        kn_ = MW @ PB[f"{fn}1.{sd}"].head; L_ = sum((MW @ PB[f"{fn}{kk}.{sd}"].tail - MW @ PB[f"{fn}{kk}.{sd}"].head).length for kk in (1, 2, 3))
-        print(f"  중지 d={d} 굽힘 {bs_} 남은오차 {(tip - tgt).length * 1000:.1f}mm 뿌리→목표 {(tgt - kn_).length * 1000:.0f}mm 손가락길이 {L_ * 1000:.0f}mm 뿌리높이(줄위) {((Gi @ kn_).z - sz) * 1000:.0f}mm")
+        kn_ = MW @ PB[f"{fn}1.{sd}"].head; L_ = (tip_w(tipn) - kn_).length
+        print(f"  {fn} d={d} 굽힘 {bs_} 남은오차 {(tip - tgt).length * 1000:.1f}mm 뿌리→목표 {(tgt - kn_).length * 1000:.0f}mm 손가락길이 {L_ * 1000:.0f}mm 뿌리높이(줄위) {((Gi @ kn_).z - sz) * 1000:.0f}mm")
 def hands(t=None, _force=None):
     """t=None: 정지 샷. t(초): 오른손은 위아래로 줄을 긁고(초당 STRUM 번 왕복), 왼손은 1초마다 코드를 바꿈
        --아르구간 12,15 (사용자 2026-12-07 '12~15초 사이에는 아르페지오 주법'): 그 구간만 손가락으로 뜯고, 끝나기 0.2초 전부터 스트로크 손으로 부드럽게 옮겨 감"""
@@ -1552,7 +1567,7 @@ def hands(t=None, _force=None):
                 for f_ in ("Index", "Middle", "Ring"): finger_string("R", f_, K[f_], D[f_])
             if "--손끝재기" in a: pluck_measure(t, E)
             if "--엄지보기" in a:
-                bpy.context.view_layer.update(); print("손끝 높이(줄 0.0625)", {f_: round((G.matrix_world.inverted() @ (MW @ PB[f"{f_}3.R"].tail)).z, 4) for f_ in ("Thumb", "Index", "Middle", "Ring", "Little") if f"{f_}3.R" in PB})
+                bpy.context.view_layer.update(); print("손끝 높이(줄 0.0625)", {f_: round((G.matrix_world.inverted() @ (tip_w(f"{f_}3.R"))).z, 4) for f_ in ("Thumb", "Index", "Middle", "Ring", "Little") if f"{f_}3.R" in PB})
     else:
         # 스트로크: 손가락을 거의 펴서 줄 위에 살짝 얹고 위아래로 긁음 — 사용자 '오므리지 말고 줄에 살짝 얹은 느낌, 자연스럽게 펴'
         #   기본 = 손 모음 (사용자 2026-12-01 '스트로크는 손을 모아야 됨, 손바닥으로 스트로크는 아닌 듯'): 피크를 쥔 듯 검지를 굽히고 엄지를 그 위에 얹고,
@@ -1568,7 +1583,7 @@ def hands(t=None, _force=None):
                      GD(*fd_), GD(*pd_), float(opt("--오른손굽힘", "0.08")), 0.10)
         if t is not None and "--예전스트로크" not in a: wrist_flick("R", STRUM * t)
         if t is not None and "--손끝재기" in a:
-            bpy.context.view_layer.update(); Gi_ = G.matrix_world.inverted(); ti_ = Gi_ @ (MW @ PB["Index3.R"].tail); hw_ = Gi_ @ W("Hand.R")
+            bpy.context.view_layer.update(); Gi_ = G.matrix_world.inverted(); ti_ = Gi_ @ (tip_w("Index3.R")); hw_ = Gi_ @ W("Hand.R")
             print(f"스트로크 t={t:5.2f} 손목y {hw_.y * 1000:+6.1f} 검지끝 y {ti_.y * 1000:+6.1f} z {(ti_.z - ZT - 0.0125) * 1000:+5.1f}")
     # 왼손: 손목은 목 아래, 손가락은 목을 감아 손끝이 지판의 줄 바로 위에 (줄을 파고들지 않게)
     fr = ch0[0] + (ch1[0] - ch0[0]) * u; lift = 0.012 * math.sin(math.pi * u)
@@ -2567,7 +2582,7 @@ if VIDEO:                                                          # 장마다 �
         """손가락 매크로 카메라 (사용자 2026-12-06 '손가락이 화면에 꽉 차게, 줄 높이에서 옆으로 흐르듯'): e_ 0→1 흐름, P = 컷표에서 덮어쓸 값(흐름쪽·흐름거리·렌즈…)"""
         P = P or {}; _o = lambda k, d: str(P[k]) if k in P else opt("--" + k, d)
         #   100mm 매크로, 1번 줄 쪽(아래) 기타 앞판 바로 위 높이에서 손끝을 올려다보며 브리지 쪽 → 지판 쪽으로 천천히 옆으로 흐름, 초점은 손끝
-        ft_ = sum((MW @ PB[f"{f_}3.R"].tail for f_ in ("Index", "Middle", "Ring") if f"{f_}3.R" in PB), V((0, 0, 0))) / 3
+        ft_ = sum((tip_w(f"{f_}3.R") for f_ in ("Index", "Middle", "Ring") if f"{f_}3.R" in PB), V((0, 0, 0))) / 3
         ftl_ = G.matrix_world.inverted() @ ft_; SL_ = float(_o("흐름폭", "0.22"))
         lcl_ = V((ftl_.x + SL_ * (2 * e_ - 1), ftl_.y + (1 if _o("흐름쪽", "아래") == "위" else -1) * float(_o("흐름거리", "0.36")), ZT + float(_o("흐름높이", "0.05"))))
         if _o("흐름쪽", "아래") == "브리지":                       # 줄을 따라 브리지 쪽에서 (손끝·엄지가 줄 높이에 닿는지 보기 좋음)
