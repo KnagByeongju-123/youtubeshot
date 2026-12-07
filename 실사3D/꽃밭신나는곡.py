@@ -71,10 +71,11 @@ MEL = [[(0, 76, 2), (2, 79, 2), (4, 79, 1), (5, 77, 1), (6, 76, 2)],          # 
        [(0, 77, 1), (1, 76, 1), (2, 74, 2), (4, 79, 4)]]
 if AUT:   # 가을 가락 (13~16마디, Am F C G7): 길게 끌며 내려앉음
     MEL[4:8] = [[(0, 76, 4), (4, 72, 4)], [(0, 77, 3), (3, 76, 1), (4, 72, 4)], [(0, 76, 2), (2, 79, 2), (4, 76, 4)], [(0, 74, 4), (4, 71, 2), (6, 74, 2)]]
+MSH = int(a[a.index("--가락높이") + 1]) if "--가락높이" in a else -12   # 가락 높이(반음) (사용자 2026-12-07 '고음이 너무 높음': B4~C6 → 한 옥타브 내려 B3~C5), 0 = 예전 높이
 for i, bar in enumerate(MEL):
     t0 = (8 + i) * BAR
     for pos, n, ln in bar:
-        put(lead, t0 + pos * BEAT / 2 + rng.normal(0, 0.003), pl(n, ln * BEAT / 2, 0.55, 0.6, 0.9))
+        put(lead, t0 + pos * BEAT / 2 + rng.normal(0, 0.003), pl(n + MSH, ln * BEAT / 2, 0.55 * (1.25 if MSH < 0 else 1.0), 0.6, 0.9))
 # 박자: 킥(1·3박), 손뼉(2·4박), 셰이커(8분), 마지막 마디 끝에 북 몰아치기
 def kick():
     t = np.arange(int(0.35 * SR)) / SR; f = 50 + 90 * np.exp(-t * 30); return np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 9)
@@ -110,7 +111,7 @@ if ACOUSTIC:   # 통기타: 몸통 울림을 입히고 일그러짐 없이
     body = _G["guitar_body"]
     def tone(x, lo=70, hi=9000, drive=0.0):
         y = body(x); bh, ah = butter(2, lo / (SR / 2), "high"); y = lfilter(bh, ah, y); return y / (np.abs(y).max() + 1e-9)
-g = tone(gtr, 90, 5000, 1.2); ld = tone(lead, 150, 6000, 1.6)
+g = tone(gtr, 90, 5000, 1.2); ld = tone(lead, 110 if MSH < 0 else 150, 6000, 1.6)
 ldL, ldR = ld.copy(), ld.copy(); dk = int(0.25 * SR); ldR[dk:] += 0.3 * ld[:-dk]; dk2 = int(0.5 * SR); ldL[dk2:] += 0.18 * ld[:-dk2]
 dr = drum / (np.abs(drum).max() + 1e-9)
 TT = np.arange(len(dr)) / SR; AU = np.array([autumn(x) for x in TT[::441]]); AU = np.interp(TT, TT[::441], AU)
