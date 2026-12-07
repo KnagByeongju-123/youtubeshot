@@ -1,4 +1,4 @@
-"""「꽃밭 소풍」 — 신나는 전자기타 스트로크 + 가락 + 손뼉·북·셰이커 (새로 지음, 사용자 2026-12-07 '신나는 곡으로' — 우주돔 꽃 들판 무대용, 40초)
+"""「꽃밭 소풍」 — 신나는 통기타 스트로크 + 가락 + 손뼉·북·셰이커 (새로 지음, 사용자 2026-12-07 '신나는 곡으로' — 우주돔 꽃 들판 무대용, 40초)
    120BPM 4/4, 한 마디 2초. 오른손은 8분음표마다 긁음(내림·올림 번갈아) = 1초에 2 왕복 → 기타샷.py --오른손 스트로크 --긁기 2.0 과 맞음
    다장조 18마디(36초) + 마지막 화음 울림 4초 = 40초
      가(1~8마디): C G7 Am F ×2 — 스트로크 + 박자
@@ -83,7 +83,12 @@ def tone(x, lo=90, hi=5000, drive=1.0):
 def chorus(x, ph):
     t = np.arange(len(x)) / SR; d = (0.006 + 0.0015 * np.sin(2 * np.pi * 0.9 * t + ph)) * SR
     idx = np.arange(len(x)) - d; i0 = np.clip(np.floor(idx).astype(int), 0, len(x) - 1); fr = idx - np.floor(idx)
-    return x + 0.4 * (x[i0] * (1 - fr) + x[np.clip(i0 + 1, 0, len(x) - 1)] * fr)
+    return x + (0.15 if ACOUSTIC else 0.4) * (x[i0] * (1 - fr) + x[np.clip(i0 + 1, 0, len(x) - 1)] * fr)
+ACOUSTIC = (a[a.index("--기타") + 1] if "--기타" in a else "통") == "통"   # 통기타 기본 (사용자 2026-12-07 '기타는 통기타'), --기타 전자 = 예전 전자기타 소리
+if ACOUSTIC:   # 통기타: 몸통 울림을 입히고 일그러짐 없이
+    body = _G["guitar_body"]
+    def tone(x, lo=70, hi=9000, drive=0.0):
+        y = body(x); bh, ah = butter(2, lo / (SR / 2), "high"); y = lfilter(bh, ah, y); return y / (np.abs(y).max() + 1e-9)
 g = tone(gtr, 90, 5000, 1.2); ld = tone(lead, 150, 6000, 1.6)
 ldL, ldR = ld.copy(), ld.copy(); dk = int(0.25 * SR); ldR[dk:] += 0.3 * ld[:-dk]; dk2 = int(0.5 * SR); ldL[dk2:] += 0.18 * ld[:-dk2]
 dr = drum / (np.abs(drum).max() + 1e-9)
