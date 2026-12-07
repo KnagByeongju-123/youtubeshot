@@ -142,6 +142,11 @@ def setup(sc, opt):
     #    활을 긴 축 둘레로 줄마다 다르게 기울임 — G +22°(손이 높이) · D +8° · A -8° · E -22°(손이 낮게). 줄 넘기기는 아래 --줄넘김(종 모양 섞기).
     #    활대·활털·프로그와 오른손 목표(손목·손 방향·팔꿈치)를 한 덩어리로 옮김 → 오른손은 계속 프로그를 쥔 채 따라감
     BOWFIT = None; nonlocal_b0c = [bdir]
+    WELB = float(opt("--팔꿈치돌림", "-40"))                             # 손목굴림을 켜면 팔꿈치를 어깨-손목 줄 둘레로 이만큼 돌림(-40 = 손목 옆 꺾임이 45°→17° 로 줄었음)
+    WRK = float(opt("--손목굴림비", "0"))                                 # 60 = 활 자리에 따라 손을 활 둘레로 굴림(아래 손목 꺾임 줄이기)
+    WROLL = float(opt("--손목굴림", "0"))                                # 0 = 예전 그대로, 45 = 활 둘레로 ±45° 안에서 손목이 가장 덜 꺾이게
+    if "wrist.R" in pb and "lowerarm02.R" in pb:
+        _B = arm.data.bones; WREST_HY = (_B["lowerarm02.R"].matrix_local.to_3x3().inverted() @ _B["wrist.R"].matrix_local.to_3x3()).col[1].normalized()   # 차렷 때 손끝 방향(아래팔 기준)
     if FING is not None and opt("--활맞춤", "1") != "0" and G("활털"):
         from mathutils.geometry import intersect_line_line
         hM = base["활털"]; zs = [v.co.z for v in G("활털").data.vertices]; e0, e1 = hM @ V((0, 0, min(zs))), hM @ V((0, 0, max(zs)))
@@ -180,7 +185,12 @@ def setup(sc, opt):
                 c_, b_, u_ = bow_frame(st); c1 += c_ * (w_ / tot); b1 += b_ * (w_ / tot); u1 += u_ * (w_ / tot)
             b1 = b1.normalized(); u1 = (u1 - b1 * u1.dot(b1)).normalized()
             return c1, b1, u1
-        nonlocal_b0c[0] = b0; BOWFIT = (c0, b0, u0, bow_now)
+        def ang_now(t):                                                 # 지금 활 기울임 각(줄마다 정한 각을 bow_now 와 같은 종 모양으로 섞음 — 부드럽게 변함)
+            wsum = {}
+            for k in range(-8, 9):
+                w_ = math.exp(-0.5 * (k / 4.0) ** 2); st = _str_at(t + max(XW, 1e-3) * k / 8); wsum[st] = wsum.get(st, 0.0) + w_
+            return sum(ANG[st] * BK * w_ for st, w_ in wsum.items()) / sum(wsum.values())
+        nonlocal_b0c[0] = b0; BOWFIT = (c0, b0, u0, bow_now, ang_now)
     _NM = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
     def _midi(nm):
         try: return 12 * (int(nm[-1]) + 1) + _NM[nm[0]] + nm[1:-1].count("#") - nm[1:-1].count("b")
@@ -276,6 +286,36 @@ def setup(sc, opt):
             for o in bow + hand_r: o.matrix_world = T @ o.matrix_world
             if elp is not None: G("팔꿈치R").matrix_world.translation = elp
             bpy.context.view_layer.update()
+            if (WROLL > 0 or WRK) and "wrist.R" in pb and "lowerarm02.R" in pb:
+                # 오른손목 꺾임 줄이기(사용자 2026-12-07 '오른쪽 손목이 저정도 꺾인게 맞는지' — 재 보니 곧은 손목 대비 50~85°, 실제 연주자는 20~30°):
+                #   손 방향이 활에 묶여 있어 팔뚝 방향과 어긋난 만큼 손목에서 다 꺾였음 → 손(손목 목표·손 방향·팔꿈치)을 활털 줄(c1, b1) 둘레로 굴려
+                #   (활대를 손가락에 쥔 채 손을 활 위로 엎거나 세우는 것 — 실제 연주자도 함) 손목 꺾임이 가장 작은 각을 찾음(±WROLL°)
+                hr_ = [o for o in hand_r]; M0 = {o.name: o.matrix_world.copy() for o in hr_}; EL = G("팔꿈치R"); EL0 = EL.matrix_world.copy() if EL else None
+                sh_ = arm.matrix_world @ pb["upperarm01.R"].head if "upperarm01.R" in pb else None
+                cur = [0.0, 0.0]                                            # [활 둘레 굴림°, 팔꿈치를 어깨-손목 줄 둘레로 돌림°]
+                def _bend(a_deg, e_deg):
+                    Rm = Matrix.Translation(c1) @ Matrix.Rotation(math.radians(a_deg), 4, b1) @ Matrix.Translation(-c1)
+                    for o in hr_: o.matrix_world = Rm @ M0[o.name]
+                    if EL is not None and sh_ is not None and e_deg:
+                        wr_ = G("손목표R").matrix_world.translation; ax_ = (wr_ - sh_).normalized()
+                        EL.matrix_world = Matrix.Translation(sh_) @ Matrix.Rotation(math.radians(e_deg), 4, ax_) @ Matrix.Translation(-sh_) @ (Rm @ EL0)
+                    bpy.context.view_layer.update()
+                    fa_ = pb["lowerarm02.R"].matrix.to_3x3(); hd_ = pb["wrist.R"].matrix.to_3x3()
+                    hyn_ = (fa_.inverted() @ hd_).col[1]
+                    return math.degrees(hyn_.normalized().angle(WREST_HY)) + 0.15 * abs(a_deg)
+                def _gs(f, lo_, hi_):                                       # 황금 분할 찾기(같은 t 면 늘 같은 답 — 여러 세션이 나눠 찍어도 이어짐)
+                    for _ in range(12):
+                        m1 = hi_ - (hi_ - lo_) * 0.618; m2 = lo_ + (hi_ - lo_) * 0.618
+                        if f(m1) < f(m2): hi_ = m2
+                        else: lo_ = m1
+                    return (lo_ + hi_) / 2
+                cur[0] = max(-30.0, min(30.0, WRK * (bow_pos(t) - SHIFT)))   # 활 둘레 굴림 = 활 자리 × 비(프로그 쪽 -, 활 끝 쪽 +): 장마다 가장 덜 꺾이는 각을 재 보니 활 자리와 거의 직선(60°/1) — 활 자리처럼 부드럽게 변함
+                cur[1] = WELB if (EL is not None and sh_ is not None) else 0.0   # 팔꿈치는 정한 각만큼 늘 같이(장마다 찾으면 팔꿈치가 튐)
+                if WROLL >= 5:                                              # 활 둘레 굴림은 장마다 답이 -27°↔+45° 로 튀어 손이 깜빡임 → 기본은 굴리지 않음(0)
+                    g_ = min((_bend(a, cur[1]), a) for a in range(-int(WROLL), int(WROLL) + 1, 5))[1]
+                    cur[0] = _gs(lambda a: _bend(a, cur[1]), g_ - 5, g_ + 5)
+                best = cur[0]; bb = _bend(cur[0], cur[1])
+                if opt("--손목보기", "0") == "1": print("손목굴림 t=%.2f 활자리 %.2f 굴림 %.0f° 팔꿈치 %.0f° → 꺾임 %.0f°" % (t, bow_pos(t), best, cur[1], bb - 0.15 * abs(best)), flush=True)
             if opt("--활보기", "0") == "1":
                 hw = G("활털").matrix_world; za = [v.co.z for v in G("활털").data.vertices]; q0, q1 = hw @ V((0, 0, min(za))), hw @ V((0, 0, max(za)))
                 dd = (c1 - q0) - (q1 - q0).normalized() * (c1 - q0).dot((q1 - q0).normalized())
