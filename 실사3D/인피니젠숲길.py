@@ -34,7 +34,7 @@ ap.add_argument("--크기", default="960x540")
 ap.add_argument("--샘플", type=int, default=128)
 ap.add_argument("--blend", default="")
 ap.add_argument("--씨앗", type=int, default=1)
-ap.add_argument("--안개", action="store_true")
+ap.add_argument("--안개", type=float, nargs="?", const=0.02, default=0.0, help="숲 안개 짙기(기본 0.02 ≈ 50m 앞이 흐려짐)")
 ap.add_argument("--미리보기", action="store_true", help="재료 대신 상자로 빠르게 배치만 확인")
 a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
 
@@ -244,10 +244,16 @@ nt.links.new(sky.outputs["Color"], nt.nodes["Background"].inputs["Color"]); nt.n
 sun = bpy.data.objects.new("해", bpy.data.lights.new("해", "SUN")); sc.collection.objects.link(sun)
 sun.data.energy = 3.5; sun.data.color = (1.0, 0.88, 0.7); sun.data.angle = math.radians(1.5)
 sun.rotation_euler = (math.radians(90 - 22), 0, math.radians(200 - 180 + 90))
-if a.안개:   # 옅은 숲 안개 — 빛줄기가 보임 (렌더가 2~3배 느려짐)
-    vs = nt.nodes.new("ShaderNodeVolumePrincipled"); vs.inputs["Density"].default_value = 0.012
-    vs.inputs["Color"].default_value = (0.85, 0.9, 0.95, 1)
-    nt.links.new(vs.outputs[0], nt.nodes["World Output"].inputs["Volume"])
+if a.안개 > 0:   # 숲 안개 — 숲을 감싼 큰 상자 안에만 (세상 전체에 넣으면 먼 해빛까지 막혀 새까매짐). 렌더 2~3배 느려짐
+    bpy.ops.mesh.primitive_cube_add(size=1)
+    fog = bpy.context.active_object; fog.name = "안개"
+    fog.scale = (2 * XW + 10, (Y1 - Y0) + 20, 24); fog.location = (0, (Y0 + Y1) / 2, 9)
+    fm = bpy.data.materials.new("안개"); fm.use_nodes = True; fn = fm.node_tree; fn.nodes.remove(fn.nodes["Principled BSDF"])
+    vs = fn.nodes.new("ShaderNodeVolumePrincipled"); vs.inputs["Density"].default_value = a.안개
+    vs.inputs["Anisotropy"].default_value = 0.45     # 해 쪽으로 빛이 번짐(빛줄기)
+    vs.inputs["Color"].default_value = (0.9, 0.93, 0.97, 1)
+    fn.links.new(vs.outputs["Volume"], fn.nodes["Material Output"].inputs["Volume"]); fog.data.materials.append(fm)
+    sc.cycles.volume_step_rate = 4.0; sc.cycles.volume_max_steps = 256
 
 # ── 카메라: 길 위 눈높이, 길 따라 앞을 봄
 cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.collection.objects.link(cam); sc.camera = cam
