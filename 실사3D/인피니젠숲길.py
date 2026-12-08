@@ -1,0 +1,256 @@
+"""Infinigen 재료로 짓는 '숲속 오솔길' 배경 (사용자 2026-12-08 'Infinigen 으로 숲속배경' → '오솔길도 넣어줘')
+
+왜 직접 짓나: Infinigen 의 통째 생성(generate_nature)은 지형·카메라가 무작위라 오솔길을 넣을 수 없고,
+  작은 서버(메모리 15GB)에서는 나무마다 모양이 달라 메모리가 넘침 → Infinigen 의 나무·덤불·고사리·바위·버섯 생성기로
+  재료만 몇 개 만들고(generate_individual_assets), 이 파일이 그것을 '모음 복제(collection instance)'로 여러 번 심음
+  (같은 모양은 메모리를 한 번만 씀).
+
+  · 땅: 완만한 흙 언덕, 숲 바닥(Poly Haven forrest_ground_01, CC0) + 오솔길 흙(brown_mud_leaves_01, CC0)을
+        길 가운데에서 가장자리로 섞음(가장자리는 들쭉날쭉). 길은 살짝 파여 있음
+  · 길: 폭 약 1.6m, 카메라 앞에서 숲 깊이(+Y)로 완만하게 굽이침 (xc)
+  · 나무: 길 양쪽 2.5m 밖부터 빽빽이, 덤불·고사리는 길 가장자리를 따라, 바위·버섯은 드문드문
+  · 빛: 해 낮게(아침), 나뭇잎 사이로 빛줄기, 옅은 안개(--안개)
+
+사용(인피니젠 실행 환경):
+  .infinigen_venv/bin/python 실사3D/인피니젠숲길.py --재료 output/infinigen_재료 --결과 out.png [--크기 960x540] [--샘플 128]
+     [--blend 숲길.blend] [--씨앗 1] [--안개] [--미리보기]
+재료 폴더 = generate_individual_assets 결과(<공장이름>/.../*.blend)
+"""
+import argparse, glob, math, os, random, sys
+import bpy
+import numpy as np
+from mathutils import Vector, noise
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+_ns = {"__file__": os.path.join(HERE, "해안도로무대.py")}
+exec(open(os.path.join(HERE, "해안도로무대.py"), encoding="utf-8").read().split("\ndef build(")[0], _ns)
+fetch = _ns["fetch"]
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--재료", required=True)
+ap.add_argument("--결과", required=True)
+ap.add_argument("--크기", default="960x540")
+ap.add_argument("--샘플", type=int, default=128)
+ap.add_argument("--blend", default="")
+ap.add_argument("--씨앗", type=int, default=1)
+ap.add_argument("--안개", action="store_true")
+ap.add_argument("--미리보기", action="store_true", help="재료 대신 상자로 빠르게 배치만 확인")
+a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
+
+rng = random.Random(a.씨앗)
+PW = 0.8                      # 길 반폭(m)
+Y0, Y1 = -8.0, 90.0           # 땅 앞뒤 범위
+XW = 26.0                     # 땅 좌우 반폭
+
+
+def xc(y):                    # 길 가운데 x: 카메라 근처는 곧게, 멀어질수록 굽이침
+    return 2.2 * math.sin(y / 13.0) * min(1.0, max(0.0, y) / 10.0) ** 1.4
+
+
+def height(x, y):             # 땅 높이: 완만한 언덕 + 길 양옆으로 살짝 올라감 + 길은 파임
+    h = 0.9 * noise.noise(Vector((x / 18.0, y / 18.0, 0.3))) + 0.25 * noise.noise(Vector((x / 5.0, y / 5.0, 1.7)))
+    dx = abs(x - xc(y))
+    h += 0.012 * max(0.0, dx - 2.0) ** 1.5                  # 양옆 비탈
+    h -= 0.07 * max(0.0, 1.0 - dx / (PW + 0.4))            # 길 파임
+    return h
+
+
+def path_mask(x, y):          # 1 = 길 흙, 0 = 숲 바닥 (가장자리 들쭉날쭉)
+    dx = abs(x - xc(y)) + 0.35 * noise.noise(Vector((x * 0.9, y * 0.9, 5.0)))
+    return max(0.0, min(1.0, (PW + 0.25 - dx) / 0.5))
+
+
+# ── 장면 비우기
+bpy.ops.wm.read_factory_settings(use_empty=True)
+sc = bpy.context.scene
+
+
+def tex_nodes(nt, name, size, vec):
+    f = fetch(name)
+    out = {}
+    for key, cs in (("diff", "sRGB"), ("rough", "Non-Color"), ("nor", "Non-Color")):
+        t = nt.nodes.new("ShaderNodeTexImage"); t.image = bpy.data.images.load(f[key], check_existing=True)
+        t.image.colorspace_settings.name = cs; nt.links.new(vec, t.inputs["Vector"]); out[key] = t
+    return out
+
+
+def ground_mat():
+    m = bpy.data.materials.new("숲바닥_길"); m.use_nodes = True; nt = m.node_tree; N, L = nt.nodes, nt.links
+    bs = N["Principled BSDF"]
+    tc = N.new("ShaderNodeTexCoord")
+    mf = N.new("ShaderNodeMapping"); mf.inputs["Scale"].default_value = (1 / 2.5,) * 3; L.new(tc.outputs["Object"], mf.inputs["Vector"])
+    mp = N.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1 / 2.0,) * 3; L.new(tc.outputs["Object"], mp.inputs["Vector"])
+    fo = tex_nodes(nt, "forrest_ground_01", 2.5, mf.outputs["Vector"])
+    pa = tex_nodes(nt, "brown_mud_leaves_01", 2.0, mp.outputs["Vector"])
+    attr = N.new("ShaderNodeAttribute"); attr.attribute_name = "길"
+    mixc = N.new("ShaderNodeMix"); mixc.data_type = "RGBA"
+    L.new(attr.outputs["Fac"], mixc.inputs["Factor"]); L.new(fo["diff"].outputs["Color"], mixc.inputs[6]); L.new(pa["diff"].outputs["Color"], mixc.inputs[7])
+    L.new(mixc.outputs[2], bs.inputs["Base Color"])
+    mixr = N.new("ShaderNodeMix"); mixr.data_type = "FLOAT"
+    L.new(attr.outputs["Fac"], mixr.inputs["Factor"]); L.new(fo["rough"].outputs["Color"], mixr.inputs[2]); L.new(pa["rough"].outputs["Color"], mixr.inputs[3])
+    L.new(mixr.outputs[0], bs.inputs["Roughness"])
+    mixn = N.new("ShaderNodeMix"); mixn.data_type = "RGBA"
+    L.new(attr.outputs["Fac"], mixn.inputs["Factor"]); L.new(fo["nor"].outputs["Color"], mixn.inputs[6]); L.new(pa["nor"].outputs["Color"], mixn.inputs[7])
+    nm = N.new("ShaderNodeNormalMap"); nm.inputs["Strength"].default_value = 1.0
+    L.new(mixn.outputs[2], nm.inputs["Color"]); L.new(nm.outputs["Normal"], bs.inputs["Normal"])
+    return m
+
+
+def build_ground():
+    # 카메라 가까이는 촘촘히(0.2m), 멀면 성기게 — y 간격을 점점 넓힘
+    ys, y, st = [], Y0, 0.2
+    while y <= Y1:
+        ys.append(y); st = 0.2 if y < 15 else (0.4 if y < 40 else 0.8); y += st
+    nx = int(2 * XW / 0.25) + 1
+    xs = np.linspace(-XW, XW, nx)
+    verts, cols, faces = [], [], []
+    for j, yy in enumerate(ys):
+        for xx in xs:
+            x = xx + xc(yy)
+            verts.append((x, yy, height(x, yy))); cols.append(path_mask(x, yy))
+    for j in range(len(ys) - 1):
+        for i in range(nx - 1):
+            p = j * nx + i; faces.append((p, p + 1, p + nx + 1, p + nx))
+    me = bpy.data.meshes.new("땅"); me.from_pydata(verts, [], faces); me.update()
+    for p in me.polygons: p.use_smooth = True
+    at = me.attributes.new("길", "FLOAT", "POINT"); at.data.foreach_set("value", cols)
+    o = bpy.data.objects.new("땅", me); sc.collection.objects.link(o); me.materials.append(ground_mat())
+    return o
+
+
+ground = build_ground()
+
+
+# ── Infinigen 재료 불러오기 → 종류별 모음(collection) 목록
+def load_assets(kind):
+    cols = []
+    if a.미리보기:
+        return cols
+    files = sorted(glob.glob(os.path.join(a.재료, kind, "**", "*.blend"), recursive=True))
+    for i, f in enumerate(files):
+        with bpy.data.libraries.load(f, link=False) as (src, dst):
+            dst.objects = list(src.objects)
+        col = bpy.data.collections.new(f"{kind}_{i}")
+        objs = [o for o in dst.objects if o is not None and o.type not in ("CAMERA", "LIGHT")]
+        # 땅·바닥판·기준 물체는 빼고 재료만 (Infinigen 장면 파일에 같이 들어 있음)
+        objs = [o for o in objs if not any(k in o.name.lower() for k in ("ground", "plane", "scale_reference", "reference"))]
+        for o in objs:
+            col.objects.link(o)
+        if not objs:
+            continue
+        # 재료의 바닥 가운데를 원점에 오게: 모음 기준점(instance_offset)
+        zs, xs_, ys_ = [], [], []
+        for o in objs:
+            if o.type == "MESH" and o.parent is None:
+                for b in o.bound_box:
+                    w = o.matrix_world @ Vector(b); zs.append(w.z); xs_.append(w.x); ys_.append(w.y)
+        if zs:
+            col.instance_offset = ((min(xs_) + max(xs_)) / 2, (min(ys_) + max(ys_)) / 2, min(zs))
+            col["높이"] = max(zs) - min(zs)
+        cols.append(col)
+        print("재료", kind, i, len(objs), "개 물체, 높이", round(col.get("높이", 0), 2), flush=True)
+    return cols
+
+
+KINDS = {k: load_assets(k) for k in ("TreeFactory", "BushFactory", "FernFactory", "BoulderFactory", "MushroomFactory")}
+
+
+def box_col(name, size, col):     # 미리보기용 대역
+    c = bpy.data.collections.new(name)
+    me = bpy.data.meshes.new(name); s = size
+    me.from_pydata([(-s[0], -s[1], 0), (s[0], -s[1], 0), (s[0], s[1], 0), (-s[0], s[1], 0),
+                    (-s[0], -s[1], s[2]), (s[0], -s[1], s[2]), (s[0], s[1], s[2]), (-s[0], s[1], s[2])], [],
+                   [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)])
+    o = bpy.data.objects.new(name, me); c.objects.link(o)
+    m = bpy.data.materials.new(name); m.diffuse_color = (*col, 1); m.use_nodes = True
+    m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*col, 1); me.materials.append(m)
+    return [c]
+
+
+if a.미리보기:
+    KINDS = {"TreeFactory": box_col("나무", (0.3, 0.3, 12), (0.3, 0.2, 0.1)), "BushFactory": box_col("덤불", (0.6, 0.6, 1.0), (0.1, 0.4, 0.1)),
+             "FernFactory": box_col("고사리", (0.3, 0.3, 0.5), (0.2, 0.6, 0.2)), "BoulderFactory": box_col("바위", (0.5, 0.4, 0.4), (0.5, 0.5, 0.5)),
+             "MushroomFactory": box_col("버섯", (0.05, 0.05, 0.1), (0.8, 0.7, 0.6))}
+
+holder = bpy.data.collections.new("심은것"); sc.collection.children.link(holder)
+placed = []   # (x, y, 반경)
+
+
+def free(x, y, r):
+    return all((x - px) ** 2 + (y - py) ** 2 > (r + pr) ** 2 for px, py, pr in placed)
+
+
+def plant(kind, x, y, r, scale=(0.8, 1.2), tilt=0.0, fit_h=None):
+    cols = KINDS.get(kind) or []
+    if not cols or not free(x, y, r):
+        return False
+    col = rng.choice(cols)
+    e = bpy.data.objects.new(f"{kind}_심음", None); e.instance_type = "COLLECTION"; e.instance_collection = col
+    s = rng.uniform(*scale)
+    if fit_h and col.get("높이", 0) > 0:          # 원하는 높이에 맞춤 (재료마다 크기가 제각각)
+        s *= fit_h / col["높이"]
+    e.scale = (s, s, s)
+    e.location = (x, y, height(x, y) - 0.05)
+    e.rotation_euler = (rng.uniform(-tilt, tilt), rng.uniform(-tilt, tilt), rng.uniform(0, 2 * math.pi))
+    holder.objects.link(e); placed.append((x, y, r)); return True
+
+
+# 나무: 길 양쪽, 카메라 바로 앞 시야는 비움
+for _ in range(4000):
+    y = rng.uniform(Y0 + 2, Y1 - 5); side = rng.choice((-1, 1))
+    dx = 2.6 + rng.expovariate(1 / 6.0)
+    if dx > XW - 2: continue
+    x = xc(y) + side * dx
+    if y < 4 and dx < 4.5: continue
+    plant("TreeFactory", x, y, 1.6, scale=(0.85, 1.15), fit_h=rng.uniform(11, 17))
+# 덤불: 길 가장자리 따라
+for _ in range(1500):
+    y = rng.uniform(-1, Y1 - 10); side = rng.choice((-1, 1)); dx = rng.uniform(PW + 0.9, 7)
+    plant("BushFactory", xc(y) + side * dx, y, 0.8, fit_h=rng.uniform(0.7, 1.6))
+# 고사리: 길 바로 옆에 많이
+for _ in range(2500):
+    y = rng.uniform(-1, 50); side = rng.choice((-1, 1)); dx = rng.uniform(PW + 0.3, 5)
+    plant("FernFactory", xc(y) + side * dx, y, 0.35, fit_h=rng.uniform(0.4, 0.9))
+# 바위·버섯: 드문드문
+for _ in range(60):
+    y = rng.uniform(1, 60); side = rng.choice((-1, 1)); dx = rng.uniform(PW + 0.5, 10)
+    plant("BoulderFactory", xc(y) + side * dx, y, 0.7, tilt=0.2, fit_h=rng.uniform(0.3, 1.0))
+for _ in range(80):
+    y = rng.uniform(0, 25); side = rng.choice((-1, 1)); dx = rng.uniform(PW + 0.2, 3)
+    plant("MushroomFactory", xc(y) + side * dx, y, 0.1, fit_h=rng.uniform(0.06, 0.14))
+from collections import Counter
+print("심음", Counter(o.name.split("_")[0] for o in holder.objects), flush=True)
+
+# ── 하늘·해
+wd = bpy.data.worlds.new("하늘"); sc.world = wd; wd.use_nodes = True; nt = wd.node_tree
+sky = nt.nodes.new("ShaderNodeTexSky"); sky.sky_type = "NISHITA"; sky.sun_elevation = math.radians(22); sky.sun_rotation = math.radians(200)
+sky.air_density = 1.0; sky.dust_density = 2.0
+nt.links.new(sky.outputs["Color"], nt.nodes["Background"].inputs["Color"]); nt.nodes["Background"].inputs["Strength"].default_value = 0.35
+sun = bpy.data.objects.new("해", bpy.data.lights.new("해", "SUN")); sc.collection.objects.link(sun)
+sun.data.energy = 3.5; sun.data.color = (1.0, 0.88, 0.7); sun.data.angle = math.radians(1.5)
+sun.rotation_euler = (math.radians(90 - 22), 0, math.radians(200 - 180 + 90))
+if a.안개:   # 옅은 숲 안개 — 빛줄기가 보임 (렌더가 2~3배 느려짐)
+    vs = nt.nodes.new("ShaderNodeVolumePrincipled"); vs.inputs["Density"].default_value = 0.012
+    vs.inputs["Color"].default_value = (0.85, 0.9, 0.95, 1)
+    nt.links.new(vs.outputs[0], nt.nodes["World Output"].inputs["Volume"])
+
+# ── 카메라: 길 위 눈높이, 길 따라 앞을 봄
+cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.collection.objects.link(cam); sc.camera = cam
+cy = -2.0; cam.location = (xc(cy), cy, height(xc(cy), cy) + 1.65)
+look = Vector((xc(18), 18, height(xc(18), 18) + 1.4))
+cam.rotation_euler = (look - cam.location).to_track_quat("-Z", "Y").to_euler()
+cam.data.lens = 24; cam.data.clip_end = 300
+
+# ── 렌더
+W, H = (int(v) for v in a.크기.split("x"))
+r = sc.render; r.engine = "CYCLES"; r.resolution_x, r.resolution_y, r.resolution_percentage = W, H, 100
+sc.cycles.device = "CPU"; sc.cycles.samples = a.샘플; sc.cycles.use_adaptive_sampling = True
+sc.cycles.use_denoising = True; sc.cycles.denoiser = "OPENIMAGEDENOISE"
+sc.cycles.max_bounces = 6; sc.cycles.transparent_max_bounces = 16
+sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"
+r.image_settings.file_format = "PNG"; r.filepath = os.path.abspath(a.결과)
+if a.blend:
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(a.blend))
+bpy.ops.render.render(write_still=True)
+print("완성", r.filepath, flush=True)
