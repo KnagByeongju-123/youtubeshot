@@ -35,6 +35,10 @@ ap.add_argument("--샘플", type=int, default=128)
 ap.add_argument("--blend", default="")
 ap.add_argument("--씨앗", type=int, default=1)
 ap.add_argument("--안개", type=float, nargs="?", const=0.02, default=0.0, help="숲 안개 짙기(기본 0.02 ≈ 50m 앞이 흐려짐)")
+ap.add_argument("--인물", default="", help="길 위에 세울 인물 GLB (예: models/glb/여자아나운서10_바이올린.glb — 자세·바이올린·활 포함)")
+ap.add_argument("--인물y", type=float, default=5.0, help="인물이 설 길 위 자리(카메라는 y=-2)")
+ap.add_argument("--인물방위", type=float, default=20.0, help="0 = 카메라를 정면으로 봄, + = 인물 왼쪽으로 돌림(도)")
+ap.add_argument("--렌즈", type=float, default=24.0, help="카메라 렌즈 mm (인물이 있으면 35 권장)")
 ap.add_argument("--미리보기", action="store_true", help="재료 대신 상자로 빠르게 배치만 확인")
 a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
 
@@ -236,6 +240,44 @@ for _ in range(80):
 from collections import Counter
 print("심음", Counter(o.name.split("_")[0] for o in holder.objects), flush=True)
 
+# ── 인물(사용자 2026-12-08 '여자모델10번 바이올린연주를 배치'): GLB(자세 그대로)를 길 가운데에 세움, 발바닥 = 땅
+if a.인물:
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=os.path.abspath(a.인물))
+    new = [o for o in bpy.data.objects if o not in before]
+    bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get()
+    zmin = 1e9
+    for o in new:
+        if o.type == "MESH":
+            ev = o.evaluated_get(dg); me = ev.to_mesh()
+            for v in me.vertices:
+                zmin = min(zmin, (o.matrix_world @ v.co).z)
+            ev.to_mesh_clear()
+    root = bpy.data.objects.new("인물자리", None); sc.collection.objects.link(root)
+    for o in new:
+        if o.parent is None:
+            o.parent = root
+    px = xc(a.인물y)
+    ahead = Vector((xc(a.인물y - 1.0) - px, -1.0, 0))      # 카메라 쪽(길 따라 -Y)
+    yaw = math.atan2(ahead.x, -ahead.y) + math.radians(a.인물방위)   # GLB 를 불러오면 정면이 -Y → 회전 θ 뒤 정면 (sinθ, -cosθ)
+    root.location = (px, a.인물y, height(px, a.인물y) - zmin + 0.01)
+    root.rotation_euler = (0, 0, yaw)
+    # 인물 발밑 풀·고사리는 치움
+    for e in list(holder.objects):
+        if (Vector(e.location[:2]) - Vector((px, a.인물y))).length < 0.6:
+            bpy.data.objects.remove(e)
+    # 피부 실감·혈색(기타샷·오르빗샷과 같은 규칙): <모델>.혈색.json 이 있으면
+    base = os.path.basename(a.인물).split("_")[0].replace(".glb", "")
+    gl = os.path.join(HERE, "..", "models", "glb", base + ".glb")
+    try:
+        _sk = {}; exec(open(os.path.join(HERE, "피부실감.py"), encoding="utf-8").read().split("# ---- " + "시험 촬영")[0], _sk)
+        if base in _sk["AUTO_MODELS"]:
+            _sk["apply_all"](gl, mats={m for o in new if o.type == "MESH" for m in o.data.materials if m})
+            print("피부 실감 입힘", base, flush=True)
+    except Exception as ex:
+        print("피부 실감 건너뜀:", ex, flush=True)
+    print("인물", base, "자리", tuple(round(v, 2) for v in root.location), "물체", len(new), flush=True)
+
 # ── 하늘·해
 wd = bpy.data.worlds.new("하늘"); sc.world = wd; wd.use_nodes = True; nt = wd.node_tree
 sky = nt.nodes.new("ShaderNodeTexSky"); sky.sky_type = "NISHITA"; sky.sun_elevation = math.radians(22); sky.sun_rotation = math.radians(200)
@@ -259,8 +301,10 @@ if a.안개 > 0:   # 숲 안개 — 숲을 감싼 큰 상자 안에만 (세상 �
 cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.collection.objects.link(cam); sc.camera = cam
 cy = -2.0; cam.location = (xc(cy), cy, height(xc(cy), cy) + 1.65)
 look = Vector((xc(18), 18, height(xc(18), 18) + 1.4))
+if a.인물:   # 인물이 화면 가운데 조금 아래, 뒤로 길이 이어지게
+    ly = a.인물y + 6; look = Vector((xc(ly), ly, height(xc(ly), ly) + 1.55))
 cam.rotation_euler = (look - cam.location).to_track_quat("-Z", "Y").to_euler()
-cam.data.lens = 24; cam.data.clip_end = 300
+cam.data.lens = a.렌즈; cam.data.clip_end = 300
 
 # ── 렌더
 W, H = (int(v) for v in a.크기.split("x"))
