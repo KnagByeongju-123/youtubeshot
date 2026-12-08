@@ -146,15 +146,18 @@ def load_assets(kind):
             col.objects.link(o)
         if not objs:
             continue
-        # 재료의 바닥 가운데를 원점에 오게: 모음 기준점(instance_offset)
-        zs, xs_, ys_ = [], [], []
+        # 재료의 '밑동' 가운데를 원점에 오게(instance_offset): 맨 아래 0.4m 점들의 가운데
+        #   (잎·가지가 한쪽으로 뻗은 나무는 전체 가운데로 잡으면 줄기가 길 위에 섬)
+        pts = []
         for o in objs:
-            if o.type == "MESH" and o.parent is None and not o.hide_render:
-                for b in o.bound_box:
-                    w = o.matrix_world @ Vector(b); zs.append(w.z); xs_.append(w.x); ys_.append(w.y)
-        if zs:
-            col.instance_offset = ((min(xs_) + max(xs_)) / 2, (min(ys_) + max(ys_)) / 2, min(zs))
-            col["높이"] = max(zs) - min(zs)
+            if o.type == "MESH" and o.parent is None and not o.hide_render and len(o.data.vertices):
+                v = np.empty(len(o.data.vertices) * 3); o.data.vertices.foreach_get("co", v); v = v.reshape(-1, 3)
+                m = np.array(o.matrix_world); v = v @ m[:3, :3].T + m[:3, 3]; pts.append(v)
+        if pts:
+            v = np.concatenate(pts); zmin, zmax = v[:, 2].min(), v[:, 2].max()
+            base = v[v[:, 2] < zmin + 0.4]
+            col.instance_offset = (float(base[:, 0].mean()), float(base[:, 1].mean()), float(zmin))
+            col["높이"] = float(zmax - zmin)
         cols.append(col)
         print("재료", kind, i, len(objs), "개 물체, 높이", round(col.get("높이", 0), 2), flush=True)
     return cols
@@ -206,7 +209,7 @@ def plant(kind, x, y, r, scale=(0.8, 1.2), tilt=0.0, fit_h=None):
 # 나무: 길 양쪽, 카메라 바로 앞 시야는 비움
 for _ in range(4000):
     y = rng.uniform(Y0 + 2, Y1 - 5); side = rng.choice((-1, 1))
-    dx = 2.6 + rng.expovariate(1 / 6.0)
+    dx = 3.0 + rng.expovariate(1 / 6.0)
     if dx > XW - 2: continue
     x = xc(y) + side * dx
     if y < 4 and dx < 4.5: continue
@@ -217,7 +220,7 @@ for _ in range(1500):
     plant("BushFactory", xc(y) + side * dx, y, 0.8, fit_h=rng.uniform(0.7, 1.6))
 # 고사리: 길 바로 옆에 많이
 for _ in range(2500):
-    y = rng.uniform(-1, 50); side = rng.choice((-1, 1)); dx = rng.uniform(PW + 0.3, 5)
+    y = rng.uniform(-1, 50); side = rng.choice((-1, 1)); dx = rng.uniform(PW + 0.7, 5)
     plant("FernFactory", xc(y) + side * dx, y, 0.35, fit_h=rng.uniform(0.4, 0.9))
 # 풀: 길 가장자리에 촘촘히(길 위 가장자리까지 살짝), 숲 바닥에도
 for _ in range(6000):
@@ -259,7 +262,7 @@ r = sc.render; r.engine = "CYCLES"; r.resolution_x, r.resolution_y, r.resolution
 sc.cycles.device = "CPU"; sc.cycles.samples = a.샘플; sc.cycles.use_adaptive_sampling = True
 sc.cycles.use_denoising = True; sc.cycles.denoiser = "OPENIMAGEDENOISE"
 sc.cycles.max_bounces = 6; sc.cycles.transparent_max_bounces = 16
-sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"
+sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"; sc.view_settings.exposure = 0.3
 r.image_settings.file_format = "PNG"; r.filepath = os.path.abspath(a.결과)
 if a.blend:
     bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(a.blend))
