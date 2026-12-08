@@ -2,7 +2,7 @@
 Infinigen 에는 길이 없어 따로 지음: 카메라 화면 안에서 앞쪽 땅 → 먼 쪽 땅까지 부드럽게 휘는 길을 잡고,
 땅(물 위면 물 높이) 위로 띄워 판자·받침보·기둥·난간을 세움. 판자는 Poly Haven weathered_planks(CC0, 2m 그림)
 
-  .infinigen_venv/bin/python -I 실사3D/인피니젠_데크길.py <fine 폴더> <결과 폴더> [--시작 0.5,0.92] [--끝 0.6,0.5] [--휨 0.15] [--폭 1.6] [--물높이 0] [--난간 1]
+  .infinigen_venv/bin/python -I 실사3D/인피니젠_데크길.py <fine 폴더> <결과 폴더> [--발밑 1.5] [--밝기 1.25] [--시작 0.5,0.92] [--끝 0.6,0.5] [--휨 0.15] [--폭 1.6] [--물높이 0] [--난간 1]
   시작·끝 = 화면 위치(가로, 세로: 0=왼쪽·위, 1=오른쪽·아래), 휨 = 옆으로 휘는 정도(길이 대비, 음수면 반대쪽)
   결과 폴더 = fine 을 하드링크로 복사 + scene.blend 만 데크를 넣어 새로 저장 → 그대로 Infinigen --task render 의 --input_folder 로
 """
@@ -18,6 +18,8 @@ ap.add_argument("fine"); ap.add_argument("out")
 ap.add_argument("--시작", default="0.5,0.95"); ap.add_argument("--끝", default="0.55,0.5")
 ap.add_argument("--휨", type=float, default=0.12); ap.add_argument("--폭", type=float, default=1.6)
 ap.add_argument("--물높이", type=float, default=0.0); ap.add_argument("--띄움", type=float, default=0.45)
+ap.add_argument("--발밑", type=float, default=0.0, help="0보다 크면 카메라 아래 이 거리(m) 앞에서 시작(--시작 무시)")
+ap.add_argument("--밝기", type=float, default=1.25)
 ap.add_argument("--난간", type=int, default=1); ap.add_argument("--보기만", action="store_true")
 a = ap.parse_args()
 random.seed(7)
@@ -60,13 +62,16 @@ def ground_at(x, y):
 def pick(uv):
     u, v = map(float, uv.split(","))
     o, d = screen_ray(u, v); p = ray(o, d)
-    if p is None:   # 물만 보이면 물높이 평면
-        t = (a.물높이 - o.z) / d.z if d.z < 0 else 30
+    t = (a.물높이 - o.z) / d.z if d.z < 0 else 1e9
+    if p is None or p.z < a.물높이:   # 물 밑 바닥이 아니라 물 표면에서 (물만 보이면 물 표면, 너무 멀면 80m)
         p = o + d * max(2, min(t, 80))
     return p
 
 
 S, E = pick(a.시작), pick(a.끝)
+if a.발밑 > 0:   # 카메라 바로 아래(조금 앞)에서 시작 → 화면 아래 끝에서 길이 들어옴
+    fw = (cam.matrix_world.to_3x3() @ Vector((0, 0, -1))).to_2d().normalized(); c0 = cam.matrix_world.translation
+    S = Vector((c0.x + fw.x * a.발밑, c0.y + fw.y * a.발밑, 0)); g = ground_at(S.x, S.y); S.z = max(g if g is not None else a.물높이, a.물높이)
 print("데크 시작", tuple(round(c, 2) for c in S), "끝", tuple(round(c, 2) for c in E), "카메라", tuple(round(c, 2) for c in cam.matrix_world.translation))
 L = (E - S).to_2d().length
 side = Vector((-(E - S).y, (E - S).x, 0)).normalized()
@@ -129,8 +134,8 @@ def wood_mat(name, tint, rough=1.0):
     return m
 
 
-M_DECK = wood_mat("데크_판자", (1.25, 1.12, 1.0))      # 햇볕에 바랜 밝은 갈색
-M_POST = wood_mat("데크_기둥", (0.85, 0.8, 0.75))
+M_DECK = wood_mat("데크_판자", (a.밝기, a.밝기 * 0.9, a.밝기 * 0.8))      # 햇볕에 바랜 밝은 갈색
+M_POST = wood_mat("데크_기둥", (a.밝기 * 0.75, a.밝기 * 0.7, a.밝기 * 0.62))
 
 
 class Mesh:
