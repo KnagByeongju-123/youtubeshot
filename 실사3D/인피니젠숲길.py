@@ -224,6 +224,7 @@ for _ in range(4000):
     if dx > XW - 2: continue
     x = xc(y) + side * dx
     if y < 4 and dx < 4.5: continue
+    if STAGE and y < 1.5 and dx < 8: continue   # 무대: 카메라(크레인·드론, 숲 y -6~-2)가 나뭇가지 속에 들어가지 않게
     plant("TreeFactory", x, y, 1.6, scale=(0.85, 1.15), fit_h=rng.uniform(11, 17))
 # 덤불: 길 가장자리 따라
 for _ in range(1500):
