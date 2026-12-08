@@ -111,6 +111,6 @@ try:
 except ImportError:
     pass
 sf.write(out, st, SR)
-json.dump({"곡": "햇살 산들바람", "박자": "4/4", "빠르기": BPM, "박초": BEAT, "길이초": round(TOTAL, 1), "긁기_초당왕복": 2.0, "아르구간": None, "연주끝초": END + 0.5, "코드": LOG},
+json.dump({"곡": "햇살 산들바람", "박자": "4/4", "빠르기": BPM, "박초": BEAT, "길이초": round(TOTAL, 1), "긁기_초당왕복": 2.0, "아르페지오_초당": 4.0, "아르구간": None, "연주끝초": END + 0.5, "코드": LOG},
           open(os.path.splitext(out)[0] + ".json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 print("길이", round(TOTAL, 1), "초 →", out)
