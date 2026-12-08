@@ -245,6 +245,8 @@ if a.인물:
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=os.path.abspath(a.인물))
     new = [o for o in bpy.data.objects if o not in before]
+    for o in [o for o in new if o.name.startswith("Icosphere")]:   # GLB 에 딸려 온 지름 2m 공(발밑이 검게 보였음) — 인물·바이올린 아님
+        new.remove(o); bpy.data.objects.remove(o)
     bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get()
     zmin = 1e9
     for o in new:
@@ -302,7 +304,7 @@ cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.c
 cy = -2.0; cam.location = (xc(cy), cy, height(xc(cy), cy) + 1.65)
 look = Vector((xc(18), 18, height(xc(18), 18) + 1.4))
 if a.인물:   # 인물이 화면 가운데 조금 아래, 뒤로 길이 이어지게
-    ly = a.인물y + 6; look = Vector((xc(ly), ly, height(xc(ly), ly) + 1.55))
+    ly = a.인물y + 3; look = Vector((xc(ly), ly, height(xc(ly), ly) + 0.95))   # 인물 전신이 화면 가운데, 머리 위로 숲
 cam.rotation_euler = (look - cam.location).to_track_quat("-Z", "Y").to_euler()
 cam.data.lens = a.렌즈; cam.data.clip_end = 300
 
