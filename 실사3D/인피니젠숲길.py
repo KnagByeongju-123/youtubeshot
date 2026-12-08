@@ -39,6 +39,7 @@ ap.add_argument("--인물", default="", help="길 위에 세울 인물 GLB (예:
 ap.add_argument("--인물y", type=float, default=5.0, help="인물이 설 길 위 자리(카메라는 y=-2)")
 ap.add_argument("--인물방위", type=float, default=20.0, help="0 = 카메라를 정면으로 봄, + = 인물 왼쪽으로 돌림(도)")
 ap.add_argument("--렌즈", type=float, default=24.0, help="카메라 렌즈 mm (인물이 있으면 35 권장)")
+ap.add_argument("--조명", default="아침", choices=["아침", "노을"], help="아침(기본) | 노을 = 낮은 주황 해가 길 끝(인물 뒤)에서 비춤")
 ap.add_argument("--미리보기", action="store_true", help="재료 대신 상자로 빠르게 배치만 확인")
 a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
 
@@ -288,6 +289,13 @@ nt.links.new(sky.outputs["Color"], nt.nodes["Background"].inputs["Color"]); nt.n
 sun = bpy.data.objects.new("해", bpy.data.lights.new("해", "SUN")); sc.collection.objects.link(sun)
 sun.data.energy = 3.5; sun.data.color = (1.0, 0.88, 0.7); sun.data.angle = math.radians(1.5)
 sun.rotation_euler = (math.radians(90 - 22), 0, math.radians(200 - 180 + 90))
+if a.조명 == "노을":   # 저녁노을(사용자 2026-12-08 '조명은 저녁노을이 나을까?'): 해 높이 7°, 길 끝 오른쪽에서 역광, 주황빛, 하늘 어둡게
+    el, az = math.radians(12), math.radians(18)               # az = 길 방향(+Y)에서 오른쪽으로
+    d = Vector((math.sin(az) * math.cos(el), math.cos(az) * math.cos(el), math.sin(el)))   # 땅 → 해
+    sun.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
+    sun.data.energy = 9.0; sun.data.color = (1.0, 0.45, 0.15); sun.data.angle = math.radians(2.5)
+    sky.sun_elevation = el; sky.sun_rotation = math.atan2(d.x, d.y); sky.dust_density = 5.0
+    nt.nodes["Background"].inputs["Strength"].default_value = 0.9
 if a.안개 > 0:   # 숲 안개 — 숲을 감싼 큰 상자 안에만 (세상 전체에 넣으면 먼 해빛까지 막혀 새까매짐). 렌더 2~3배 느려짐
     bpy.ops.mesh.primitive_cube_add(size=1)
     fog = bpy.context.active_object; fog.name = "안개"
@@ -295,7 +303,7 @@ if a.안개 > 0:   # 숲 안개 — 숲을 감싼 큰 상자 안에만 (세상 �
     fm = bpy.data.materials.new("안개"); fm.use_nodes = True; fn = fm.node_tree; fn.nodes.remove(fn.nodes["Principled BSDF"])
     vs = fn.nodes.new("ShaderNodeVolumePrincipled"); vs.inputs["Density"].default_value = a.안개
     vs.inputs["Anisotropy"].default_value = 0.45     # 해 쪽으로 빛이 번짐(빛줄기)
-    vs.inputs["Color"].default_value = (0.9, 0.93, 0.97, 1)
+    vs.inputs["Color"].default_value = (0.9, 0.93, 0.97, 1) if a.조명 != "노을" else (1.0, 0.85, 0.7, 1)
     fn.links.new(vs.outputs["Volume"], fn.nodes["Material Output"].inputs["Volume"]); fog.data.materials.append(fm)
     sc.cycles.volume_step_rate = 4.0; sc.cycles.volume_max_steps = 256
 
@@ -307,6 +315,15 @@ if a.인물:   # 인물이 화면 가운데 조금 아래, 뒤로 길이 이어�
     ly = a.인물y + 3; look = Vector((xc(ly), ly, height(xc(ly), ly) + 0.95))   # 인물 전신이 화면 가운데, 머리 위로 숲
 cam.rotation_euler = (look - cam.location).to_track_quat("-Z", "Y").to_euler()
 cam.data.lens = a.렌즈; cam.data.clip_end = 300
+if a.조명 == "노을":
+    sc.view_settings.exposure = 1.2
+    if a.인물:   # 노을 인물 조명: 뒤 오른쪽 위에서 주황 윤곽빛(머리·어깨 테두리) + 카메라 쪽에서 분홍빛 은은한 앞빛
+        px, py = xc(a.인물y), a.인물y; gz = height(px, py)
+        for nm, loc, col, w, size in (("윤곽빛", (px + 1.6, py + 2.6, gz + 2.4), (1.0, 0.5, 0.2), 260, 1.2),
+                                      ("앞빛", (px - 0.8, py - 3.0, gz + 1.7), (1.0, 0.72, 0.62), 70, 2.5)):
+            L_ = bpy.data.objects.new(nm, bpy.data.lights.new(nm, "AREA")); sc.collection.objects.link(L_)
+            L_.data.energy = w; L_.data.color = col; L_.data.size = size; L_.location = loc
+            L_.rotation_euler = (Vector((px, py, gz + 1.2)) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
 
 # ── 렌더
 W, H = (int(v) for v in a.크기.split("x"))
