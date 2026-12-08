@@ -132,9 +132,16 @@ def load_assets(kind):
         with bpy.data.libraries.load(f, link=False) as (src, dst):
             dst.objects = list(src.objects)
         col = bpy.data.collections.new(f"{kind}_{i}")
-        objs = [o for o in dst.objects if o is not None and o.type not in ("CAMERA", "LIGHT")]
-        # 땅·바닥판·기준 물체는 빼고 재료만 (Infinigen 장면 파일에 같이 들어 있음)
-        objs = [o for o in objs if not any(k in o.name.lower() for k in ("ground", "plane", "scale_reference", "reference"))]
+        # 재료 본체(<공장>(번호).spawn_asset(…), 부모 없음)와 그 자식만 — 같은 파일의 바닥판(Grid)·카메라·
+        # 잔가지·꽃 원본(원점에 놓인 'assets:' 모음)은 넣지 않음 (원본은 노드가 알아서 불러 씀)
+        roots = [o for o in dst.objects if o is not None and o.parent is None and o.name.startswith(kind + "(") and "spawn_asset" in o.name]
+        objs = []
+        def walk(o):
+            objs.append(o)
+            for ch in o.children:
+                walk(ch)
+        for o in roots:
+            walk(o)
         for o in objs:
             col.objects.link(o)
         if not objs:
@@ -142,7 +149,7 @@ def load_assets(kind):
         # 재료의 바닥 가운데를 원점에 오게: 모음 기준점(instance_offset)
         zs, xs_, ys_ = [], [], []
         for o in objs:
-            if o.type == "MESH" and o.parent is None:
+            if o.type == "MESH" and o.parent is None and not o.hide_render:
                 for b in o.bound_box:
                     w = o.matrix_world @ Vector(b); zs.append(w.z); xs_.append(w.x); ys_.append(w.y)
         if zs:
@@ -153,7 +160,7 @@ def load_assets(kind):
     return cols
 
 
-KINDS = {k: load_assets(k) for k in ("TreeFactory", "BushFactory", "FernFactory", "BoulderFactory", "MushroomFactory")}
+KINDS = {k: load_assets(k) for k in ("TreeFactory", "BushFactory", "FernFactory", "BoulderFactory", "MushroomFactory", "GrassTuftFactory")}
 
 
 def box_col(name, size, col):     # 미리보기용 대역
@@ -212,6 +219,10 @@ for _ in range(1500):
 for _ in range(2500):
     y = rng.uniform(-1, 50); side = rng.choice((-1, 1)); dx = rng.uniform(PW + 0.3, 5)
     plant("FernFactory", xc(y) + side * dx, y, 0.35, fit_h=rng.uniform(0.4, 0.9))
+# 풀: 길 가장자리에 촘촘히(길 위 가장자리까지 살짝), 숲 바닥에도
+for _ in range(6000):
+    y = rng.uniform(-2, 45); side = rng.choice((-1, 1)); dx = rng.uniform(PW - 0.1, 3.5) if rng.random() < 0.7 else rng.uniform(3.5, 12)
+    plant("GrassTuftFactory", xc(y) + side * dx, y, 0.12, fit_h=rng.uniform(0.15, 0.35))
 # 바위·버섯: 드문드문
 for _ in range(60):
     y = rng.uniform(1, 60); side = rng.choice((-1, 1)); dx = rng.uniform(PW + 0.5, 10)
