@@ -11,6 +11,9 @@
   · 나무: 길 양쪽 2.5m 밖부터 빽빽이, 덤불·고사리는 길 가장자리를 따라, 바위·버섯은 드문드문
   · 빛: 해 낮게(아침), 나뭇잎 사이로 빛줄기, 옅은 안개(--안개)
 
+무대로 쓰기(바이올린_오르빗샷.py --무대 숲길): STAGE_ARGV 를 넣어 exec 하면 카메라·인물·렌더 없이 숲만 짓고,
+  인물이 설 길 위 자리(--인물y)가 원점(0,0,0)·길이 +Y 로 이어지게 옮김 (인물 정면 = -Y)
+
 사용(인피니젠 실행 환경):
   .infinigen_venv/bin/python 실사3D/인피니젠숲길.py --재료 output/infinigen_재료 --결과 out.png [--크기 960x540] [--샘플 128]
      [--blend 숲길.blend] [--씨앗 1] [--안개] [--미리보기]
@@ -29,7 +32,7 @@ fetch = _ns["fetch"]
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--재료", required=True)
-ap.add_argument("--결과", required=True)
+ap.add_argument("--결과", default="")
 ap.add_argument("--크기", default="960x540")
 ap.add_argument("--샘플", type=int, default=128)
 ap.add_argument("--blend", default="")
@@ -41,7 +44,8 @@ ap.add_argument("--인물방위", type=float, default=20.0, help="0 = 카메라�
 ap.add_argument("--렌즈", type=float, default=24.0, help="카메라 렌즈 mm (인물이 있으면 35 권장)")
 ap.add_argument("--조명", default="아침", choices=["아침", "노을"], help="아침(기본) | 노을 = 낮은 주황 해가 길 끝(인물 뒤)에서 비춤")
 ap.add_argument("--미리보기", action="store_true", help="재료 대신 상자로 빠르게 배치만 확인")
-a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
+STAGE = globals().get("STAGE_ARGV") is not None
+a = ap.parse_args(STAGE_ARGV if STAGE else (sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]))
 
 rng = random.Random(a.씨앗)
 PW = 0.8                      # 길 반폭(m)
@@ -66,9 +70,11 @@ def path_mask(x, y):          # 1 = 길 흙, 0 = 숲 바닥 (가장자리 들쭉
     return max(0.0, min(1.0, (PW + 0.25 - dx) / 0.5))
 
 
-# ── 장면 비우기
-bpy.ops.wm.read_factory_settings(use_empty=True)
+# ── 장면 비우기 (무대로 쓸 땐 부르는 쪽 장면에 그대로 지음)
+if not STAGE:
+    bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
+BEFORE = {o.name for o in sc.objects}
 
 
 def tex_nodes(nt, name, size, vec):
@@ -241,8 +247,13 @@ for _ in range(80):
 from collections import Counter
 print("심음", Counter(o.name.split("_")[0] for o in holder.objects), flush=True)
 
+if STAGE:   # 인물이 설 자리 발밑 풀·고사리 치움 (인물은 부르는 쪽이 세움)
+    for e in list(holder.objects):
+        if (Vector(e.location[:2]) - Vector((xc(a.인물y), a.인물y))).length < 0.6:
+            bpy.data.objects.remove(e)
+
 # ── 인물(사용자 2026-12-08 '여자모델10번 바이올린연주를 배치'): GLB(자세 그대로)를 길 가운데에 세움, 발바닥 = 땅
-if a.인물:
+if a.인물 and not STAGE:
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=os.path.abspath(a.인물))
     new = [o for o in bpy.data.objects if o not in before]
@@ -283,8 +294,12 @@ if a.인물:
 
 # ── 하늘·해
 wd = bpy.data.worlds.new("하늘"); sc.world = wd; wd.use_nodes = True; nt = wd.node_tree
-sky = nt.nodes.new("ShaderNodeTexSky"); sky.sky_type = "NISHITA"; sky.sun_elevation = math.radians(22); sky.sun_rotation = math.radians(200)
-sky.air_density = 1.0; sky.dust_density = 2.0
+sky = nt.nodes.new("ShaderNodeTexSky")
+try: sky.sky_type = "NISHITA"                 # 블렌더 4.x
+except TypeError: sky.sky_type = "MULTIPLE_SCATTERING"   # 블렌더 5.0 에서 바뀐 이름
+sky.sun_elevation = math.radians(22); sky.sun_rotation = math.radians(200)
+DUST = "dust_density" if hasattr(sky, "dust_density") else "aerosol_density"   # 5.0 에서 이름 바뀜
+sky.air_density = 1.0; setattr(sky, DUST, 2.0)
 nt.links.new(sky.outputs["Color"], nt.nodes["Background"].inputs["Color"]); nt.nodes["Background"].inputs["Strength"].default_value = 0.35
 sun = bpy.data.objects.new("해", bpy.data.lights.new("해", "SUN")); sc.collection.objects.link(sun)
 sun.data.energy = 3.5; sun.data.color = (1.0, 0.88, 0.7); sun.data.angle = math.radians(1.5)
@@ -294,7 +309,7 @@ if a.조명 == "노을":   # 저녁노을(사용자 2026-12-08 '조명은 저녁
     d = Vector((math.sin(az) * math.cos(el), math.cos(az) * math.cos(el), math.sin(el)))   # 땅 → 해
     sun.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
     sun.data.energy = 9.0; sun.data.color = (1.0, 0.45, 0.15); sun.data.angle = math.radians(2.5)
-    sky.sun_elevation = el; sky.sun_rotation = math.atan2(d.x, d.y); sky.dust_density = 5.0
+    sky.sun_elevation = el; sky.sun_rotation = math.atan2(d.x, d.y); setattr(sky, DUST, 5.0)
     nt.nodes["Background"].inputs["Strength"].default_value = 0.9
 if a.안개 > 0:   # 숲 안개 — 숲을 감싼 큰 상자 안에만 (세상 전체에 넣으면 먼 해빛까지 막혀 새까매짐). 렌더 2~3배 느려짐
     bpy.ops.mesh.primitive_cube_add(size=1)
@@ -307,17 +322,17 @@ if a.안개 > 0:   # 숲 안개 — 숲을 감싼 큰 상자 안에만 (세상 �
     fn.links.new(vs.outputs["Volume"], fn.nodes["Material Output"].inputs["Volume"]); fog.data.materials.append(fm)
     sc.cycles.volume_step_rate = 4.0; sc.cycles.volume_max_steps = 256
 
-# ── 카메라: 길 위 눈높이, 길 따라 앞을 봄
-cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.collection.objects.link(cam); sc.camera = cam
-cy = -2.0; cam.location = (xc(cy), cy, height(xc(cy), cy) + 1.65)
-look = Vector((xc(18), 18, height(xc(18), 18) + 1.4))
-if a.인물:   # 인물이 화면 가운데 조금 아래, 뒤로 길이 이어지게
-    ly = a.인물y + 3; look = Vector((xc(ly), ly, height(xc(ly), ly) + 0.95))   # 인물 전신이 화면 가운데, 머리 위로 숲
-cam.rotation_euler = (look - cam.location).to_track_quat("-Z", "Y").to_euler()
-cam.data.lens = a.렌즈; cam.data.clip_end = 300
+if not STAGE:
+    # ── 카메라: 길 위 눈높이, 길 따라 앞을 봄
+    cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.collection.objects.link(cam); sc.camera = cam
+    cy = -2.0; cam.location = (xc(cy), cy, height(xc(cy), cy) + 1.65)
+    look = Vector((xc(18), 18, height(xc(18), 18) + 1.4))
+    if a.인물:   # 인물이 화면 가운데 조금 아래, 뒤로 길이 이어지게
+        ly = a.인물y + 3; look = Vector((xc(ly), ly, height(xc(ly), ly) + 0.95))   # 인물 전신이 화면 가운데, 머리 위로 숲
+    cam.rotation_euler = (look - cam.location).to_track_quat("-Z", "Y").to_euler()
+    cam.data.lens = a.렌즈; cam.data.clip_end = 300
 if a.조명 == "노을":
-    sc.view_settings.exposure = 1.2
-    if a.인물:   # 노을 인물 조명: 뒤 오른쪽 위에서 주황 윤곽빛(머리·어깨 테두리) + 카메라 쪽에서 분홍빛 은은한 앞빛
+    if a.인물 or STAGE:   # 노을 인물 조명: 뒤 오른쪽 위에서 주황 윤곽빛(머리·어깨 테두리) + 카메라 쪽에서 분홍빛 은은한 앞빛
         px, py = xc(a.인물y), a.인물y; gz = height(px, py)
         for nm, loc, col, w, size in (("윤곽빛", (px + 1.6, py + 2.6, gz + 2.4), (1.0, 0.5, 0.2), 260, 1.2),
                                       ("앞빛", (px - 0.8, py - 3.0, gz + 1.7), (1.0, 0.72, 0.62), 70, 2.5)):
@@ -325,15 +340,22 @@ if a.조명 == "노을":
             L_.data.energy = w; L_.data.color = col; L_.data.size = size; L_.location = loc
             L_.rotation_euler = (Vector((px, py, gz + 1.2)) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
 
-# ── 렌더
-W, H = (int(v) for v in a.크기.split("x"))
-r = sc.render; r.engine = "CYCLES"; r.resolution_x, r.resolution_y, r.resolution_percentage = W, H, 100
-sc.cycles.device = "CPU"; sc.cycles.samples = a.샘플; sc.cycles.use_adaptive_sampling = True
-sc.cycles.use_denoising = True; sc.cycles.denoiser = "OPENIMAGEDENOISE"
-sc.cycles.max_bounces = 6; sc.cycles.transparent_max_bounces = 16
-sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"; sc.view_settings.exposure = 0.3
-r.image_settings.file_format = "PNG"; r.filepath = os.path.abspath(a.결과)
-if a.blend:
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(a.blend))
-bpy.ops.render.render(write_still=True)
-print("완성", r.filepath, flush=True)
+if not STAGE:
+    # ── 렌더
+    W, H = (int(v) for v in a.크기.split("x"))
+    r = sc.render; r.engine = "CYCLES"; r.resolution_x, r.resolution_y, r.resolution_percentage = W, H, 100
+    sc.cycles.device = "CPU"; sc.cycles.samples = a.샘플; sc.cycles.use_adaptive_sampling = True
+    sc.cycles.use_denoising = True; sc.cycles.denoiser = "OPENIMAGEDENOISE"
+    sc.cycles.max_bounces = 6; sc.cycles.transparent_max_bounces = 16
+    sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"; sc.view_settings.exposure = 0.3
+    r.image_settings.file_format = "PNG"; r.filepath = os.path.abspath(a.결과)
+    if a.blend:
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(a.blend))
+    bpy.ops.render.render(write_still=True)
+    print("완성", r.filepath, flush=True)
+else:   # 무대: 인물 자리를 원점으로
+    P0 = Vector((xc(a.인물y), a.인물y, height(xc(a.인물y), a.인물y)))
+    for o in sc.objects:
+        if o.parent is None and o.name not in BEFORE and o.type != "CAMERA":
+            o.location = o.location - P0
+    print("숲길 무대: 인물 자리", tuple(round(v, 2) for v in P0), "→ 원점", flush=True)
