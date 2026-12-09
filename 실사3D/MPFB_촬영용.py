@@ -7,7 +7,9 @@
    사용: .bpy_venv/bin/python -I 실사3D/MPFB_촬영용.py <인물.blend> <결과.glb> [--표정키]
    --표정키 (사용자 2026-12-04 '얼굴표정과 자연스러운 움직임, 눈 깜빡임도'): MPFB 얼굴 움직임(ARKit faceunits01, CC0)을 얼굴·눈썹·속눈썹·이·혀에 넣고
      촬영 도구가 쓰는 이름(Rocketbox 와 같은 이름)으로 묶어 굳힘: Blink·HB_07_MouthSmile·AU_06_CheekRaiser·AU_01_InnerBrowRaiser·AU_25_LipsPart·
-     MouthOpen·MouthWide·MouthRound·AU_18_LipPuckerer·AU_22_LipFunneler·AK_32_MouthFunnel·AU_24_LipPressor
+     MouthOpen·MouthWide·MouthRound·AU_18_LipPuckerer·AU_22_LipFunneler·AK_32_MouthFunnel·AU_24_LipPressor·AU_10_UpperLipRaiser(윗입술 올림)
+     입을 벌릴 때 입속 살이 턱 피부를 뚫고 나오지 않게 표정키를 고침(2026-12-09)
+   --이내림 0.003 : 이·혀를 3mm 아래로 (얼굴을 고친 모델에서 윗니가 윗입술에 숨을 때, 2026-12-09)
    --피부그림 <png> (사용자 2026-12-04 '입술 선홍빛, 최신 립스틱'): 몸 피부 그림을 바꿔 끼움 — 실사3D/립스틱.py 로 입술을 칠한 그림
      (원래 그림 꺼내기: --피부그림꺼내기 <png> 를 주면 저장만 하고 끝)
    --모양 "mouth-upperlip-volume-incr=0,mouth-lowerlip-volume-incr=0.05" (사용자 2026-12-04 '입술이 너무 도톰함'): 몸 모양 키(MakeHuman 얼굴 조절) 값을 바꿈
@@ -52,7 +54,8 @@ FACE = {"Blink": {"eyeBlinkLeft": 1, "eyeBlinkRight": 1},
         "AU_25_LipsPart": {"jawOpen": 0.25, "mouthClose": -0.1},
         "MouthOpen": {"jawOpen": 0.6}, "MouthWide": {"mouthStretchLeft": 0.6, "mouthStretchRight": 0.6, "jawOpen": 0.1},
         "MouthRound": {"mouthFunnel": 0.6, "jawOpen": 0.15}, "AU_18_LipPuckerer": {"mouthPucker": 1}, "AU_22_LipFunneler": {"mouthFunnel": 1},
-        "AK_32_MouthFunnel": {"mouthFunnel": 0.7}, "AU_24_LipPressor": {"mouthPressLeft": 0.8, "mouthPressRight": 0.8}}
+        "AK_32_MouthFunnel": {"mouthFunnel": 0.7}, "AU_24_LipPressor": {"mouthPressLeft": 0.8, "mouthPressRight": 0.8},
+        "AU_10_UpperLipRaiser": {"mouthUpperUpLeft": 0.7, "mouthUpperUpRight": 0.7}}   # 윗입술 올림 → 말할 때 윗니가 보이게 (사용자 2026-12-09 '아랫 이빨만 보임')
 if "--옷벗기" in a:
     KEEP = ("body", "high-poly", "eyebrow", "eyelash", "teeth", "tongue", "bob", "hair", "ponytail", "braid", "short0", "long0", "afro")
     for o in [o for o in bpy.data.objects if o.type == "MESH" and not any(k in o.name.lower() for k in KEEP)]:
@@ -151,6 +154,57 @@ if "--표정키" in a:
             if np.abs(c - B).max() < 1e-5: continue
             sk = o.shape_key_add(name=k, from_mix=False); sk.data.foreach_set("co", c); sk.slider_min = -1.0; sk.value = 0.0   # 새 키는 값 1 로 생겨 모든 표정이 한꺼번에 켜졌음
         print("  표정키", o.name, len(nm.vertices), [k.name for k in o.data.shape_keys.key_blocks][1:])
+if "--표정키" in a:      # 입속 뚫림 고치기 (사용자 2026-12-09 '빨간 점 고쳐줘'): 입을 벌리면 입 안쪽 살(몸 그물의 입속 UV 섬 u 0.75~0.93, v 0~0.14)이
+    #   아랫입술 밑 피부와 겹쳐 비쳐 나와 빨간 점으로 보였음 (얼굴을 고친 1·10번) → 쉬는 얼굴·표정키마다 피부에 너무 가까운 입속 점을 피부 안쪽으로
+    import numpy as np, mathutils
+    from mathutils.bvhtree import BVHTree
+    _bd = next(o for o in bpy.data.objects if o.name.endswith(".body")); _me = _bd.data; _kb = _me.shape_keys.key_blocks
+    _uv = _me.uv_layers.active.data
+    def _inner(p):
+        us = [_uv[li].uv for li in p.loop_indices]
+        return all(0.75 <= u.x <= 0.93 and 0.0 <= u.y <= 0.14 for u in us)
+    _inf = [p for p in _me.polygons if _inner(p)]; _skf = [p for p in _me.polygons if not _inner(p)]
+    _skv = {v for p in _skf for v in p.vertices}
+    _inv = sorted({v for p in _inf for v in p.vertices} - _skv)            # 피부와 이어진 가장자리 점은 그대로 (입술 안쪽 이음매가 벌어지지 않게)
+    _M = _bd.matrix_world; _Mi = _M.inverted(); _fix = 0
+    if 50 < len(_inv) < 2000:
+        # 입속 점이 가장 가까운 피부와 2.5mm 안이면(겹치거나 뚫고 나옴) 피부 안쪽 3mm 로 밀어 넣음 — 앞에서 보는 검사는 아랫입술 불룩한 곳 밑에 숨은 겹침을 못 찾았음
+        #   입술 안쪽 이음매(입속과 피부가 만나는 점)에서 5mm 안의 점은 그대로 (원래 피부와 가까움)
+        from mathutils.kdtree import KDTree
+        _seam = sorted({v for p in _inf for v in p.vertices} & _skv)
+        def _push(P, label, base=False):
+            kd = KDTree(len(_seam))
+            for j, i in enumerate(_seam): kd.insert(P[i], j)
+            kd.balance()
+            bvh = BVHTree.FromPolygons(P, [tuple(p.vertices) for p in _skf]); mv = {}
+            for i in _inv:
+                w = P[i]
+                if kd.find(w)[2] < 0.005: continue
+                loc, nor, fi, d = bvh.find_nearest(w)
+                if loc is None or d > 0.0025: continue
+                mv[i] = loc - nor.normalized() * 0.003 - w
+            if mv: print("  입속 뚫림 고침", label, len(mv), "점")
+            return mv
+        _M3i = _Mi.to_3x3()
+        mv = _push([_M @ v.co for v in _kb[0].data], "쉬는 얼굴")
+        for i, dl in mv.items():                                          # 쉬는 얼굴에서 옮긴 만큼 모든 표정키도 같이 (표정 움직임은 그대로)
+            for k in _kb: k.data[i].co += _M3i @ dl
+            _me.vertices[i].co = _kb[0].data[i].co
+        for k in _kb[1:]:
+            W = [_M @ v.co for v in k.data]
+            if max((W[i] - _M @ _kb[0].data[i].co).length for i in _inv) < 1e-3: continue
+            for i, dl in _push(W, k.name).items(): k.data[i].co += _M3i @ dl
+    else: print("  입속 UV 섬을 못 찾음(건너뜀)", len(_inv))
+if "--이내림" in a:      # 이·혀를 아래로 (사용자 2026-12-09 '아랫 이빨만 보임'): 얼굴을 고친 1·10번은 이가 입술보다 높아 말할 때 윗니가 윗입술에 숨고 아랫니만 보였음
+    import mathutils
+    _d = float(a[a.index("--이내림") + 1])
+    for o in [o for o in bpy.data.objects if o.type == "MESH" and any(t in o.name.lower() for t in ("teeth", "tongue"))]:
+        dl = o.matrix_world.inverted().to_3x3() @ mathutils.Vector((0, 0, -_d))
+        for v in o.data.vertices: v.co += dl
+        if o.data.shape_keys:
+            for k in o.data.shape_keys.key_blocks:
+                for v in k.data: v.co += dl
+        print("  이내림", o.name, _d, "m")
 if "--표정키" in a and "--별스티커" in a:                            # 별이 볼을 따라 움직이게: 표정마다 가장 가까운 얼굴 꼭짓점이 움직인 만큼 별도 옮김 (웃으면 볼이 올라와 별이 피부에 묻혔음)
     import numpy as np, mathutils
     _bd = next(o for o in bpy.data.objects if o.name.endswith(".body")); _kb = _bd.data.shape_keys.key_blocks

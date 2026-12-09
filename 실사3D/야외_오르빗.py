@@ -1037,7 +1037,9 @@ MOUTH_SCALE = float(a[a.index('--입세기') + 1]) if '--입세기' in a else 1.
 def face(i):
     t = i / 24.0; lf = lip["frames"][i] if i < len(lip["frames"]) else [0, 0, 0]
     MS = MOUTH_SCALE
-    if VISEME and len(lf) >= 15:      # Rocketbox 15가지 입 모양: 모음 aa·ih·ou·ee·oh(배운 표) + 자음 pp·dd·nn·rr·ss·ch·kk (사용자 2026-11-26 '15가지 입 모양으로')
+    if lip.get("names"):              # 영상입_따라하기.py 결과: 모양 키 이름별 값을 그대로 (MuseTalk 등 말하는 영상의 입을 따라 함, 2026-12-09)
+        for nm_, v_ in zip(lip["names"], lf): set_shape(nm_, v_ * (MS if nm_ in ("MouthOpen", "MouthWide", "AU_25_LipsPart") else 1.0))
+    elif VISEME and len(lf) >= 15:      # Rocketbox 15가지 입 모양: 모음 aa·ih·ou·ee·oh(배운 표) + 자음 pp·dd·nn·rr·ss·ch·kk (사용자 2026-11-26 '15가지 입 모양으로')
         aa, ih, ou, ee, oh, pp, dd, nn, rr, ss, ch, kk = lf[3:15]
         set_shape("MouthWide", ih * MS)
         set_shape("AA_VI_11_E", ee * MS)
@@ -1061,7 +1063,7 @@ def face(i):
 os.makedirs(folder, exist_ok=True)
 if "--찍점" in a:      # 검사용: 화면 점(x,y) 아래에 무엇이 있는지 (물체·재질·겉면 그림 좌표)
     px, py = (float(v) for v in a[a.index("--찍점") + 1].split(","))
-    fi_ = int(opt["--미리보기"] or 0); sc.frame_set(fi_); WHO[0] = walk(fi_); place(fi_, WHO[0] * 0.6); bpy.context.view_layer.update()
+    fi_ = int(opt["--미리보기"] or 0); sc.frame_set(fi_); WHO[0] = walk(fi_); place(fi_, WHO[0] * 0.6); face(fi_); bpy.context.view_layer.update()   # 입 모양까지 그 장면대로
     dg = bpy.context.evaluated_depsgraph_get(); fr = cam.data.view_frame(scene=sc)
     tr, br, bl, tl = [cam.matrix_world @ v for v in fr]; u, v = px / W_, py / H_
     tgt = tl + (tr - tl) * u + (bl - tl) * v; o = cam.matrix_world.translation; d = (tgt - o).normalized()
