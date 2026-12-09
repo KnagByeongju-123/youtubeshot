@@ -152,11 +152,16 @@ print("심음 연잎", NL, "꽃", NF, flush=True)
 #    안쪽·위로 건물 정면(기둥·창살·처마 밑)을 비춤 → 해가 못 닿는 처마 그늘이 밝아짐. 세기 --올림빛 W (0 = 끔), 마당 높이에 묻히지 않게 바닥 위 0.3m
 UPW = float(opt("--올림빛", "2500"))
 if UPW > 0:
-    for nm, src, aim in (("올림빛L", (-7.6, -4.0, 1.85), (-1.5, -0.5, 4.6)), ("올림빛R", (8.4, -4.0, 1.85), (2.3, -0.5, 4.6))):
+    for nm, src, aim in (("올림빛L", (-7.6, -4.0, 1.85), (-1.5, -0.5, 4.6)), ("올림빛R", (8.4, -4.0, 1.85), (2.3, -0.5, 4.6)), ("올림빛C", (0.4, -4.7, 1.8), (0.4, -0.5, 5.0))):   # C = 가운데(사용자 '중앙에도 추가'): 가운데 계단 위에서 정면 가운데·현판
         L_ = bpy.data.objects.new(nm, bpy.data.lights.new(nm, "SPOT")); L_.data.energy = UPW; L_.data.color = (1.0, 0.78, 0.55)
         L_.data.spot_size = math.radians(55); L_.data.spot_blend = 0.7; L_.data.shadow_soft_size = 0.25
         L_.location = src; L_.rotation_euler = (V(aim) - V(src)).to_track_quat("-Z", "Y").to_euler(); sc.collection.objects.link(L_)
-wd["인물y"] = -(L0 + float(opt("--인물거리", "3.5")))                  # 연주자 자리: 돌길 위, 계단 앞 3.5m (바이올린_오르빗샷 --무대 영화당 이 씀)
+# 연주자 자리(바이올린_오르빗샷 --무대 영화당 이 원점으로 옮김): 기본 '계단위' = 가운데 계단 맨 위(2.32m), '마루' = 가운데 문 앞 툇마루(2.79m),
+#   '돌길' = 돌길 위 계단 앞 3.5m(예전)
+if opt("--자리", "계단위") == "계단위": wd["인물"] = (-0.5, -2.9, 2.32)        # 기본: 가운데 계단 맨 위, 난간 틈 앞(사용자 2026-12-09 배치샷 보고 '이걸로')
+elif opt("--자리", "계단위") == "마루": wd["인물"] = (0.4, -1.1, 2.79)
+else: wd["인물"] = (0.0, -(L0 + float(opt("--인물거리", "3.5"))), 0.0)
+wd["인물y"] = wd["인물"][1]
 if out == "저장":
     f = os.path.join(ROOT, "models", "영화당", "영화당_연못.blend"); bpy.ops.file.pack_all(); bpy.ops.wm.save_as_mainfile(filepath=f, compress=True); print("저장", f); sys.exit(0)
 sc.cycles.samples = 48; sc.render.resolution_x, sc.render.resolution_y = 1280, 720

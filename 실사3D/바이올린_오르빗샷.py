@@ -74,13 +74,14 @@ elif YHD:
     if not os.path.exists(_yf):
         import subprocess; subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "영화당연못.py"), "--", "저장"], check=True)
     with bpy.data.libraries.load(_yf) as (f_, t_): t_.objects = list(f_.objects); t_.worlds = list(f_.worlds)
-    sc.world = t_.worlds[0]; wd = sc.world; _py = wd.get("인물y", -9.0)
+    sc.world = t_.worlds[0]; wd = sc.world; _py = wd.get("인물y", -9.0); _pp = V(tuple(wd["인물"])) if "인물" in wd else V((0, _py, 0))
+    if opt("--인물자리", ""): _pp = V(tuple(float(v) for v in opt("--인물자리", "").split(",")))   # 무대 좌표로 연주자 자리 직접(예: 0.4,-1.1,2.79 = 가운데 문 앞 마루)
     for o in t_.objects:                                                 # 연꽃 재료(숨김 모음 안 물체)는 이미 모음에 들어 있음 → 장면엔 나머지만
         if o is None or o.type == "CAMERA" or o.users_collection: continue
         sc.collection.objects.link(o)
-        if o.parent is None: o.location.y -= _py
+        if o.parent is None: o.location -= _pp
     if "해" in sc.objects: sc.objects["해"].data.energy = float(opt("--해", "0"))
-    print("영화당 무대: 인물 자리 y", round(_py, 2), "→ 원점")
+    print("영화당 무대: 인물 자리", tuple(round(c, 2) for c in _pp), "→ 원점")
 elif DOME:
     _dp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "돔극장무대.py"); DOMEM = {"__file__": _dp}; exec(open(_dp, encoding="utf-8").read(), DOMEM)
     DOMEM["build"](sc, opt)

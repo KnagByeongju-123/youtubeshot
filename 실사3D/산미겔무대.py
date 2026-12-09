@@ -8,6 +8,8 @@ import bpy, os, math, mathutils
 V = mathutils.Vector
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BLEND = os.path.join(ROOT, "models", "sanmiguel", "SanMiguel.blend")
+if not os.path.exists(BLEND) or os.environ.get("SANMIGUEL_LIGHT"):                  # 원본이 없는 서버: 깃에 있는 가벼운 판(면 약 1/5·그림 384px, 실사3D/산미겔_가벼움.py)
+    BLEND = os.path.join(ROOT, "실사3D", "산미겔", "산미겔_가벼움.blend")
 # 자리: (무대 좌표 x, y), 인물이 바라보는 방향(도, 무대 x축에서 반시계 — -90 = 남쪽: 뒤로 아치 회랑)
 SPOTS = {"벽앞": ((7.7, -6.6), 0.0), "회랑앞": ((18.5, -1.7), -90.0), "분수앞": ((12.5, -6.5), -90.0), "나무아래": ((10.0, -8.0), -60.0)}
 
