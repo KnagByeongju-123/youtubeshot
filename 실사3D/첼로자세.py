@@ -407,6 +407,23 @@ if CELLO and "--손방향끔" not in a:
         NPB = int(opt("--한활음", "4")); NOTE = PER / NPB; TB = float(opt("--줄넘김", "0.12"))
         seq = (opt("--음", SCALE) if ANIM else opt("--운지")).split()
         notes = [(i * NOTE, seq[i % len(seq)]) for i in range(max(1, int(SEC / NOTE) + 2) if ANIM else 1)]
+        SONGJ = None
+        if opt("--곡"):   # 곡의 첼로 활 시각(바로크샹송.py --곡 촛불춤 → <곡>_첼로.json, 사용자 2026-12-09 '촛불춤으로'): 음·활 방향·활묶음을 그대로 따름
+            import json as _js
+            SONGJ = _js.load(open(opt("--곡"), encoding="utf-8"))["활"]
+            notes = [(s_["시작"], s_["음"]) for s_ in SONGJ]
+            GR = []
+            for s_ in SONGJ:
+                if GR and GR[-1]["g"] == s_["활묶음"]: GR[-1]["t1"] = s_["시작"] + s_["길이"]
+                else: GR.append({"g": s_["활묶음"], "t0": s_["시작"], "t1": s_["시작"] + s_["길이"], "dir": -1 if s_["방향"] == "내림" else 1})
+            cur_ = -A * 0.3
+            for g_ in GR:                                                # 내림활 = 손이 오른쪽(-), 올림활 = 왼쪽(+), 길이는 활묶음 길이에 비례
+                L_ = min(A * 0.95, 0.05 + 0.16 * (g_["t1"] - g_["t0"])); tgt_ = cur_ + g_["dir"] * L_
+                if tgt_ < -A: tgt_ = -A
+                if tgt_ > 0.02: tgt_ = 0.02
+                g_["d0"], g_["d1"] = cur_, tgt_; cur_ = tgt_
+            SEC = min(GR[-1]["t1"] + float(opt("--끝여유", "1.5")), float(opt("--곡초", "999"))); NF = int(SEC * FPS) + 1
+            print(f"곡: 첼로 음 {len(notes)}개, 활 {len(GR)}번, {SEC:.1f}초 = {NF}장")
         sc.render.fps = FPS; sc.frame_start, sc.frame_end = 1, NF
         RB = ["shoulder01.R", "upperarm01.R", "upperarm02.R", "lowerarm01.R", "lowerarm02.R", "wrist.R"]
         RB = [b_ for b_ in RB if b_ in pb]
@@ -487,7 +504,16 @@ if CELLO and "--손방향끔" not in a:
             return E, ln
         MODS = [md for o_ in sc.objects if o_.type == "MESH" for md in o_.modifiers if md.type == "ARMATURE" and md.show_viewport]
         for md in MODS: md.show_viewport = False                          # 계산하는 동안 살 변형은 끔(빠르게)
+        HIDM = [o_ for o_ in sc.objects if o_.type == "MESH" and not o_.hide_viewport and (o_.data.shape_keys or any(md.type == "ARMATURE" for md in o_.modifiers))]
+        for o_ in HIDM: o_.hide_viewport = True                           # 표정(모양 키)을 바꾸면 계산마다 몸 메시를 다시 만들어 한 장 17초 걸렸음 → 계산 동안 숨김
         def stroke(t):   # 0 = 활 손잡이 쪽(지금 자세), -A = 오른쪽으로 다 그은 곳
+            if SONGJ:
+                d_ = GR[0]["d0"]
+                for g_ in GR:
+                    if t < g_["t0"]: break
+                    u_ = min(1.0, (t - g_["t0"]) / max(1e-3, g_["t1"] - g_["t0"])); u_ = 0.4 * u_ + 0.6 * u_ * u_ * (3 - 2 * u_)
+                    d_ = g_["d0"] + (g_["d1"] - g_["d0"]) * u_
+                return d_
             k = int(t // PER); u = (t % PER) / PER; e = (1 - math.cos(math.pi * u)) / 2
             return -A * (e if k % 2 == 0 else 1 - e)
         import io, contextlib
@@ -526,6 +552,7 @@ if CELLO and "--손방향끔" not in a:
                       f" 손목 오차 {(W('wrist.R') - et.location).length * 100:.1f}cm 목표 {tuple(round(v_, 2) for v_ in et.location)}, 손가락 오차 " + " ".join(f"{fe[k_] * 1000:.0f}" for k_ in (1, 2, 3, 4)) + "mm")
         print(f"누르는 손가락 오차: 평균 {sum(errs_all) / len(errs_all) * 1000:.1f}mm, 최대 {max(errs_all) * 1000:.1f}mm")
         for md in MODS: md.show_viewport = True
+        for o_ in HIDM: o_.hide_viewport = False
         sc.frame_set(1)
 if CELLO and not globals().get("BOW_DONE"): make_bow(FROG, bd)
 print("왼손목", tuple(round(v, 3) for v in W("wrist.L")), "오른손목", tuple(round(v, 3) for v in W("wrist.R")))
