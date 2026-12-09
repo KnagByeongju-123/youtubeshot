@@ -3,6 +3,7 @@
 준비 뒤(실사3D/비스트로_준비.py → models/bistro/Bistro_외부.blend):
   .bpy_venv/bin/python -I 실사3D/비스트로_나누기.py -- 카페 6 -9 24   → models/bistro/Bistro_카페.blend (빨간 차양 테라스 둘레, 물체 764)
   .bpy_venv/bin/python -I 실사3D/비스트로_나누기.py -- 거리 5 45 32   → models/bistro/Bistro_거리.blend (카페 북쪽 파리 거리, 물체 336)
+  .bpy_venv/bin/python -I 실사3D/비스트로_나누기.py -- 광장 83 -50 36  → models/bistro/Bistro_광장.blend (나무 화단 둥근 광장, 물체 65)
 인자: 이름 x y 반지름 (원본 좌표, 원본 단위는 실제보다 약 1.8배) — 그 원에 걸치는 물체·조명만 남김(큰 건물은 통째로). 좌표는 위에서 본 지도로 고름.
 그림(텍스처)은 Bistro_v5_2 폴더를 그대로 가리킴(지우지 말 것). 출처: "무대: Amazon Lumberyard Bistro (Amazon Lumberyard, NVIDIA ORCA, CC BY 4.0)"
 """
