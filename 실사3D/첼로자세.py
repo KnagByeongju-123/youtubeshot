@@ -206,7 +206,7 @@ if CELLO and "--손방향끔" not in a:
     DF = (-yl * float(opt("--손앞", "0.85")) - xl * float(opt("--손안", "0.35")) - ax * float(opt("--손아래", "0.25"))).normalized()
     DP = (-xl + yl * 0.15).normalized()
     FA0 = (W("lowerarm02.L", True) - W("lowerarm01.L")).normalized()   # 손목 펴기: 손 방향을 아래팔 쪽으로 (사용자 2026-12-09 '왼손목 조금 펴면 기본자세')
-    KW = float(opt("--손목펴기", "0.4")); DF = (DF * (1 - KW) + FA0 * KW).normalized()
+    KW = float(opt("--손목펴기", "1.0")); DF = (DF * (1 - KW) + FA0 * KW).normalized()
     f0, p0 = hand_frame("L"); print("왼손 처음: 손가락", tuple(round(v, 2) for v in f0), "손바닥", tuple(round(v, 2) for v in p0), f"(지판 쪽과 각도 {math.degrees(p0.angle(DP)):.0f}°)")
     Aw = arm.matrix_world.to_3x3()
     def turn(bn, dq_world):
