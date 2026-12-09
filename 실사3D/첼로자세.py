@@ -218,8 +218,12 @@ if CELLO and "--손방향끔" not in a:
         dq = (frame_m(DF, DP) @ frame_m(f0, p0).inverted()).to_quaternion()
         fa = (W("lowerarm02.L", True) - W("lowerarm01.L")).normalized()   # 아래팔 축
         sw = V((dq.x, dq.y, dq.z)); pr = fa * sw.dot(fa); tw = Quaternion((dq.w, pr.x, pr.y, pr.z)).normalized()   # 비틀기 부분
-        twh = Quaternion(fa, tw.angle * 0.5 * (1 if V((tw.x, tw.y, tw.z)).dot(fa) >= 0 else -1))
-        if it == 0: turn("lowerarm02.L", twh)
+        tang = tw.angle * (1 if V((tw.x, tw.y, tw.z)).dot(fa) >= 0 else -1)
+        tang = (tang + math.pi) % (2 * math.pi) - math.pi
+        if it == 0:   # 비틀기를 아래팔 두 뼈에 고루 나눔(한 곳에 몰리면 손목 위가 빨래 짜듯 가늘어짐, 사용자 2026-12-09)
+            print(f"아래팔 비틀기 {math.degrees(tang):.0f}°")
+            for bn_, k_ in (("lowerarm01.L", 0.4), ("lowerarm02.L", 0.4)):
+                turn(bn_, Quaternion(fa, tang * k_))
         f0, p0 = hand_frame("L"); dq = (frame_m(DF, DP) @ frame_m(f0, p0).inverted()).to_quaternion(); turn("wrist.L", dq)
     f0, p0 = hand_frame("L"); print(f"손목 꺾임 {math.degrees(f0.angle((W('lowerarm02.L', True) - W('lowerarm01.L')).normalized())):.0f}°")
     print("왼손 고침: 손가락 오차", f"{math.degrees(f0.angle(DF)):.0f}°", "손바닥 오차", f"{math.degrees(p0.angle(DP)):.0f}°")
