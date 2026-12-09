@@ -125,7 +125,7 @@ def setup(sc, opt, strokes):
         for it_ in range(int(opt("--맞춤반복", "25"))):
             bpy.context.view_layer.update(); M = PW(); along, eside, front = frame_dirs(); back = -front
             if HAND == "사진":                                           # 검지 뿌리: E 줄 바깥 옆(관객 쪽), 지판보다 조금 아래
-                want = M @ STR["E"][1] + along * float(opt("--검지뿌리", "0.015")) + eside * float(opt("--옆", "0.014")) + back * float(opt("--아래", "0.010"))
+                want = M @ STR["E"][1] + along * float(opt("--검지뿌리", "0.03")) + eside * float(opt("--옆", "0.045")) + back * float(opt("--아래", "-0.012"))   # 2026-12-09 손가락이 둥글게 닿게 지판에서 더 떨어뜨림(자동 찾기: 평균 오차 25→9mm, 가운데 마디 91°→52°)
             else:
                 want = M @ STR["E"][1] + along * float(opt("--검지뿌리", "0.015")) + eside * float(opt("--옆", "-0.022" if HAND == "하늘" else "0.022")) + back * float(opt("--아래", "0.016"))   # 지판에서 조금 떨어져야 손가락이 둥글게 굽어 내려옴
             orient_hand(); kn = MW @ pb["finger2-1.L"].head
@@ -187,10 +187,68 @@ def setup(sc, opt, strokes):
     def lerp(a_, b_, u):
         return ("L", a_[1].lerp(b_[1], u), a_[2] + (b_[2] - a_[2]) * u)
     LIM = math.radians(float(opt("--마디한계", "75")))
+    JLIM = {"1": math.radians(float(opt("--뿌리한계", "80"))), "2": math.radians(float(opt("--가운데한계", "95"))), "3": math.radians(float(opt("--끝한계", "35")))}   # 마디마다: 끝마디는 조금만
+    TIPR = float(opt("--끝비율", "0.5"))                                  # 끝마디 굽힘 = 가운데 마디 × 이 값 (사람 손가락은 두 마디가 함께 굽음)
+    def reach_whole(chain, tgt, f):
+        """손가락 통째로 굽힘(사용자 2026-12-09 '끝마디만 굽힌 것 같음'): 뿌리 마디 b·가운데 a·끝 0.5a 를 함께 정해 끝을 목표에 —
+           먼저 뿌리를 옆으로 돌려(±15°) 목표가 손가락 굽힘 면에 오게, 그다음 (b, a) 를 5° 격자 → 1° 로 좁혀 찾음"""
+        tipn, midn, basen = chain; rad = math.radians
+        for n in chain:                                                  # 자세 파일에 남은 굽힘을 지우고 곧은 손가락에서 시작
+            if pb[n].rotation_mode == "QUATERNION": pb[n].rotation_quaternion = (1, 0, 0, 0)
+            else: pb[n].rotation_euler = (0, 0, 0)
+        bpy.context.view_layer.update()
+        if opt("--운지보기", "0") != "0": print(f"  손가락{f} 곧을 때 뿌리→목표 {(tgt - MW @ pb[basen].head).length*1000:.0f}mm 길이 {((MW @ pb[tipn].tail) - (MW @ pb[basen].head)).length*1000:.0f}mm")
+        h1 = MW @ pb[basen].head; z1 = ((MW @ pb[basen].matrix).to_3x3() @ V((0, 0, 1))).normalized()
+        x1 = ((MW @ pb[basen].matrix).to_3x3() @ V((1, 0, 0))).normalized()
+        v = tgt - h1; v -= z1 * v.dot(z1); xp = x1 - z1 * x1.dot(z1)
+        if v.length > 1e-5 and xp.length > 1e-5:                         # x1 이 v 와 직각이 되게 z1 둘레로
+            ang = xp.angle(v) - math.pi / 2
+            if xp.cross(v).dot(z1) > 0: ang = -ang
+            rot_world(basen, Quaternion(z1, max(-rad(15), min(rad(15), ang)))); bpy.context.view_layer.update()
+        hs = [MW @ pb[n].head for n in (basen, midn, tipn)] + [MW @ pb[tipn].tail]
+        ds = [hs[i + 1] - hs[i] for i in range(3)]
+        xs = [((MW @ pb[n].matrix).to_3x3() @ V((1, 0, 0))).normalized() for n in (basen, midn, tipn)]
+        def fk(b, a):
+            th = (b, a, a * TIPR); R = Matrix.Identity(3); p_ = hs[0].copy()
+            for i in range(3):
+                R = R @ Quaternion(xs[i], th[i]).to_matrix() if i == 0 else R @ Quaternion(xs[i], th[i]).to_matrix()
+                p_ = p_ + R @ ds[i]
+            return p_
+        # 축 xs[i] 는 굽히기 전 세계 방향 — 회전을 '부모 쪽부터 오른쪽 곱'으로 쌓으면 각 축이 부모 회전을 따라감
+        def fk2(b, a):
+            th = (b, a, a * TIPR); R = Matrix.Identity(3); p_ = hs[0].copy()
+            for i in range(3):
+                R = Quaternion(R @ xs[i], th[i]).to_matrix() @ R
+                p_ = p_ + R @ ds[i]
+            return p_
+        NAT = rad(float(opt("--자연굽힘", "60")))
+        def cost(b, a): return (fk2(b, a) - tgt).length + 0.004 * abs(a - NAT)   # 거의 같으면 둥근(가운데 55°쯤) 모양을 고름
+        best = min(((cost(rad(b), rad(a)), b, a) for b in range(-30, 81, 5) for a in range(0, 101, 5)))
+        _, b0, a0 = best
+        best = min(((cost(rad(b), rad(a)), b, a) for b in range(b0 - 5, b0 + 6) for a in range(max(0, a0 - 5), min(105, a0 + 6))))
+        _, b0, a0 = best; th = (rad(b0), rad(a0), rad(a0) * TIPR)
+        for n, t_ in zip((basen, midn, tipn), th):
+            bpy.context.view_layer.update()
+            rot_world(n, Quaternion(((MW @ pb[n].matrix).to_3x3() @ V((1, 0, 0))).normalized(), t_))
+        bpy.context.view_layer.update()
+        for _ in range(3):                                               # 마지막 다듬기: 뿌리(굽힘·옆)·가운데만 ±10° 안에서 조금 (모양은 그대로)
+            for n, axs in ((basen, ("x", "z")), (midn, ("x",))):
+                for an in axs:
+                    tip = MW @ pb[tipn].tail; h = MW @ pb[n].head; Mb = (MW @ pb[n].matrix).to_3x3()
+                    ax = (Mb @ (V((1, 0, 0)) if an == "x" else V((0, 0, 1)))).normalized()
+                    v1 = tip - h; v2 = tgt - h; v1 -= ax * v1.dot(ax); v2 -= ax * v2.dot(ax)
+                    if v1.length < 1e-5 or v2.length < 1e-5: continue
+                    ang = v1.angle(v2)
+                    if v1.cross(v2).dot(ax) < 0: ang = -ang
+                    rot_world(n, Quaternion(ax, max(-rad(4), min(rad(4), ang)))); bpy.context.view_layer.update()
+        e_ = (MW @ pb[tipn].tail - tgt).length
+        if opt("--운지보기", "0") != "0": print(f"  손가락{f} 통째 뿌리{b0}° 가운데{a0}° 끝{a0 * TIPR:.0f}° 오차 {e_*1000:.0f}mm (계산 {fk2(rad(b0), rad(a0)).__sub__(tgt).length*1000:.0f}mm)")
+        return e_
     def reach(f, tgt):
         chain = [f"finger{f + 1}-{j}.L" for j in (3, 2, 1)]
         if f == 0: chain = [c for c in chain if c in pb]
         tipn = chain[0]; acc = {b: 0.0 for b in chain}
+        if f and opt("--운지방식", "통째") == "통째": return reach_whole(chain, tgt, f)
         for _ in range(int(opt("--운지반복", "6"))):
             for b in chain:
                 bpy.context.view_layer.update()
@@ -203,7 +261,8 @@ def setup(sc, opt, strokes):
                     ang = v1.angle(v2);
                     if v1.cross(v2).dot(ax) < 0: ang = -ang
                     if ai == 0:
-                        new = max(-0.25 if b.endswith("-1.L") else 0.0, min(LIM, acc[b] + ang))   # 가운데·끝 마디는 뒤로 젖히지 않음(둥근 손가락); ang = new - acc[b]; acc[b] = new
+                        new = max(-0.25 if b.endswith("-1.L") else 0.0, min(JLIM[b[-3]], acc[b] + ang))   # 가운데·끝 마디는 뒤로 젖히지 않음(둥근 손가락)
+                        ang = new - acc[b]; acc[b] = new
                     else: ang = max(-math.radians(12), min(math.radians(12), ang))
                     rot_world(b, Quaternion(ax, ang)); bpy.context.view_layer.update(); tip = MW @ pb[tipn].tail
         e_ = (MW @ pb[tipn].tail - tgt).length

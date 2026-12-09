@@ -4,7 +4,7 @@
      긴 음은 부풀었다 잦아듦(메사 디 보체), 마침 앞 음엔 떤꾸밈음(트릴), 둘째 A 는 꾸밈을 더함
    · 하프시코드: 밝은 줄 튕김(카플러스-스트롱) 왼손 베이스 + 오른손 화음 펼침, 첼로: 마디 첫 박 베이스를 길게
    · 활 방향 바뀜 시각을 <결과>_활.json 에 적음(연주 움직임에 씀: 음마다 활이 내려가고·올라감)
-   사용: .supertonic_venv/bin/python 실사3D/바로크샹송.py <결과.wav> [--곡 고엽풍(기본)|바로크|인기|개선|개선2|개선3|촛불왈츠(가단조 3/4 느린 왈츠, 1분)|즐거운무도회(라장조 4/4 활기찬 곡, 1분)|샹들리에(사장조 느린 아리아)|붉은막(라단조 극적인 곡)|금빛왈츠(가장조 밝은 왈츠)|숲길(사장조 4/4 빠르고 경쾌, 20초 — --길이 길게 33초, 트릴 없음)] [--빠르기 76(고엽풍 64, 1분판 70)] [--반복 1] [--길이 1분(기본)|전체 (고엽풍)] [--바이올린 고급(기본)|보통] [--반주 없음(기본, 바이올린 독주)|있음] [--이중주 1 (둘째 바이올린 — 즐거운무도회만, 활 시각은 <결과>_활2.json)] [--기타 고급(기본)|보통 (줄 소리)] [--기타울림 고급(기본)|보통 (몸통 울림)]
+   사용: .supertonic_venv/bin/python 실사3D/바로크샹송.py <결과.wav> [--곡 고엽풍(기본)|바로크|인기|개선|개선2|개선3|촛불왈츠(가단조 3/4 느린 왈츠, 1분)|즐거운무도회(라장조 4/4 활기찬 곡, 1분)|샹들리에(사장조 느린 아리아)|붉은막(라단조 극적인 곡)|금빛왈츠(가장조 밝은 왈츠)|숲길(사장조 4/4 빠르고 경쾌, 20초 — --길이 길게 33초, 트릴 없음)] [--빠르기 76(고엽풍 64, 1분판 70)] [--반복 1] [--길이 1분(기본)|전체 (고엽풍)] [--바이올린 고급(기본)|보통] [--반주 없음(기본, 바이올린 독주)|있음] [--곡 햇살왈츠|돌기둥기도|촛불춤 (바이올린·첼로 이중주 약 38초, 녹음 첼로 VSCO2 CE CC0, 첼로 활 시각 <결과>_첼로.json)] [--이중주 1 (둘째 바이올린 — 즐거운무도회만, 활 시각은 <결과>_활2.json)] [--기타 고급(기본)|보통 (줄 소리)] [--기타울림 고급(기본)|보통 (몸통 울림)]
    고엽풍: 쓸쓸한 가을 샹송(사사조 4/4, 새로 지은 가락, 나일론 기타 반주, 바이올린 포르타멘토)"""
 import sys, json
 import numpy as np, soundfile as sf
@@ -316,7 +316,57 @@ if opt("--곡", "고엽풍") == "숲길":
           ("G", [("G5", 3, ""), ("r", 1, "")])]
     SONG = FA + [FB[4], FB[5], FE[2], FE[3]]                  # 기본 12마디 약 20초(사용자 2026-12-08 '연주는 20초 내외'): A 8마디 + 끝맺음 4마디
     if opt("--길이", "") == "길게": SONG = FA + FB + FE          # 20마디 약 33초
-if opt("--곡", "고엽풍") in ("개선2", "개선3", "촛불왈츠", "즐거운무도회", "샹들리에", "붉은막", "금빛왈츠", "숲길"):
+# ── 바이올린·첼로 이중주 세 곡 (사용자 2026-12-09 '여자모델8번 바이올린 연주와 합주' · '합주곡 샘플 3개, 40초 내' — 모두 새로 지은 가락)
+#    첼로 가락은 CELLO 에(마디마다 바이올린과 같은 길이), 첼로는 1포지션(C2~D4)만 — 첼로자세.py 의 왼손 운지가 그대로 누를 수 있게
+#    햇살왈츠: 사장조 3/4 96bpm 18마디(약 37초) — 앞 8마디 바이올린 노래 + 첼로 왈츠 베이스, 뒤 8마디 첼로가 노래하고 바이올린이 길게 받침
+#    돌기둥기도: 라단조 4/4 66bpm 9마디(약 36초) — 첼로가 먼저 노래하고 바이올린이 대답, 엄숙하게
+#    촛불춤: 라장조 4/4 120bpm 17마디(약 37초) — 바이올린이 통통 튀고 첼로가 걷는 베이스, 가운데 4마디는 첼로가 노래
+if opt("--곡", "고엽풍") == "햇살왈츠":
+    BEATS = 3; STYLE = "고엽풍"; BPM = float(opt("--빠르기", "96")); Q = 60 / BPM
+    SONG = [("G", [("B4", 2, ""), ("D5", 1, "")]), ("C", [("E5", 1.5, ""), ("D5", .5, ""), ("C5", 1, "")]), ("D7", [("A4", 1, ""), ("D5", 1, ""), ("F#5", 1, "")]),
+            ("G", [("G5", 2, ""), ("D5", 1, "")]), ("Em", [("E5", 1, ""), ("G5", 1, ""), ("B5", 1, "")]), ("Am", [("A5", 1.5, ""), ("G5", .5, ""), ("E5", 1, "")]),
+            ("D7", [("D5", 1, ""), ("F#5", 1, ""), ("A5", 1, "")]), ("G", [("G5", 3, "")]),
+            ("Em", [("B4", 3, "")]), ("C", [("C5", 3, "")]), ("G", [("D5", 3, "")]), ("D", [("D5", 1.5, ""), ("E5", .5, ""), ("F#5", 1, "")]),
+            ("C", [("E5", 2, ""), ("G5", 1, "")]), ("G", [("D5", 2, ""), ("B4", 1, "")]), ("D7", [("A5", 1.5, ""), ("G5", .5, ""), ("F#5", 1, "")]), ("G", [("G5", 2, ""), ("B4", 1, "")]),
+            ("D7", [("A5", 1, ""), ("C6", 1, ""), ("F#5", 1, "")]), ("G", [("G5", 3, "")])]
+    CELLO = [[("G2", 2, ""), ("D3", 1, "")], [("C3", 2, ""), ("G2", 1, "")], [("D3", 2, ""), ("F#2", 1, "")], [("G2", 2, ""), ("B2", 1, "")],
+             [("E2", 2, ""), ("B2", 1, "")], [("A2", 2, ""), ("E3", 1, "")], [("D3", 1, ""), ("C3", 1, ""), ("A2", 1, "")], [("G2", 3, "")],
+             [("B2", 1, ""), ("E3", 1, ""), ("G3", 1, "")], [("E3", 1.5, ""), ("D3", .5, ""), ("C3", 1, "")], [("D3", 1, ""), ("G3", 1, ""), ("B3", 1, "")], [("A3", 2, ""), ("F#3", 1, "")],
+             [("G3", 1, ""), ("E3", 1, ""), ("C3", 1, "")], [("D3", 2, ""), ("B2", 1, "")], [("A2", 1, ""), ("C3", 1, ""), ("F#3", 1, "")], [("G2", 2, ""), ("D3", 1, "")],
+             [("D3", 3, "")], [("G2", 3, "")]]
+if opt("--곡", "고엽풍") == "돌기둥기도":
+    BEATS = 4; STYLE = "고엽풍"; BPM = float(opt("--빠르기", "66")); Q = 60 / BPM
+    SONG = [("Dm", [("r", 4, "")]), ("Gm", [("r", 2, ""), ("D5", 2, "")]), ("A7", [("E5", 1, ""), ("A5", 1, ""), ("G5", 1, ""), ("F5", .5, ""), ("E5", .5, "")]),
+            ("Dm", [("F5", 2, ""), ("D5", 2, "")]), ("Bb", [("D5", 1, ""), ("F5", 1, ""), ("Bb5", 1.5, ""), ("A5", .5, "")]), ("Gm", [("G5", 2, ""), ("D5", 1, ""), ("Bb4", 1, "")]),
+            ("A7", [("C#5", 1, ""), ("E5", 1, ""), ("A5", 1, ""), ("G5", 1, "")]), ("Dm", [("F5", 1.5, ""), ("E5", .5, ""), ("D5", 2, "")]), ("Dm", [("D5", 4, "")])]
+    CELLO = [[("D3", 2, ""), ("F3", 1, ""), ("A3", 1, "")], [("Bb3", 1.5, ""), ("A3", .5, ""), ("G3", 1, ""), ("D3", 1, "")], [("A2", 2, ""), ("C#3", 2, "")],
+             [("D3", 2, ""), ("A2", 2, "")], [("Bb2", 2, ""), ("F3", 2, "")], [("G2", 1, ""), ("Bb2", 1, ""), ("D3", 1, ""), ("G3", 1, "")],
+             [("A2", 2, ""), ("E3", 1, ""), ("C#3", 1, "")], [("D3", 2, ""), ("F3", 1, ""), ("A3", 1, "")], [("D2", 4, "")]]
+if opt("--곡", "고엽풍") == "촛불춤":
+    BEATS = 4; STYLE = "고엽풍"; BPM = float(opt("--빠르기", "120")); Q = 60 / BPM; e = .5
+    _A = [("D", [("F#5", e, ""), ("A5", e, ""), ("D6", 1, ""), ("A5", e, ""), ("F#5", e, ""), ("D5", 1, "")]),
+          ("G", [("G5", e, ""), ("B5", e, ""), ("D6", 1, ""), ("B5", e, ""), ("G5", e, ""), ("D5", 1, "")]),
+          ("A7", [("E5", e, ""), ("A5", e, ""), ("C#6", 1, ""), ("A5", e, ""), ("G5", e, ""), ("E5", 1, "")]),
+          ("D", [("F#5", 1, ""), ("D5", 1, ""), ("A5", 2, "")]),
+          ("Bm", [("B5", e, ""), ("A5", e, ""), ("F#5", e, ""), ("D5", e, ""), ("B4", 1, ""), ("F#5", 1, "")]),
+          ("G", [("G5", e, ""), ("F#5", e, ""), ("E5", e, ""), ("D5", e, ""), ("B4", 1, ""), ("G5", 1, "")]),
+          ("Em", [("E5", e, ""), ("F#5", e, ""), ("G5", e, ""), ("B5", e, ""), ("A5", 1, ""), ("G5", 1, "")]),
+          ("A7", [("A5", 1, ""), ("E5", 1, ""), ("C#5", 2, "")])]
+    _B = [("D", [("D5", 2, ""), ("F#5", 2, "")]), ("G", [("D5", 2, ""), ("B4", 2, "")]), ("A7", [("E5", 2, ""), ("C#5", 2, "")]),
+          ("D", [("A5", e, ""), ("G5", e, ""), ("F#5", e, ""), ("E5", e, ""), ("D5", 2, "")])]
+    _E = [_A[0], _A[1], ("A7", [("E5", e, ""), ("A5", e, ""), ("C#6", e, ""), ("E6", e, ""), ("D6", 1, ""), ("C#6", 1, "")]),
+          ("D", [("D6", 2, ""), ("A5", 1, ""), ("F#5", 1, "")]), ("D", [("D6", 3, ""), ("r", 1, "")])]
+    SONG = _A + _B + _E
+    _q = lambda *ns: [(n_, 1, "") for n_ in ns]
+    CELLO = [_q("D3", "A2", "F#2", "A2"), _q("G2", "B2", "D3", "B2"), _q("A2", "C#3", "E3", "C#3"), _q("D3", "F#3", "A3", "F#3"),
+             _q("B2", "D3", "F#3", "D3"), _q("G2", "B2", "D3", "G3"), _q("E3", "B2", "G2", "B2"), [("A2", 2, ""), ("A3", 1, ""), ("G3", 1, "")],
+             [("A3", e, ""), ("F#3", e, ""), ("D3", 1, ""), ("A3", e, ""), ("B3", e, ""), ("A3", 1, "")], [("B3", e, ""), ("A3", e, ""), ("G3", 1, ""), ("D3", 1, ""), ("G3", 1, "")],
+             [("C#4", e, ""), ("B3", e, ""), ("A3", 1, ""), ("E3", 1, ""), ("G3", 1, "")], [("F#3", 1, ""), ("A3", 1, ""), ("D4", 2, "")],
+             _q("D3", "A2", "F#2", "A2"), _q("G2", "B2", "D3", "B2"), _q("A2", "C#3", "E3", "G3"), [("D3", 2, ""), ("A2", 1, ""), ("F#2", 1, "")], [("D2", 3, ""), ("r", 1, "")]]
+if "CELLO" in globals():
+    assert len(CELLO) == len(SONG), (len(CELLO), len(SONG))
+    for _b in CELLO: assert abs(sum(x[1] for x in _b) - BEATS) < 1e-6, _b
+if opt("--곡", "고엽풍") in ("개선2", "개선3", "촛불왈츠", "즐거운무도회", "샹들리에", "붉은막", "금빛왈츠", "숲길", "햇살왈츠", "돌기둥기도", "촛불춤"):
     for _b in SONG: assert abs(sum(x[1] for x in _b[1]) - (BEATS if _b[1] else 0)) < 1e-6, _b
 QUAL = {"": (0, 4, 7), "m": (0, 3, 7), "7": (0, 4, 7, 10), "m7": (0, 3, 7, 10), "maj7": (0, 4, 7, 11), "m7b5": (0, 3, 6, 10)}
 def chord(c):
@@ -362,6 +412,25 @@ if REC:
         _nm = _os.path.basename(_f).split("_"); _d, _sr = sf.read(_f); _d = _d.mean(1) if _d.ndim > 1 else _d
         _on = int(np.argmax(np.abs(_d) > 0.02 * np.abs(_d).max())); _RS.setdefault(m(_nm[2]), {})[_nm[3][0]] = _d[max(0, _on - int(0.005 * _sr)):]
     if not _RS: raise SystemExit("녹음 바이올린 자료가 없음: models/받은자료/VSCO2_바이올린/ (VSCO-2-CE Strings/Solo Violin/Arco Vib)")
+# 녹음 첼로 (이중주곡, 사용자 2026-12-09): VSCO 2 CE 첼로 합주 Sustain Vibrato(CC0) — 파일 이름의 음이름은 실제보다 한 옥타브 낮게 적혀 있음(C1 = C2, 재서 확인),
+#   v1 = 여림·v3 = 셈. 받기: models/받은자료/VSCO2_첼로/ (VSCO-2-CE Strings/Cello Section/susvib)
+_CS = {}
+if "CELLO" in globals():
+    import glob as _gl
+    _CD = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "models", "받은자료", "VSCO2_첼로")
+    for _f in _gl.glob(_os.path.join(_CD, "susvib_*_1.wav")):
+        _nm = _os.path.basename(_f).split("_"); _d, _sr = sf.read(_f); _d = _d.mean(1) if _d.ndim > 1 else _d
+        _on = int(np.argmax(np.abs(_d) > 0.02 * np.abs(_d).max())); _CS.setdefault(m(_nm[1]) + 12, {})["p" if _nm[2] == "v1" else "f"] = _d[max(0, _on - int(0.005 * _sr)):]
+    if not _CS: raise SystemExit("녹음 첼로 자료가 없음: models/받은자료/VSCO2_첼로/ (VSCO-2-CE Strings/Cello Section/susvib)")
+def cello_rec(mi, dur, amp, legato=False, trill=None, last=False):
+    k = min(_CS, key=lambda x: abs(x - mi)); ratio = 2 ** ((mi - k) / 12)
+    rel = 0.4 if last else 0.2; skip = 0.10 if legato else 0.0; n = int(SR * (dur + rel)); vel = float(np.clip((amp - 0.22) / 0.2, 0, 1))
+    def take(src):
+        pos = (skip * SR + np.arange(n) * ratio); pos = np.minimum(pos, len(src) - 2); return np.interp(pos, np.arange(len(src)), src)
+    smp = _CS[k]; x = take(smp.get("p", smp.get("f"))) * (1 - vel) + take(smp.get("f", smp.get("p"))) * vel
+    t = np.arange(n) / SR; env = np.where(t < dur, 1.0, np.exp(-(t - dur) / (rel / 3)))
+    if legato: env *= np.minimum(1, t / 0.04)
+    return x * env * amp * 1.6
 def violin_rec(mi, dur, amp, legato=False, trill=None, last=False):
     k = min(_RS, key=lambda x: abs(x - mi)); ratio = 2 ** ((mi - k) / 12)
     rel = 0.35 if last else 0.16; skip = 0.12 if legato else 0.0; n = int(SR * (dur + rel))
@@ -461,7 +530,7 @@ def put(buf, t0, sig):
     i = int(t0 * SR); j = min(len(buf), i + len(sig)); buf[i:j] += sig[: j - i]
 DUET = opt("--이중주", "0") == "1" and "SONG2" in globals()             # 둘째 바이올린(곡에 SONG2 가 있을 때만)
 V2 = np.zeros_like(V); BOWS2 = []
-def play_voice(notes, t0, Qb, bi, grp, ST, Vb, BOWS, vol=1.0):
+def play_voice(notes, t0, Qb, bi, grp, ST, Vb, BOWS, vol=1.0, inst="violin"):
     global bowdir, prev, GID
     bowdir, prev, GID = ST["bowdir"], ST["prev"], ST["GID"]; lastg = None; V = Vb
     if True:
@@ -475,7 +544,7 @@ def play_voice(notes, t0, Qb, bi, grp, ST, Vb, BOWS, vol=1.0):
                 lastg = grp[ni]; GID += 0 if legato else 1
                 amp = vol * 0.32 * (1.15 if bi % 8 in (3, 7) else 1.0) * phrase_amp(bi, beat / BEATS)
                 if REC:
-                        sig = violin_rec(mi, dur * (0.97 if d < 1 and not EXPR else 1.0), amp * (1.0 + (0.12 if d >= 1.5 else 0)), legato=legato, trill=(mi if orn == "t" else None), last=last_bar)
+                        sig = (cello_rec if inst == "cello" else violin_rec)(mi, dur * (0.97 if d < 1 and not EXPR else 1.0), amp * (1.0 + (0.12 if d >= 1.5 else 0)), legato=legato, trill=(mi if orn == "t" else None), last=last_bar)
                 else:
                         tr = hz(mi + (1 if nm[0] in "EB" else 2)) if orn == "t" else None
                         sl = hz(prev) if STYLE == "고엽풍" and prev and abs(mi - prev) >= 3 and rng.random() < 0.6 else None
@@ -487,7 +556,8 @@ def play_voice(notes, t0, Qb, bi, grp, ST, Vb, BOWS, vol=1.0):
                 if not REC: put(V, p, sympathetic(mi, dur))
                 BOWS.append({"시작": round(p, 3), "길이": round(dur, 3), "방향": "내림" if bowdir > 0 else "올림", "음": nm, "활묶음": GID}); p += dur; beat += d
     ST["bowdir"], ST["prev"], ST["GID"] = bowdir, prev, GID
-ST1 = {"bowdir": 1, "prev": 0, "GID": 0}; ST2 = {"bowdir": 1, "prev": 0, "GID": 0}
+ST1 = {"bowdir": 1, "prev": 0, "GID": 0}; ST2 = {"bowdir": 1, "prev": 0, "GID": 0}; STC = {"bowdir": 1, "prev": 0, "GID": 0}
+CELLOD = "CELLO" in globals(); VC = np.zeros_like(V); BOWSC = []
 for bi, (ch, notes) in enumerate(SONG):
     t0 = BS[bi]; R, tones = chord(ch); Qb = Q * BF[bi]
     if SOLO: pass
@@ -504,10 +574,12 @@ for bi, (ch, notes) in enumerate(SONG):
         put(C, t0, cello(hz(R + 12 if R + 12 < 50 else R), BAR * 0.95, 0.35))
     play_voice(notes, t0, Qb, bi, slur_groups(notes), ST1, V, BOWS)
     if DUET: play_voice(SONG2[bi], t0, Qb, bi, slur_groups(SONG2[bi]), ST2, V2, BOWS2, vol=0.8)
+    if CELLOD: play_voice(CELLO[bi], t0, Qb, bi, slur_groups(CELLO[bi]), STC, VC, BOWSC, vol=float(opt("--첼로크기", "0.9")), inst="cello")
 V = body(V) if not REC else V                                         # 녹음은 진짜 몸통 울림이 이미 들어 있음
 if STYLE == "고엽풍" and GB: H = _G["guitar_body"](H)
 if DUET: V2 = body(V2) if not REC else V2
-VL, VR = (V * 0.85 + V2 * 0.40, V * 0.45 + V2 * 0.80) if DUET else (V, V)   # 이중주: 첫째 왼쪽·둘째 오른쪽으로 조금 벌림
+VL, VR = (V * 0.85 + V2 * 0.40, V * 0.45 + V2 * 0.80) if DUET else (V, V)
+if CELLOD: VL, VR = V * 0.85 + VC * 0.50, V * 0.50 + VC * 0.85        # 바이올린·첼로 이중주: 바이올린 조금 왼쪽, 첼로 조금 오른쪽   # 이중주: 첫째 왼쪽·둘째 오른쪽으로 조금 벌림
 mix = np.stack([VL, VR], 1) if SOLO else np.stack([(VL if DUET else V * 0.95) + H * 0.55 + C * 0.6, (VR if DUET else V * 0.85) + H * 0.65 + C * 0.55], 1)   # 독주는 가운데, 반주가 있으면 바이올린 조금 왼쪽
 n = int(3.0 * SR); ir = rng.standard_normal((n, 2)) * np.exp(-np.arange(n) / (0.62 * SR))[:, None]; ir[:int(0.03 * SR)] = 0   # 홀 울림 (조금 길게)
 for d_, g_ in ((0.031, 0.5), (0.047, 0.4), (0.063, 0.3)): ir[int(d_ * SR)] += g_ * 40                                         # 이른 되울림
@@ -528,4 +600,5 @@ if LU < 0:
 sf.write(out, y.astype(np.float32), SR)
 json.dump({"빠르기": BPM, "마디초": round(BAR, 4), "박자": BEATS, "마디수": len(SONG), "활": BOWS}, open(out.rsplit(".", 1)[0] + "_활.json", "w", encoding="utf-8"), ensure_ascii=False, indent=0)
 if DUET: json.dump({"빠르기": BPM, "마디초": round(BAR, 4), "박자": BEATS, "마디수": len(SONG), "활": BOWS2}, open(out.rsplit(".", 1)[0] + "_활2.json", "w", encoding="utf-8"), ensure_ascii=False, indent=0)
+if CELLOD: json.dump({"빠르기": BPM, "마디초": round(BAR, 4), "박자": BEATS, "마디수": len(SONG), "활": BOWSC}, open(out.rsplit(".", 1)[0] + "_첼로.json", "w", encoding="utf-8"), ensure_ascii=False, indent=0)
 print(f"끝: {out} {len(y) / SR:.1f}초, 마디 {len(SONG)}, 활 바뀜 {len(BOWS)}")
