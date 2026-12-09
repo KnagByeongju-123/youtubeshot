@@ -71,6 +71,8 @@ elif FOREST:
 elif YHD:
     #   models/영화당/영화당_연못.blend 를 통째로 불러와 연주자 자리(돌길 위, 장면 속성 인물y)가 원점이 되게 옮김 → 인물 정면 -Y, 영화당은 인물 뒤(+Y)
     _yf = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "models", "영화당", "영화당_연못.blend")
+    if not os.path.exists(_yf) and os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "영화당", "영화당_연못.blend")):   # 깃에 둔 사본(분업 세션용, 그림 포함)
+        _yf = os.path.join(os.path.dirname(os.path.abspath(__file__)), "영화당", "영화당_연못.blend")
     if not os.path.exists(_yf):
         import subprocess; subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "영화당연못.py"), "--", "저장"], check=True)
     with bpy.data.libraries.load(_yf) as (f_, t_): t_.objects = list(f_.objects); t_.worlds = list(f_.worlds)
