@@ -83,6 +83,9 @@ elif YHD:
         sc.collection.objects.link(o)
         if o.parent is None: o.location -= _pp
     if "해" in sc.objects: sc.objects["해"].data.energy = float(opt("--해", "0"))
+    if "연못물" in sc.objects:                                            # 드론처럼 높이 오르면 물판 끝 너머 하늘 사진의 회색 아랫면이 띠로 보임 → 지평선까지 이어지는 큰 물판을 살짝 밑에 깔아 하늘이 비침
+        _w = sc.objects["연못물"]; _bw = _w.copy(); _bw.data = _w.data.copy(); _bw.name = "먼물"; sc.collection.objects.link(_bw)
+        _bw.scale = (40, 40, 1); _bw.location.z -= 0.01
     print("영화당 무대: 인물 자리", tuple(round(c, 2) for c in _pp), "→ 원점")
 elif DOME:
     _dp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "돔극장무대.py"); DOMEM = {"__file__": _dp}; exec(open(_dp, encoding="utf-8").read(), DOMEM)
