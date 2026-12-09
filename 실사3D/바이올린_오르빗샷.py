@@ -7,7 +7,7 @@
      빛이 화면 가운데 가까울수록 노출을 올려 화면이 환해졌다가(--번짐) 카메라가 돌면서 빛이 화면 밖으로 나감. 빛 번짐(글레어)은 합성 단계
    · 사진 무대는 정면 근처에서만 자연스러움(옆으로 많이 돌면 사진 판 끝이 보임) → 돌기는 ±40° 안쪽, 얕은 초점으로 뒤를 흐림
    사용: .bpy_venv/bin/python -I 실사3D/바이올린_오르빗샷.py -- <자세.blend> <사진> <폴더> [--초 5] [--시험 0,0.3,0.5,0.7,1] [--시작장 0 --끝장 119]
-         [--크기 640x360 (기본, 사용자 2026-12-04 작은 크기)] [--샘플 16] [--돌기 0,50 (얼굴 정면 기준)] [--얼굴방위 -25 (인물을 돌려 세움)] [--빛때 0.55] [--번짐 0.9] [--서는거리 4.6] [--역광 1 (기본 끔)] [--둥근무대 1 (360° 둘레 배경, 오르빗 기본 360°) --둘레반지름 6 --둘레장수 6 --둘레아래자름 0.35] [--움직임 0 (연주 움직임 끔)] [--활 <곡_활.json>] [--곡시작 초] [--고정 0.7 (카메라를 그 자리에 두고 시간만 흐름 — 움직임 샘플용)] [--조리개 1.4,1.8 (시작,끝 — 작을수록 배경 흐림, 사진 무대 늘어짐도 가림)] [--화이트밸런스 0.6 (기본)]
+         [--크기 640x360 (기본, 사용자 2026-12-04 작은 크기)] [--무대 숲길 --숲재료 output/infinigen_재료 --숲안개 0.025 --숲조명 노을|아침 (Infinigen 숲속 오솔길)] [--샘플 16] [--돌기 0,50 (얼굴 정면 기준)] [--얼굴방위 -25 (인물을 돌려 세움)] [--빛때 0.55] [--번짐 0.9] [--서는거리 4.6] [--역광 1 (기본 끔)] [--둥근무대 1 (360° 둘레 배경, 오르빗 기본 360°) --둘레반지름 6 --둘레장수 6 --둘레아래자름 0.35] [--움직임 0 (연주 움직임 끔)] [--활 <곡_활.json>] [--곡시작 초] [--고정 0.7 (카메라를 그 자리에 두고 시간만 흐름 — 움직임 샘플용)] [--조리개 1.4,1.8 (시작,끝 — 작을수록 배경 흐림, 사진 무대 늘어짐도 가림)] [--화이트밸런스 0.6 (기본)]
          [--물결 1 --물결세기 0.004 --물결빠르기 0.35 --물수평선 0.45 --물보기 1 (물 자리 그림 저장)]"""
 import bpy, sys, os, math, json
 from mathutils import Vector as V
@@ -23,6 +23,7 @@ sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium H
 wd = bpy.data.worlds.new("w"); sc.world = wd; wd.use_nodes = True
 RING = opt("--둥근무대", "0") != "0"
 BISTRO = opt("--무대", "사진") == "비스트로"                               # 진짜 3D 파리 거리(실사3D/비스트로무대.py, 사용자 2026-12-04)
+FOREST = opt("--무대", "사진") == "숲길"                                 # Infinigen 재료로 지은 숲속 오솔길(실사3D/인피니젠숲길.py, 사용자 2026-12-08 '노을로 하고 영상촬영')
 DOME = opt("--무대", "사진") == "돔극장"                                  # 어안 그림 돔 극장(실사3D/돔극장무대.py, 사용자 2026-12-06 '바이올린 자세로')
 if RING:
     # 둥근 무대 (사용자 2026-12-04 '180도 이상 오르빗, 배경도 둥근 모양으로 주인공 주변을 둘러싸야'): 사진을 반지름 --둘레반지름 m 원통 안쪽에
@@ -60,6 +61,12 @@ if RING:
     mf = bpy.data.materials.new("광택바닥"); mf.use_nodes = True; bf = mf.node_tree.nodes["Principled BSDF"]
     bf.inputs["Base Color"].default_value = (0.10, 0.055, 0.03, 1); bf.inputs["Roughness"].default_value = 0.22; fl_.data.materials.append(mf)
     print(f"둥근 무대: 반지름 {RR}m, 사진 {NT}번 둘러 붙임, 높이 {Z0:.2f}~{Z1:.2f}m")
+elif FOREST:
+    #   인물 자리 = 원점, 길은 +Y 로 숲 깊이 이어짐(인물 정면 = -Y → --얼굴방위 0). 숲 재료는 generate_individual_assets 결과 폴더
+    _fp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "인피니젠숲길.py")
+    FO = {"__file__": _fp, "STAGE_ARGV": ["--재료", opt("--숲재료", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "output", "infinigen_재료")),
+                                         "--안개", opt("--숲안개", "0.025"), "--조명", opt("--숲조명", "노을"), "--인물y", "3"]}
+    exec(open(_fp, encoding="utf-8").read(), FO)
 elif DOME:
     _dp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "돔극장무대.py"); DOMEM = {"__file__": _dp}; exec(open(_dp, encoding="utf-8").read(), DOMEM)
     DOMEM["build"](sc, opt)
@@ -132,7 +139,7 @@ if opt("--물결", "0") != "0":
         cm = N("ShaderNodeMix"); cm.data_type = "RGBA"; cm.blend_type = "MULTIPLY"; cm.inputs["Factor"].default_value = 1.0
         cv = N("ShaderNodeCombineColor"); L(lp.outputs["Result"], cv.inputs[0]); L(lp.outputs["Result"], cv.inputs[1]); L(lp.outputs["Result"], cv.inputs[2])
         L(col_src, cm.inputs[6]); L(cv.outputs[0], cm.inputs[7]); L(cm.outputs[2], em.inputs["Color"])
-if not (BISTRO or DOME): wd.node_tree.nodes["Background"].inputs[0].default_value = (0.35, 0.27, 0.18, 1); wd.node_tree.nodes["Background"].inputs[1].default_value = 0.25   # 사진 판 밖이 까맣지 않게 따뜻한 빛
+if not (BISTRO or DOME or FOREST): wd.node_tree.nodes["Background"].inputs[0].default_value = (0.35, 0.27, 0.18, 1); wd.node_tree.nodes["Background"].inputs[1].default_value = 0.25   # 사진 판 밖이 까맣지 않게 따뜻한 빛
 # ── 인물 불러오기
 with bpy.data.libraries.load(pose) as (f, t): t.objects = list(f.objects)
 for o in t.objects:
@@ -182,7 +189,7 @@ print("눈", EYE[:], "얼굴방향", face[:], "바이올린", VC[:])
 cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.collection.objects.link(cam); sc.camera = cam
 cam.data.lens = float(opt("--렌즈", "50")); cam.data.clip_start = 0.01; cam.data.dof.use_dof = True; cam.data.sensor_width = 36
 az0 = math.atan2(face.x, -face.y)                                        # 얼굴 방향의 방위각 (0 = 사진 카메라 쪽 -y)
-A0, A1 = (math.radians(float(x)) for x in opt("--돌기", "0,360" if (RING or BISTRO or DOME) else "0,35").split(","))   # 둥근 무대면 기본 360° — 끝에 다시 얼굴(사용자 결정 2026-12-04)      # 얼굴 정면 기준 각도
+A0, A1 = (math.radians(float(x)) for x in opt("--돌기", "0,360" if (RING or BISTRO or DOME or FOREST) else "0,35").split(","))   # 둥근 무대면 기본 360° — 끝에 다시 얼굴(사용자 결정 2026-12-04)      # 얼굴 정면 기준 각도
 D0, D1 = float(opt("--시작거리", "1.7")), float(opt("--끝거리", "1.7"))   # 가장 가까이도 상반신(사용자 결정 2026-12-04 '최대 근접은 상반신으로') — 눈에서 빠지는 예전 샷은 --시작거리 0.09
 DM = float(opt("--가운데거리", "2.2"))                                    # 상반신에서 시작하면 돌면서 가운데쯤 조금 물러났다(허리 위까지) 다시 상반신으로
 FAR = D0 >= 0.8
@@ -255,7 +262,7 @@ if opt("--조명", "렘브란트") == "렘브란트":
     _light("보조광", "AREA", KE / float(opt("--보조비", "20")), 2.0, headc + fd * 2.2, headc, (0.85, 0.88, 1.0))
     rd = (-face * 1.0 - right * 0.3 + up_ * 1.0).normalized()
     _light("테두리빛", "AREA", KE * 0.35, 0.6, headc + rd * 1.5, headc + V((0, 0, -0.15)), (1.0, 0.85, 0.65))
-    if not (BISTRO or DOME): wd.node_tree.nodes["Background"].inputs[1].default_value = float(opt("--주변빛", "0.04"))
+    if not (BISTRO or DOME or FOREST): wd.node_tree.nodes["Background"].inputs[1].default_value = float(opt("--주변빛", "0.04"))
     for o_ in sc.objects:                                                # 배경 사진 판이 주인공을 사방에서 비추면 그림자가 사라짐 → 사진은 보이기·반사만, 빛은 안 줌
         if o_.name.startswith("사진"): o_.visible_diffuse = False
 else:
