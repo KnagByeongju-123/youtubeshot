@@ -44,6 +44,9 @@ upd()
 def ik(chain_end, chain, tgt, pole, mid, tag):
     e = bpy.data.objects.new("목표" + tag, None); e.location = tgt; sc.collection.objects.link(e)
     p = bpy.data.objects.new("폴" + tag, None); p.location = pole; sc.collection.objects.link(p)
+    for bn_ in ("lowerarm02", "upperarm02", "lowerleg02", "upperleg02"):   # 팔·다리 가운데 마디는 비틀기만(굽으면 아래팔에 팔꿈치가 하나 더 생김, 사용자 2026-12-09 '뼈가 이상')
+        for sd_ in "LR":
+            if f"{bn_}.{sd_}" in pb: b_ = pb[f"{bn_}.{sd_}"]; b_.lock_ik_x = b_.lock_ik_z = True
     c = pb[chain_end].constraints.new("IK"); c.target = e; c.chain_count = chain; c.iterations = 300; c.pole_target = p
     best = None
     for ang in range(-180, 180, 15):
@@ -51,6 +54,9 @@ def ik(chain_end, chain, tgt, pole, mid, tag):
         d = (W(mid) - pole).length
         if best is None or d < best[0]: best = (d, ang)
     c.pole_angle = math.radians(best[1]); upd()
+    if "arm" in chain_end:
+        u = (W(chain_end.replace("02", "01"), True) - W(chain_end.replace("02", "01"))).normalized(); v = (W(chain_end, True) - W(chain_end)).normalized()
+        print(f"  {tag} 아래팔 가운데 꺾임 {math.degrees(u.angle(v)):.0f}°")
     print(f"  IK {tag}: 폴각 {best[1]}°, 끝 오차 {(W(chain_end, True) - tgt).length * 100:.1f}cm, 관절 {tuple(round(v, 2) for v in W(mid))}")
     return c
 
@@ -168,7 +174,7 @@ if CELLO:
     rod("활대", FROG + up_ * 0.022, TIP + up_ * 0.016, 0.0045, mat("활대", (0.12, 0.05, 0.02), 0.35))
     rod("프로그", FROG + up_ * 0.012 - bd * 0.01, FROG + up_ * 0.012 + bd * 0.05, 0.011, EBO)
     rod("활끝", TIP + up_ * 0.004, TIP + up_ * 0.024, 0.005, HAIR)
-    LHP = CW(0.072, FB1 - 0.010 + 0.05, ZN - 0.11)   # 왼손목: 지판 왼쪽 뒤, 너트 아래 11cm
+    LHP = CW(float(opt("--손옆", "0.072")), FB1 + float(opt("--손뒤", "0.020")), ZN - 0.11)   # 왼손목: 지판 왼쪽 뒤, 너트 아래 11cm
     RHP = FROG - bd * 0.04 + up_ * 0.015 + V((0, 0.035, 0.055))
     HLd, HRd = LHP, RHP
 else:
