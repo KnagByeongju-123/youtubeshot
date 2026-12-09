@@ -33,7 +33,7 @@ upd(); hip = (W("upperleg01.L") + W("upperleg01.R")) / 2
 print(f"인물을 {DZ:+.3f}m 내림, 엉덩관절 높이 {hip.z:.3f}")
 
 # ── 몸통: 살짝 앞으로 숙임(참고 그림 옆모습), 고개는 정면·조금 숙임
-LEAN = float(opt("--숙임", "6"))
+LEAN = float(opt("--숙임", "12"))
 for bn, k in (("spine05", 0.25), ("spine04", 0.25), ("spine03", 0.25), ("spine02", 0.25)):
     if bn in pb: rot(bn, (1, 0, 0), LEAN * k)
 for bn, k in (("neck01", 0.5), ("head", 0.5)):
@@ -66,10 +66,118 @@ for sd in "LR":
     cr = f.constraints.new("COPY_ROTATION"); cr.target = e
 upd()
 
+# ── 2단계: 첼로(직접 만든 모양) — 몸통 0.755m, 아래 0.44·허리 0.235·위 0.345 폭, 끝핀이 바닥, 머리(스크롤)는 왼쪽 귀 옆
+#   첼로 자기 좌표: +Z = 끝핀 → 스크롤, -Y = 앞판(청중 쪽), +X = 연주자 왼쪽
+import numpy as np
+CELLO = "--첼로없음" not in a
+if CELLO:
+    VARN = mat("첼로_니스", (0.15, 0.048, 0.013), 0.42)
+    try: VARN.node_tree.nodes["Principled BSDF"].inputs["Coat Weight"].default_value = 0.35
+    except Exception: pass
+    EBO = mat("흑단", (0.02, 0.016, 0.014), 0.35); MET = mat("쇠", (0.75, 0.75, 0.72), 0.25, 1.0)
+    STR = mat("줄", (0.55, 0.5, 0.42), 0.3, 1.0); HAIR = mat("활털", (0.92, 0.9, 0.84), 0.6); HOLE = mat("구멍", (0.01, 0.005, 0.002), 0.9)
+    ROOT = bpy.data.objects.new("첼로", None); sc.collection.objects.link(ROOT)
+    def obj(nm, vs, fs, m, smooth=True, sub=0):
+        me = bpy.data.meshes.new(nm); me.from_pydata([tuple(v) for v in vs], [], fs); me.update()
+        o = bpy.data.objects.new(nm, me); sc.collection.objects.link(o); o.parent = ROOT; o.data.materials.append(m)
+        if smooth:
+            for f in me.polygons: f.use_smooth = True
+        if sub: o.modifiers.new("s", "SUBSURF").levels = sub
+        return o
+    PW = 3.0   # 단면 = 둥근 네모(초타원)
+    ZW = [(0.0, 0.10), (0.015, 0.26), (0.045, 0.36), (0.09, 0.42), (0.15, 0.44), (0.22, 0.425), (0.28, 0.37), (0.33, 0.29),
+          (0.38, 0.24), (0.42, 0.235), (0.46, 0.255), (0.51, 0.31), (0.57, 0.345), (0.63, 0.34), (0.68, 0.305), (0.72, 0.24), (0.745, 0.15), (0.755, 0.06)]
+    zs_, ws_ = np.array([p[0] for p in ZW]), np.array([p[1] for p in ZW])
+    def hw(z): return float(np.interp(z, zs_, ws_)) / 2
+    def hd(z): return 0.085 * min(1.0, hw(z) / 0.11) ** 0.5
+    def ytop(x, z):   # 앞판 겉면 y (음수)
+        w = hw(z); r = min(abs(x) / w, 0.999) if w > 0 else 0.999
+        return -hd(z) * (1 - r ** PW) ** (1 / PW)
+    NT, NZ = 40, 70; vs, fs = [], []
+    zl = [0.755 * (1 - math.cos(math.pi * k / (NZ - 1))) / 2 for k in range(NZ)]
+    for z in zl:
+        w, d = hw(z), hd(z)
+        for t in range(NT):
+            th = 2 * math.pi * t / NT; c, s_ = math.cos(th), math.sin(th)
+            vs.append((w * math.copysign(abs(c) ** (2 / PW), c), d * math.copysign(abs(s_) ** (2 / PW), s_), z))
+    for k in range(NZ - 1):
+        for t in range(NT): fs.append((k * NT + t, k * NT + (t + 1) % NT, (k + 1) * NT + (t + 1) % NT, (k + 1) * NT + t))
+    vs += [(0, 0, 0), (0, 0, 0.755)]; b0, b1 = len(vs) - 2, len(vs) - 1
+    for t in range(NT):
+        fs.append((b0, (t + 1) % NT, t)); fs.append((b1, (NZ - 1) * NT + t, (NZ - 1) * NT + (t + 1) % NT))
+    obj("첼로몸통", vs, fs, VARN)
+    def tbox(nm, z0, z1, w0, w1, yf0, yf1, yb0, yb1, m, x0=0.0):
+        """z0→z1 로 가늘어지는 상자: 폭 w, 앞면 y=yf, 뒷면 y=yb"""
+        v = []
+        for z, w, yf, yb in ((z0, w0, yf0, yb0), (z1, w1, yf1, yb1)):
+            v += [(x0 - w / 2, yf, z), (x0 + w / 2, yf, z), (x0 + w / 2, yb, z), (x0 - w / 2, yb, z)]
+        f = [(0, 1, 2, 3), (4, 7, 6, 5), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)]
+        o = obj(nm, v, f, m, smooth=False); bv = o.modifiers.new("b", "BEVEL"); bv.width = 0.003; bv.segments = 2; return o
+    ZN = 1.035; ZB = 0.30   # 너트(목 끝), 브리지 높이
+    tbox("목", 0.70, ZN, 0.036, 0.028, -0.08, -0.078, 0.0, -0.012, VARN)
+    FB0, FB1 = -0.150, -0.098   # 지판 겉면 y (아래 끝 z 0.40, 너트)
+    tbox("지판", 0.40, ZN, 0.062, 0.030, FB0, FB1, FB0 + 0.018, FB1 + 0.018, EBO)
+    tbox("줄감개집", ZN, 1.17, 0.046, 0.040, -0.095, -0.085, -0.005, -0.010, VARN)
+    for r_, d_, xo in ((0.036, 0.040, 0.0), (0.026, 0.052, 0.0), (0.014, 0.060, 0.0)):   # 스크롤: 점점 작아지는 원판을 겹쳐 말린 모양
+        bpy.ops.mesh.primitive_cylinder_add(radius=r_, depth=d_, location=(xo, -0.048 + (0.036 - r_) * 0.5, 1.200 + (0.036 - r_) * 0.4), rotation=(0, math.pi / 2, 0))
+        sc_ = bpy.context.object; sc_.name = "스크롤"; sc_.parent = ROOT; sc_.data.materials.append(VARN)
+        bv = sc_.modifiers.new("b", "BEVEL"); bv.width = 0.006; bv.segments = 3
+        for f in sc_.data.polygons: f.use_smooth = True
+    for z in (1.06, 1.09, 1.12, 1.15):
+        bpy.ops.mesh.primitive_cylinder_add(radius=0.006, depth=0.10, location=(0, -0.05, z), rotation=(0, math.pi / 2, 0))
+        pg = bpy.context.object; pg.name = "줄감개"; pg.parent = ROOT; pg.data.materials.append(EBO)
+        bpy.ops.mesh.primitive_cylinder_add(radius=0.016, depth=0.006, location=(0.055 * (1 if z in (1.06, 1.12) else -1), -0.05, z), rotation=(0, math.pi / 2, 0))
+        hd_ = bpy.context.object; hd_.parent = ROOT; hd_.data.materials.append(EBO)
+    yb = ytop(0, ZB); BTOP = yb - 0.088
+    tbox("브리지", ZB - 0.004, ZB + 0.004, 0.095, 0.10, BTOP, BTOP, yb + 0.01, yb + 0.01, mat("브리지", (0.78, 0.6, 0.38), 0.6))
+    tbox("줄걸이", 0.05, 0.24, 0.07, 0.034, ytop(0, 0.05) - 0.022, ytop(0, 0.24) - 0.028, ytop(0, 0.05) + 0.004, ytop(0, 0.24) + 0.004, EBO)
+    for sx in (-1, 1):   # f 구멍: 가는 검은 띠 두 조각
+        for z0, z1, x0, x1 in ((0.25, 0.31, 0.085, 0.068), (0.31, 0.37, 0.068, 0.080)):
+            xm = sx * (x0 + x1) / 2; ym = ytop(xm, (z0 + z1) / 2)
+            tbox("f구멍", z0, z1, 0.007, 0.007, ym - 0.0015, ym - 0.0015, ym + 0.004, ym + 0.004, HOLE, x0=xm)
+    # 줄 4개: 줄걸이 → 브리지 → 너트 → 줄감개
+    pts_x = [(-0.026, -0.0105), (-0.009, -0.0035), (0.009, 0.0035), (0.026, 0.0105)]
+    for xb, xn in pts_x:
+        cu = bpy.data.curves.new("줄", "CURVE"); cu.dimensions = "3D"; cu.bevel_depth = 0.0009 + 0.0004 * (abs(xb) > 0.02)
+        sp = cu.splines.new("POLY"); P = [(xb * 0.9, ytop(0, 0.235) - 0.03, 0.235), (xb, BTOP - 0.001, ZB), (xn, FB1 - 0.003, ZN), (xn, -0.06, 1.08)]
+        sp.points.add(len(P) - 1)
+        for i, q in enumerate(P): sp.points[i].co = (*q, 1)
+        o = bpy.data.objects.new("줄", cu); sc.collection.objects.link(o); o.parent = ROOT; o.data.materials.append(STR)
+    # 끝핀: 몸통 바닥 → 바닥(길이는 놓는 자리에서 정함)
+    PIN = fv("--끝핀", f"0,{float(opt('--핀앞', '-0.72')):.3f},0"); NUT = fv("--너트", f"{float(opt('--목옆', '0.15')):.3f},{float(opt('--너트앞', '-0.09')):.3f},{float(opt('--너트높이', '1.20')):.3f}")
+    LP = (NUT - PIN).length - ZN
+    bpy.ops.mesh.primitive_cylinder_add(radius=0.005, depth=LP, location=(0, 0, -LP / 2)); ep = bpy.context.object; ep.name = "끝핀"; ep.parent = ROOT; ep.data.materials.append(MET)
+    bpy.ops.mesh.primitive_cone_add(radius1=0.014, radius2=0.010, depth=0.03, location=(0, 0, -0.005)); eb = bpy.context.object; eb.parent = ROOT; eb.data.materials.append(EBO)
+    # 놓기: 첼로 좌표 원점 = 끝핀이 몸통에 들어가는 곳
+    ax = (NUT - PIN).normalized(); fr = V((0, -1, 0)); fr = (fr - ax * fr.dot(ax)).normalized()
+    yl = -fr; xl = yl.cross(ax)
+    R = Matrix((xl, yl, ax)).transposed().to_4x4(); R.translation = PIN + ax * LP
+    ROOT.matrix_world = R; upd()
+    def CW(x, y, z): return R @ V((x, y, z))
+    print(f"첼로: 끝핀 {LP:.2f}m, 기울기 {math.degrees(math.acos(ax.z)):.0f}°, 너트 {tuple(round(v, 2) for v in CW(0, FB1, ZN))}, 브리지 {tuple(round(v, 2) for v in CW(0, BTOP, ZB))}")
+    # 활: 줄 위(브리지와 지판 끝 사이)에서 줄과 직각, 손잡이(프로그)는 연주자 오른쪽
+    ZC = float(opt("--활자리", "0.355")); yc = BTOP + (FB1 - BTOP) * (ZC - ZB) / (ZN - ZB) - 0.002
+    C = CW(0, yc, ZC); bd = V((xl.x, xl.y, 0)).normalized()
+    bd = (Quaternion((0, 0, 1), math.radians(float(opt("--활돌림", "0")))) @ bd); bd = (bd + V((0, 0, -float(opt("--활기울기", "0.12"))))).normalized()
+    up_ = (R.to_3x3() @ V((0, -1, 0))).normalized()   # 줄에서 앞으로
+    FROG = C - bd * float(opt("--활손", "0.24")); TIP = FROG + bd * 0.73
+    def rod(nm, p0, p1, r, m):
+        d = p1 - p0; bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=d.length, location=(p0 + p1) / 2)
+        o = bpy.context.object; o.name = nm; o.rotation_mode = "QUATERNION"; o.rotation_quaternion = d.to_track_quat("Z", "Y"); o.data.materials.append(m); return o
+    rod("활털", FROG + up_ * 0.004, TIP + up_ * 0.004, 0.0035, HAIR)
+    rod("활대", FROG + up_ * 0.022, TIP + up_ * 0.016, 0.0045, mat("활대", (0.12, 0.05, 0.02), 0.35))
+    rod("프로그", FROG + up_ * 0.012 - bd * 0.01, FROG + up_ * 0.012 + bd * 0.05, 0.011, EBO)
+    rod("활끝", TIP + up_ * 0.004, TIP + up_ * 0.024, 0.005, HAIR)
+    LHP = CW(0.072, FB1 - 0.010 + 0.05, ZN - 0.11)   # 왼손목: 지판 왼쪽 뒤, 너트 아래 11cm
+    RHP = FROG - bd * 0.04 + up_ * 0.015 + V((0, 0.035, 0.055))
+    HLd, HRd = LHP, RHP
+else:
+    chin = W("head") + V((0, -0.08, -0.06))
+    HLd = V((0.20, chin.y - 0.10, chin.z)); HRd = V((-0.24, -0.34, hip.z + 0.22))
+
 # 팔: 왼손목 = 첼로 목 자리(턱 높이, 얼굴 왼쪽 앞), 팔꿈치 옆으로 들림 / 오른손목 = 활 자리(무릎 위, 앞), 팔꿈치 옆·아래
-chin = W("head") + V((0, -0.08, -0.06))
-HL = fv("--왼손", f"{0.20:.3f},{chin.y - 0.10:.3f},{chin.z + 0.0:.3f}")
-HR = fv("--오른손", f"{-0.24:.3f},{-0.34:.3f},{hip.z + 0.22:.3f}")
+HL = fv("--왼손", ",".join(f"{v:.3f}" for v in HLd))
+HR = fv("--오른손", ",".join(f"{v:.3f}" for v in HRd))
 ik("lowerarm02.L", 4, HL, W("upperarm01.L") + V((0.45, 0.0, 0.02)), "lowerarm01.L", "왼팔")
 ik("lowerarm02.R", 4, HR, W("upperarm01.R") + V((-0.45, 0.05, -0.25)), "lowerarm01.R", "오른팔")
 # 손가락: 왼손은 줄을 누르듯 둥글게, 오른손은 활을 쥐듯
