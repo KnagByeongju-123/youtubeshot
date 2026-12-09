@@ -308,6 +308,8 @@ if CELLO and "--손방향끔" not in a:
             with _cl.redirect_stdout(_io.StringIO()): orient("L", DF2, DP, "왼손")
             kc = sum((W(f"finger{k}-1.L") for k in (2, 3, 4, 5)), V()) / 4
             print(f"  왼손 맞춤 {it_}: 손가락 뿌리 남은 거리 {(WANT - kc).length * 100:.1f}cm, 손목 IK 오차 {(W('wrist.L') - tgt_).length * 100:.1f}cm")
+        LFIT = {"bones": LBA, "basis": {b_: pb[b_].matrix_basis.copy() for b_ in LBA}, "tgt": tgt_.copy(), "et": etL, "ep": epL,
+                "wrist": (arm.matrix_world.to_3x3() @ pb["wrist.L"].matrix.to_3x3())}   # 몸이 움직여도 왼손은 첼로 목에 그대로(왼팔을 프레임마다 다시 맞춤)
     FAR = (W("lowerarm02.R", True) - W("lowerarm01.R")).normalized(); KWR = float(opt("--오른손목펴기", "0.3"))
     orient("R", (RDF * (1 - KWR) + FAR * KWR).normalized(), RDP, "오른손")
     # 활을 손에 맞춤: 줄에 닿는 곳(C)은 그대로, 활대가 둘째·가운데 손가락 가운데 마디 안쪽을 지나게 활을 살짝 기울임
@@ -413,6 +415,76 @@ if CELLO and "--손방향끔" not in a:
         WR0 = W("wrist.R"); BD0 = bd2.copy(); POLE = W("upperarm01.R") + V((-0.45, 0.05, -0.25))
         et = bpy.data.objects.new("활손목표", None); sc.collection.objects.link(et)
         ep = bpy.data.objects.new("활손폴", None); sc.collection.objects.link(ep)
+        # ── 몸·표정(사용자 2026-12-09 '주인공의 표정과 몸 움직임도 자연스럽게', 바이올린_움직임.py 와 같은 원리):
+        #   허리 → 가슴 → 고개로 늦게 전해지는 물결(좌우 4.8초·앞뒤 6.4초), 4초 숨쉬기(쇄골), 4.3초마다 깜빡임,
+        #   높은 음으로 갈수록 몰입(조금 숙이고 눈을 지그시 감고 안쪽 눈썹 올림), 낮은 대목은 차분히(입 다묾), 은은한 미소
+        #   첼로는 바닥에 서 있으므로 그대로 두고, 왼팔은 프레임마다 다시 IK 해 손이 목에 붙어 있게, 오른팔은 원래대로 프레임마다 IK
+        SW = float(opt("--흔들", "1.0")); EYE = float(opt("--눈감기", "1.0")); SMILE = float(opt("--미소", "0.45"))
+        SPN = [b_ for b_ in ("spine05", "spine04", "spine03", "spine02", "spine01") if b_ in pb]
+        BODYB = SPN + [b_ for b_ in ("neck01", "neck02", "head", "clavicle.L", "clavicle.R", "orbicularis03.L", "orbicularis03.R") if b_ in pb]
+        for b_ in BODYB: pb[b_].rotation_mode = "QUATERNION"
+        restB = {b_: pb[b_].matrix_basis.copy() for b_ in BODYB}
+        def rq(bn, q): pb[bn].rotation_quaternion = q @ pb[bn].rotation_quaternion
+        FACE = []
+        if opt("--표정", "1") != "0":
+            try:
+                body_ = next(o for o in sc.objects if o.type == "MESH" and o.name.endswith(".body"))
+                if not (body_.data.shape_keys and "mouthSmileLeft" in body_.data.shape_keys.key_blocks):
+                    import addon_utils; addon_utils.enable("bl_ext.user_default.mpfb", default_set=True)
+                    from bl_ext.user_default.mpfb.services.faceservice import FaceService
+                    FaceService.load_targets(body_, load_microsoft_visemes=False, load_arkit_faceunits=True); FaceService.interpolate_targets(body_)
+                FACE = [o for o in sc.objects if o.type == "MESH" and o.data.shape_keys and "browInnerUp" in o.data.shape_keys.key_blocks]
+                print("표정 켬:", [o.name for o in FACE])
+            except Exception as e_: print("표정 건너뜀:", e_)
+        PITS = [(t0, midi(n_)) for t0, n_ in notes]
+        def bright(t):   # 앞뒤 1.2초 음 높이 → 0(C2) ~ 1(D4)
+            ws = [(1.2 - abs(t0 + NOTE / 2 - t), m_) for t0, m_ in PITS if abs(t0 + NOTE / 2 - t) < 1.2]
+            if not ws: return 0.3
+            return max(0.0, min(1.0, (sum(w * m_ for w, m_ in ws) / sum(w for w, _ in ws) - 36) / 26))
+        def body(t):
+            for b_ in BODYB: pb[b_].matrix_basis = restB[b_]
+            E = sum(bright(t + d_) for d_ in (-0.5, -0.25, 0, 0.25, 0.5)) / 5; ln = max(0.0, (E - 0.55) / 0.45)   # 높은 대목 = 몰입
+            for i, b_ in enumerate(SPN):                                 # spine05(허리) 먼저, 위로 갈수록 늦게
+                lag = 0.35 * i; w_ = 1.6 if b_ in ("spine05", "spine04") else 1.0
+                side = SW * math.radians(2.2) * math.sin(2 * math.pi * (t - lag) / 4.8)
+                fwd = SW * (math.radians(1.4) * math.sin(2 * math.pi * (t - lag) / 6.4 + 0.6) + math.radians(1.6) * ln)
+                twist = SW * math.radians(1.6) * math.sin(2 * math.pi * (t - lag) / 4.8 + 1.4)
+                rq(b_, Quaternion((1, 0, 0), w_ * fwd / len(SPN)) @ Quaternion((0, 0, 1), w_ * side / len(SPN)) @ Quaternion((0, 1, 0), w_ * twist / len(SPN)))
+            br_ = math.sin(2 * math.pi * t / 4.0)
+            for b_ in ("clavicle.L", "clavicle.R"):
+                if b_ in pb: rq(b_, Quaternion((0, 0, 1), math.radians(0.8) * br_ * (1 if b_.endswith("L") else -1)))
+            hl = 0.35 * len(SPN)
+            if "head" in pb:                                             # 고개: 물결 끝, 높은 대목에서 살짝 숙이고 첼로 쪽으로 기울임
+                rq("head", Quaternion((1, 0, 0), SW * (math.radians(2.0) * math.sin(2 * math.pi * (t - hl) / 6.4 + 0.6) + math.radians(3.0) * ln))
+                   @ Quaternion((0, 0, 1), SW * (math.radians(2.5) * math.sin(2 * math.pi * (t - hl) / 4.8) + math.radians(1.5) * ln))
+                   @ Quaternion((0, 1, 0), SW * math.radians(2.0) * math.sin(2 * math.pi * (t - hl) / 7.7 + 2.0)))
+            blink = 0.0; tb_ = (t + 1.1) % 4.3
+            if tb_ < 0.22: blink = math.sin(math.pi * tb_ / 0.22)
+            close = max(EYE * 0.7 * ln, blink * EYE)
+            for b_ in ("orbicularis03.L", "orbicularis03.R"):
+                if b_ in pb: rq(b_, Quaternion((1, 0, 0), math.radians(float(opt("--눈꺼풀각", "28"))) * close))
+            wob = 0.5 + 0.5 * math.sin(2 * math.pi * t / 7.3 + 0.7)
+            sm = SMILE * (0.3 + 0.6 * E) * (0.85 + 0.15 * wob) * (1 - 0.35 * ln)
+            val = {"mouthSmileLeft": sm, "mouthSmileRight": sm * 0.92, "cheekSquintLeft": 0.45 * sm, "cheekSquintRight": 0.42 * sm,
+                   "eyeSquintLeft": 0.25 * sm, "eyeSquintRight": 0.25 * sm, "browInnerUp": min(1, 0.6 * ln + 0.2 * E),
+                   "browOuterUpLeft": 0.25 * E, "browOuterUpRight": 0.25 * E, "browDownLeft": 0.3 * max(0, 0.4 - E), "browDownRight": 0.3 * max(0, 0.4 - E),
+                   "mouthPressLeft": 0.35 * max(0, 0.5 - E), "mouthPressRight": 0.35 * max(0, 0.5 - E)}
+            for o in FACE:
+                kb = o.data.shape_keys.key_blocks
+                for k_, v_ in val.items():
+                    if k_ in kb: kb[k_].value = v_
+            upd()
+            if globals().get("LFIT"):                                    # 왼팔 다시 맞춤: 손목 자리·방향은 처음 그대로
+                Lf = LFIT
+                LB2 = [b_ for b_ in Lf["bones"] if b_ != "clavicle.L"]
+                for b_ in LB2: pb[b_].matrix_basis = Lf["basis"][b_]
+                upd(); Lf["et"].location = Lf["tgt"]
+                c = pb["lowerarm02.L"].constraints.new("IK"); c.target = Lf["et"]; c.chain_count = 4; c.iterations = 300; c.pole_target = Lf["ep"]; c.pole_angle = math.radians(-90)
+                upd(); mats = {b_: pb[b_].matrix.copy() for b_ in LB2}; pb["lowerarm02.L"].constraints.remove(c)
+                for b_ in LB2: pb[b_].matrix = mats[b_]; upd()
+                M_ = pb["wrist.L"].matrix.copy(); R3 = arm.matrix_world.to_3x3().inverted() @ Lf["wrist"]
+                M2 = R3.to_4x4(); M2.translation = M_.translation; pb["wrist.L"].matrix = M2; upd()
+            return E, ln
         MODS = [md for o_ in sc.objects if o_.type == "MESH" for md in o_.modifiers if md.type == "ARMATURE" and md.show_viewport]
         for md in MODS: md.show_viewport = False                          # 계산하는 동안 살 변형은 끔(빠르게)
         def stroke(t):   # 0 = 활 손잡이 쪽(지금 자세), -A = 오른쪽으로 다 그은 곳
@@ -423,6 +495,7 @@ if CELLO and "--손방향끔" not in a:
         for fr in range(1, NF + 1):
             t = (fr - 1) / FPS; d = stroke(t) if ANIM else 0.0
             phi, Pw, note, prev, um = mix_note(notes, t, TB)
+            E_, ln_ = body(t) if ANIM else (0.3, 0.0)
             Rq = Quaternion(axw, phi); upi = Rq @ up_
             for b_ in RB: pb[b_].matrix_basis = rest[b_]
             upd()
@@ -441,7 +514,11 @@ if CELLO and "--손방향끔" not in a:
             upd(); T1, now = targets(note); T0, _ = targets(prev); fe = {}
             for k_ in (1, 2, 3, 4): fe[k_] = reach(k_, T0[k_].lerp(T1[k_], um))
             if ANIM:
-                for b_ in RB + LB: pb[b_].keyframe_insert("rotation_quaternion", frame=fr)
+                for b_ in RB + LB + BODYB + list(globals().get("LFIT", {}).get("bones", [])): pb[b_].keyframe_insert("rotation_quaternion", frame=fr)
+                for o in FACE:
+                    for k_ in ("mouthSmileLeft", "mouthSmileRight", "cheekSquintLeft", "cheekSquintRight", "eyeSquintLeft", "eyeSquintRight", "browInnerUp",
+                               "browOuterUpLeft", "browOuterUpRight", "browDownLeft", "browDownRight", "mouthPressLeft", "mouthPressRight"):
+                        if k_ in o.data.shape_keys.key_blocks: o.data.shape_keys.key_blocks[k_].keyframe_insert("value", frame=fr)
                 BOWE.keyframe_insert("location", frame=fr); BOWE.keyframe_insert("rotation_quaternion", frame=fr)
             errs_all.append(fe.get(now[2], 0.0) if now[2] else 0.0)
             if fr % 12 == 1 or not ANIM:
