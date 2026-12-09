@@ -266,8 +266,11 @@ function buildSave(box){
 const MPURL="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 let FL=null,flLoading=null,photo=null,fitPow=0.8,rt=null,fitting=false,lastFit=null;
 const FIT=["eye-scale-decr-incr","eye-height2-decr-incr","eye-trans-in-out","eye-trans-down-up","eye-corner2-down-up","eye-corner1-down-up","nose-scale-horiz-decr-incr","nose-nostrils-width-decr-incr","nose-scale-vert-decr-incr","nose-trans-down-up","mouth-scale-horiz-decr-incr","mouth-trans-down-up","mouth-upperlip-volume-decr-incr","mouth-lowerlip-volume-decr-incr","chin-height-decr-incr","chin-width-decr-incr","chin-bones-decr-incr","head-scale-horiz-decr-incr","head-scale-vert-decr-incr","cheek-bones-decr-incr","eyebrows-trans-down-up",
-  "head-oval","head-round","head-square","head-invertedtriangular","head-diamond","head-triangular","head-rectangular","head-fat-decr-incr","chin-triangle","cheek-volume-decr-incr","chin-jaw-drop-decr-incr"];
-const FN=["눈 너비","눈 뜬 높이","눈꼬리","코 너비","눈~코 밑","입 너비","코 밑~입","윗입술","아랫입술","입~턱끝","광대 너비","턱 너비","눈썹 높이","귀 앞 너비","볼 아래 너비","턱 위 너비","턱 아래 너비","턱끝 옆 너비","턱끝 너비"];
+  "head-oval","head-round","head-square","head-invertedtriangular","head-diamond","head-triangular","head-rectangular","head-fat-decr-incr","chin-triangle","cheek-volume-decr-incr","chin-jaw-drop-decr-incr",
+  "eye-height1-decr-incr","eye-height3-decr-incr","eye-push1-in-out","eye-push2-in-out","eye-epicanthus-in-out","eyebrows-angle-down-up",
+  "mouth-angles-down-up","mouth-cupidsbow-decr-incr","mouth-cupidsbow-width-decr-incr","mouth-upperlip-width-decr-incr","mouth-lowerlip-width-decr-incr","mouth-upperlip-middle-down-up"];
+const SHAPE_W=[1.6,1.6,1.6,1,1,1.6,1,1.6,1.6,1,1,1,1.2,1,1,1,1,1,1,2,2,2,1.6,2,1.6,1.6];   // 눈·입 비율은 더 무겁게 (얼굴형만 맞고 눈매·입이 안 따라왔음, 2026-12-09)
+const FN=["눈 너비","눈 뜬 높이","눈꼬리","코 너비","눈~코 밑","입 너비","코 밑~입","윗입술","아랫입술","입~턱끝","광대 너비","턱 너비","눈썹 높이","귀 앞 너비","볼 아래 너비","턱 위 너비","턱 아래 너비","턱끝 옆 너비","턱끝 너비","윗눈꺼풀 곡선","아랫눈꺼풀 곡선","눈 꼭대기 자리","눈썹 기울기","입꼬리 높이","큐피드 활","윗입술 봉우리 사이"];
 async function b64bytes(url,gz){const t=await (await fetch(url)).text(),b=atob(t.trim()),u=new Uint8Array(b.length); for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);
   return gz?new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()):u}
 function getFL(msg){ if(FL) return Promise.resolve(FL); if(flLoading) return flLoading;
@@ -285,7 +288,11 @@ function feats(L){ // 점(픽셀) → 비율 19가지. 두 눈동자 사이 = 1,
   const Q=i=>{const p=L[i];return {x:((p.x-a.x)*c-(p.y-a.y)*s)/iod,y:((p.x-a.x)*s+(p.y-a.y)*c)/iod}};
   const d=(i,j)=>{const A=Q(i),B=Q(j);return Math.hypot(A.x-B.x,A.y-B.y)},y=i=>Q(i).y,mY=(y(13)+y(14))/2,ew=(d(33,133)+d(362,263))/2;
   return [ew,(d(159,145)+d(386,374))/2,((y(133)-y(33))+(y(362)-y(263)))/2/ew,d(64,294),y(2),d(61,291),mY-y(2),y(13)-y(0),y(17)-y(14),y(152)-mY,d(234,454),d(172,397),-(y(105)+y(334))/2,
-    d(93,323),d(132,361),d(58,288),d(136,365),d(150,379),d(148,377)]}  // 뒤 6개 = 얼굴 윤곽 너비(위→아래): 얼굴형(둥근·브이라인·각진)을 잼
+    d(93,323),d(132,361),d(58,288),d(136,365),d(150,379),d(148,377),  // 20~25번 = 얼굴 윤곽 너비(위→아래): 얼굴형(둥근·브이라인·각진)을 잼
+    // 26~32번 = 눈매·입 모양 (사용자 2026-12-09 '샘플의 눈매까지 입모양까지'): 윗·아랫눈꺼풀 곡선, 윗꺼풀 꼭대기 자리, 눈썹 기울기, 입꼬리 높이, 큐피드 활, 윗입술 봉우리 사이
+    ((y(33)+y(133))/2-y(159)+(y(362)+y(263))/2-y(386))/2/ew, (y(145)-(y(33)+y(133))/2+y(374)-(y(362)+y(263))/2)/2/ew,
+    (-(Q(159).x-(Q(33).x+Q(133).x)/2)+(Q(386).x-(Q(362).x+Q(263).x)/2))/2/ew, ((y(107)-y(70))+(y(336)-y(300)))/2,
+    (y(61)+y(291))/2-mY, y(0)-(y(37)+y(267))/2, d(37,267)/d(61,291)]}
 function capture(){ // 3D 얼굴 앞모습을 512×512 로 그려 픽셀로
   const N=512; if(!rt){rt=new THREE.WebGLRenderTarget(N,N);rt.texture.encoding=THREE.sRGBEncoding}
   const sa=camera.aspect; camera.aspect=1; camera.position.set(view.cx,view.cy-0.01,view.cz+0.95); camera.lookAt(view.cx,view.cy-0.01,view.cz); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
@@ -303,13 +310,13 @@ async function runFit(msg,T0){
   const f0=measureModel(); if(!f0){S=S0;apply();throw new Error("3D 얼굴에서 눈·코·입을 찾지 못했습니다.")}
   const J=[]; for(let k=0;k<ids.length;k++){ msg("3D 얼굴이 슬라이더마다 어떻게 바뀌는지 재는 중… "+(k+1)+"/"+ids.length); await tick();
     const id=ids[k],h=S0[id]+0.35<=1?0.35:-0.35; S=Object.assign({},S0); S[id]+=h; const f=measureModel(); J.push(f?f.map((v,i)=>(v-f0[i])/h):f0.map(()=>0))}
-  const w=f0.map(v=>1/Math.max(Math.abs(v),0.08)),m=f0.length,n=ids.length; let x=new Array(n).fill(0),cur=f0;
+  const m=Math.min(f0.length,T.length),w=f0.map((v,i)=>i<m?(SHAPE_W[i]||1)/Math.max(Math.abs(v),0.08):0),n=ids.length; let x=new Array(n).fill(0),cur=f0;   // 예전 19가지 기준 자료도 그대로 쓰임
   // 한 걸음씩: 계산한 방향으로 1·½·¼ 만큼 가 보고 실제로 사진에 더 가까워질 때만 받아들임 (한 번에 크게 가면 빗나감, 2026-12-05)
-  const LAM=0.06, E=f=>T.reduce((s,t,i)=>s+((t-f[i])*w[i])**2,0)+LAM*x.reduce((s,v)=>s+v*v,0);
+  const LAM=0.06, E=f=>T.reduce((s,t,i)=>i<m?s+((t-f[i])*w[i])**2:s,0)+LAM*x.reduce((s,v)=>s+v*v,0);
   const put=xx=>{S=Object.assign({},S0); ids.forEach((id,j)=>{const lo=sl(id).neg.length?-1:0; xx[j]=Math.max(lo-S0[id],Math.min(1-S0[id],xx[j])); S[id]=S0[id]+xx[j]})};
   let best=E(cur);
   for(let it=0;it<5;it++){ msg("사진 비율에 맞추는 중… "+(it+1)+"/5"); await tick();
-    const r=T.map((t,i)=>(t-cur[i])*w[i]),A=[],bb=[];
+    const r=f0.map((_,i)=>i<m?(T[i]-cur[i])*w[i]:0),A=[],bb=[];
     for(let j=0;j<n;j++){A.push([]); let s=0; for(let i=0;i<m;i++) s+=J[j][i]*w[i]*r[i]; bb.push(s-LAM*x[j]);
       for(let k=0;k<n;k++){let t=0; for(let i=0;i<m;i++) t+=J[j][i]*J[k][i]*w[i]*w[i]; A[j].push(t+(j===k?LAM:0))}}
     const dx=solve(A,bb); let ok=false;
