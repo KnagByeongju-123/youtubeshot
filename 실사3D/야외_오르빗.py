@@ -1063,7 +1063,7 @@ def face(i):
 os.makedirs(folder, exist_ok=True)
 if "--찍점" in a:      # 검사용: 화면 점(x,y) 아래에 무엇이 있는지 (물체·재질·겉면 그림 좌표)
     px, py = (float(v) for v in a[a.index("--찍점") + 1].split(","))
-    fi_ = int(opt["--미리보기"] or 0); sc.frame_set(fi_); WHO[0] = walk(fi_); place(fi_, WHO[0] * 0.6); bpy.context.view_layer.update()
+    fi_ = int(opt["--미리보기"] or 0); sc.frame_set(fi_); WHO[0] = walk(fi_); place(fi_, WHO[0] * 0.6); face(fi_); bpy.context.view_layer.update()   # 입 모양까지 그 장면대로
     dg = bpy.context.evaluated_depsgraph_get(); fr = cam.data.view_frame(scene=sc)
     tr, br, bl, tl = [cam.matrix_world @ v for v in fr]; u, v = px / W_, py / H_
     tgt = tl + (tr - tl) * u + (bl - tl) * v; o = cam.matrix_world.translation; d = (tgt - o).normalized()
