@@ -148,6 +148,14 @@ while n < NF:
     put(FLOWER[rng.choices(range(3), (3, 2, 2))[0]], x, y, rng.uniform(0.85, 1.15)); n += 1
     if n == 1: F1 = V((x, y, WZ))
 print("심음 연잎", NL, "꽃", NF, flush=True)
+# ── 건물 정면 올림 조명(사용자 2026-12-09 '해당 포인트에 측면 상방향으로 조명'): 높은 마당(1.5m) 양쪽 앞 모서리에서 따뜻한 스포트가
+#    안쪽·위로 건물 정면(기둥·창살·처마 밑)을 비춤 → 해가 못 닿는 처마 그늘이 밝아짐. 세기 --올림빛 W (0 = 끔), 마당 높이에 묻히지 않게 바닥 위 0.3m
+UPW = float(opt("--올림빛", "2500"))
+if UPW > 0:
+    for nm, src, aim in (("올림빛L", (-7.6, -4.0, 1.85), (-1.5, -0.5, 4.6)), ("올림빛R", (8.4, -4.0, 1.85), (2.3, -0.5, 4.6))):
+        L_ = bpy.data.objects.new(nm, bpy.data.lights.new(nm, "SPOT")); L_.data.energy = UPW; L_.data.color = (1.0, 0.78, 0.55)
+        L_.data.spot_size = math.radians(55); L_.data.spot_blend = 0.7; L_.data.shadow_soft_size = 0.25
+        L_.location = src; L_.rotation_euler = (V(aim) - V(src)).to_track_quat("-Z", "Y").to_euler(); sc.collection.objects.link(L_)
 wd["인물y"] = -(L0 + float(opt("--인물거리", "3.5")))                  # 연주자 자리: 돌길 위, 계단 앞 3.5m (바이올린_오르빗샷 --무대 영화당 이 씀)
 if out == "저장":
     f = os.path.join(ROOT, "models", "영화당", "영화당_연못.blend"); bpy.ops.file.pack_all(); bpy.ops.wm.save_as_mainfile(filepath=f, compress=True); print("저장", f); sys.exit(0)
