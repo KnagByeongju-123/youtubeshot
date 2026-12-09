@@ -58,6 +58,7 @@ keys = {
     "AU_18_LipPuckerer": np.clip(3.0 * d["pucker"], 0, 1),
     "AK_32_MouthFunnel": np.clip(2.5 * d["funnel"], 0, 1),
     "AU_22_LipFunneler": np.clip(1.5 * d["funnel"], 0, 1),
+    "AU_10_UpperLipRaiser": np.clip(GAIN * (0.45 * 4.5 * d["jaw"] + 3.0 * d["upperup"]), 0, 0.8),   # 말할 때 윗입술이 살짝 올라가 윗니가 보이게 (사용자 2026-12-09 '아랫 이빨만 보임')
     "AU_24_LipPressor": np.clip(3.0 * np.maximum(d["press"], d["close"]), 0, 1),
 }
 # 25장/초 → 24장/초, 앞에 --시작 초만큼 쉼
