@@ -262,11 +262,13 @@ if CELLO and "--손방향끔" not in a:
     orient("R", (RDF * (1 - KWR) + FAR * KWR).normalized(), RDP, "오른손")
     # 활을 손에 맞춤: 줄에 닿는 곳(C)은 그대로, 활대가 둘째·가운데 손가락 가운데 마디 안쪽을 지나게 활을 살짝 기울임
     _, pR = hand_frame("R")
-    Sg = (W("finger2-2.R") + W("finger3-2.R")) / 2 + pR * float(opt("--활대깊이", "0.012"))
+    KNm = sum((W(f"finger{k}-1.R") for k in (2, 3, 4)), V()) / 3; TPm = sum((W(f"finger{k}-3.R", True) for k in (2, 3, 4)), V()) / 3
+    Sg = KNm * (1 - float(opt("--활대깊이", "0.5"))) + TPm * float(opt("--활대깊이", "0.5"))   # 오므린 손가락이 둘러싼 빈 곳(손마디~손끝 가운데)
+    print(f"손마디~손끝 {(TPm - KNm).length * 100:.1f}cm")
     Hh = Sg - up_ * 0.022; bd2 = (C - Hh).normalized()
     print(f"활 기울기 바뀜 {math.degrees(bd2.angle(bd)):.0f}°, 활털이 줄에서 {(Hh + bd2 * (C - Hh).length - C).length * 100:.1f}cm")
     make_bow(Hh - bd2 * float(opt("--활잡는곳", "0.045")), bd2); BOW_DONE = True
-    print("활대 ~ 가운데손가락 둘째마디 거리", f"{(W('finger3-2.R') - Sg).length * 100:.1f}cm")
+    print("활대 ~ 손가락 마디 거리", " ".join(f"{min((W(f'finger{k}-{j}.R') - (Hh + up_ * 0.022 + bd2 * ((W(f'finger{k}-{j}.R') - Hh).dot(bd2)))).length for j in (2, 3)) * 100:.1f}" for k in (2, 3, 4, 5)), "cm")
 if CELLO and not globals().get("BOW_DONE"): make_bow(FROG, bd)
 print("왼손목", tuple(round(v, 3) for v in W("wrist.L")), "오른손목", tuple(round(v, 3) for v in W("wrist.R")))
 print("무릎 L", tuple(round(v, 3) for v in W("lowerleg01.L")), "R", tuple(round(v, 3) for v in W("lowerleg01.R")))
@@ -299,14 +301,14 @@ HSIDES = (["L"] if "--손확대" in a else []) + (["R"] if "--오른손확대" i
 for HS in HSIDES:   # 손 가까이: 왼손 = 앞·왼옆·위(연주자 눈), 오른손 = 앞·오른옆·위
     hc = (W("wrist." + HS) + W(f"finger3-1.{HS}")) / 2; HN = "왼손" if HS == "L" else "오른손"; sx = 1 if HS == "L" else -1; cam.data.type = "PERSP"; cam.data.lens = 50
     hf = []; sc.render.resolution_x = sc.render.resolution_y = 600
-    for tag, off in (("앞", V((-0.10 * sx, -0.55, 0.05))), ("옆", V((0.55 * sx, -0.15, 0.05))), ("위", V((0.20 * sx, 0.05, 0.50)))):
+    for tag, off in tuple((t_, o_ * float(opt("--손거리", "1"))) for t_, o_ in (("앞", V((-0.10 * sx, -0.55, 0.05))), ("옆", V((0.55 * sx, -0.15, 0.05))), ("위", V((0.20 * sx, 0.05, 0.50))), ("아래", V((0.10 * sx, -0.35, -0.40))))):
         cam.location = hc + off; cam.rotation_euler = (hc - cam.location).to_track_quat("-Z", "Y").to_euler()
         f = os.path.abspath(f"{outdir}/{name}_{HN}{tag}.png"); sc.render.filepath = f; bpy.ops.render.render(write_still=True); hf.append(f)
     import numpy as np
-    out = np.ones((600, 1800, 4), np.float32)
+    out = np.ones((600, 600 * len(hf), 4), np.float32)
     for k, f in enumerate(hf):
         im = bpy.data.images.load(f); out[:, k * 600:(k + 1) * 600] = np.array(im.pixels[:], np.float32).reshape(600, 600, 4)
-    oi = bpy.data.images.new("손", 1800, 600); oi.pixels = out.ravel(); oi.filepath_raw = os.path.abspath(f"{outdir}/{name}_{HN}.png"); oi.file_format = "PNG"; oi.save()
+    oi = bpy.data.images.new("손", 600 * len(hf), 600); oi.pixels = out.ravel(); oi.filepath_raw = os.path.abspath(f"{outdir}/{name}_{HN}.png"); oi.file_format = "PNG"; oi.save()
     cam.data.type = "ORTHO"; sc.render.resolution_x, sc.render.resolution_y = 620, 760
 VIEWS = {"왼옆": (4, -0.15, 0.85), "앞": (0, -4, 0.85), "오른옆": (-4, -0.15, 0.85), "뒤": (0, 4, 0.85), "왼뒤": (2.83, 2.83, 0.85), "오른뒤": (-2.83, 2.83, 0.85)}
 VSEL = opt("--방향", "왼옆,앞,오른옆").split(",")
