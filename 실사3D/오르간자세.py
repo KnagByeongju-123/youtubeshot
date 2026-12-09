@@ -144,19 +144,22 @@ def press(sd, f, tgt, thumb=False):
     for n in ch: pb[n].rotation_mode = "QUATERNION"; pb[n].rotation_quaternion = (1, 0, 0, 0)
     upd(); rad = math.radians
     if thumb:                                                     # 엄지: 굽힘(x)·옆(z) 두 축으로 차례로(CCD), 한 번에 조금씩
-        for _ in range(8):
+        for _ in range(int(opt("--엄지반복", "30"))):
             for n in reversed(ch):
                 for axv in (V((1, 0, 0)), V((0, 0, 1))):
                     upd(); tip = MWm @ pb[ch[2]].tail; h = MWm @ pb[n].head; ax = ((MWm @ pb[n].matrix).to_3x3() @ axv).normalized()
                     v1 = tip - h; v2 = tgt - h; v1 -= ax * v1.dot(ax); v2 -= ax * v2.dot(ax)
                     if v1.length < 1e-5 or v2.length < 1e-5: continue
-                    ang = v1.angle(v2) * (1 if v1.cross(v2).dot(ax) > 0 else -1); rot_world(n, Quaternion(ax, max(-rad(8), min(rad(8), ang))))
-        upd(); return (MWm @ pb[ch[2]].tail - tgt).length
+                    ang = v1.angle(v2) * (1 if v1.cross(v2).dot(ax) > 0 else -1); rot_world(n, Quaternion(ax, max(-rad(10), min(rad(10), ang))))
+        upd(); tip_ = MWm @ pb[ch[2]].tail
+        if "--손가락보기" in a: print(f"    {sd}1(엄지): 끝-목표 x {(tip_.x - tgt.x) * 1000:+.0f} y {(tip_.y - tgt.y) * 1000:+.0f} z {(tip_.z - tgt.z) * 1000:+.0f}mm, 뿌리→목표 {(tgt - MWm @ pb[ch[0]].head).length * 1000:.0f}mm")
+        return (tip_ - tgt).length
     z1 = ((MWm @ pb[ch[0]].matrix).to_3x3() @ V((0, 0, 1))).normalized(); x1 = ((MWm @ pb[ch[0]].matrix).to_3x3() @ V((1, 0, 0))).normalized()
     h1 = MWm @ pb[ch[0]].head; v = tgt - h1; v -= z1 * v.dot(z1); xp = x1 - z1 * x1.dot(z1)
     if v.length > 1e-5:
-        ang = xp.angle(v) - math.pi / 2; ang = -ang if xp.cross(v).dot(z1) > 0 else ang
-        rot_world(ch[0], Quaternion(z1, max(-rad(15), min(rad(15), ang)))); upd()
+        ang = xp.angle(v) - math.pi / 2; ang = ang if xp.cross(v).dot(z1) > 0 else -ang   # 부호 고침(2026-12-09: 반대로 돌아 손가락이 모였음)
+        YAW = rad(float(opt("--손가락벌림한계", "28")))   # 손가락 뿌리 옆 벌림 (사용자 2026-12-09 '손가락 벌려서' — 15° 면 화음에서 손가락이 모였음)
+        rot_world(ch[0], Quaternion(z1, max(-YAW, min(YAW, ang)))); upd()
     hs = [MWm @ pb[n].head for n in ch] + [MWm @ pb[ch[2]].tail]; ds = [hs[i + 1] - hs[i] for i in range(3)]
     xs = [((MWm @ pb[n].matrix).to_3x3() @ V((1, 0, 0))).normalized() for n in ch]
     def fk(b, a_):
@@ -168,20 +171,27 @@ def press(sd, f, tgt, thumb=False):
     _, b0, a0 = min((cost(rad(b), rad(a_)), b, a_) for b in range(b0 - 5, b0 + 6) for a_ in range(max(0, a0 - 5), a0 + 6))
     for n, th in zip(ch, (rad(b0), rad(a0), rad(a0) * 0.5)):
         upd(); rot_world(n, Quaternion(((MWm @ pb[n].matrix).to_3x3() @ V((1, 0, 0))).normalized(), th))
-    upd(); return (MWm @ pb[ch[2]].tail - tgt).length
+    upd(); tip_ = MWm @ pb[ch[2]].tail
+    if "--손가락보기" in a: print(f"    {sd}{f}: 뿌리 {b0}° 가운데 {a0}° 옆돌림 {math.degrees(ang) if v.length > 1e-5 else 0:.0f}° 끝-목표 x {(tip_.x - tgt.x) * 1000:+.0f} y {(tip_.y - tgt.y) * 1000:+.0f} z {(tip_.z - tgt.z) * 1000:+.0f}mm, 뿌리→목표 {(tgt - h1).length * 1000:.0f}mm 길이 {sum(d_.length for d_ in ds) * 1000:.0f}mm")
+    return (tip_ - tgt).length
 def key_top(m, up=0.0):
     if is_white(m): return V((key_x(m), YT, ZK + up))
     return V((key_x(m), YF - LK + LBK * 0.55, ZK + HBK + 0.004 + up))
 def fingers_for(sd, ch):
     order = sorted(ch, reverse=(sd == "R"))                       # 왼손: 낮은 음 = 새끼(5) … 높은 음 = 엄지(1), 오른손: 높은 음 = 새끼
     return dict(zip((5, 3, 1), order))
-def place_fingers(sd, used):
-    errs = {}; vec = V()
-    for f in (2, 3, 4, 5, 1):
-        if f in used: tgt = key_top(used[f], 0.002)
+def finger_targets(sd, used):
+    T = {}
+    for f in (1, 2, 3, 4, 5):
+        if f in used: T[f] = key_top(used[f], 0.002) + (V((0, float(opt("--엄지앞", "0.025")), 0)) if f == 1 and is_white(used[f]) else V())   # 엄지는 짧아 건반 앞쪽을 누름
         else:                                                     # 안 누르는 손가락: 이웃 누르는 손가락 사이 흰 건반 위 1.2cm
             nb = [used[k] for k in used if abs(k - f) == 1] or list(used.values())
-            m_ = round(sum(nb) / len(nb)); m_ = m_ if is_white(m_) else m_ - 1; tgt = key_top(m_, 0.012)
+            m_ = round(sum(nb) / len(nb)); m_ = m_ if is_white(m_) else m_ - 1; T[f] = key_top(m_, 0.012)
+    return T
+def place_fingers(sd, used):
+    errs = {}; vec = V(); T = finger_targets(sd, used)
+    for f in (2, 3, 4, 5, 1):
+        tgt = T[f]
         errs[f] = press(sd, f, tgt, thumb=(f == 1))
         if f in used: vec += tgt - (MWm @ pb[f"finger{f}-3.{sd}"].tail)
     return errs, vec / len(used)
@@ -206,13 +216,18 @@ def pose_hand(sd, used, quiet=False):
         mats = {b_: pb[b_].matrix.copy() for b_ in CH}
         for c_ in list(pb[f"lowerarm02.{sd}"].constraints): pb[f"lowerarm02.{sd}"].constraints.remove(c_)
         for b_ in CH: pb[b_].matrix = mats[b_]; upd()
-        DF = V((-s * float(opt("--손안쪽", "0.10")), -1.0, -float(opt("--손아래", "0.12")))).normalized()
+        DF = V((-s * float(opt("--손안쪽", "0")), -1.0, -float(opt("--손아래", "0")))).normalized()
         FA = (W(f"lowerarm02.{sd}", True) - W(f"lowerarm01.{sd}")).normalized(); KW = float(opt("--손목펴기", "0.4"))   # 손목이 너무 꺾이지 않게 아래팔 쪽으로
         FA.z = DF.z; DF = (DF * (1 - KW) + FA.normalized() * KW).normalized()
         with _cl.redirect_stdout(_io.StringIO()) if (quiet or it < NIT - 1) else _cl.nullcontext():
             orient(sd, DF, V((0, 0, -1)), nm)
-        errs, vec = place_fingers(sd, used)
-        tgt = tgt + vec * 0.9
+        # 손 자리 = 손등 마디(검지~새끼 뿌리) 가운데가 누르는 자리 가운데보다 --마디높이 위·--마디뒤 연주자 쪽 (손가락이 둥글게 내려와 누름, 손가락만큼 벌어짐)
+        kc = sum((W(f"finger{k}-1.{sd}") for k in (2, 3, 4, 5)), V()) / 4
+        T_ = finger_targets(sd, used); pc_ = sum((T_[k] for k in (2, 3, 4, 5)), V()) / 4; pc_.z = ZK   # 검지~새끼가 닿을 자리 가운데
+        WANT = pc_ + V((0, float(opt("--마디뒤", "0.03")), float(opt("--마디높이", "0.045"))))
+        if it < NIT - 1: tgt = tgt + (WANT - kc) * 0.9
+        else: print(f"  {nm} 손등 마디 자리 남은 거리 {(WANT - kc).length * 1000:.0f}mm")
+    errs, vec = place_fingers(sd, used)
     print(f"  {nm} 손가락 오차:", " · ".join(f"{f}번 {e * 1000:.0f}mm" for f, e in errs.items()), "— 누름", {f: K.name(m) for f, m in used.items()})
     return errs
 KD = {}

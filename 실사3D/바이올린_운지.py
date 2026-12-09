@@ -203,7 +203,7 @@ def setup(sc, opt, strokes):
         v = tgt - h1; v -= z1 * v.dot(z1); xp = x1 - z1 * x1.dot(z1)
         if v.length > 1e-5 and xp.length > 1e-5:                         # x1 이 v 와 직각이 되게 z1 둘레로
             ang = xp.angle(v) - math.pi / 2
-            if xp.cross(v).dot(z1) > 0: ang = -ang
+            if xp.cross(v).dot(z1) < 0: ang = -ang   # 부호 고침(2026-12-09, 오르간에서 찾음: 반대로 돌아 손가락이 모였음 — 평균 오차 9.1→7.3mm)
             rot_world(basen, Quaternion(z1, max(-rad(15), min(rad(15), ang)))); bpy.context.view_layer.update()
         hs = [MW @ pb[n].head for n in (basen, midn, tipn)] + [MW @ pb[tipn].tail]
         ds = [hs[i + 1] - hs[i] for i in range(3)]
