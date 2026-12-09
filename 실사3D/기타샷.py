@@ -108,9 +108,9 @@ if "Cuff" in bpy.data.objects and opt("--소매띠", "0.95") != "1":
             tw_ = _co[ix][hx].mean(0) - _co[ix][~hx].mean(0); ax_ = ax_ if ax_ @ tw_ > 0 else -ax_   # 손 쪽 방향
         d_ = _co[ix] - c0; al_ = (d_ @ ax_)[:, None] * ax_[None, :]; _co[ix] = c0 + al_ + (d_ - al_) * float(opt("--소매띠", "0.95")) + ax_ * float(opt("--소매띠당김", "0.012"))   # 손 쪽으로 살짝 빼서 소매 끝과 겹치지 않게
     _m.vertices.foreach_set("co", _co.astype(np.float32).reshape(-1)); _m.update(); print("  손목 띠 가늘게", opt("--소매띠", "0.95"))
-# 팔 가늘게 (사용자 2026-12-06 '어깨와 팔목 사이에 살이 많은데 조금 줄여줘'): 위팔·아래팔 살을 팔 뼈 축 쪽으로 --팔살 배(기본 0.88) 당김
+# 팔 가늘게 (사용자 2026-12-06 '어깨와 팔목 사이에 살이 많은데 조금 줄여줘'): 위팔·아래팔 살을 팔 뼈 축 쪽으로 --팔살 배 당김 — 기본 1(그대로, 사용자 결정 2026-12-09 '모든 모델 1배 상태'), 예전 기본 0.88
 #   어깨 쪽 끝(12%)·손목 쪽 끝(8%)은 점점 덜 당겨 몸통·손과 이음매가 안 생기게, 팔 무게(뼈 영향)가 작은 겨드랑이·가슴 옆은 거의 그대로. 옷·표정(셰이프키)도 같이
-_SLIM = float(opt("--팔살", "0.88"))
+_SLIM = float(opt("--팔살", "1.0"))
 if _SLIM != 1.0:
     _ns = {}; exec(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "애니3D", "팔_가늘게.py"), encoding="utf-8").read().split("if __name__")[0], _ns)
     _ns["slim_arms"](objs, arm, _SLIM)
