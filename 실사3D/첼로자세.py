@@ -23,6 +23,21 @@ def rot(bn, ax, deg):
     b = pb[bn]; b.rotation_mode = "QUATERNION"; b.rotation_quaternion = Quaternion(ax, math.radians(deg)) @ b.rotation_quaternion
 def upd(): bpy.context.view_layer.update()
 
+# ── 드레스 아래 엉덩이·허벅지 살 숨김: 앉으면 살이 드레스를 뚫고 나옴(사용자 2026-12-09 뒤 모습)
+for o in bpy.data.objects:
+    if o.type == "MESH" and o.name.endswith(".body") and any(g.name.startswith("Delete.") and "gown" in g.name for g in o.vertex_groups) and "--살숨김끔" not in a:
+        HB = {g.index for g in o.vertex_groups if g.name.split(".")[0] in ("pelvis", "upperleg01", "upperleg02", "root")}
+        vg = o.vertex_groups.new(name="첼로_드레스가림"); ids = []
+        for v in o.data.vertices:
+            bg_ = [g for g in v.groups if o.vertex_groups[g.group].name in B]   # 뼈 이름 그룹만(body·Delete 그룹 빼고)
+            if bg_:
+                gmax = max(bg_, key=lambda g: g.weight)
+                if gmax.group in HB and gmax.weight > 0.3: ids.append(v.index)
+        vg.add(ids, 1.0, "REPLACE")
+        mk = o.modifiers.new("드레스가림", "MASK"); mk.vertex_group = vg.name; mk.invert_vertex_group = True
+        while o.modifiers.find(mk.name) > 2: bpy.ops.object.modifier_move_up({"object": o}, modifier=mk.name) if False else o.modifiers.move(o.modifiers.find(mk.name), 2)
+        print(f"드레스 아래 살 {len(ids)}점 숨김")
+
 # ── 앉는 높이: 엉덩관절이 앉는 판 위 --엉덩이 m 에 오게 인물 전체를 내림
 SEAT = float(opt("--의자높이", "0.46")); HIPUP = float(opt("--엉덩이", "0.09"))
 hip0 = (W("upperleg01.L") + W("upperleg01.R")) / 2
@@ -245,8 +260,8 @@ SF = hip.y - float(opt("--판앞", "0.20")); SB = SF + 0.42
 box("의자판", V((0, (SF + SB) / 2, SEAT - 0.02)), (0.46, 0.42, 0.04))
 for x_ in (-0.21, 0.21):
     for y_ in (SF + 0.02, SB - 0.02): box("의자다리", V((x_, y_, (SEAT - 0.04) / 2)), (0.025, 0.025, SEAT - 0.04))
-    box("의자등기둥", V((x_, SB - 0.01, SEAT + 0.25)), (0.025, 0.025, 0.50))
-box("의자등받이", V((0, SB - 0.01, SEAT + 0.38)), (0.44, 0.025, 0.20))
+    if "--등받이없음" not in a: box("의자등기둥", V((x_, SB - 0.01, SEAT + 0.25)), (0.025, 0.025, 0.50))
+if "--등받이없음" not in a: box("의자등받이", V((0, SB - 0.01, SEAT + 0.38)), (0.44, 0.025, 0.20))
 
 # ── 확인 샷: 흰 바탕, 앞·왼옆·오른옆 3장 → 한 장으로(참고 그림과 나란히)
 w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True; bg = w.node_tree.nodes["Background"]; bg.inputs[0].default_value = (1, 1, 1, 1); bg.inputs[1].default_value = 0.6
@@ -272,17 +287,19 @@ if "--손확대" in a:   # 왼손 가까이: 앞(청중)·왼옆·위(연주자 
         im = bpy.data.images.load(f); out[:, k * 600:(k + 1) * 600] = np.array(im.pixels[:], np.float32).reshape(600, 600, 4)
     oi = bpy.data.images.new("손", 1800, 600); oi.pixels = out.ravel(); oi.filepath_raw = os.path.abspath(f"{outdir}/{name}_왼손.png"); oi.file_format = "PNG"; oi.save()
     cam.data.type = "ORTHO"; sc.render.resolution_x, sc.render.resolution_y = 620, 760
-for tag, loc in (() if "--손만" in a else (("왼옆", (4, -0.15, 0.85)), ("앞", (0, -4, 0.85)), ("오른옆", (-4, -0.15, 0.85)))):
+VIEWS = {"왼옆": (4, -0.15, 0.85), "앞": (0, -4, 0.85), "오른옆": (-4, -0.15, 0.85), "뒤": (0, 4, 0.85), "왼뒤": (2.83, 2.83, 0.85), "오른뒤": (-2.83, 2.83, 0.85)}
+VSEL = opt("--방향", "왼옆,앞,오른옆").split(",")
+for tag, loc in (() if "--손만" in a else tuple((t, VIEWS[t]) for t in VSEL)):
     cam.location = loc; cam.rotation_euler = (V((loc[0] * 0.0, -0.15 if tag != "앞" else -0.15, 0.85)) - V(loc)).to_track_quat("-Z", "Y").to_euler()
     f = os.path.abspath(f"{outdir}/{name}_{tag}.png"); sc.render.filepath = f; bpy.ops.render.render(write_still=True); files.append(f)
 try:
     assert files   # 세 장 + 참고 그림을 한 장으로
     import numpy as np
     ims = [bpy.data.images.load(f) for f in files]
-    H_, W_ = 760, 620; out = np.ones((H_, W_ * 3, 4), np.float32)
+    H_, W_ = 760, 620; out = np.ones((H_, W_ * len(files), 4), np.float32)
     for k, im in enumerate(ims):
         px = np.array(im.pixels[:], np.float32).reshape(H_, W_, 4); out[:, k * W_:(k + 1) * W_] = px
-    oi = bpy.data.images.new("모음", W_ * 3, H_); oi.pixels = out.ravel(); oi.filepath_raw = os.path.abspath(f"{outdir}/{name}_세방향.png"); oi.file_format = "PNG"; oi.save()
+    oi = bpy.data.images.new("모음", W_ * len(files), H_); oi.pixels = out.ravel(); oi.filepath_raw = os.path.abspath(f"{outdir}/{name}_세방향.png"); oi.file_format = "PNG"; oi.save()
 except Exception as ex:
     print("모음 실패", ex)
 if opt("--저장"): bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(opt("--저장")))
