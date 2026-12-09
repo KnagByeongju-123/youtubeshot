@@ -169,7 +169,10 @@ if opt("--모델", "여자아나운서8") != "없음":
 from mathutils import Matrix
 def eyes_now():
     bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get()
-    e = next(o for o in sc.objects if o.type == "MESH" and o.name.endswith("high-poly")); ev = e.evaluated_get(dg); me = ev.to_mesh()
+    e = next((o for o in sc.objects if o.type == "MESH" and o.name.endswith("high-poly")), None)
+    if e is None:                                                        # 눈 메시가 따로 없는 모델(3번 = 얼굴 결합 모델): 뼈대의 eye.L·eye.R 뼈 자리
+        a_ = next(o for o in sc.objects if o.type == "ARMATURE"); return a_.matrix_world @ a_.pose.bones["eye.L"].head, a_.matrix_world @ a_.pose.bones["eye.R"].head
+    ev = e.evaluated_get(dg); me = ev.to_mesh()
     P = [e.matrix_world @ v.co for v in me.vertices]; ev.to_mesh_clear()
     c = sum(P, V()) / len(P); ax = max(range(3), key=lambda i: max(p[i] for p in P) - min(p[i] for p in P))   # 두 눈이 벌어진 축으로 나눔
     A = [p for p in P if p[ax] > c[ax]]; B = [p for p in P if p[ax] <= c[ax]]

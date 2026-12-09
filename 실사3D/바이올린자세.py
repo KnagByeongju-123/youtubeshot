@@ -69,7 +69,7 @@ grip = frog + n * 0.018 - bdir * 0.01
 handR = grip - Eb @ (Bi @ (g_r - w0))
 er = bpy.data.objects.new("오른손방향", None); er.matrix_world = Matrix.Translation(handR) @ Eb.to_4x4(); sc.collection.objects.link(er)
 cr = pb["wrist.R"].constraints.new("COPY_ROTATION"); cr.target = er; cr.target_space = "WORLD"; cr.owner_space = "WORLD"
-ik("L", handL - d * 0.02, shL + V((0.02, -0.30, -0.60))); ik("R", handR, shR + V((-0.35, -0.10, -0.35)))
+ik("L", handL - d * 0.02, shL + V((0.02, -0.30, -0.60))); ik("R", handR, shR + V(tuple(float(v) for v in opt("--오른팔꿈치", "-0.70,0.05,0.05").split(","))))   # 오른 팔꿈치 방향: 옆으로 벌림(사용자 2026-12-09 '오른팔 너무 오므리지 않게', 예전 -0.35,-0.10,-0.35 는 팔이 몸에 붙음)
 # ── 고개: 왼쪽으로 돌리고 턱받침 쪽으로 숙임 / 손가락 살짝 오므림
 def rot(bn, ax, deg):
     b = pb[bn]; b.rotation_mode = "QUATERNION"; b.rotation_quaternion = Quaternion(ax, math.radians(deg)) @ b.rotation_quaternion
