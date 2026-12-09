@@ -4,9 +4,9 @@
      긴 음은 부풀었다 잦아듦(메사 디 보체), 마침 앞 음엔 떤꾸밈음(트릴), 둘째 A 는 꾸밈을 더함
    · 하프시코드: 밝은 줄 튕김(카플러스-스트롱) 왼손 베이스 + 오른손 화음 펼침, 첼로: 마디 첫 박 베이스를 길게
    · 활 방향 바뀜 시각을 <결과>_활.json 에 적음(연주 움직임에 씀: 음마다 활이 내려가고·올라감)
-   사용: .supertonic_venv/bin/python 실사3D/바로크샹송.py <결과.wav> [--곡 고엽풍(기본)|바로크|인기|개선|개선2|개선3|촛불왈츠(가단조 3/4 느린 왈츠, 1분)|즐거운무도회(라장조 4/4 활기찬 곡, 1분)|샹들리에(사장조 느린 아리아)|붉은막(라단조 극적인 곡)|금빛왈츠(가장조 밝은 왈츠)|숲길(사장조 4/4 빠르고 경쾌, 20초 — --길이 길게 33초, 트릴 없음)] [--빠르기 76(고엽풍 64, 1분판 70)] [--반복 1] [--길이 1분(기본)|전체 (고엽풍)] [--바이올린 고급(기본)|보통] [--반주 없음(기본, 바이올린 독주)|있음] [--이중주 1 (둘째 바이올린 — 즐거운무도회만, 활 시각은 <결과>_활2.json)] [--기타 고급(기본)|보통 (줄 소리)] [--기타울림 고급(기본)|보통 (몸통 울림)]
+   사용: .supertonic_venv/bin/python 실사3D/바로크샹송.py <결과.wav> [--곡 고엽풍(기본)|바로크|인기|개선|개선2|개선3|촛불왈츠(가단조 3/4 느린 왈츠, 1분)|즐거운무도회(라장조 4/4 활기찬 곡, 1분)|샹들리에(사장조 느린 아리아)|붉은막(라단조 극적인 곡)|금빛왈츠(가장조 밝은 왈츠)|숲길(사장조 4/4 빠르고 경쾌, 20초 — --길이 길게 33초, 트릴 없음)|아리랑서정(30초)|아리랑경쾌(20초)|아리랑변주(27초) (--칸 8분음표 초)] [--빠르기 76(고엽풍 64, 1분판 70)] [--반복 1] [--길이 1분(기본)|전체 (고엽풍)] [--바이올린 고급(기본)|보통] [--반주 없음(기본, 바이올린 독주)|있음] [--이중주 1 (둘째 바이올린 — 즐거운무도회만, 활 시각은 <결과>_활2.json)] [--기타 고급(기본)|보통 (줄 소리)] [--기타울림 고급(기본)|보통 (몸통 울림)]
    고엽풍: 쓸쓸한 가을 샹송(사사조 4/4, 새로 지은 가락, 나일론 기타 반주, 바이올린 포르타멘토)"""
-import sys, json
+import sys, json, os
 import numpy as np, soundfile as sf
 from scipy.signal import fftconvolve, butter, sosfilt
 a = sys.argv[1:]; out = a[0]
@@ -316,7 +316,55 @@ if opt("--곡", "고엽풍") == "숲길":
           ("G", [("G5", 3, ""), ("r", 1, "")])]
     SONG = FA + [FB[4], FB[5], FE[2], FE[3]]                  # 기본 12마디 약 20초(사용자 2026-12-08 '연주는 20초 내외'): A 8마디 + 끝맺음 4마디
     if opt("--길이", "") == "길게": SONG = FA + FB + FE          # 20마디 약 33초
-if opt("--곡", "고엽풍") in ("개선2", "개선3", "촛불왈츠", "즐거운무도회", "샹들리에", "붉은막", "금빛왈츠", "숲길"):
+# ── 아리랑 바이올린 편곡 3가지 (사용자 2026-12-09 '영화당 배경으로 바이올린 독주' → '연주곡 3종류'): 본조 아리랑(작자 미상 전통 민요, 저작권 없음)
+#    가락은 전통악기/아리랑.py 의 SCORE(위키백과 악보, 9/8) 그대로. 한 마디 = 8분음표 9칸 = 3박(한 박 = 점4분)
+#    아리랑서정 = 다장조, 느리고 노래하듯(약 30초) · 아리랑경쾌 = 라장조, 빠른 세마치 + 긴 음을 잔가락으로 채움(약 20초)
+#    아리랑변주 = 사장조, 앞 8마디는 낮은 G현으로 따뜻하게 → 뒤 8마디 한 옥타브 올려 절정(약 27초)
+ARI = {"아리랑서정": (7, 0.21, 0), "아리랑경쾌": (9, 0.14, 1), "아리랑변주": (2, 0.19, 2)}
+if opt("--곡", "고엽풍") in ARI:
+    import re as _re
+    _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "전통악기", "아리랑.py")
+    _sc = _re.search(r'SCORE = """(.*?)"""', open(_sp, encoding="utf-8").read(), _re.S).group(1)
+    TR, KAN, KIND = ARI[opt("--곡", "고엽풍")]; KAN = float(opt("--칸", str(KAN)))
+    BEATS = 3; STYLE = "고엽풍"; Q = 3 * KAN; BPM = 60 / Q
+    _ST = {"c": 0, "d": 2, "e": 4, "f": 5, "g": 7, "a": 9, "b": 11}; _NN = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+    def _nm(mi): return _NN[mi % 12] + str(mi // 12 - 1)
+    bars = []; prev = 65
+    for bar in _sc.strip().split("|"):
+        out_, dur, tie = [], 2, False
+        for nm_, oc, d_, dot, tl in _re.findall(r"([a-gr])([',]*)(\d*)(\.?)|(~)", bar.replace("(", " ").replace(")", " ")):
+            if tl: tie = True; continue
+            if d_: dur = {"4": 2, "8": 1, "2": 4}[d_] * (1.5 if dot else 1)
+            elif dot: dur *= 1.5
+            if nm_ == "r": out_.append([None, dur]); tie = False; continue
+            mi = min((o * 12 + _ST[nm_] for o in range(2, 9)), key=lambda x: abs(x - prev)) + 12 * oc.count("'") - 12 * oc.count(","); prev = mi
+            if tie and out_ and out_[-1][0] == mi: out_[-1][1] += dur
+            else: out_.append([mi, dur])
+            tie = False
+        if out_: bars.append(out_)
+    assert len(bars) == 16 and all(sum(x[1] for x in b) == 9 for b in bars), [sum(x[1] for x in b) for b in bars]
+    _CH = ["F", "F", "F", "C", "F", "F", "F", "F", "F", "F", "F", "C", "F", "Bb", "C", "F"]          # 바장조 기준 화음(반주 쓸 때만)
+    def _chn(c, t):
+        r = c[:2] if len(c) > 1 and c[1] in "b#" else c[:1]; return _NN[(NOTE[r[0]] + (1 if "#" in r else -1 if "b" in r else 0) + t) % 12].replace("A#", "Bb").replace("D#", "Eb").replace("G#", "Ab") + c[len(r):]
+    SONG = []
+    for bi, b in enumerate(bars):
+        t = TR + (12 if KIND == 2 and bi >= 8 else 0)
+        ns = []
+        for mi, d in b:
+            if mi is None: ns.append(("r", d / 3, "")); continue
+            mi += t
+            if KIND == 1 and d >= 3:                                  # 경쾌: 긴 음 = 그 음 – 위 이웃음 – 그 음 …(8분 잔가락) 으로 채움
+                up = mi + (1 if (mi - TR - 5) % 12 in (4, 11) else 2)          # 바장조 기준 미·시 위는 반음
+                seq = [mi, up, mi] + [mi] * int(d - 3); seq = seq[:int(d)]
+                if d >= 5: seq = [mi, mi, up, mi] + [mi + (0 if k % 2 else 0) for k in range(int(d) - 4)]
+                run = []
+                for x in seq:
+                    if run and run[-1][0] == x and len(run) > 2: run[-1][1] += 1
+                    else: run.append([x, 1])
+                for x, k in run: ns.append((_nm(x), k / 3, ""))
+            else: ns.append((_nm(mi), d / 3, ""))
+        SONG.append((_chn(_CH[bi], t), ns))
+if opt("--곡", "고엽풍") in ("개선2", "개선3", "촛불왈츠", "즐거운무도회", "샹들리에", "붉은막", "금빛왈츠", "숲길") or opt("--곡", "고엽풍") in ARI:
     for _b in SONG: assert abs(sum(x[1] for x in _b[1]) - (BEATS if _b[1] else 0)) < 1e-6, _b
 QUAL = {"": (0, 4, 7), "m": (0, 3, 7), "7": (0, 4, 7, 10), "m7": (0, 3, 7, 10), "maj7": (0, 4, 7, 11), "m7b5": (0, 3, 6, 10)}
 def chord(c):

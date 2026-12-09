@@ -24,6 +24,7 @@ wd = bpy.data.worlds.new("w"); sc.world = wd; wd.use_nodes = True
 RING = opt("--둥근무대", "0") != "0"
 BISTRO = opt("--무대", "사진") == "비스트로"                               # 진짜 3D 파리 거리(실사3D/비스트로무대.py, 사용자 2026-12-04)
 FOREST = opt("--무대", "사진") == "숲길"                                 # Infinigen 재료로 지은 숲속 오솔길(실사3D/인피니젠숲길.py, 사용자 2026-12-08 '노을로 하고 영상촬영')
+YHD = opt("--무대", "사진") == "영화당"                                  # 창덕궁 영화당 + 연꽃 연못 + 뭉게구름 하늘(실사3D/영화당연못.py 저장본, 사용자 2026-12-09 '영화당 배경으로 바이올린 독주')
 DOME = opt("--무대", "사진") == "돔극장"                                  # 어안 그림 돔 극장(실사3D/돔극장무대.py, 사용자 2026-12-06 '바이올린 자세로')
 if RING:
     # 둥근 무대 (사용자 2026-12-04 '180도 이상 오르빗, 배경도 둥근 모양으로 주인공 주변을 둘러싸야'): 사진을 반지름 --둘레반지름 m 원통 안쪽에
@@ -67,6 +68,19 @@ elif FOREST:
     FO = {"__file__": _fp, "STAGE_ARGV": ["--재료", opt("--숲재료", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "output", "infinigen_재료")),
                                          "--안개", opt("--숲안개", "0.025"), "--조명", opt("--숲조명", "노을"), "--인물y", "3"]}
     exec(open(_fp, encoding="utf-8").read(), FO)
+elif YHD:
+    #   models/영화당/영화당_연못.blend 를 통째로 불러와 연주자 자리(돌길 위, 장면 속성 인물y)가 원점이 되게 옮김 → 인물 정면 -Y, 영화당은 인물 뒤(+Y)
+    _yf = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "models", "영화당", "영화당_연못.blend")
+    if not os.path.exists(_yf):
+        import subprocess; subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "영화당연못.py"), "--", "저장"], check=True)
+    with bpy.data.libraries.load(_yf) as (f_, t_): t_.objects = list(f_.objects); t_.worlds = list(f_.worlds)
+    sc.world = t_.worlds[0]; wd = sc.world; _py = wd.get("인물y", -9.0)
+    for o in t_.objects:                                                 # 연꽃 재료(숨김 모음 안 물체)는 이미 모음에 들어 있음 → 장면엔 나머지만
+        if o is None or o.type == "CAMERA" or o.users_collection: continue
+        sc.collection.objects.link(o)
+        if o.parent is None: o.location.y -= _py
+    if "해" in sc.objects: sc.objects["해"].data.energy = float(opt("--해", "0"))
+    print("영화당 무대: 인물 자리 y", round(_py, 2), "→ 원점")
 elif DOME:
     _dp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "돔극장무대.py"); DOMEM = {"__file__": _dp}; exec(open(_dp, encoding="utf-8").read(), DOMEM)
     DOMEM["build"](sc, opt)
@@ -139,7 +153,7 @@ if opt("--물결", "0") != "0":
         cm = N("ShaderNodeMix"); cm.data_type = "RGBA"; cm.blend_type = "MULTIPLY"; cm.inputs["Factor"].default_value = 1.0
         cv = N("ShaderNodeCombineColor"); L(lp.outputs["Result"], cv.inputs[0]); L(lp.outputs["Result"], cv.inputs[1]); L(lp.outputs["Result"], cv.inputs[2])
         L(col_src, cm.inputs[6]); L(cv.outputs[0], cm.inputs[7]); L(cm.outputs[2], em.inputs["Color"])
-if not (BISTRO or DOME or FOREST): wd.node_tree.nodes["Background"].inputs[0].default_value = (0.35, 0.27, 0.18, 1); wd.node_tree.nodes["Background"].inputs[1].default_value = 0.25   # 사진 판 밖이 까맣지 않게 따뜻한 빛
+if not (BISTRO or DOME or FOREST or YHD): wd.node_tree.nodes["Background"].inputs[0].default_value = (0.35, 0.27, 0.18, 1); wd.node_tree.nodes["Background"].inputs[1].default_value = 0.25   # 사진 판 밖이 까맣지 않게 따뜻한 빛
 # ── 인물 불러오기
 with bpy.data.libraries.load(pose) as (f, t): t.objects = list(f.objects)
 for o in t.objects:
@@ -189,7 +203,7 @@ print("눈", EYE[:], "얼굴방향", face[:], "바이올린", VC[:])
 cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.collection.objects.link(cam); sc.camera = cam
 cam.data.lens = float(opt("--렌즈", "50")); cam.data.clip_start = 0.01; cam.data.dof.use_dof = True; cam.data.sensor_width = 36
 az0 = math.atan2(face.x, -face.y)                                        # 얼굴 방향의 방위각 (0 = 사진 카메라 쪽 -y)
-A0, A1 = (math.radians(float(x)) for x in opt("--돌기", "0,360" if (RING or BISTRO or DOME or FOREST) else "0,35").split(","))   # 둥근 무대면 기본 360° — 끝에 다시 얼굴(사용자 결정 2026-12-04)      # 얼굴 정면 기준 각도
+A0, A1 = (math.radians(float(x)) for x in opt("--돌기", "0,360" if (RING or BISTRO or DOME or FOREST or YHD) else "0,35").split(","))   # 둥근 무대면 기본 360° — 끝에 다시 얼굴(사용자 결정 2026-12-04)      # 얼굴 정면 기준 각도
 D0, D1 = float(opt("--시작거리", "1.7")), float(opt("--끝거리", "1.7"))   # 가장 가까이도 상반신(사용자 결정 2026-12-04 '최대 근접은 상반신으로') — 눈에서 빠지는 예전 샷은 --시작거리 0.09
 DM = float(opt("--가운데거리", "2.2"))                                    # 상반신에서 시작하면 돌면서 가운데쯤 조금 물러났다(허리 위까지) 다시 상반신으로
 FAR = D0 >= 0.8
@@ -262,7 +276,7 @@ if opt("--조명", "렘브란트") == "렘브란트":
     _light("보조광", "AREA", KE / float(opt("--보조비", "20")), 2.0, headc + fd * 2.2, headc, (0.85, 0.88, 1.0))
     rd = (-face * 1.0 - right * 0.3 + up_ * 1.0).normalized()
     _light("테두리빛", "AREA", KE * 0.35, 0.6, headc + rd * 1.5, headc + V((0, 0, -0.15)), (1.0, 0.85, 0.65))
-    if not (BISTRO or DOME or FOREST): wd.node_tree.nodes["Background"].inputs[1].default_value = float(opt("--주변빛", "0.04"))
+    if not (BISTRO or DOME or FOREST or YHD): wd.node_tree.nodes["Background"].inputs[1].default_value = float(opt("--주변빛", "0.04"))
     for o_ in sc.objects:                                                # 배경 사진 판이 주인공을 사방에서 비추면 그림자가 사라짐 → 사진은 보이기·반사만, 빛은 안 줌
         if o_.name.startswith("사진"): o_.visible_diffuse = False
 else:
