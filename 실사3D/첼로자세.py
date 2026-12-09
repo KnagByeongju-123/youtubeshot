@@ -185,12 +185,20 @@ if CELLO:
     def rod(nm, p0, p1, r, m):
         d = p1 - p0; bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=d.length, location=(p0 + p1) / 2)
         o = bpy.context.object; o.name = nm; o.rotation_mode = "QUATERNION"; o.rotation_quaternion = d.to_track_quat("Z", "Y"); o.data.materials.append(m); return o
-    rod("활털", FROG + up_ * 0.004, TIP + up_ * 0.004, 0.0035, HAIR)
-    rod("활대", FROG + up_ * 0.022, TIP + up_ * 0.016, 0.0045, mat("활대", (0.12, 0.05, 0.02), 0.35))
-    rod("프로그", FROG + up_ * 0.012 - bd * 0.01, FROG + up_ * 0.012 + bd * 0.05, 0.011, EBO)
-    rod("활끝", TIP + up_ * 0.004, TIP + up_ * 0.024, 0.005, HAIR)
+    def make_bow(FROG, bd):
+        TIP = FROG + bd * 0.73
+        rod("활털", FROG + up_ * 0.004, TIP + up_ * 0.004, 0.0035, HAIR)
+        rod("활대", FROG + up_ * 0.022, TIP + up_ * 0.016, 0.0045, mat("활대", (0.12, 0.05, 0.02), 0.35))
+        rod("프로그", FROG + up_ * 0.012 - bd * 0.01, FROG + up_ * 0.012 + bd * 0.05, 0.011, EBO)
+        rod("활끝", TIP + up_ * 0.004, TIP + up_ * 0.024, 0.005, HAIR)
     LHP = CW(float(opt("--손옆", "0.072")), FB1 + float(opt("--손뒤", "0.020")), ZN - 0.11)   # 왼손목: 지판 왼쪽 뒤, 너트 아래 11cm
-    RHP = FROG - bd * 0.04 + up_ * 0.015 + V((0, 0.035, 0.055))
+    # 오른손 활 잡기(사용자 2026-12-09): 손가락은 활대 위에서 앞·아래로 걸쳐(활끝 쪽으로 비스듬히) 활대를 감싸고, 손바닥 쪽이 연주자 쪽
+    SGRIP = FROG + up_ * 0.022 + bd * float(opt("--활잡는곳", "0.045"))
+    RDF = (V((0, 0, -1)) * 0.70 + bd * float(opt("--활손기울기", "0.45")) + up_ * 0.30).normalized()
+    RDP = -up_
+    HLEN = (W("finger3-1.R") - W("wrist.R")).length
+    KN = SGRIP - RDF * 0.035 - (RDP - RDF * RDP.dot(RDF)).normalized() * 0.013
+    RHP = KN - RDF * HLEN
     HLd, HRd = LHP, RHP
 else:
     chin = W("head") + V((0, -0.08, -0.06))
@@ -202,7 +210,7 @@ HR = fv("--오른손", ",".join(f"{v:.3f}" for v in HRd))
 ik("lowerarm02.L", 4, HL, W("upperarm01.L") + V((0.45, 0.0, 0.02)), "lowerarm01.L", "왼팔")
 ik("lowerarm02.R", 4, HR, W("upperarm01.R") + V((-0.45, 0.05, -0.25)), "lowerarm01.R", "오른팔")
 # 손가락: 왼손은 줄을 누르듯 둥글게, 오른손은 활을 쥐듯
-CURL = {"L": float(opt("--오므림L", "45")), "R": float(opt("--오므림R", "40"))}
+CURL = {"L": float(opt("--오므림L", "45")), "R": float(opt("--오므림R", "60"))}
 for sd_ in "LR":
     for f in range(1, 6):
         for j in range(1, 4):
@@ -234,20 +242,32 @@ if CELLO and "--손방향끔" not in a:
         b_ = pb[bn]; M = b_.matrix.copy(); t = M.translation.copy()
         dq = (Aw.inverted() @ dq_world.to_matrix() @ Aw)
         M3 = dq @ M.to_3x3(); M2 = M3.to_4x4(); M2.translation = t; b_.matrix = M2; upd()
-    for it in range(3):
-        f0, p0 = hand_frame("L")
-        dq = (frame_m(DF, DP) @ frame_m(f0, p0).inverted()).to_quaternion()
-        fa = (W("lowerarm02.L", True) - W("lowerarm01.L")).normalized()   # 아래팔 축
-        sw = V((dq.x, dq.y, dq.z)); pr = fa * sw.dot(fa); tw = Quaternion((dq.w, pr.x, pr.y, pr.z)).normalized()   # 비틀기 부분
-        tang = tw.angle * (1 if V((tw.x, tw.y, tw.z)).dot(fa) >= 0 else -1)
-        tang = (tang + math.pi) % (2 * math.pi) - math.pi
-        if it == 0:   # 비틀기를 아래팔 두 뼈에 고루 나눔(한 곳에 몰리면 손목 위가 빨래 짜듯 가늘어짐, 사용자 2026-12-09)
-            print(f"아래팔 비틀기 {math.degrees(tang):.0f}°")
-            for bn_, k_ in (("lowerarm01.L", 0.4), ("lowerarm02.L", 0.4)):
-                turn(bn_, Quaternion(fa, tang * k_))
-        f0, p0 = hand_frame("L"); dq = (frame_m(DF, DP) @ frame_m(f0, p0).inverted()).to_quaternion(); turn("wrist.L", dq)
-    f0, p0 = hand_frame("L"); print(f"손목 꺾임 {math.degrees(f0.angle((W('lowerarm02.L', True) - W('lowerarm01.L')).normalized())):.0f}°")
-    print("왼손 고침: 손가락 오차", f"{math.degrees(f0.angle(DF)):.0f}°", "손바닥 오차", f"{math.degrees(p0.angle(DP)):.0f}°")
+    def orient(sd, DF, DP, nm):
+        for it in range(3):
+            f0, p0 = hand_frame(sd)
+            dq = (frame_m(DF, DP) @ frame_m(f0, p0).inverted()).to_quaternion()
+            fa = (W(f"lowerarm02.{sd}", True) - W(f"lowerarm01.{sd}")).normalized()   # 아래팔 축
+            sw = V((dq.x, dq.y, dq.z)); pr = fa * sw.dot(fa); tw = Quaternion((dq.w, pr.x, pr.y, pr.z)).normalized()   # 비틀기 부분
+            tang = tw.angle * (1 if V((tw.x, tw.y, tw.z)).dot(fa) >= 0 else -1)
+            tang = (tang + math.pi) % (2 * math.pi) - math.pi
+            if it == 0:   # 비틀기를 아래팔 두 뼈에 고루 나눔(한 곳에 몰리면 손목 위가 빨래 짜듯 가늘어짐, 사용자 2026-12-09)
+                print(f"{nm} 아래팔 비틀기 {math.degrees(tang):.0f}°")
+                for bn_, k_ in ((f"lowerarm01.{sd}", 0.4), (f"lowerarm02.{sd}", 0.4)):
+                    turn(bn_, Quaternion(fa, tang * k_))
+            f0, p0 = hand_frame(sd); dq = (frame_m(DF, DP) @ frame_m(f0, p0).inverted()).to_quaternion(); turn(f"wrist.{sd}", dq)
+        f0, p0 = hand_frame(sd); print(f"{nm} 손목 꺾임 {math.degrees(f0.angle((W(f'lowerarm02.{sd}', True) - W(f'lowerarm01.{sd}')).normalized())):.0f}°",
+                                       "손가락 오차", f"{math.degrees(f0.angle(DF)):.0f}°", "손바닥 오차", f"{math.degrees(p0.angle(DP)):.0f}°")
+    orient("L", DF, DP, "왼손")
+    FAR = (W("lowerarm02.R", True) - W("lowerarm01.R")).normalized(); KWR = float(opt("--오른손목펴기", "0.3"))
+    orient("R", (RDF * (1 - KWR) + FAR * KWR).normalized(), RDP, "오른손")
+    # 활을 손에 맞춤: 줄에 닿는 곳(C)은 그대로, 활대가 둘째·가운데 손가락 가운데 마디 안쪽을 지나게 활을 살짝 기울임
+    _, pR = hand_frame("R")
+    Sg = (W("finger2-2.R") + W("finger3-2.R")) / 2 + pR * float(opt("--활대깊이", "0.012"))
+    Hh = Sg - up_ * 0.022; bd2 = (C - Hh).normalized()
+    print(f"활 기울기 바뀜 {math.degrees(bd2.angle(bd)):.0f}°, 활털이 줄에서 {(Hh + bd2 * (C - Hh).length - C).length * 100:.1f}cm")
+    make_bow(Hh - bd2 * float(opt("--활잡는곳", "0.045")), bd2); BOW_DONE = True
+    print("활대 ~ 가운데손가락 둘째마디 거리", f"{(W('finger3-2.R') - Sg).length * 100:.1f}cm")
+if CELLO and not globals().get("BOW_DONE"): make_bow(FROG, bd)
 print("왼손목", tuple(round(v, 3) for v in W("wrist.L")), "오른손목", tuple(round(v, 3) for v in W("wrist.R")))
 print("무릎 L", tuple(round(v, 3) for v in W("lowerleg01.L")), "R", tuple(round(v, 3) for v in W("lowerleg01.R")))
 
@@ -275,17 +295,18 @@ for nm, loc, en in (("key", (-2, -3, 3), 400), ("fill", (3, -2, 2), 200), ("back
 sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = int(opt("--샘플", "32")); sc.cycles.use_denoising = True
 sc.render.resolution_x, sc.render.resolution_y = 620, 760; sc.render.film_transparent = False
 os.makedirs(outdir, exist_ok=True); files = []
-if "--손확대" in a:   # 왼손 가까이: 앞(청중)·왼옆·위(연주자 눈) 3장
-    hc = (W("wrist.L") + W("finger3-1.L")) / 2; cam.data.type = "PERSP"; cam.data.lens = 50
+HSIDES = (["L"] if "--손확대" in a else []) + (["R"] if "--오른손확대" in a else [])
+for HS in HSIDES:   # 손 가까이: 왼손 = 앞·왼옆·위(연주자 눈), 오른손 = 앞·오른옆·위
+    hc = (W("wrist." + HS) + W(f"finger3-1.{HS}")) / 2; HN = "왼손" if HS == "L" else "오른손"; sx = 1 if HS == "L" else -1; cam.data.type = "PERSP"; cam.data.lens = 50
     hf = []; sc.render.resolution_x = sc.render.resolution_y = 600
-    for tag, off in (("앞", V((-0.10, -0.55, 0.05))), ("왼옆", V((0.55, -0.15, 0.05))), ("위", V((0.20, 0.05, 0.50)))):
+    for tag, off in (("앞", V((-0.10 * sx, -0.55, 0.05))), ("옆", V((0.55 * sx, -0.15, 0.05))), ("위", V((0.20 * sx, 0.05, 0.50)))):
         cam.location = hc + off; cam.rotation_euler = (hc - cam.location).to_track_quat("-Z", "Y").to_euler()
-        f = os.path.abspath(f"{outdir}/{name}_왼손{tag}.png"); sc.render.filepath = f; bpy.ops.render.render(write_still=True); hf.append(f)
+        f = os.path.abspath(f"{outdir}/{name}_{HN}{tag}.png"); sc.render.filepath = f; bpy.ops.render.render(write_still=True); hf.append(f)
     import numpy as np
     out = np.ones((600, 1800, 4), np.float32)
     for k, f in enumerate(hf):
         im = bpy.data.images.load(f); out[:, k * 600:(k + 1) * 600] = np.array(im.pixels[:], np.float32).reshape(600, 600, 4)
-    oi = bpy.data.images.new("손", 1800, 600); oi.pixels = out.ravel(); oi.filepath_raw = os.path.abspath(f"{outdir}/{name}_왼손.png"); oi.file_format = "PNG"; oi.save()
+    oi = bpy.data.images.new("손", 1800, 600); oi.pixels = out.ravel(); oi.filepath_raw = os.path.abspath(f"{outdir}/{name}_{HN}.png"); oi.file_format = "PNG"; oi.save()
     cam.data.type = "ORTHO"; sc.render.resolution_x, sc.render.resolution_y = 620, 760
 VIEWS = {"왼옆": (4, -0.15, 0.85), "앞": (0, -4, 0.85), "오른옆": (-4, -0.15, 0.85), "뒤": (0, 4, 0.85), "왼뒤": (2.83, 2.83, 0.85), "오른뒤": (-2.83, 2.83, 0.85)}
 VSEL = opt("--방향", "왼옆,앞,오른옆").split(",")
