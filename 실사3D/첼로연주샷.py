@@ -57,6 +57,7 @@ SHOTS = {   # 이름: (렌즈mm, 카메라 자리, 보는 곳, 조리개)
     "중간": (85, V((1.10, -2.10, 1.15)), (W("head") * 0.55 + W("wrist.R") * 0.45), 2.0),
     "낮게": (24, V((-0.75, -1.55, 0.28)), V((0.05, -0.35, 0.85)), 4.0),
     "활": (100, V((-0.55, -1.35, 0.80)), V((0.0, -0.50, 0.70)), 2.2),
+    "왼손": (85, ((W("wrist.L") + W("finger3-1.L")) / 2) + V((0.55, -0.85, 0.12)), (W("wrist.L") + W("finger3-1.L")) / 2, 2.8),   # 손가락 운지 확인(사용자 2026-12-09)
 }
 W_, H_ = (int(v) for v in opt("--크기", "960x540").split("x"))
 sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = int(opt("--샘플", "64")); sc.cycles.use_denoising = True
