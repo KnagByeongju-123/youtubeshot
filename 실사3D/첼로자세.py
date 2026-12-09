@@ -188,6 +188,38 @@ for sd_ in "LR":
             bn = f"finger{f}-{j}.{sd_}"
             if bn in pb: rot(bn, (1, 0, 0), CURL[sd_] * (0.4 if f == 1 else 1))
 upd()
+# ── 왼손 방향: 손바닥이 지판(목)을 보고, 손가락은 지판 앞으로 넘어가 줄 위로 굽게 (사용자 2026-12-09 '손바닥이 반대 방향')
+#   IK 를 보이는 자세 그대로 굳힌 뒤(FK), 손 방향을 맞추는 회전을 아래팔 비틀기 절반 + 손목 나머지로 나눠 줌
+def hand_frame(sd):
+    w = W("wrist." + sd); k3 = W(f"finger3-1.{sd}"); k2 = W(f"finger2-1.{sd}"); k5 = W(f"finger5-1.{sd}")
+    fdir = (k3 - w).normalized()
+    tipv = W(f"finger3-3.{sd}", True) - k3; palm = (tipv - fdir * tipv.dot(fdir)).normalized()   # 손가락이 굽는 쪽 = 손바닥 쪽
+    return fdir, palm
+def frame_m(f, p):
+    p = (p - f * p.dot(f)).normalized(); return Matrix((f, p, f.cross(p))).transposed()
+if CELLO and "--손방향끔" not in a:
+    bpy.context.view_layer.objects.active = arm; arm.select_set(True)
+    bpy.ops.object.mode_set(mode="POSE"); bpy.ops.pose.select_all(action="SELECT"); bpy.ops.pose.visual_transform_apply()
+    for b_ in pb:
+        for c_ in list(b_.constraints): b_.constraints.remove(c_)
+    bpy.ops.object.mode_set(mode="OBJECT"); upd()
+    DF = (-yl * float(opt("--손앞", "0.85")) - xl * float(opt("--손안", "0.35")) - ax * float(opt("--손아래", "0.25"))).normalized()
+    DP = (-xl + yl * 0.15).normalized()
+    f0, p0 = hand_frame("L"); print("왼손 처음: 손가락", tuple(round(v, 2) for v in f0), "손바닥", tuple(round(v, 2) for v in p0), f"(지판 쪽과 각도 {math.degrees(p0.angle(DP)):.0f}°)")
+    Aw = arm.matrix_world.to_3x3()
+    def turn(bn, dq_world):
+        b_ = pb[bn]; M = b_.matrix.copy(); t = M.translation.copy()
+        dq = (Aw.inverted() @ dq_world.to_matrix() @ Aw)
+        M3 = dq @ M.to_3x3(); M2 = M3.to_4x4(); M2.translation = t; b_.matrix = M2; upd()
+    for it in range(3):
+        f0, p0 = hand_frame("L")
+        dq = (frame_m(DF, DP) @ frame_m(f0, p0).inverted()).to_quaternion()
+        fa = (W("lowerarm02.L", True) - W("lowerarm01.L")).normalized()   # 아래팔 축
+        sw = V((dq.x, dq.y, dq.z)); pr = fa * sw.dot(fa); tw = Quaternion((dq.w, pr.x, pr.y, pr.z)).normalized()   # 비틀기 부분
+        twh = Quaternion(fa, tw.angle * 0.5 * (1 if V((tw.x, tw.y, tw.z)).dot(fa) >= 0 else -1))
+        if it == 0: turn("lowerarm02.L", twh)
+        f0, p0 = hand_frame("L"); dq = (frame_m(DF, DP) @ frame_m(f0, p0).inverted()).to_quaternion(); turn("wrist.L", dq)
+    f0, p0 = hand_frame("L"); print("왼손 고침: 손가락 오차", f"{math.degrees(f0.angle(DF)):.0f}°", "손바닥 오차", f"{math.degrees(p0.angle(DP)):.0f}°")
 print("왼손목", tuple(round(v, 3) for v in W("wrist.L")), "오른손목", tuple(round(v, 3) for v in W("wrist.R")))
 print("무릎 L", tuple(round(v, 3) for v in W("lowerleg01.L")), "R", tuple(round(v, 3) for v in W("lowerleg01.R")))
 
@@ -215,10 +247,23 @@ for nm, loc, en in (("key", (-2, -3, 3), 400), ("fill", (3, -2, 2), 200), ("back
 sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = int(opt("--샘플", "32")); sc.cycles.use_denoising = True
 sc.render.resolution_x, sc.render.resolution_y = 620, 760; sc.render.film_transparent = False
 os.makedirs(outdir, exist_ok=True); files = []
-for tag, loc in (("왼옆", (4, -0.15, 0.85)), ("앞", (0, -4, 0.85)), ("오른옆", (-4, -0.15, 0.85))):
+if "--손확대" in a:   # 왼손 가까이: 앞(청중)·왼옆·위(연주자 눈) 3장
+    hc = (W("wrist.L") + W("finger3-1.L")) / 2; cam.data.type = "PERSP"; cam.data.lens = 50
+    hf = []; sc.render.resolution_x = sc.render.resolution_y = 600
+    for tag, off in (("앞", V((-0.10, -0.55, 0.05))), ("왼옆", V((0.55, -0.15, 0.05))), ("위", V((0.20, 0.05, 0.50)))):
+        cam.location = hc + off; cam.rotation_euler = (hc - cam.location).to_track_quat("-Z", "Y").to_euler()
+        f = os.path.abspath(f"{outdir}/{name}_왼손{tag}.png"); sc.render.filepath = f; bpy.ops.render.render(write_still=True); hf.append(f)
+    import numpy as np
+    out = np.ones((600, 1800, 4), np.float32)
+    for k, f in enumerate(hf):
+        im = bpy.data.images.load(f); out[:, k * 600:(k + 1) * 600] = np.array(im.pixels[:], np.float32).reshape(600, 600, 4)
+    oi = bpy.data.images.new("손", 1800, 600); oi.pixels = out.ravel(); oi.filepath_raw = os.path.abspath(f"{outdir}/{name}_왼손.png"); oi.file_format = "PNG"; oi.save()
+    cam.data.type = "ORTHO"; sc.render.resolution_x, sc.render.resolution_y = 620, 760
+for tag, loc in (() if "--손만" in a else (("왼옆", (4, -0.15, 0.85)), ("앞", (0, -4, 0.85)), ("오른옆", (-4, -0.15, 0.85)))):
     cam.location = loc; cam.rotation_euler = (V((loc[0] * 0.0, -0.15 if tag != "앞" else -0.15, 0.85)) - V(loc)).to_track_quat("-Z", "Y").to_euler()
     f = os.path.abspath(f"{outdir}/{name}_{tag}.png"); sc.render.filepath = f; bpy.ops.render.render(write_still=True); files.append(f)
-try:   # 세 장 + 참고 그림을 한 장으로
+try:
+    assert files   # 세 장 + 참고 그림을 한 장으로
     import numpy as np
     ims = [bpy.data.images.load(f) for f in files]
     H_, W_ = 760, 620; out = np.ones((H_, W_ * 3, 4), np.float32)
