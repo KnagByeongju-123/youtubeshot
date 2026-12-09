@@ -64,9 +64,22 @@ sc.render.resolution_x, sc.render.resolution_y = W_, H_; sc.render.film_transpar
 try: sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"
 except Exception: pass
 os.makedirs(outdir, exist_ok=True)
-for nm in opt("--샷", "넓게,중간,낮게,활").split(","):
-    lens, loc, tgt, fs = SHOTS[nm]
+def aim(nm, k=0.0):   # k: 0→1 동안 보는 곳 쪽으로 천천히 다가감(달리 인)
+    lens, loc, tgt, fs = SHOTS[nm]; loc = loc + (tgt - loc) * (float(opt("--다가감", "0.08")) * k)
     cam.data.lens = lens; cam.location = loc; cam.rotation_euler = (tgt - loc).to_track_quat("-Z", "Y").to_euler()
     cam.data.dof.focus_distance = (tgt - loc).length; cam.data.dof.aperture_fstop = fs
+if opt("--영상"):   # 활 움직임 영상: 샷을 차례로 --컷초 마다 바꿈, 프레임 그림 → mp4 는 밖에서 ffmpeg
+    names = opt("--샷", "넓게,중간,낮게,활").split(","); FPS = sc.render.fps; CUT = int(float(opt("--컷초", "2")) * FPS)
+    fdir = os.path.abspath(opt("--영상")); os.makedirs(fdir, exist_ok=True)
+    f0, f1 = (int(v) for v in opt("--프레임", f"{sc.frame_start}-{sc.frame_end}").split("-"))
+    for fr in range(f0, f1 + 1):
+        sc.frame_set(fr); i = (fr - sc.frame_start) // CUT; nm = names[i % len(names)]
+        aim(nm, ((fr - sc.frame_start) % CUT) / CUT)
+        f = f"{fdir}/{fr:04d}.png"
+        if os.path.exists(f) and "--이어서" in a: continue
+        sc.render.filepath = f; bpy.ops.render.render(write_still=True); print("프레임", fr, nm, flush=True)
+    print("끝"); sys.exit(0)
+for nm in opt("--샷", "넓게,중간,낮게,활").split(","):
+    aim(nm)
     f = os.path.abspath(f"{outdir}/첼로연주_{nm}.png"); sc.render.filepath = f; bpy.ops.render.render(write_still=True); print("저장", f)
 print("끝")

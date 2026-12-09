@@ -185,12 +185,17 @@ if CELLO:
     def rod(nm, p0, p1, r, m):
         d = p1 - p0; bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=d.length, location=(p0 + p1) / 2)
         o = bpy.context.object; o.name = nm; o.rotation_mode = "QUATERNION"; o.rotation_quaternion = d.to_track_quat("Z", "Y"); o.data.materials.append(m); return o
+    def bow_m(FROG, bd):   # 활 빈 물체의 자리·방향: X = 활끝 쪽, Y = 줄에서 앞(up_)
+        yy = (up_ - bd * up_.dot(bd)).normalized(); M = Matrix((bd, yy, bd.cross(yy))).transposed().to_4x4(); M.translation = FROG; return M
     def make_bow(FROG, bd):
         TIP = FROG + bd * 0.73
-        rod("활털", FROG + up_ * 0.004, TIP + up_ * 0.004, 0.0035, HAIR)
-        rod("활대", FROG + up_ * 0.022, TIP + up_ * 0.016, 0.0045, mat("활대", (0.12, 0.05, 0.02), 0.35))
-        rod("프로그", FROG + up_ * 0.012 - bd * 0.01, FROG + up_ * 0.012 + bd * 0.05, 0.011, EBO)
-        rod("활끝", TIP + up_ * 0.004, TIP + up_ * 0.024, 0.005, HAIR)
+        BE = bpy.data.objects.new("활", None); sc.collection.objects.link(BE); BE.matrix_world = bow_m(FROG, bd); BE.rotation_mode = "QUATERNION"
+        for o in (rod("활털", FROG + up_ * 0.004, TIP + up_ * 0.004, 0.0035, HAIR),
+                  rod("활대", FROG + up_ * 0.022, TIP + up_ * 0.016, 0.0045, mat("활대", (0.12, 0.05, 0.02), 0.35)),
+                  rod("프로그", FROG + up_ * 0.012 - bd * 0.01, FROG + up_ * 0.012 + bd * 0.05, 0.011, EBO),
+                  rod("활끝", TIP + up_ * 0.004, TIP + up_ * 0.024, 0.005, HAIR)):
+            o.parent = BE; o.matrix_parent_inverse = BE.matrix_world.inverted()
+        return BE
     LHP = CW(float(opt("--손옆", "0.072")), FB1 + float(opt("--손뒤", "0.020")), ZN - 0.11)   # 왼손목: 지판 왼쪽 뒤, 너트 아래 11cm
     # 오른손 활 잡기(사용자 2026-12-09): 손가락은 활대 위에서 앞·아래로 걸쳐(활끝 쪽으로 비스듬히) 활대를 감싸고, 손바닥 쪽이 연주자 쪽
     SGRIP = FROG + up_ * 0.022 + bd * float(opt("--활잡는곳", "0.045"))
@@ -267,8 +272,42 @@ if CELLO and "--손방향끔" not in a:
     print(f"손마디~손끝 {(TPm - KNm).length * 100:.1f}cm")
     Hh = Sg - up_ * 0.022; bd2 = (C - Hh).normalized()
     print(f"활 기울기 바뀜 {math.degrees(bd2.angle(bd)):.0f}°, 활털이 줄에서 {(Hh + bd2 * (C - Hh).length - C).length * 100:.1f}cm")
-    make_bow(Hh - bd2 * float(opt("--활잡는곳", "0.045")), bd2); BOW_DONE = True
+    BOWE = make_bow(Hh - bd2 * float(opt("--활잡는곳", "0.045")), bd2); BOW_DONE = True
     print("활대 ~ 손가락 마디 거리", " ".join(f"{min((W(f'finger{k}-{j}.R') - (Hh + up_ * 0.022 + bd2 * ((W(f'finger{k}-{j}.R') - Hh).dot(bd2)))).length for j in (2, 3)) * 100:.1f}" for k in (2, 3, 4, 5)), "cm")
+    # ── 활 움직임(사용자 2026-12-09 '활은 자연스럽게 좌우로'): 활이 줄에 닿는 점(C)을 지나며 제 길이 방향으로 미끄러짐
+    #   내리긋기(손이 오른쪽으로) 2초 → 올려긋기 2초, 돌아서는 곳에서 느려짐(코사인). 프레임마다 오른팔 IK → 손 방향 → 활을 손에 다시 맞춤 → 키프레임
+    if opt("--활움직임"):
+        SEC = float(opt("--활움직임")); FPS = 24; NF = int(SEC * FPS); A = float(opt("--활폭", "0.30")); PER = float(opt("--활주기", "2.0"))
+        sc.render.fps = FPS; sc.frame_start, sc.frame_end = 1, NF
+        RB = ["shoulder01.R", "upperarm01.R", "upperarm02.R", "lowerarm01.R", "lowerarm02.R", "wrist.R"]
+        RB = [b_ for b_ in RB if b_ in pb]
+        for b_ in RB: pb[b_].rotation_mode = "QUATERNION"
+        rest = {b_: pb[b_].matrix_basis.copy() for b_ in RB}
+        WR0 = W("wrist.R"); BD0 = bd2.copy(); POLE = W("upperarm01.R") + V((-0.45, 0.05, -0.25))
+        et = bpy.data.objects.new("활손목표", None); sc.collection.objects.link(et)
+        ep = bpy.data.objects.new("활손폴", None); ep.location = POLE; sc.collection.objects.link(ep)
+        def stroke(t):   # 0 = 활 손잡이 쪽(지금 자세), -A = 오른쪽으로 다 그은 곳
+            k = int(t // PER); u = (t % PER) / PER; e = (1 - math.cos(math.pi * u)) / 2
+            return -A * (e if k % 2 == 0 else 1 - e)
+        for fr in range(1, NF + 1):
+            d = stroke((fr - 1) / FPS)
+            for b_ in RB: pb[b_].matrix_basis = rest[b_]
+            upd()
+            et.location = WR0 + BD0 * d
+            c = pb["lowerarm02.R"].constraints.new("IK"); c.target = et; c.chain_count = 4; c.iterations = 200; c.pole_target = ep; c.pole_angle = math.radians(-90)
+            upd(); mats = {b_: pb[b_].matrix.copy() for b_ in RB}
+            pb["lowerarm02.R"].constraints.remove(c)
+            for b_ in RB: pb[b_].matrix = mats[b_]; upd()
+            FAR = (W("lowerarm02.R", True) - W("lowerarm01.R")).normalized()
+            import io, contextlib
+            with contextlib.redirect_stdout(io.StringIO()): orient("R", (RDF * (1 - KWR) + FAR * KWR).normalized(), RDP, "오른손")
+            KNm = sum((W(f"finger{k}-1.R") for k in (2, 3, 4)), V()) / 3; TPm = sum((W(f"finger{k}-3.R", True) for k in (2, 3, 4)), V()) / 3
+            Sg = (KNm + TPm) / 2; Hh = Sg - up_ * 0.022; bdt = (C - Hh).normalized()
+            BOWE.matrix_world = bow_m(Hh - bdt * float(opt("--활잡는곳", "0.045")), bdt); upd()
+            for b_ in RB: pb[b_].keyframe_insert("rotation_quaternion", frame=fr)
+            BOWE.keyframe_insert("location", frame=fr); BOWE.keyframe_insert("rotation_quaternion", frame=fr)
+            if fr % 24 == 1: print(f"  활 프레임 {fr}/{NF}: 손 이동 {d * 100:.0f}cm, 손목 오차 {(W('wrist.R') - et.location).length * 100:.1f}cm")
+        sc.frame_set(1)
 if CELLO and not globals().get("BOW_DONE"): make_bow(FROG, bd)
 print("왼손목", tuple(round(v, 3) for v in W("wrist.L")), "오른손목", tuple(round(v, 3) for v in W("wrist.R")))
 print("무릎 L", tuple(round(v, 3) for v in W("lowerleg01.L")), "R", tuple(round(v, 3) for v in W("lowerleg01.R")))
