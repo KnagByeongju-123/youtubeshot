@@ -183,7 +183,7 @@ def fingers_for(sd, ch):
 def finger_targets(sd, used):
     T = {}
     for f in (1, 2, 3, 4, 5):
-        if f in used: T[f] = key_top(used[f], 0.002) + (V((0, float(opt("--엄지앞", "0.025")), 0)) if f == 1 and is_white(used[f]) else V())   # 엄지는 짧아 건반 앞쪽을 누름
+        if f in used: T[f] = key_top(used[f], 0.002) + (V((0, float(opt("--엄지앞", "0.035")), 0)) if f == 1 and is_white(used[f]) else V())   # 엄지는 짧아 건반 앞쪽을 누름
         else:                                                     # 안 누르는 손가락: 이웃 누르는 손가락 사이 흰 건반 위 1.2cm
             nb = [used[k] for k in used if abs(k - f) == 1] or list(used.values())
             m_ = round(sum(nb) / len(nb)); m_ = m_ if is_white(m_) else m_ - 1; T[f] = key_top(m_, 0.012)
@@ -207,8 +207,9 @@ def pose_hand(sd, used, quiet=False):
     xc = sum(key_x(m) for m in ch) / len(ch) + s * float(opt("--손목바깥", "0.012"))
     tgt = V((xc, YT + HBACK, ZK + HUP))
     import io as _io, contextlib as _cl
-    NIT = int(opt("--손맞춤반복", "4"))
-    for it in range(NIT):
+    NIT = int(opt("--손맞춤반복", "4")); NTH = int(opt("--엄지맞춤", "5")) if 1 in used else 0   # 엄지가 모자라면 손을 엄지 쪽으로 옮겨 다시(2026-12-09 '엄지 오차도 고쳐줘')
+    shift = V()
+    for it in range(NIT + NTH):
         for b_ in HB: pb[b_].matrix_basis = rest[b_]
         upd()
         with _cl.redirect_stdout(_io.StringIO()):
@@ -225,9 +226,12 @@ def pose_hand(sd, used, quiet=False):
         kc = sum((W(f"finger{k}-1.{sd}") for k in (2, 3, 4, 5)), V()) / 4
         T_ = finger_targets(sd, used); pc_ = sum((T_[k] for k in (2, 3, 4, 5)), V()) / 4; pc_.z = ZK   # 검지~새끼가 닿을 자리 가운데
         WANT = pc_ + V((0, float(opt("--마디뒤", "0.03")), float(opt("--마디높이", "0.045"))))
-        if it < NIT - 1: tgt = tgt + (WANT - kc) * 0.9
-        else: print(f"  {nm} 손등 마디 자리 남은 거리 {(WANT - kc).length * 1000:.0f}mm")
-    errs, vec = place_fingers(sd, used)
+        if it < NIT - 1: tgt = tgt + (WANT - kc) * 0.9; continue
+        if it == NIT - 1: print(f"  {nm} 손등 마디 자리 남은 거리 {(WANT - kc).length * 1000:.0f}mm")
+        errs, vec = place_fingers(sd, used)
+        if it == NIT + NTH - 1 or errs.get(1, 0) < 0.004: break
+        shift = shift + vec; tgt = tgt + vec                     # 누르는 손가락들이 모자란 거리의 가운데만큼 손을 옮김(엄지만 따라가면 새끼가 멀어짐)
+        print(f"  {nm} 엄지 {errs[1] * 1000:.0f}mm 모자람 → 손을 {vec.length * 1000:.0f}mm 옮겨 다시 (모두 {shift.length * 1000:.0f}mm)")
     print(f"  {nm} 손가락 오차:", " · ".join(f"{f}번 {e * 1000:.0f}mm" for f, e in errs.items()), "— 누름", {f: K.name(m) for f, m in used.items()})
     return errs
 KD = {}
