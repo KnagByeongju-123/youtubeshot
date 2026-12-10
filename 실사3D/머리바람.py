@@ -33,15 +33,19 @@ for p, isb_ in zip(cm.polygons, MI): p.material_index = 1 if (isb_ and p.center.
 col = bpy.data.objects.new("충돌", cm); sc.collection.objects.link(col); bpy.context.view_layer.update()
 # 두피 덮개: 머리선 위·뒤통수 살을 머리 뿌리 색으로 (가닥 사이로 살색이 비치지 않게) — 몸 면을 1.5mm 밖으로 띄운 판
 hd = VA[[i for p in cm.polygons if p.material_index == 1 for i in p.vertices]]; cyh = (hd[:, 1].min() + hd[:, 1].max()) / 2; ryh = (hd[:, 1].max() - hd[:, 1].min()) / 2
-cap_f = []
+cap_f = []; EDGE = 0.014
+def _lim(y): return zt_ - Hb * float(np.interp((y - cyh) / ryh, [-1, -0.45, 0.1, 1], [float(opt("--머리선", "0.030")), 0.036, 0.085, 0.118]))
 for p in cm.polygons:
     if p.material_index != 1: continue
-    fy = (p.center.y - cyh) / ryh                                    # -1 앞(얼굴) … +1 뒤
-    lim = zt_ - Hb * float(np.interp(fy, [-1, -0.45, 0.1, 1], [float(opt("--머리선", "0.030")), 0.036, 0.085, 0.118]))
-    if p.center.z > lim: cap_f.append(p.index)
+    if p.center.z > _lim(p.center.y) - EDGE: cap_f.append(p.index)   # 머리선보다 1.4cm 아래까지 넣고 가장자리는 서서히 투명하게(면 단위로 자르면 계단 모양 머리선이 귀 뒤로 넘긴 쪽에서 보였음)
 used = sorted({i for f in cap_f for i in cm.polygons[f].vertices}); idx = {v: k for k, v in enumerate(used)}
 cap = bpy.data.meshes.new("머리밑"); cap.from_pydata([tuple(Vector(VV[i]) + cm.vertices[i].normal * 0.0004) for i in used], [], [tuple(idx[i] for i in cm.polygons[f].vertices) for f in cap_f]); cap.update()
 cmat = bpy.data.materials.new("머리밑"); cmat.use_nodes = True; bs = cmat.node_tree.nodes["Principled BSDF"]; bs.inputs["Base Color"].default_value = (0.035, 0.022, 0.016, 1); bs.inputs["Roughness"].default_value = 1.0; bs.inputs["Specular IOR Level"].default_value = 0.0
+_at = cap.attributes.new("가장자리", "FLOAT", "POINT")
+for k_, i_ in enumerate(used): _at.data[k_].value = float(np.clip((VV[i_][2] - (_lim(VV[i_][1]) - EDGE)) / EDGE, 0, 1))
+_an = cmat.node_tree.nodes.new("ShaderNodeAttribute"); _an.attribute_name = "가장자리"; cmat.node_tree.links.new(_an.outputs["Fac"], bs.inputs["Alpha"])
+try: cmat.surface_render_method = "DITHERED"
+except Exception: pass
 cap.materials.append(cmat); capo = bpy.data.objects.new("머리밑", cap); sc.collection.objects.link(capo)
 for pg in cap.polygons: pg.use_smooth = True
 capo.parent = arm; capo.parent_type = "BONE"; capo.parent_bone = "head"; bpy.context.view_layer.update(); capo.matrix_world = mathutils.Matrix.Identity(4)
@@ -54,7 +58,8 @@ from mathutils.bvhtree import BVHTree
 rng = np.random.default_rng(int(opt("--씨앗", "3")))
 bvh = BVHTree.FromPolygons([Vector(v) for v in VV], FF)
 N = int(opt("--가닥", "22000"))
-tri_a = np.array([p.area for p in cap.polygons]); pick = rng.choice(len(tri_a), N, p=tri_a / tri_a.sum())
+_av = np.array([d_.value for d_ in cap.attributes['가장자리'].data])
+tri_a = np.array([p.area * (_av[list(p.vertices)].mean() ** 4 + 1e-6) for p in cap.polygons]); pick = rng.choice(len(tri_a), N, p=tri_a / tri_a.sum())
 CV = np.array([v.co for v in cap.vertices]); roots = np.zeros((N, 3))
 for k, f in enumerate(pick):
     vs = cap.polygons[f].vertices; w_ = rng.dirichlet(np.ones(len(vs))); roots[k] = (CV[list(vs)] * w_[:, None]).sum(0)
@@ -71,13 +76,17 @@ lay = rng.uniform(0.001, 0.004, N); layb = rng.uniform(0.003, 0.016, N)       # 
 FV = float(opt("--앞볼륨", "0.016"))                                 # 앞머리 뿌리 띄움(사용자 2026-12-10 '앞머리가 너무 머리에 붙은것같음'): 이마 쪽 뿌리일수록 두피에서 떠서 넘어감
 BV = float(opt("--뒤볼륨", "0.022"))                                 # 뒤통수 볼륨(사용자 2026-12-10 '뒤통수가 좀더 높은게 나을듯'): 정수리 뒤~뒤통수 가닥을 두피에서 띄워 뒤통수가 높고 둥글게
 VOL = float(opt("--볼륨", "0.022")); vol = rng.uniform(0.35, 1.0, N)
+TUCK = opt("--귀뒤", "")                                             # 왼쪽|오른쪽|양쪽: 그쪽 옆머리를 귀 뒤로 넘김(사용자 2026-12-10 '왼쪽머리를 귀 뒤쪽으로 뒤넘긴 스타일')
+TUCK_Y = float(opt("--귀뒤자리", "0.30")); tuck = ((sgn > 0) & (TUCK in ("왼쪽", "양쪽"))) | ((sgn < 0) & (TUCK in ("오른쪽", "양쪽")))
 SEG = 0.012; MAXS = 70; pts = np.zeros((N, MAXS, 3)); pts[:, 0] = roots; nlen = np.ones(N, int)
 ear_z = zt_ - 0.075 * Hb; brow_z = zt_ - 0.060 * Hb; chin_z = zt_ - 0.125 * Hb
 ez = ear_z + rng.uniform(-0.04, 0.02, N)                             # 가닥마다 두피에서 떨어지는 높이를 다르게(같은 높이에서 떨어져 층이 졌음)
 for k in range(N):
     p = Vector(roots[k]); loc, nrm, _, _ = bvh.find_nearest(p)
     front = max(0.0, -fyr[k])                                         # 앞쪽 뿌리일수록 뒤로 더 넘김(얼굴로 안 떨어지게)
-    d = Vector((sgn[k] * 0.9 * max(0.0, 1 - 1.6 * max(fyr[k], 0)), 0.35 + 0.5 * front + 0.6 * max(fyr[k], 0), -0.25)); d = (d - nrm * d.dot(nrm)).normalized()
+    d = Vector((sgn[k] * 0.9 * max(0.0, 1 - 1.6 * max(fyr[k], 0)), 0.35 + 0.5 * front + 0.6 * max(fyr[k], 0), -0.25))
+    if tuck[k]: d = Vector((sgn[k] * 0.4, 1.0, -0.2))                  # 귀 뒤로 넘기는 쪽: 옆보다 뒤로 빗음
+    d = (d - nrm * d.dot(nrm)).normalized()
     for j in range(1, MAXS):
         g = min(1.0, 0.10 + 0.045 * j)                                 # 갈수록 아래로
         d = (d * (1 - g * 0.35) + Vector((0, 0, -1)) * g * 0.35).normalized()
@@ -97,6 +106,7 @@ for k in range(N):
         if p.y < cyh - 0.15 * ryh and brow_z > p.z > chin_z - 0.02 and abs(p.x - cxh) < rxh * 0.97:      # 얼굴 앞으로 흘러온 가닥은 볼 옆으로 비킴
             p.x = cxh + (1.0 if p.x >= cxh else -1.0) * rxh * 0.97
         if p.z < brow_z and p.y < cyh - 0.30 * ryh: p.y = cyh - 0.30 * ryh      # 관자놀이 앞(얼굴 쪽)으로는 안 넘어옴 — 옆에서 보면 얼굴 앞에 실처럼 걸렸음
+        if tuck[k] and p.z < brow_z + 0.02 and p.y < cyh + TUCK_Y * ryh: p.y = cyh + TUCK_Y * ryh   # 귀 앞으로 내려오지 않고 귀 뒤로
         pts[k, j] = p; nlen[k] = j + 1
         if p.z < zend[k]: break
 NP = 40; out = np.zeros((N, NP, 3))
@@ -129,7 +139,13 @@ print("가닥", N, "부위", PART, "가르마 x", round(PX, 3))
 col.hide_render = True; col.hide_viewport = True
 wv = [float(x) for x in opt("--바람", "0.03,0.09,0").split(",")]      # 머리끝이 밀리는 양(m): +X = 인물 왼쪽, +Y = 뒤
 if any(wv): _hs["blow"](HAIR, Vector(wv), t=float(opt("--시각", "0.3")), lift=float(opt("--들림", "0.15")), flutter=float(opt("--펄럭", "0.35")))
-if opt("--저장"): bpy.ops.file.pack_all(); bpy.ops.wm.save_as_mainfile(filepath=opt("--저장")); print("저장", opt("--저장"))
+if opt("--가닥저장"):                                                # 가닥 자리를 파일로(머리뼈 뿌리 기준 m, float16) — GLB 촬영 도구는 긴머리.py load_strands 로 다시 심음(glTF 는 머리카락 곡선을 못 담음)
+    hbw = arm.matrix_world @ arm.pose.bones["head"].head
+    np.savez_compressed(opt("--가닥저장"), pts=(_hs["HAIR_BASE"][HAIR.name][0] - np.array(hbw)).astype(np.float16), height=np.float32(Hb), span=np.float32(hbw.z - min((arm.matrix_world @ b_.head).z for b_ in arm.pose.bones)), cfg=json.dumps(cfg, ensure_ascii=False))
+    print("가닥 저장", opt("--가닥저장"))
+if opt("--저장"):
+    bpy.data.objects.remove(col); bpy.ops.file.pack_all(); bpy.ops.wm.save_as_mainfile(filepath=opt("--저장")); print("저장", opt("--저장"))
+    col = None
 
 # ── 5방향 상반신 사진 ──
 os.makedirs(outdir, exist_ok=True)
