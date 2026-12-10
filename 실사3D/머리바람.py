@@ -13,6 +13,19 @@ from bl_ext.user_default.mpfb.services.humanservice import HumanService
 RES = os.environ['BLENDER_USER_RESOURCES']; DATA = RES + "/extensions/.user/user_default/mpfb/data"
 bpy.ops.wm.open_mainfile(filepath=src); sc = bpy.context.scene
 b = next(o for o in bpy.data.objects if o.type == "MESH" and o.name.endswith(".body"))
+if opt("--입다물기"):    # 쉬는 얼굴에서 입술 사이로 이가 보임 → ARKit 얼굴 움직임(CC0)으로 입술을 닫아 쉬는 얼굴 자체에 굳힘 (사용자 2026-12-10 '입은 다물게')
+    from bl_ext.user_default.mpfb.services.faceservice import FaceService
+    _kb0 = {k.name for k in b.data.shape_keys.key_blocks} if b.data.shape_keys else set()
+    FaceService.load_targets(b, load_microsoft_visemes=False, load_arkit_faceunits=True)
+    _w = {kv.split("=")[0]: float(kv.split("=")[1]) for kv in opt("--입다물기").split(",")}
+    _kb = b.data.shape_keys.key_blocks; _bs = _kb[0]; _n = len(b.data.vertices)
+    _base = np.empty(_n * 3, np.float32); _bs.data.foreach_get("co", _base); _d = np.zeros_like(_base)
+    for k_, w_ in _w.items():
+        _c = np.empty_like(_base); _kb[k_].data.foreach_get("co", _c); _d += w_ * (_c - _base)
+    for k in list(_kb):          # 모든 키를 같이 옮겨야 이미 있는 모양 키(얼굴형) 결과에 더해짐
+        _c = np.empty_like(_base); k.data.foreach_get("co", _c); k.data.foreach_set("co", _c + _d)
+    for k in [k for k in _kb if k.name not in _kb0]: b.shape_key_remove(k)
+    print("입 다물기 굳힘:", _w, "최대 이동 mm", round(float(np.abs(_d).max()) * 1000, 2))
 HAIRS = ("bob", "long0", "ponytail", "braid", "short0", "afro", "hair")
 def is_hair(o): return any(isinstance(o[k], str) and o[k].lower() == "hair" for k in o.keys()) or any(h in o.name.lower() for h in HAIRS)
 for o in [o for o in bpy.data.objects if o.type == "MESH" and is_hair(o)]: print("머리 지움:", o.name); bpy.data.objects.remove(o)
