@@ -71,8 +71,13 @@ def setup(sc, opt):
     WAIST = float(opt("--허리", "1.8"))                                    # 허리 흔들림 배율(예전 1.0)
     # ⑧ 표정 (사용자 2026-12-04 '표정도 바뀌면서'): MPFB 얼굴 움직임(ARKit faceunits01, CC0)을 몸·눈썹에 넣고 곡을 따라 바꿈 —
     #    높은 음이 이어지는 밝은 대목 = 미소가 짙어지고 눈썹이 올라감, 긴 음 = 안쪽 눈썹을 올리며 몰입(눈은 ③이 지그시 감음), 낮은 대목 = 살짝 진지하게(눈썹 내림·입 다묾)
-    FACE = []
-    if opt("--표정", "1") != "0":
+    FACE = []; RBF = []
+    if opt("--표정", "1") != "0":                                       # Rocketbox 얼굴(2·3번: HB_07_MouthSmile·Blink 키, 눈썹 키·눈꺼풀 뼈 없음) → 그 키로 표정(사용자 2026-12-10 '3번도 2번처럼 표정이 자유롭게')
+        RBF = [o for o in sc.objects if o.type == "MESH" and o.data.shape_keys and "HB_07_MouthSmile" in o.data.shape_keys.key_blocks and "browInnerUp" not in o.data.shape_keys.key_blocks]
+        for o in RBF:
+            for kb_ in o.data.shape_keys.key_blocks: kb_.slider_min = -0.5
+        if RBF: print("표정 켬(Rocketbox 키):", [o.name for o in RBF])
+    if opt("--표정", "1") != "0" and not RBF:
         try:
             body_ = next(o for o in sc.objects if o.type == "MESH" and o.name.endswith(".body"))
             if not (body_.data.shape_keys and "mouthSmileLeft" in body_.data.shape_keys.key_blocks):
@@ -214,6 +219,18 @@ def setup(sc, opt):
             for k, v in val.items():
                 if k in kb: kb[k].value = v
     apply_face = set_face
+    def set_face_rb(t, ln, close):
+        E = sum(bright(t + d) for d in (-0.6, -0.3, 0, 0.3, 0.6)) / 5
+        wob = 0.5 + 0.5 * math.sin(2 * math.pi * t / 7.3 + 0.7)
+        burst = max(0.0, math.sin(2 * math.pi * (t - 1.3) / 6.1)) ** 6     # 6초쯤마다 한 번 번지는 미소
+        sm = SMILE * (1.1 * (E - 0.3) * (0.8 + 0.4 * wob) + 0.55 * burst) * (1 - 0.5 * ln)   # 기본 미소는 GLB 에 굳어 있음 → 위아래로 더하고 뺌
+        val = {"HB_07_MouthSmile": max(-0.25, min(0.5, sm)), "Blink": min(1.0, close),
+               "AU_24_LipPressor": 0.35 * max(0.0, 0.45 - E) * (1 - burst),
+               "MouthOpen": 0.07 * max(0.0, E - 0.2) * (0.5 + 0.5 * math.sin(2 * math.pi * t / 3.1)) + 0.05 * burst}
+        for o in RBF:
+            kb = o.data.shape_keys.key_blocks
+            for k, v in val.items():
+                if k in kb: kb[k].value = v
     def apply(t):
         for b in rest:
             m_, q0, e0 = rest[b]
@@ -252,6 +269,7 @@ def setup(sc, opt):
         for b in ("orbicularis03.L", "orbicularis03.R"):
             if b in pb: rot(b, Quaternion((1, 0, 0), math.radians(float(opt("--눈꺼풀각", "28"))) * close))
         if FACE: set_face(t, ln)
+        if RBF: set_face_rb(t, ln, close)
         bpy.context.view_layer.update()
         # 가슴뼈를 따라 바이올린·왼손·활·오른손 목표를 옮김
         C1 = arm.matrix_world @ pb[chest].matrix; D = C1 @ C0.inverted()

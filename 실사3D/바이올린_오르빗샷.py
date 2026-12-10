@@ -237,6 +237,12 @@ def camat(t):
 CUTS = json.load(open(opt("--컷", ""), encoding="utf-8")) if opt("--컷", "") else None
 SPOT = {"얼굴": (eL + eR) / 2, "상반신": CH, "바이올린": VC, "전신": V((0, 0, headc.z * 0.55)), "발": V((0, 0, 0.35))}
 FOC = [None]
+def _path(P, k):                                                     # 점이 셋 이상이면 부드러운 곡선(캣멀롬)으로 지나감 — 연꽃 위를 나는 비행 컷(사용자 2026-12-10)
+    P = [V(p) for p in P]
+    if len(P) <= 2: return P[0].lerp(P[-1], k)
+    n = len(P) - 1; f = min(n - 1e-6, max(0.0, k * n)); i = int(f); u = f - i
+    p0, p1, p2, p3 = P[max(0, i - 1)], P[i], P[i + 1], P[min(n, i + 2)]
+    return 0.5 * (2 * p1 + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (-p0 + 3 * p1 - 3 * p2 + p3) * u ** 3)
 def cutat(T):
     s0 = 0.0
     for i, c in enumerate(CUTS):
@@ -250,7 +256,8 @@ def cutat(T):
             off = V((math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el)))
             loc = tgt + off * d
             if "위치" in c:                                                # 무대 좌표로 정한 카메라 길(천장 크레인·드론 상승, 사용자 2026-12-06 돔 극장)
-                loc = V(c["위치"][0]).lerp(V(c["위치"][-1]), k); tgt = V(c["보기"][0]).lerp(V(c["보기"][-1]), k) if "보기" in c else tgt
+                kk = x if c.get("속도") == "일정" else k                   # 비행(FPV)은 일정한 빠르기로
+                loc = _path(c["위치"], kk); tgt = _path(c["보기"], kk) if "보기" in c else tgt
             FOC[0] = SPOT[c["초점"][0]].lerp(SPOT[c["초점"][-1]], ease(x)) if "초점" in c else None   # 랙포커스: 카메라는 두고 초점만 옮김
             return loc, tgt, L("렌즈", 50), c.get("조리개", 2.8), i
         s0 = c["끝"]
