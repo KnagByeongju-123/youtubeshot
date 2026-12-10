@@ -22,7 +22,7 @@ def _hair_mat(cfg):
     else:
         h.parametrization = "MELANIN"
         h.inputs["Melanin"].default_value = cfg.get("멜라닌", 0.9); h.inputs["Melanin Redness"].default_value = cfg.get("붉은기", 0.8)
-    h.inputs["Roughness"].default_value = 0.42; h.inputs["Radial Roughness"].default_value = 0.45
+    h.inputs["Roughness"].default_value = cfg.get("거칠기", 0.42); h.inputs["Radial Roughness"].default_value = cfg.get("둥근거칠기", 0.45)   # 낮을수록 윤기 (사용자 2026-12-10 '머리카락 윤기 있게')
     # 겉 반사(흰 윤기)를 줄임 — 그대로면 사방 빛을 받아 진갈색 머리도 회색·백금색으로 보였음
     if "model" in h.bl_rna.properties and "HUANG" in h.bl_rna.properties["model"].enum_items.keys(): h.model = "HUANG"
     for k_, v_ in (("Reflection", cfg.get("윤기", 0.15)), ("Secondary Reflection", cfg.get("속윤기", 0.6))):
@@ -433,25 +433,57 @@ def _combed_hair(glb, cfg, bvh, V, C, R, s, zt, zmin, arm, seed=3):
         for _ in range(int(cfg.get("다듬기", 4))): out[:, 1:-1] = out[:, 1:-1] * 0.5 + (out[:, :-2] + out[:, 2:]) * 0.25
         wv = np.linspace(0, 1, NP)[None, :, None]
         out += rng.normal(0, 0.0012 * s, (n, 1, 3)) * wv * cfg.get("잔털", 0.5)
-        K = int(cfg.get("옆잔머리", 0))                                       # 얼굴 양옆 잔머리 (사용자 2026-12-10 '체크 부분에 짧은 머리카락 추가해서 얼굴이 조금 좁게 보이게':
-        if K > 0:                                                             #   관자놀이 머리선에서 귀 앞으로, 얼굴 옆면에 붙어 귓불 높이까지 내려옴 → 앞에서 보면 얼굴 가장자리를 덮음)
-            sw = np.zeros((K, NP, 3)); good = np.ones(K, bool)
+        K = int(cfg.get("옆잔머리", 0))                                       # 애교머리 (사용자 2026-12-10 '짧은 머리는 얼굴에 붙이지 말고 애교머리로'):
+        if K > 0:                                                             #   관자놀이 머리선에서 귀 앞으로 가는 몇 가닥 묶음이 얼굴에서 살짝 떠서 늘어지고, 끝은 얼굴 쪽으로 살짝 휨
+            sw = np.zeros((K, NP, 3)); good = np.ones(K, bool); nc = int(cfg.get("애교묶음", 3))
+            cl = {sd: [(ear_y - rng.uniform(0.022, 0.045) * s, rng.uniform(0.0, 1.0)) for _ in range(nc)] for sd in (-1.0, 1.0)}
             for i in range(K):
-                sd = 1.0 if i % 2 else -1.0
-                yr = ear_y - rng.uniform(0.022, cfg.get("잔머리앞", 0.042)) * s; y0 = yr   # 수직으로만 내려옴 (사용자 2026-12-10 '대각으로 하지 말고 수직 방향으로 조금만')
-                z0 = z_brow + rng.uniform(0.02, 0.055) * s; z1 = ear_z - (0.005 + (cfg.get("잔머리길이", 0.070) - 0.005) * rng.random() ** 0.6) * s
-                ph_ = rng.uniform(0, 6.28); loose = rng.uniform(0.002, cfg.get("잔머리늘어짐", 0.004)) * s
+                sd = 1.0 if i % 2 else -1.0; yc, ph_ = cl[sd][rng.integers(nc)]
+                y0 = yc + rng.normal(0, 0.0025 * s); z0 = z_brow + rng.uniform(0.025, 0.05) * s
+                z1 = ear_z - (cfg.get("애교길이", 0.055) + rng.normal(0, 0.008)) * s; gap = (cfg.get("애교뜸", 0.008) + rng.normal(0, 0.002)) * s
                 for k, tk in enumerate(np.linspace(0, 1, NP)):
-                    z = z0 + (z1 - z0) * tk; sm = tk * tk * (3 - 2 * tk); y = yr + (y0 - yr) * sm
+                    z = z0 + (z1 - z0) * tk; y = y0 - 0.008 * s * np.sin(np.pi * 0.5 * tk) * (0.5 + ph_)          # 끝으로 갈수록 살짝 앞으로
                     loc, *_ = bvh.ray_cast(Vector((cx + sd * 0.25, y, z)), Vector((-sd, 0, 0)), 0.3)
                     if loc is None: good[i] = False; break
-                    sw[i, k] = (loc.x + sd * (0.0012 * s + loose * np.sin(np.pi * 0.85 * tk) + 0.0015 * s * np.sin(6 * tk + ph_) * tk), y, z)   # 살짝 떠서 늘어짐
+                    off = 0.001 * s + gap * np.sin(np.pi * min(1.0, tk / 0.7) * 0.5) - 0.004 * s * max(0.0, tk - 0.75) / 0.25   # 뿌리는 붙고, 가운데는 뜨고, 끝은 안쪽으로 휨
+                    sw[i, k] = (loc.x + sd * max(off, 0.0015 * s), y, z)
             sw = sw[good]
-            for _ in range(3): sw[:, 1:-1] = sw[:, 1:-1] * 0.5 + (sw[:, :-2] + sw[:, 2:]) * 0.25
-            out = np.concatenate([out, sw]); n = len(out); print(f"  빗은머리: 옆 잔머리 {len(sw)}개")
+            for _ in range(4): sw[:, 1:-1] = sw[:, 1:-1] * 0.5 + (sw[:, :-2] + sw[:, 2:]) * 0.25
+            out = np.concatenate([out, sw]); n = len(out); print(f"  빗은머리: 애교머리 {len(sw)}개")
+        LS = int(cfg.get("옆긴머리", 0))                                      # 넓은 쪽 얼굴 옆 긴 머리 (사용자 2026-12-10 '여기 부분 긴 머리 추가': 관자놀이~볼 옆 맨살 자리)
+        if LS > 0:                                                            #   관자놀이 머리선에서 얼굴 옆면을 따라 수직으로 내려와 턱 아래로는 그대로 가슴까지
+            sdp = 1.0 if side_tuck < 0 else -1.0; ls = np.zeros((LS, NP, 3)); ok_ = np.ones(LS, bool)
+            for i in range(LS):
+                yr = ear_y - rng.uniform(0.020, 0.048) * s; z0 = z_brow + rng.uniform(0.025, 0.06) * s
+                z1 = sh_z - cfg.get("옆길이", 0.15) * s + rng.normal(0, 0.012 * s); xr = None
+                for k_, tk in enumerate(np.linspace(0, 1, NP)):
+                    z = z0 + (z1 - z0) * tk ** 1.3; y = yr + 0.01 * s * tk
+                    hit, *_ = bvh.ray_cast(Vector((cx + sdp * 0.3, y, z)), Vector((-sdp, 0, 0)), 0.3)
+                    xs = cx + sdp * 0.03 * s if hit is None else hit.x
+                    x = xs + sdp * rng.uniform(0.0015, 0.004) * s if xr is None else (max(xr, xs + sdp * 0.0015 * s) if sdp > 0 else min(xr, xs - 0.0015 * s))
+                    if z < z_jaw - 0.02 * s and xr is not None:                # 턱 아래: 옆으로 더 벌어지지 않고, 몸(어깨·가슴)에 닿으면 앞으로 비켜 내려감
+                        x = xr; fh, *_ = bvh.ray_cast(Vector((x, cy - 0.4, z)), Vector((0, 1, 0)), 0.8)
+                        if fh is not None and fh.y < y + 0.002 * s: y = fh.y - 0.002 * s
+                    ls[i, k_] = (x, y, z); xr = x
+            for _ in range(4): ls[:, 1:-1] = ls[:, 1:-1] * 0.5 + (ls[:, :-2] + ls[:, 2:]) * 0.25
+            out = np.concatenate([out, ls]); n = len(out); print(f"  빗은머리: 옆 긴머리 {LS}개")
+        G = int(cfg.get("가르마옆잔머리", 0))                                 # 가르마 바로 옆 이마선 잔머리 (사용자 2026-12-10 '여기 부분에 잔머리 추가' — 가르마에서 넓은 쪽으로 빗긴 머리 밑에 두피가 붉게 비침):
+        if G > 0:                                                             #   그 자리 두피에 뿌리를 두고 빗는 쪽(가르마 반대·조금 아래)으로 두피에 붙어 누운 2~4cm 머리
+            r0 = out[:, 0]; cand = np.nonzero((r0[:, 0] - xp > -0.003 * s) & (r0[:, 0] - xp < 0.030 * s) & (r0[:, 1] < cy - 0.1 * R[1]) & (r0[:, 2] > z_hl + 0.008 * s))[0]   # 가르마 바로 옆, 이마선보다 위만
+            gs = np.zeros((G, NP, 3)); ok_ = np.ones(G, bool); sdp = 1.0 if xp >= cx else -1.0             # 가르마에서 멀어지는 쪽(빗는 결과 같게)
+            for i in range(G):
+                p0 = out[rng.choice(cand), 0] + rng.normal(0, 0.003 * s, 3); Lg = rng.uniform(0.015, 0.035) * s
+                d0 = np.array([sdp, rng.uniform(0.3, 0.8), -rng.uniform(0.05, 0.25)]); q = p0.copy()
+                for k in range(NP):
+                    loc, nor, _, _ = bvh.find_nearest(Vector(q), 0.1 * s)
+                    if loc is None: ok_[i] = False; break
+                    nn = np.array(nor); gs[i, k] = np.array(loc) + nn * (0.0009 * s + 0.0004 * s * k / NP)
+                    t_ = d0 - nn * (d0 @ nn); t_ /= np.linalg.norm(t_) + 1e-9; q = gs[i, k] + t_ * Lg / (NP - 1)
+            gs = gs[ok_]; out = np.concatenate([out, gs]); n = len(out); print(f"  빗은머리: 가르마 옆 잔머리 {len(gs)}개")
         M = int(cfg.get("짧은머리", 14000))                                    # 빈 곳 메우는 짧은 머리카락 (사용자 2026-12-10 '빈곳은 짧은 머리카락으로 보완, 특히 앞머리 이마쪽')
         if M > 0:                                                             # 긴 가닥의 뿌리 쪽 2~6cm 만 베껴 뿌리를 2~3mm 옮겨 심음 → 같은 결로 두피에 붙어 누움. 이마·가르마 근처에 더 많이
-            r0 = out[:, 0]; pw = 1.0 + 3.0 * (r0[:, 1] < cy - 0.25 * R[1]) + 3.0 * (np.abs(r0[:, 0] - xp) < 0.02 * s) + 2.0 * (np.abs(r0[:, 0] - cx) > 0.8 * ear_x) * (r0[:, 1] < ear_y)
+            r0 = out[:, 0]; pw = 1.0 + 3.0 * (r0[:, 1] < cy - 0.25 * R[1]) + 3.0 * (np.abs(r0[:, 0] - xp) < 0.02 * s) + 2.0 * (np.abs(r0[:, 0] - cx) > 0.8 * ear_x) * (r0[:, 1] < ear_y) \
+                 + cfg.get("가르마옆숱", 0.0) * (r0[:, 0] - xp > -0.004 * s) * (r0[:, 0] - xp < 0.05 * s) * (r0[:, 1] < cy)   # 가르마 바로 옆(넓은 쪽) 앞부분 잔머리 (사용자 2026-12-10 '여기 부분에 잔머리 추가')
             pick = rng.choice(n, M, p=pw / pw.sum()); L = rng.uniform(0.02, 0.06, M) * s
             seg = np.linalg.norm(np.diff(out[pick], axis=1), axis=2); cum = np.concatenate([np.zeros((M, 1)), np.cumsum(seg, 1)], 1)
             sh_ = np.zeros((M, NP, 3)); tt = np.linspace(0, 1, NP)
@@ -476,8 +508,57 @@ def _combed_hair(glb, cfg, bvh, V, C, R, s, zt, zmin, arm, seed=3):
         ob.parent = arm; ob.parent_type = "BONE"; ob.parent_bone = hb
         bpy.context.view_layer.update(); ob.matrix_world = Matrix.Identity(4)
     HAIR_BASE[ob.name] = (out.astype(np.float64), rng.uniform(0, 6.28, n), ob.matrix_world.inverted().copy())
+    if cfg.get("리본"): add_ribbon(cfg, bvh, C, R, s, arm)
     return ob
 
+
+def add_ribbon(cfg, bvh, C, R, s, arm):
+    """뒤통수 위쪽 나비 리본 (사용자 2026-12-10 '머리 뒤쪽 상단에 나비 리본을 추가'): 날개 고리 둘 + 가운데 매듭 + 아래로 늘어진 꼬리 둘(끝 V 자).
+       띠를 길 따라 만들고 두께·부드럽게(Solidify·Subdivision), 새틴 재질, 머리뼈에 붙임. 설정 "리본": true 또는 {"색": [r,g,b], "크기": 1.0, "높이": 0.55}"""
+    rc = cfg["리본"] if isinstance(cfg.get("리본"), dict) else {}
+    k = rc.get("크기", 1.0) * s; col = rc.get("색", [0.010, 0.014, 0.055])
+    d = np.array([0.0, 1.0, rc.get("높이", 0.55)]); d /= np.linalg.norm(d)
+    loc, nor, *_ = bvh.ray_cast(Vector(C + d * 0.4 * s), Vector(-d), 0.4 * s)
+    n_ = np.array(nor); u_ = np.array([1.0, 0, 0]); u_ -= n_ * (u_ @ n_); u_ /= np.linalg.norm(u_); v_ = np.cross(u_, n_)   # u_ = 옆, v_ = 위, n_ = 바깥
+    o_ = np.array(loc) + n_ * rc.get("띄움", 0.022) * s
+    def L(a, b, c): return o_ + u_ * a + v_ * b + n_ * c
+    W = rc.get("리본폭", 0.030) * k; Lw = 0.050 * k; Dw = 0.011 * k
+    strips = []                                                            # (길 점들, 폭 방향들, 폭들, 닫힘)
+    for sd in (-1, 1):                                                     # 날개: 가운데에서 옆으로 나갔다 돌아오는 납작한 고리 (뒤에서 보면 띠 겉면이 보임), 바깥쪽이 넓게
+        t = np.linspace(0, 2 * np.pi, 48)[:-1]; e = (1 - np.cos(t)) / 2
+        pts = np.array([L(sd * (0.005 * k + Lw * ee), -0.006 * k * ee * np.sin(tt), Dw * (1 + np.sin(tt)) * (0.4 + 0.6 * ee)) for tt, ee in zip(t, e)])
+        strips.append((pts, [v_] * len(t), W * (0.45 + 0.75 * e), True))
+    for sd in (-1, 1):                                                     # 꼬리: 매듭에서 아래로 조금씩 벌어지며 늘어짐
+        t = np.linspace(0, 1, 20); dr = np.array([sd * 0.30, -1.0]); dr /= np.linalg.norm(dr)
+        pts = np.array([L(sd * 0.004 * k + dr[0] * 0.085 * k * tt, dr[1] * 0.085 * k * tt, 0.008 * k * (1 - tt) + 0.003 * k * np.sin(np.pi * tt)) for tt in t])
+        wd = np.cross(n_, pts[-1] - pts[0]); wd /= np.linalg.norm(wd)
+        strips.append((pts, [wd] * len(t), W * (0.55 + 0.25 * t), False))
+    t = np.linspace(0, 2 * np.pi, 24)[:-1]                                # 매듭: 가운데를 감는 띠 (폭은 옆 방향)
+    strips.append((np.array([L(0.0, 0.009 * k * np.cos(tt), 0.010 * k + 0.008 * k * np.sin(tt)) for tt in t]), [u_] * len(t), np.full(len(t), W * 0.5), True))
+    V_, F_ = [], []
+    for pts, wd, ws, closed in strips:
+        b0 = len(V_); m = len(pts)
+        for p_, w_, ww in zip(pts, wd, ws): V_ += [p_ - w_ * ww / 2, p_ + w_ * ww / 2]
+        for i in range(m if closed else m - 1):
+            j = (i + 1) % m; F_.append((b0 + 2 * i, b0 + 2 * j, b0 + 2 * j + 1, b0 + 2 * i + 1))
+        if not closed:                                                     # 꼬리 끝 V 자로 자름
+            V_[b0 + 2 * (m - 1)] = V_[b0 + 2 * (m - 1)] - v_ * 0.012 * k; V_[b0 + 2 * (m - 1) + 1] = V_[b0 + 2 * (m - 1) + 1] - v_ * 0.012 * k
+            V_.append(pts[-1] + 0.0); F_.append((b0 + 2 * (m - 1), b0 + 2 * (m - 1) + 1, len(V_) - 1))
+    me = bpy.data.meshes.new("Ribbon"); me.from_pydata([tuple(x) for x in V_], [], F_); me.update()
+    ob = bpy.data.objects.new("Ribbon", me); bpy.context.scene.collection.objects.link(ob)
+    sm = ob.modifiers.new("두께", "SOLIDIFY"); sm.thickness = 0.0010 * s; sm.offset = 0
+    sb = ob.modifiers.new("부드럽게", "SUBSURF"); sb.levels = sb.render_levels = 2
+    for pl in me.polygons: pl.use_smooth = True
+    mt = bpy.data.materials.new("Ribbon"); mt.use_nodes = True; b_ = mt.node_tree.nodes["Principled BSDF"]
+    b_.inputs["Base Color"].default_value = (*col, 1); b_.inputs["Roughness"].default_value = 0.32
+    if "Anisotropic" in b_.inputs: b_.inputs["Anisotropic"].default_value = 0.6
+    me.materials.append(mt)
+    hb = next((b for b in ("Head", "head", "Bip01 Head") if b in arm.pose.bones), None)
+    if hb:
+        ob.parent = arm; ob.parent_type = "BONE"; ob.parent_bone = hb
+        bpy.context.view_layer.update(); ob.matrix_world = Matrix.Identity(4)
+    print(f"  리본: 뒤통수 {np.round(o_, 3)} 크기 {rc.get('크기', 1.0)}")
+    return ob
 
 HAIR_BASE = {}
 

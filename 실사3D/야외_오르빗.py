@@ -111,6 +111,14 @@ if "--긴머리끔" not in a:
     _hp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "긴머리.py"); _hs = {"__file__": _hp}; exec(open(_hp, encoding="utf-8").read(), _hs)
     HAIR = _hs["add_long_hair"](os.path.abspath(glb), [o for o in objs if o.type == "MESH" and not o.name.startswith("Icosphere")], next(o for o in objs if o.type == "ARMATURE"))
 else: HAIR = None
+if "--실감" not in a or a[a.index("--실감") + 1] != "0":                # 눈알 반짝임(사용자 2026-12-10 '수정체 반짝임 추가', 바이올린_움직임.py 와 같은 방법): MakeHuman 진짜 눈알(high-poly) 재질이 무광 → 투명 코팅으로 촉촉하게
+    for o_ in bpy.context.scene.objects:
+        if o_.type != "MESH" or not any(k in o_.name.lower() for k in ("high-poly", "eyeball", ".eye")) or any(k in o_.name.lower() for k in ("brow", "lash")): continue
+        for m_ in o_.data.materials:
+            b_ = next((n_ for n_ in (m_.node_tree.nodes if m_ and m_.node_tree else []) if n_.type == "BSDF_PRINCIPLED"), None)
+            if b_ is not None and "Coat Weight" in b_.inputs:
+                b_.inputs["Coat Weight"].default_value = 1.0; b_.inputs["Coat Roughness"].default_value = 0.015; b_.inputs["Coat IOR"].default_value = 1.5
+                print("눈알 코팅:", o_.name)
 def hair_wind(i):
     """--머리날림 <m>: 서 있어도 바람에 가닥 머리가 날림 (사용자 2026-12-10 '머리카락이 한가닥씩 바람에도 날리게') — 끝이 밀리는 양(m), 돌풍처럼 세졌다 약해짐.
        --바람방향 x,y (세상 좌표, 기본 1,0.6 = 화면 오른쪽 뒤로), --머리들림 (끝이 위로 들리는 비율)"""
