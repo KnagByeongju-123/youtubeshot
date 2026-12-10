@@ -12,7 +12,7 @@ from mathutils import Vector as V, Matrix, Quaternion
 a = sys.argv[sys.argv.index("--") + 1:]
 src, outdir, name = a[0], a[1], a[2]
 def opt(k, d=None): return a[a.index(k) + 1] if k in a else d
-bpy.ops.wm.open_mainfile(filepath=os.path.abspath(src)); sc = bpy.context.scene
+import importlib.util as _iu0; _s0 = _iu0.spec_from_file_location("인물열기", os.path.join(os.path.dirname(os.path.abspath(__file__)), "GLB_MPFB이름.py")); _m0 = _iu0.module_from_spec(_s0); _s0.loader.exec_module(_m0); _m0.열기(src); sc = bpy.context.scene   # 인물 열기: .blend 또는 .glb(뼈 이름을 MPFB 로) — 모든 모델(사용자 2026-12-10)
 for o in list(bpy.data.objects):
     if o.type in ("CAMERA", "LIGHT"): bpy.data.objects.remove(o)
 arm = next(o for o in bpy.data.objects if o.type == "ARMATURE"); pb = arm.pose.bones; B = arm.data.bones
@@ -28,7 +28,7 @@ def rot(bn, ax, deg):
 # ── 신발 밑창 ~ 발목 높이(선 자세에서 잼): 페달 위에 발을 올릴 때 씀
 dg = bpy.context.evaluated_depsgraph_get(); zmin = 9.0
 for o in bpy.data.objects:
-    if o.type == "MESH" and any(k in o.name.lower() for k in ("shoe", "boot", "flat", "heel", "sandal", ".body")):
+    if o.type == "MESH" and (any(k in o.name.lower() for k in ("shoe", "boot", "flat", "heel", "sandal", ".body")) or o.name.startswith("Mesh_")):   # Mesh_ = GLB 에서 옷·신발을 합친 메시(모델 2번)
         me = o.evaluated_get(dg).to_mesh(); M_ = o.matrix_world
         zmin = min(zmin, min((M_ @ v.co).z for v in me.vertices)); o.evaluated_get(dg).to_mesh_clear()
 ANK = (W("foot.L").z + W("foot.R").z) / 2 - zmin
