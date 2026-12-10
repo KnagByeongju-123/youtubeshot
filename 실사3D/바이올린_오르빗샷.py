@@ -177,9 +177,26 @@ if opt("--옷아래살", "1") != "0":
     _dg = bpy.context.evaluated_depsgraph_get()
     _CL = [o for o in t.objects if o is not None and o.type == "MESH" and any(k in o.name.lower() for k in ("dress", "shirt", "skirt", "blouse", "jacket", "pants", "top", "coat", "camisole"))]
     _SK = [o for o in t.objects if o is not None and o.type == "MESH" and o not in _CL and (o.name.endswith(".body") or "Face_And_Body" in o.name or o.name.startswith("Mesh_0"))]
+    #   옷 그림에 투명한 곳(알파)이 있으면(홀터 드레스 목·가슴 V 선) 그 밑 살은 보여야 함 → 가장 가까운 옷 점의 그림 알파가 0.9 넘을 때만 숨김
+    #   (처음엔 알파를 안 봐서 V 선 살이 들쭉날쭉 지워졌음, 2026-12-10)
+    import numpy as _np
+    from mathutils.geometry import barycentric_transform as _bary
     for _c in _CL:
-        _ce = _c.evaluated_get(_dg); _cm = _ce.to_mesh(); _cm.transform(_c.matrix_world)
-        _tr = _BVH.FromPolygons([v.co.copy() for v in _cm.vertices], [tuple(p.vertices) for p in _cm.polygons]); _ce.to_mesh_clear()
+        _ce = _c.evaluated_get(_dg); _cm = _ce.to_mesh(); _cm.transform(_c.matrix_world); _cm.calc_loop_triangles()
+        _tris = [tuple(lt.vertices) for lt in _cm.loop_triangles]; _tl = [tuple(lt.loops) for lt in _cm.loop_triangles]
+        _cv = [v.co.copy() for v in _cm.vertices]; _uv = [d.uv.copy() for d in _cm.uv_layers.active.data] if _cm.uv_layers.active else None
+        _tr = _BVH.FromPolygons(_cv, _tris); _ce.to_mesh_clear()
+        _al = None
+        for _m in _c.data.materials:
+            for _n in (_m.node_tree.nodes if _m and _m.node_tree else []):
+                if _n.type == "TEX_IMAGE" and _n.image and _n.outputs["Alpha"].links and _n.image.channels == 4:
+                    _im = _n.image; _px = _np.empty(_im.size[0] * _im.size[1] * 4, _np.float32); _im.pixels.foreach_get(_px)
+                    _al = (_px.reshape(_im.size[1], _im.size[0], 4)[..., 3], tuple(_im.size))
+        def _opaque(loc, ti):
+            if _al is None or _uv is None: return True
+            a_, b_, c_ = (_cv[k] for k in _tris[ti]); ua, ub, uc = (_uv[k].to_3d() for k in _tl[ti])
+            u = _bary(loc, a_, b_, c_, ua, ub, uc); A, (W_, H_) = _al
+            return A[min(H_ - 1, max(0, int((u.y % 1.0) * H_))), min(W_ - 1, max(0, int((u.x % 1.0) * W_)))] > 0.9
         for _s in _SK:
             _se = _s.evaluated_get(_dg); _sm = _se.to_mesh(); _mw = _s.matrix_world; _hid = []
             if len(_sm.vertices) != len(_s.data.vertices): _se.to_mesh_clear(); continue
@@ -187,7 +204,7 @@ if opt("--옷아래살", "1") != "0":
                 w_ = _mw @ v.co; loc, nrm, _i, dist = _tr.find_nearest(w_, 0.02)
                 if loc is None: continue
                 d_ = w_ - loc; tang = (d_ - nrm * d_.dot(nrm)).length
-                if tang < 0.004: _hid.append(v.index)
+                if tang < 0.004 and _opaque(loc, _i): _hid.append(v.index)
             _se.to_mesh_clear()
             if not _hid: continue
             vg = _s.vertex_groups.get("옷아래") or _s.vertex_groups.new(name="옷아래"); vg.add(_hid, 1.0, "REPLACE")
