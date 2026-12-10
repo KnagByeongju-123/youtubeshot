@@ -23,7 +23,7 @@ def apply(sc, name):
         for m in o.data.materials:
             if m is None or not m.use_nodes: continue
             nt = m.node_tree; N, L = nt.nodes, nt.links
-            bs = next((n for n in N if n.type == "BSDF_PRINCIPLED"), None); tex = next((n for n in N if n.type == "TEX_IMAGE" and n.name == "diffuseTexture"), None)
+            bs = next((n for n in N if n.type == "BSDF_PRINCIPLED"), None); tex = next((n for n in N if n.type == "TEX_IMAGE" and n.name == "diffuseTexture"), None) or next((n for n in N if n.type == "TEX_IMAGE" and n.image and any(l.to_node.type in ("MIX", "BSDF_PRINCIPLED") and l.to_socket.name in ("A", "Base Color") for l in n.outputs["Color"].links)), None)   # GLB 를 들여온 옷은 이름이 'Image Texture'(2026-12-10 영화당 3번 드레스)
             if bs is None or tex is None or tex.image is None: continue
             px = np.array(tex.image.pixels[:], np.float32).reshape(-1, 4)
             ok = px[:, 3] > 0.5 if px.shape[0] else None

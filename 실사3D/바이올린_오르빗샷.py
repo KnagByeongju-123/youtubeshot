@@ -170,6 +170,9 @@ for o in t.objects:
     if o is None or o.type in ("CAMERA", "LIGHT"): continue
     sc.collection.objects.link(o)
 bpy.context.view_layer.update()
+# 드레스 색·옷감(사용자 2026-12-10 '드레스를 바꿔줘'): --의상색 와인벨벳|검정벨벳|초록벨벳|남색벨벳|샴페인새틴|검정새틴 (실사3D/현악이중주/의상.py)
+if opt("--의상색", ""):
+    _ui = {}; exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "현악이중주", "의상.py"), encoding="utf-8").read(), _ui); _ui["apply"](sc, opt("--의상색", ""))
 # 옷 아래 살 숨기기(사용자 2026-12-10 '어깨·가슴 쪽 옷 밖으로 피부가 뚫고 나옴'): 몸이 흔들리면 옷과 살이 따로 휘어 옷 가장자리(겨드랑이·가슴)로 살이 비침
 #   → 옷 겉면 바로 밑(2cm 안, 옆으로 4mm 안)에 있는 살 꼭짓점을 '옷아래' 묶음으로 모아 마스크로 감춤(옷이 덮는 곳만 — 옷 끝 밖의 살은 그대로). --옷아래살 0 이면 끔
 if opt("--옷아래살", "1") != "0":
