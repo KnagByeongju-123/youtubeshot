@@ -170,6 +170,30 @@ for o in t.objects:
     if o is None or o.type in ("CAMERA", "LIGHT"): continue
     sc.collection.objects.link(o)
 bpy.context.view_layer.update()
+# 옷 아래 살 숨기기(사용자 2026-12-10 '어깨·가슴 쪽 옷 밖으로 피부가 뚫고 나옴'): 몸이 흔들리면 옷과 살이 따로 휘어 옷 가장자리(겨드랑이·가슴)로 살이 비침
+#   → 옷 겉면 바로 밑(2cm 안, 옆으로 4mm 안)에 있는 살 꼭짓점을 '옷아래' 묶음으로 모아 마스크로 감춤(옷이 덮는 곳만 — 옷 끝 밖의 살은 그대로). --옷아래살 0 이면 끔
+if opt("--옷아래살", "1") != "0":
+    from mathutils.bvhtree import BVHTree as _BVH
+    _dg = bpy.context.evaluated_depsgraph_get()
+    _CL = [o for o in t.objects if o is not None and o.type == "MESH" and any(k in o.name.lower() for k in ("dress", "shirt", "skirt", "blouse", "jacket", "pants", "top", "coat", "camisole"))]
+    _SK = [o for o in t.objects if o is not None and o.type == "MESH" and o not in _CL and (o.name.endswith(".body") or "Face_And_Body" in o.name or o.name.startswith("Mesh_0"))]
+    for _c in _CL:
+        _ce = _c.evaluated_get(_dg); _cm = _ce.to_mesh(); _cm.transform(_c.matrix_world)
+        _tr = _BVH.FromPolygons([v.co.copy() for v in _cm.vertices], [tuple(p.vertices) for p in _cm.polygons]); _ce.to_mesh_clear()
+        for _s in _SK:
+            _se = _s.evaluated_get(_dg); _sm = _se.to_mesh(); _mw = _s.matrix_world; _hid = []
+            if len(_sm.vertices) != len(_s.data.vertices): _se.to_mesh_clear(); continue
+            for v in _sm.vertices:
+                w_ = _mw @ v.co; loc, nrm, _i, dist = _tr.find_nearest(w_, 0.02)
+                if loc is None: continue
+                d_ = w_ - loc; tang = (d_ - nrm * d_.dot(nrm)).length
+                if tang < 0.004: _hid.append(v.index)
+            _se.to_mesh_clear()
+            if not _hid: continue
+            vg = _s.vertex_groups.get("옷아래") or _s.vertex_groups.new(name="옷아래"); vg.add(_hid, 1.0, "REPLACE")
+            if "옷아래" not in _s.modifiers:
+                mk_ = _s.modifiers.new("옷아래", "MASK"); mk_.vertex_group = "옷아래"; mk_.invert_vertex_group = True
+            print(f"옷 아래 살 숨김: {_s.name} 꼭짓점 {len(_hid)}개 ({_c.name} 밑)")
 # 피부 실감·혈색(사용자 2026-12-05 '여자모델8도 얼굴혈색을 넣어줘'): 자세.blend 는 GLB 가 아니라 기타샷처럼 자동으로 안 들어갔음
 #   → --모델(기본 여자아나운서8)의 <모델>.혈색.json 으로 피부결·살구색·볼·코끝 혈색을 인물 재질에만 입힘. --모델 없음 이면 끔
 if opt("--모델", "여자아나운서8") != "없음":
