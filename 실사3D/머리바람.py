@@ -2,7 +2,7 @@
    (사용자 2026-12-10 '모델 7의 머리스타일을 바람에 날리는 스타일로하되 이미지기준으로 다듬어줘' — 기준 그림: 단정한 긴 생머리, 짙은 갈색, 옆 가르마, 끝단 층)
    → '기존 머리스타일을 제거하고 한올씩 바람에 날리게': 판 머리를 지우고 가닥 머리(긴머리.py)를 심어 blow() 로 날림
    사용(저장소 맨 위에서): BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/머리바람.py -- <원본.blend> <결과폴더> <이름>
-      [--바람 0.13,0.10,0 (머리끝이 밀리는 m: +X 인물 왼쪽, +Y 뒤, 0,0,0 이면 바람 없음)] [--들림 0.30] [--펄럭 0.35] [--가닥 22000] [--부위 전체|왼쪽|오른쪽|뒤] [--가르마 0.018] [--뒤길이 0.285] [--옆길이 0.265] [--뷰 0,2,4]
+      [--바람 0.13,0.10,0 (머리끝이 밀리는 m: +X 인물 왼쪽, +Y 뒤, 0,0,0 이면 바람 없음)] [--들림 0.30] [--펄럭 0.35] [--가닥 22000] [--부위 전체|왼쪽|오른쪽|뒤] [--가르마 0.018] [--뒤길이 0.285] [--옆길이 0.265] [--웨이브 0.012 (약한 펌)] [--볼륨 0.022] [--뷰 0,2,4]
       [--머리선 0.030] [--설정 '{"멜라닌":0.8}'] [--저장 <결과.blend>] [--샘플 48]"""
 import bpy, sys, os, math, numpy as np, mathutils
 a = sys.argv[sys.argv.index("--") + 1:]
@@ -106,6 +106,16 @@ for k in range(N):                                                    # 다듬�
         p = Vector(out[k, j]); loc, nrm, _, dist = bvh.find_nearest(p, 0.05)
         if loc is not None and (p - loc).dot(nrm) < lay[k]: out[k, j] = loc + nrm * (lay[k] + (0.5 * VOL * vol[k] * min(1.0, max(0.0, (zt_ - p.z) / (zt_ - ear_z))) ** 1.6 if p.z > ear_z else 0.0))
 wt = np.linspace(0, 1, NP)[None, :, None] ** 1.5; out += rng.normal(0, float(opt("--잔털", "0.004")), (N, 1, 3)) * wt      # 끝으로 갈수록 가닥마다 살짝 흩어짐
+WAVE = float(opt("--웨이브", "0"))                                    # 약한 펌(사용자 2026-12-10 '머리는 약한 펌'): 귀 아래부터 끝으로 갈수록 굵은 물결, 이웃 가닥은 같은 결로(다발)
+if WAVE > 0:
+    cell = np.floor(out[:, 0, 0] / 0.02).astype(int) * 131 + np.floor(out[:, 0, 1] / 0.02).astype(int) * 17 + np.floor(out[:, 0, 2] / 0.02).astype(int)
+    _, ci = np.unique(cell, return_inverse=True); cph = rng.uniform(0, 6.28, ci.max() + 1)[ci] + rng.normal(0, 0.35, N)
+    tt = np.linspace(0, 1, NP)[None, :]; zz = out[..., 2]
+    amp = WAVE * np.clip((ear_z - zz) / 0.10, 0, 1) * (0.5 + 0.5 * tt)
+    turns = float(opt("--웨이브수", "2.6")); ang = 2 * np.pi * turns * tt + cph[:, None]
+    rdir = out[:, 0, :2] - np.array([cxh, cyh]); rdir /= np.linalg.norm(rdir, axis=1, keepdims=True) + 1e-9; tdir = np.stack([-rdir[:, 1], rdir[:, 0]], 1)
+    out[..., 0] += amp * (np.sin(ang) * tdir[:, None, 0] + 0.5 * np.cos(ang) * rdir[:, None, 0])
+    out[..., 1] += amp * (np.sin(ang) * tdir[:, None, 1] + 0.5 * np.cos(ang) * rdir[:, None, 1])
 hc = bpy.data.hair_curves.new("LongHair"); hc.add_curves([NP] * N); hc.position_data.foreach_set("vector", out.reshape(-1).astype(np.float32))
 rad = hc.attributes.get("radius") or hc.attributes.new("radius", "FLOAT", "POINT")
 rad.data.foreach_set("value", (np.linspace(1.0, 0.3, NP)[None, :] * 0.00034 * rng.uniform(0.8, 1.2, (N, 1))).reshape(-1).astype(np.float32))
