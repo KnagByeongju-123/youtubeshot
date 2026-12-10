@@ -313,10 +313,10 @@ def camat(t):
     return tgt + off * d, tgt
 # ── 컷 촬영(사용자 2026-12-04 '전신샷 등 다이나믹 촬영'): --컷 <컷.json> — 곡 악절에 맞춰 컷마다 카메라가 다르게 움직임
 #   컷.json = [{"끝": 초, "대상": ["전신","얼굴"], "방위": [도,도], "높이각": [도,도], "거리": [m,m], "렌즈": [mm,mm], "조리개": f, "흔들림": 0~1}, ...]
-#   방위 0 = 얼굴 정면, 대상 = 전신 · 상반신 · 얼굴 · 바이올린 · 발, 시작은 앞 컷의 끝(첫 컷은 0초)
+#   방위 0 = 얼굴 정면, 대상 = 전신 · 무릎위(무릎~머리 가운데, 사용자 2026-12-10 최대 줌 규칙) · 상반신 · 얼굴 · 바이올린 · 발, 시작은 앞 컷의 끝(첫 컷은 0초)
 #   렌즈는 컷마다 여러 종류 사용 가능(사용자 2026-12-05): 24~28 광각 · 32~40 전경 · 50~60 표준 · 85 망원, [시작,끝] 다르면 줌
 CUTS = json.load(open(opt("--컷", ""), encoding="utf-8")) if opt("--컷", "") else None
-SPOT = {"얼굴": (eL + eR) / 2, "상반신": CH, "바이올린": VC, "전신": V((0, 0, headc.z * 0.55)), "발": V((0, 0, 0.35))}
+SPOT = {"얼굴": (eL + eR) / 2, "상반신": CH, "바이올린": VC, "전신": V((0, 0, headc.z * 0.55)), "무릎위": V((0, 0, headc.z * 0.70)), "발": V((0, 0, 0.35))}
 FOC = [None]
 def _path(P, k):                                                     # 점이 셋 이상이면 부드러운 곡선(캣멀롬)으로 지나감 — 연꽃 위를 나는 비행 컷(사용자 2026-12-10)
     P = [V(p) for p in P]
@@ -379,6 +379,11 @@ if opt("--조명", "렘브란트") == "렘브란트":
 else:
     fl = bpy.data.objects.new("얼굴채움", bpy.data.lights.new("얼굴채움", "AREA")); fl.data.energy = float(opt("--채움", "60")); fl.data.size = 1.5; fl.data.color = (1.0, 0.92, 0.85)
     fl.location = headc + V((-0.6, -1.6, 0.4)); fl.rotation_euler = (headc - fl.location).to_track_quat("-Z", "Y").to_euler(); sc.collection.objects.link(fl)
+    if float(opt("--얼굴주광", "0")) > 0:   # 얼굴 입체감(사용자 2026-12-10 '조명이랑 피부부터 고쳐서'): 채움을 줄이고 옆 위에서 작은 빛 → 코·볼·턱 밑에 그림자
+        up_ = V((0, 0, 1)); fc = V((0, -1, 0)); rt = fc.cross(up_).normalized()
+        ka = math.radians(float(opt("--주광각", "50"))); ke = math.radians(float(opt("--주광높이", "35")))
+        kd = (fc * math.cos(ka) + rt * math.sin(ka)); kd = (kd * math.cos(ke) + up_ * math.sin(ke)).normalized()
+        _light("얼굴주광", "AREA", float(opt("--얼굴주광", "0")), 0.5, headc + kd * 1.6, headc + V((0, 0, -0.05)), (1.0, 0.9, 0.78))
 print("역광 자리", LP[:])
 # ── 빛 번짐(합성): 안개빛 + 빛줄기
 sc.use_nodes = True; ct = sc.node_tree if hasattr(sc, "node_tree") and sc.node_tree else None

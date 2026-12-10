@@ -286,9 +286,11 @@ if a.인물 and not STAGE:
     gl = os.path.join(HERE, "..", "models", "glb", base + ".glb")
     try:
         _sk = {}; exec(open(os.path.join(HERE, "피부실감.py"), encoding="utf-8").read().split("# ---- " + "시험 촬영")[0], _sk)
+        _mt = {m for o in new if o.type == "MESH" for m in o.data.materials if m}
         if base in _sk["AUTO_MODELS"]:
-            _sk["apply_all"](gl, mats={m for o in new if o.type == "MESH" for m in o.data.materials if m})
+            _sk["apply_all"](gl, mats=_mt)
             print("피부 실감 입힘", base, flush=True)
+        else: _sk["apply_eye_gloss"](_mt)   # 눈알 반사는 모든 모델 기본
     except Exception as ex:
         print("피부 실감 건너뜀:", ex, flush=True)
     print("인물", base, "자리", tuple(round(v, 2) for v in root.location), "물체", len(new), flush=True)

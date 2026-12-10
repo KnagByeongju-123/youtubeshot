@@ -342,7 +342,7 @@ def lip_matte(mats=None, rough=0.75):
 
 
 # 혈색 진하기 곱(모델별): 1·4번은 '혈색 조금 더 진하게'(사용자 2026-12-05) — 볼 가운데는 1 에서 멈춤
-BLUSH_K = {"여자아나운서4": 1.5}
+BLUSH_K = {"여자아나운서4": 1.5, "여자아나운서7": 1.3}   # 7번: 사용자 2026-12-10 '얼굴은 사람처럼 핏기있게' (1.0·1.6 비교 → 1.3, 혈색 자리는 혈색자리_눈기준.py)
 
 
 # 눈썹 진하기(투명도 곱): 8번은 '눈썹은 좀 연하게'(사용자 2026-12-05) — 얼굴형_바꾸기 때 1.6배로 올린 진하기를 낮춤
@@ -377,8 +377,32 @@ def flatten_group_skin(mats=None):
         nt.links.new(bs.outputs[0], out.inputs["Surface"]); print("  묶음 피부 재질 풀기:", m.name)
 
 
+EYE_GLOSS = {"거칠기": 0.25, "겉막거칠기": 0.015, "겉막IOR": 1.4, "바탕반사": 0.1, "겉막세기": 1.0}   # 겉막IOR 1.75 → 1.4(사용자 2026-12-10 '눈은 맨우측 짙은색': 짙은 눈동자가 회색 반사에 덮이지 않게), 바탕반사: 눈알 바탕의 흐린 반사(짙은 눈동자가 회색으로 덮여 보였음, 2026-12-10) — 또렷한 빛점은 겉막이 냄   # 1.75 는 짙은 눈동자가 회색으로 덮여 보여 1.4 로 (사용자 2026-12-10 "눈은 맨우측 짙은색")
+
+
+def apply_eye_gloss(mats=None):
+    """눈알 반사(사용자 2026-12-10 '눈반사도 눈깜빡임처럼 기본으로 넣어줘. 모든모델에 적용되게'): 따로 된 눈알(MakeHuman 'high-poly',
+       이름에 eye 가 든 눈알 재질 — 눈썹·속눈썹·그림자 빼고)에 매끈한 겉막(코트)을 입혀 수정체·각막에 빛이 맺힘. 원래 거칠기 0.7 이라 인형 눈 같았음.
+       눈알이 얼굴 그림에 그려진 모델(2·3번)은 촬영 도구의 eye_wet(바이올린_움직임)이 따로 함"""
+    n = 0
+    for o in bpy.data.objects:
+        if o.type != "MESH": continue
+        for m in o.data.materials:
+            if m is None or not m.use_nodes or (mats is not None and m not in mats): continue
+            nm = (o.name + " " + m.name).lower()
+            if not ("high-poly" in nm or "eyeball" in nm or ("eye" in nm and not any(k in nm for k in ("brow", "lash", "shadow", "lid")))): continue
+            for bs in [x for x in m.node_tree.nodes if x.type == "BSDF_PRINCIPLED"]:
+                if "Coat Weight" not in bs.inputs or bs.inputs["Coat Weight"].is_linked: continue
+                if not bs.inputs["Roughness"].is_linked: bs.inputs["Roughness"].default_value = min(bs.inputs["Roughness"].default_value, EYE_GLOSS["거칠기"])
+                if "Specular IOR Level" in bs.inputs and not bs.inputs["Specular IOR Level"].is_linked: bs.inputs["Specular IOR Level"].default_value = EYE_GLOSS["바탕반사"]
+                bs.inputs["Coat Weight"].default_value = EYE_GLOSS["겉막세기"]; bs.inputs["Coat Roughness"].default_value = EYE_GLOSS["겉막거칠기"]; bs.inputs["Coat IOR"].default_value = EYE_GLOSS["겉막IOR"]; n += 1
+    if n: print("  눈알 반사(겉막):", n, "곳")
+
+
 def apply_all(glb, mats=None, strength=1.0, tone=1.0, blush=1.0):
-    """촬영 도구용 한 번에: 피부결 + 피부톤 + 혈색(<인물>.혈색.json 이 있으면). mats = 인물 재질만 (배경 사진 재질이 피부로 잘못 잡히지 않게)"""
+    """촬영 도구용 한 번에: 피부결 + 피부톤 + 혈색(<인물>.혈색.json 이 있으면). mats = 인물 재질만 (배경 사진 재질이 피부로 잘못 잡히지 않게)
+       눈알 반사는 모든 모델에 (피부 실감 자동 모델이 아니어도)"""
+    apply_eye_gloss(mats)
     if model_key(glb) not in AUTO_MODELS or "마네킹" in os.path.basename(glb):   # 마네킹(한 색)은 피부 아님
         print("  피부 실감: 원래 피부 그대로 (", os.path.basename(glb), ")"); return
     flatten_group_skin(mats)
