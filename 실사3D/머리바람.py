@@ -68,9 +68,11 @@ roots, sgn, fyr = roots[keep], sgn[keep], fyr[keep]; N = len(roots)
 ZB, ZS = zt_ - Hb * float(opt("--뒤길이", "0.285")), zt_ - Hb * float(opt("--옆길이", "0.265"))   # 머리끝 높이(정수리에서 키의 몇 %) — 기준 그림: 가슴 위
 zend = np.where(fyr > 0.3, ZB, ZS) + rng.normal(0, 0.022, N) + rng.choice([0, 0.03, 0.06], N, p=[0.6, 0.25, 0.15])   # 끝단 층(짧은 가닥 섞기)
 lay = rng.uniform(0.001, 0.004, N); layb = rng.uniform(0.003, 0.016, N)       # 두피 위 층 / 몸 위 층
+FV = float(opt("--앞볼륨", "0.016"))                                 # 앞머리 뿌리 띄움(사용자 2026-12-10 '앞머리가 너무 머리에 붙은것같음'): 이마 쪽 뿌리일수록 두피에서 떠서 넘어감
 VOL = float(opt("--볼륨", "0.022")); vol = rng.uniform(0.35, 1.0, N)
 SEG = 0.012; MAXS = 70; pts = np.zeros((N, MAXS, 3)); pts[:, 0] = roots; nlen = np.ones(N, int)
 ear_z = zt_ - 0.075 * Hb; brow_z = zt_ - 0.060 * Hb; chin_z = zt_ - 0.125 * Hb
+ez = ear_z + rng.uniform(-0.04, 0.02, N)                             # 가닥마다 두피에서 떨어지는 높이를 다르게(같은 높이에서 떨어져 층이 졌음)
 for k in range(N):
     p = Vector(roots[k]); loc, nrm, _, _ = bvh.find_nearest(p)
     front = max(0.0, -fyr[k])                                         # 앞쪽 뿌리일수록 뒤로 더 넘김(얼굴로 안 떨어지게)
@@ -82,9 +84,9 @@ for k in range(N):
         loc, nrm, _, dist = bvh.find_nearest(p, 0.08)
         if loc is not None:
             sd = (p - loc).dot(nrm)
-            dep = min(1.0, max(0.0, (zt_ - p.z) / (zt_ - ear_z)))            # 0 정수리 … 1 귀 높이
-            off = lay[k] + VOL * vol[k] * dep ** 1.6                           # 정수리는 붙고 귀 쪽으로 갈수록 서서히 떠서 볼륨(귀 높이에서 뚝 떨어져 턱이 졌음)
-            if p.z > ear_z and sd < 0.04:
+            dep = min(1.0, max(0.0, (zt_ - p.z) / (zt_ - ez[k])))            # 0 정수리 … 1 귀 높이
+            off = lay[k] + VOL * vol[k] * dep ** 1.6 + FV * front * min(1.0, j / 3.0) * (0.5 + 0.5 * vol[k])                           # 정수리는 붙고 귀 쪽으로 갈수록 서서히 떠서 볼륨(귀 높이에서 뚝 떨어져 턱이 졌음)
+            if p.z > ez[k] and sd < 0.04:
                 p = loc + nrm * off; d = (d - nrm * d.dot(nrm)).normalized()
             else:
                 off = max(off * 0.6, layb[k]) if p.z > chin_z else layb[k]
