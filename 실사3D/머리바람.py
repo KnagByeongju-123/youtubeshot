@@ -71,13 +71,17 @@ lay = rng.uniform(0.001, 0.004, N); layb = rng.uniform(0.003, 0.016, N)       # 
 FV = float(opt("--앞볼륨", "0.016"))                                 # 앞머리 뿌리 띄움(사용자 2026-12-10 '앞머리가 너무 머리에 붙은것같음'): 이마 쪽 뿌리일수록 두피에서 떠서 넘어감
 BV = float(opt("--뒤볼륨", "0.022"))                                 # 뒤통수 볼륨(사용자 2026-12-10 '뒤통수가 좀더 높은게 나을듯'): 정수리 뒤~뒤통수 가닥을 두피에서 띄워 뒤통수가 높고 둥글게
 VOL = float(opt("--볼륨", "0.022")); vol = rng.uniform(0.35, 1.0, N)
+TUCK = opt("--귀뒤", "")                                             # 왼쪽|오른쪽|양쪽: 그쪽 옆머리를 귀 뒤로 넘김(사용자 2026-12-10 '왼쪽머리를 귀 뒤쪽으로 뒤넘긴 스타일')
+TUCK_Y = float(opt("--귀뒤자리", "0.30")); tuck = ((sgn > 0) & (TUCK in ("왼쪽", "양쪽"))) | ((sgn < 0) & (TUCK in ("오른쪽", "양쪽")))
 SEG = 0.012; MAXS = 70; pts = np.zeros((N, MAXS, 3)); pts[:, 0] = roots; nlen = np.ones(N, int)
 ear_z = zt_ - 0.075 * Hb; brow_z = zt_ - 0.060 * Hb; chin_z = zt_ - 0.125 * Hb
 ez = ear_z + rng.uniform(-0.04, 0.02, N)                             # 가닥마다 두피에서 떨어지는 높이를 다르게(같은 높이에서 떨어져 층이 졌음)
 for k in range(N):
     p = Vector(roots[k]); loc, nrm, _, _ = bvh.find_nearest(p)
     front = max(0.0, -fyr[k])                                         # 앞쪽 뿌리일수록 뒤로 더 넘김(얼굴로 안 떨어지게)
-    d = Vector((sgn[k] * 0.9 * max(0.0, 1 - 1.6 * max(fyr[k], 0)), 0.35 + 0.5 * front + 0.6 * max(fyr[k], 0), -0.25)); d = (d - nrm * d.dot(nrm)).normalized()
+    d = Vector((sgn[k] * 0.9 * max(0.0, 1 - 1.6 * max(fyr[k], 0)), 0.35 + 0.5 * front + 0.6 * max(fyr[k], 0), -0.25))
+    if tuck[k]: d = Vector((sgn[k] * 0.4, 1.0, -0.2))                  # 귀 뒤로 넘기는 쪽: 옆보다 뒤로 빗음
+    d = (d - nrm * d.dot(nrm)).normalized()
     for j in range(1, MAXS):
         g = min(1.0, 0.10 + 0.045 * j)                                 # 갈수록 아래로
         d = (d * (1 - g * 0.35) + Vector((0, 0, -1)) * g * 0.35).normalized()
@@ -97,6 +101,7 @@ for k in range(N):
         if p.y < cyh - 0.15 * ryh and brow_z > p.z > chin_z - 0.02 and abs(p.x - cxh) < rxh * 0.97:      # 얼굴 앞으로 흘러온 가닥은 볼 옆으로 비킴
             p.x = cxh + (1.0 if p.x >= cxh else -1.0) * rxh * 0.97
         if p.z < brow_z and p.y < cyh - 0.30 * ryh: p.y = cyh - 0.30 * ryh      # 관자놀이 앞(얼굴 쪽)으로는 안 넘어옴 — 옆에서 보면 얼굴 앞에 실처럼 걸렸음
+        if tuck[k] and p.z < brow_z + 0.02 and p.y < cyh + TUCK_Y * ryh: p.y = cyh + TUCK_Y * ryh   # 귀 앞으로 내려오지 않고 귀 뒤로
         pts[k, j] = p; nlen[k] = j + 1
         if p.z < zend[k]: break
 NP = 40; out = np.zeros((N, NP, 3))
@@ -129,7 +134,13 @@ print("가닥", N, "부위", PART, "가르마 x", round(PX, 3))
 col.hide_render = True; col.hide_viewport = True
 wv = [float(x) for x in opt("--바람", "0.03,0.09,0").split(",")]      # 머리끝이 밀리는 양(m): +X = 인물 왼쪽, +Y = 뒤
 if any(wv): _hs["blow"](HAIR, Vector(wv), t=float(opt("--시각", "0.3")), lift=float(opt("--들림", "0.15")), flutter=float(opt("--펄럭", "0.35")))
-if opt("--저장"): bpy.ops.file.pack_all(); bpy.ops.wm.save_as_mainfile(filepath=opt("--저장")); print("저장", opt("--저장"))
+if opt("--가닥저장"):                                                # 가닥 자리를 파일로(머리뼈 뿌리 기준 m, float16) — GLB 촬영 도구는 긴머리.py load_strands 로 다시 심음(glTF 는 머리카락 곡선을 못 담음)
+    hbw = arm.matrix_world @ arm.pose.bones["head"].head
+    np.savez_compressed(opt("--가닥저장"), pts=(_hs["HAIR_BASE"][HAIR.name][0] - np.array(hbw)).astype(np.float16), height=np.float32(Hb), cfg=json.dumps(cfg, ensure_ascii=False))
+    print("가닥 저장", opt("--가닥저장"))
+if opt("--저장"):
+    bpy.data.objects.remove(col); bpy.ops.file.pack_all(); bpy.ops.wm.save_as_mainfile(filepath=opt("--저장")); print("저장", opt("--저장"))
+    col = None
 
 # ── 5방향 상반신 사진 ──
 os.makedirs(outdir, exist_ok=True)
