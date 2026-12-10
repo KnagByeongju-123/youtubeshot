@@ -51,7 +51,7 @@ def eye_setup(sc, opt):
     print("눈동자 켬:", o.name, [tuple(round(x, 2) for x in r) for _, (r, _r) in out])
     return out
 def gaze(t, ln):
-    G = float(_OPT("--시선", "1.0")) * 0.001                              # 눈동자 옮김 m (1.0 = 최대 약 1.8mm)
+    G = float(_OPT("--시선", "1.5")) * 0.001                              # 눈동자 옮김 m (1.5 = 최대 약 2.7mm, 1.0 은 작아 보였음)
     import random
     k = int(t / 1.7); tt = t - k * 1.7
     def tgt(i):
