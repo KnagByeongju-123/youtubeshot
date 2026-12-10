@@ -27,23 +27,37 @@ sun.rotation_euler = (math.radians(58), 0, math.radians(float(opt("--해방위",
 fl = bpy.data.objects.new("얼굴빛", bpy.data.lights.new("얼굴빛", "AREA")); sc.collection.objects.link(fl); fl.data.size = 1.6; fl.data.energy = float(opt("--얼굴빛", "220")); fl.data.color = (1.0, 0.95, 0.88)   # 처마 그늘이라 얼굴이 어두움 → 앞 비스듬히 부드러운 빛
 fl.location = (1.6, -3.2, 2.3); fl.rotation_euler = (V((0, 0, 1.45)) - V(fl.location)).to_track_quat("-Z", "Y").to_euler()
 # 건물
-fs = [p for p in glob.glob(os.path.join(ROOT, "models", "국가유산", "15114611_*", "**", "*"), recursive=True) if p.lower().endswith(".obj")]
-if not fs: raise SystemExit("자료 없음 → python3 실사3D/국가유산_받기.py 15114611")
-d = os.path.dirname(fs[0])
-for f in os.listdir(d):                                                   # MTL·JPG 대소문자 링크
-    st, ex = os.path.splitext(f)
-    for nm in (st + ex.lower(),):
-        if nm != f and not os.path.exists(os.path.join(d, nm)): os.symlink(f, os.path.join(d, nm))
-bpy.ops.wm.obj_import(filepath=fs[0]); bld = [o for o in bpy.data.objects if o not in chars and o.type == "MESH"][0]
-SPOT = [float(v) for v in opt("--자리", "6.4,-11.5,3.34").split(",")]; bld.location = (-SPOT[0], -SPOT[1], -SPOT[2])
-for m in bld.data.materials:                                              # 반들거림 없이
-    b_ = m.node_tree.nodes.get("Principled BSDF")
-    if b_: b_.inputs["Roughness"].default_value = 0.75; b_.inputs["Specular IOR Level"].default_value = 0.2
-# 연못 물
-bpy.ops.mesh.primitive_plane_add(size=600, location=(0, 0, float(opt("--물높이", "1.15")) - SPOT[2])); wt = bpy.context.object
-wm = bpy.data.materials.new("물"); wm.use_nodes = True; pb = wm.node_tree.nodes["Principled BSDF"]; pb.inputs["Base Color"].default_value = (0.02, 0.05, 0.035, 1); pb.inputs["Roughness"].default_value = 0.06
-nz = wm.node_tree.nodes.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 900; bm = wm.node_tree.nodes.new("ShaderNodeBump"); bm.inputs["Strength"].default_value = 0.08
-wm.node_tree.links.new(nz.outputs[0], bm.inputs["Height"]); wm.node_tree.links.new(bm.outputs[0], pb.inputs["Normal"]); wt.data.materials.append(wm)
+STG = opt("--무대blend", "")                                              # 다른 블렌더 무대 파일에 세움(사용자 2026-12-10 인정전 월대 '표시부에 배치샷'): --무대자리 x,y(무대 좌표, 높이는 위에서 광선으로 잼) --무대방향 도(인물이 보는 쪽을 무대 좌표 각도로, 180 = -X)
+if STG:
+    with bpy.data.libraries.load(os.path.abspath(STG), link=False) as (_s, _d): _d.objects = list(_s.objects)
+    par = bpy.data.objects.new("무대", None); sc.collection.objects.link(par)
+    for o in _d.objects:
+        if o is None: continue
+        if o.type in ("LIGHT", "CAMERA"): bpy.data.objects.remove(o); continue
+        sc.collection.objects.link(o)
+        if o.parent is None: o.parent = par
+    bpy.context.view_layer.update(); px, py = [float(v) for v in opt("--무대자리", "52,-2").split(",")]
+    hit = sc.ray_cast(bpy.context.evaluated_depsgraph_get(), V((px, py, float(opt("--무대천장", "3.0")))), V((0, 0, -1))); pz = hit[1].z if hit[0] else 0.0
+    th = math.radians(-90 - float(opt("--무대방향", "180"))); c_, s_ = math.cos(th), math.sin(th)       # 인물은 -Y 를 봄 → 무대의 '보는 쪽'이 -Y 로 오게 돌림
+    par.rotation_euler = (0, 0, th); par.location = (-(c_ * px - s_ * py), -(s_ * px + c_ * py), -pz); print(f"무대 {os.path.basename(STG)}: 자리 ({px}, {py}) 높이 {pz:.2f}")
+else:
+    fs = [p for p in glob.glob(os.path.join(ROOT, "models", "국가유산", "15114611_*", "**", "*"), recursive=True) if p.lower().endswith(".obj")]
+    if not fs: raise SystemExit("자료 없음 → python3 실사3D/국가유산_받기.py 15114611")
+    d = os.path.dirname(fs[0])
+    for f in os.listdir(d):                                                   # MTL·JPG 대소문자 링크
+        st, ex = os.path.splitext(f)
+        for nm in (st + ex.lower(),):
+            if nm != f and not os.path.exists(os.path.join(d, nm)): os.symlink(f, os.path.join(d, nm))
+    bpy.ops.wm.obj_import(filepath=fs[0]); bld = [o for o in bpy.data.objects if o not in chars and o.type == "MESH"][0]
+    SPOT = [float(v) for v in opt("--자리", "6.4,-11.5,3.34").split(",")]; bld.location = (-SPOT[0], -SPOT[1], -SPOT[2])
+    for m in bld.data.materials:                                              # 반들거림 없이
+        b_ = m.node_tree.nodes.get("Principled BSDF")
+        if b_: b_.inputs["Roughness"].default_value = 0.75; b_.inputs["Specular IOR Level"].default_value = 0.2
+    # 연못 물
+    bpy.ops.mesh.primitive_plane_add(size=600, location=(0, 0, float(opt("--물높이", "1.15")) - SPOT[2])); wt = bpy.context.object
+    wm = bpy.data.materials.new("물"); wm.use_nodes = True; pb = wm.node_tree.nodes["Principled BSDF"]; pb.inputs["Base Color"].default_value = (0.02, 0.05, 0.035, 1); pb.inputs["Roughness"].default_value = 0.06
+    nz = wm.node_tree.nodes.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 900; bm = wm.node_tree.nodes.new("ShaderNodeBump"); bm.inputs["Strength"].default_value = 0.08
+    wm.node_tree.links.new(nz.outputs[0], bm.inputs["Height"]); wm.node_tree.links.new(bm.outputs[0], pb.inputs["Normal"]); wt.data.materials.append(wm)
 # 머리: 색 + 바람
 hair = bpy.data.objects.get("LongHair")
 if hair:
