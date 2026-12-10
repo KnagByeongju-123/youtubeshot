@@ -83,6 +83,10 @@ elif YHD:
         sc.collection.objects.link(o)
         if o.parent is None: o.location -= _pp
     if "해" in sc.objects: sc.objects["해"].data.energy = float(opt("--해", "0"))
+    for _m in bpy.data.materials:                                         # 돌길 옆면: 위에서만 비춘 바닥 그림이 세로 줄무늬로 늘어남(낮게 나는 비행 컷에서 보임) → 상자 투영
+        if _m.name.startswith("돌길") and _m.node_tree:
+            for _n in _m.node_tree.nodes:
+                if _n.type == "TEX_IMAGE": _n.projection = "BOX"; _n.projection_blend = 0.25
     if "연못물" in sc.objects:                                            # 드론처럼 높이 오르면 물판 끝 너머 하늘 사진의 회색 아랫면이 띠로 보임 → 지평선까지 이어지는 큰 물판을 살짝 밑에 깔아 하늘이 비침
         _w = sc.objects["연못물"]; _bw = _w.copy(); _bw.data = _w.data.copy(); _bw.name = "먼물"; sc.collection.objects.link(_bw)
         _bw.scale = (40, 40, 1); _bw.location.z -= 0.01
