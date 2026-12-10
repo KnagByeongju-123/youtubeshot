@@ -15,7 +15,7 @@ UA = ["-A", "Mozilla/5.0", "-c", CJ, "-b", CJ, "-H", "X-Requested-With: XMLHttpR
 
 def curl(*args, tries=5):
     for k in range(tries):
-        r = subprocess.run(["curl", "-sL", "--max-time", "1800", *UA, *args], capture_output=True)
+        r = subprocess.run(["curl", "-sL", "--connect-timeout", "20", "--max-time", "1800" if "-o" in args else "60", *UA, *args], capture_output=True)
         if r.returncode == 0 and (r.stdout or "-o" in args): return r.stdout
         time.sleep(3 * (k + 1))
     raise SystemExit("받기 실패: " + " ".join(args[-1:]))
@@ -38,7 +38,8 @@ def get(no):
                                                     "publicDataTyCode": "PR0051", "url": "/tcs/dss/selectFileDataDownload.do"})))
         aid = re.search(r"FILE_\d+", json.dumps(j)).group(0)
         f = f"atchFileId={aid}&fileDetailSn=1"
-        curl("-X", "POST", "https://www.data.go.kr/cmm/cmm/check-limit.json", "-d", f)
+        try: curl("-X", "POST", "https://www.data.go.kr/cmm/cmm/check-limit.json", "-d", f, tries=3)
+        except SystemExit: print("  (check-limit 응답 없음 — 그냥 받아 봄)", flush=True)
         curl("-o", z, f"https://www.data.go.kr/cmm/cmm/fileDownload.do?{f}&dataNm=data")
     for i in zipfile.ZipFile(z).infolist():      # 압축 안 이름이 cp949 → 바로잡아 풂
         n = i.filename
