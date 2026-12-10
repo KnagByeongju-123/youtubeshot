@@ -34,6 +34,8 @@ def _hair_mat(cfg):
 
 def add_long_hair(glb, objs, arm, cfg=None, seed=3):
     jp = os.path.splitext(glb)[0] + ".긴머리.json"
+    sp = os.path.splitext(glb)[0] + ".가닥머리.npz"                       # 미리 심어 둔 가닥(실사3D/머리바람.py --가닥저장, 사용자 2026-12-10 '한올씩 심는 머리스타일') — 머리뼈 뿌리 기준 자리를 그대로 다시 심음
+    if cfg is None and os.path.exists(sp): return load_strands(sp, objs, arm, seed)
     if cfg is None:
         if not os.path.exists(jp): return None
         cfg = json.load(open(jp, encoding="utf-8"))
@@ -296,6 +298,27 @@ def add_long_hair(glb, objs, arm, cfg=None, seed=3):
 
 
 HAIR_BASE = {}
+
+
+def load_strands(sp, objs, arm, seed=3):
+    """머리바람.py 가 저장한 가닥(.가닥머리.npz: pts = 머리뼈 뿌리 기준 m, height = 만들 때 키)을 지금 인물 크기에 맞춰 머리뼈에 붙임 (쉼 자세·정면(-Y)을 볼 때 부름)"""
+    z = np.load(sp, allow_pickle=False); pts = z["pts"].astype(np.float64); cfg = json.loads(str(z["cfg"])); rng = np.random.default_rng(seed)
+    hb = next((b for b in ("Head", "head", "Bip01 Head") if b in arm.pose.bones), None)
+    bpy.context.view_layer.update()
+    hw = np.array(arm.matrix_world @ arm.pose.bones[hb].head) if hb else np.zeros(3)
+    span = hw[2] - min((arm.matrix_world @ b.head).z for b in arm.pose.bones)      # 머리뼈 높이 − 가장 낮은 뼈(발) : 만들 때와의 비율이 크기 배율 (그물 상자로 재면 딴 물체가 섞여 틀렸음)
+    s = span / float(z["span"])
+    out = pts * s + hw; n, NP, _ = out.shape
+    hc = bpy.data.hair_curves.new("LongHair"); hc.add_curves([NP] * n); hc.position_data.foreach_set("vector", out.reshape(-1).astype(np.float32))
+    rad = hc.attributes.get("radius") or hc.attributes.new("radius", "FLOAT", "POINT")
+    rad.data.foreach_set("value", (np.linspace(1.0, 0.3, NP)[None, :] * 0.00034 * s * rng.uniform(0.8, 1.2, (n, 1))).reshape(-1).astype(np.float32))
+    ob = bpy.data.objects.new("LongHair", hc); bpy.context.scene.collection.objects.link(ob); hc.materials.append(_hair_mat(cfg))
+    if hb:
+        ob.parent = arm; ob.parent_type = "BONE"; ob.parent_bone = hb
+        bpy.context.view_layer.update(); ob.matrix_world = Matrix.Identity(4)
+    HAIR_BASE[ob.name] = (out.copy(), rng.uniform(0, 6.28, n), ob.matrix_world.inverted().copy())
+    print(f"  가닥머리: {n}올 불러옴 (크기 배율 {s:.3f}, 머리뼈 {hb})")
+    return ob
 
 
 def blow(ob, wind, t=0.0, lift=0.35, flutter=0.3):

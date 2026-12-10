@@ -141,7 +141,7 @@ wv = [float(x) for x in opt("--바람", "0.03,0.09,0").split(",")]      # 머리
 if any(wv): _hs["blow"](HAIR, Vector(wv), t=float(opt("--시각", "0.3")), lift=float(opt("--들림", "0.15")), flutter=float(opt("--펄럭", "0.35")))
 if opt("--가닥저장"):                                                # 가닥 자리를 파일로(머리뼈 뿌리 기준 m, float16) — GLB 촬영 도구는 긴머리.py load_strands 로 다시 심음(glTF 는 머리카락 곡선을 못 담음)
     hbw = arm.matrix_world @ arm.pose.bones["head"].head
-    np.savez_compressed(opt("--가닥저장"), pts=(_hs["HAIR_BASE"][HAIR.name][0] - np.array(hbw)).astype(np.float16), height=np.float32(Hb), cfg=json.dumps(cfg, ensure_ascii=False))
+    np.savez_compressed(opt("--가닥저장"), pts=(_hs["HAIR_BASE"][HAIR.name][0] - np.array(hbw)).astype(np.float16), height=np.float32(Hb), span=np.float32(hbw.z - min((arm.matrix_world @ b_.head).z for b_ in arm.pose.bones)), cfg=json.dumps(cfg, ensure_ascii=False))
     print("가닥 저장", opt("--가닥저장"))
 if opt("--저장"):
     bpy.data.objects.remove(col); bpy.ops.file.pack_all(); bpy.ops.wm.save_as_mainfile(filepath=opt("--저장")); print("저장", opt("--저장"))
