@@ -431,6 +431,22 @@ def _combed_hair(glb, cfg, bvh, V, C, R, s, zt, zmin, arm, seed=3):
         for _ in range(int(cfg.get("다듬기", 4))): out[:, 1:-1] = out[:, 1:-1] * 0.5 + (out[:, :-2] + out[:, 2:]) * 0.25
         wv = np.linspace(0, 1, NP)[None, :, None]
         out += rng.normal(0, 0.0012 * s, (n, 1, 3)) * wv * cfg.get("잔털", 0.5)
+        K = int(cfg.get("옆잔머리", 0))                                       # 얼굴 양옆 잔머리 (사용자 2026-12-10 '체크 부분에 짧은 머리카락 추가해서 얼굴이 조금 좁게 보이게':
+        if K > 0:                                                             #   관자놀이 머리선에서 귀 앞으로, 얼굴 옆면에 붙어 귓불 높이까지 내려옴 → 앞에서 보면 얼굴 가장자리를 덮음)
+            sw = np.zeros((K, NP, 3)); good = np.ones(K, bool)
+            for i in range(K):
+                sd = 1.0 if i % 2 else -1.0
+                yr = ear_y - rng.uniform(0.022, cfg.get("잔머리앞", 0.042)) * s; y0 = yr   # 수직으로만 내려옴 (사용자 2026-12-10 '대각으로 하지 말고 수직 방향으로 조금만')
+                z0 = z_brow + rng.uniform(0.02, 0.055) * s; z1 = ear_z - (0.005 + (cfg.get("잔머리길이", 0.070) - 0.005) * rng.random() ** 0.6) * s
+                ph_ = rng.uniform(0, 6.28); loose = rng.uniform(0.002, cfg.get("잔머리늘어짐", 0.004)) * s
+                for k, tk in enumerate(np.linspace(0, 1, NP)):
+                    z = z0 + (z1 - z0) * tk; sm = tk * tk * (3 - 2 * tk); y = yr + (y0 - yr) * sm
+                    loc, *_ = bvh.ray_cast(Vector((cx + sd * 0.25, y, z)), Vector((-sd, 0, 0)), 0.3)
+                    if loc is None: good[i] = False; break
+                    sw[i, k] = (loc.x + sd * (0.0012 * s + loose * np.sin(np.pi * 0.85 * tk) + 0.0015 * s * np.sin(6 * tk + ph_) * tk), y, z)   # 살짝 떠서 늘어짐
+            sw = sw[good]
+            for _ in range(3): sw[:, 1:-1] = sw[:, 1:-1] * 0.5 + (sw[:, :-2] + sw[:, 2:]) * 0.25
+            out = np.concatenate([out, sw]); n = len(out); print(f"  빗은머리: 옆 잔머리 {len(sw)}개")
         M = int(cfg.get("짧은머리", 14000))                                    # 빈 곳 메우는 짧은 머리카락 (사용자 2026-12-10 '빈곳은 짧은 머리카락으로 보완, 특히 앞머리 이마쪽')
         if M > 0:                                                             # 긴 가닥의 뿌리 쪽 2~6cm 만 베껴 뿌리를 2~3mm 옮겨 심음 → 같은 결로 두피에 붙어 누움. 이마·가르마 근처에 더 많이
             r0 = out[:, 0]; pw = 1.0 + 3.0 * (r0[:, 1] < cy - 0.25 * R[1]) + 3.0 * (np.abs(r0[:, 0] - xp) < 0.02 * s) + 2.0 * (np.abs(r0[:, 0] - cx) > 0.8 * ear_x) * (r0[:, 1] < ear_y)
