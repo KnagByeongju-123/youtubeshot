@@ -30,12 +30,17 @@ SP = sc.objects[0]; SP.name = "회랑"; SP.scale = (0.01,) * 3
 bpy.context.view_layer.objects.active = SP; SP.select_set(True); bpy.ops.object.transform_apply(scale=True)
 me = SP.data
 DROP = {"fabric_a", "fabric_c", "fabric_d", "fabric_e", "fabric_f", "fabric_g", "flagpole", "chain", "vase_hanging"}
-def collapsed(c):   # 무너진 곳: +Y 쪽 지붕·2층 천장(가운데 구간, 끝은 들쭉날쭉)
-    edge = 5.5 + 1.6 * noise.noise(V((c.y * 0.4, 0.0, 7.3)))
-    return c.y > 3.0 and abs(c.x - 0.5) < edge and c.z > 8.5
+# 폐허(사용자 2026-12-10 '천정이 없고 벽이 무너져 있는 정도'): 지붕·천장(둥근 천장 포함)은 모두 없앰,
+#   벽·기둥·아치는 들쭉날쭉한 높이 선 위를 잘라 무너진 모습(남는 높이 = 4~12m, 잡음으로 덩어리지게) — --무너짐 0 이면 안 무너짐
+RUIN = float(opt("--무너짐", "1.0"))
+def wall_top(c):
+    n = noise.noise(V((c.x * 0.16, c.y * 0.16, 3.1 + SEED))) + 0.45 * noise.noise(V((c.x * 0.6, c.y * 0.6, 9.7)))
+    return 9.6 - RUIN * (3.2 + 3.6 * n)
+def collapsed(c): return c.z > wall_top(c)
 bm = bmesh.new(); bm.from_mesh(me)
 mats = [m.name if m else "" for m in me.materials]
-kill = [f for f in bm.faces if mats[f.material_index] in DROP or (mats[f.material_index] in ("roof", "ceiling") and collapsed(f.calc_center_median()))]
+kill = [f for f in bm.faces if mats[f.material_index] in DROP or mats[f.material_index] in ("roof", "ceiling") or (mats[f.material_index] not in ("leaf",) and collapsed(f.calc_center_median()))
+        or (mats[f.material_index] == "leaf" and f.calc_center_median().z > wall_top(f.calc_center_median()) - 0.5)]
 bmesh.ops.delete(bm, geom=kill, context="FACES"); bm.to_mesh(me); bm.free()
 print(f"회랑: 면 {len(me.polygons)}개 (뺀 면 {len(kill)})")
 
@@ -123,11 +128,11 @@ if ivy_src:
 
 # 고사리·이끼·이끼 돌 (Poly Haven)
 GREEN = bpy.data.collections.new("_풀"); LIB.children.link(GREEN); ROCKS = bpy.data.collections.new("_돌"); LIB.children.link(ROCKS)
-for nm, col in (("fern_02", GREEN), ("moss_01", GREEN), ("rock_moss_set_01", ROCKS)):
+for nm, col in (("fern_02", GREEN), ("moss_01", GREEN), ("rock_moss_set_01", ROCKS)):   # 이끼는 가벼운 LOD2 만(LOD0 은 무거움)
     p = M("polyhaven", nm, f"{nm}_1k.blend")
     if not os.path.exists(p): print("없음:", p); continue
     for o in lib(p, lambda n: True):
-        if o.type == "MESH":
+        if o.type == "MESH" and not any(k in o.name for k in ("LOD0", "LOD1", "geometry_nodes")):
             for c in list(o.users_collection): c.objects.unlink(o)
             col.objects.link(o); o.location = (0, 0, 0); o.parent = None
 print("풀", [o.name for o in GREEN.objects], "돌", [o.name for o in ROCKS.objects])
@@ -212,6 +217,11 @@ for _ in range(26):
     x = random.uniform(X0 + 0.3, X1 - 0.3)
     if abs(x - CX) < 1.4: continue
     rp.append(((x, y, 0.0), (random.uniform(-0.3, 0.3), random.uniform(-0.3, 0.3), random.uniform(0, 6.283)), random.uniform(0.8, 1.6)))
+# 무너진 돌무더기: 회랑 바닥(안뜰 밖 기둥 줄 쪽)에 이끼 낀 돌을 무리지어 흩음
+for _ in range(int(160 * RUIN)):
+    x = random.uniform(X0 - 3.0, X1 + 3.0); y = random.choice((random.uniform(Y0 - 3.2, Y0 - 0.6), random.uniform(Y1 + 0.6, Y1 + 3.4)))
+    if noise.noise(V((x * 0.35, y * 0.35, 5.0))) < -0.05: continue
+    s_ = random.uniform(0.35, 1.0); rp.append(((x, y, 0.0), (random.uniform(-0.6, 0.6), random.uniform(-0.6, 0.6), random.uniform(0, 6.283)), s_))
 if len(GREEN.objects): scatter("풀", gp, GREEN)
 if len(ROCKS.objects): scatter("돌", rp, ROCKS)
 print(f"풀 {len(gp)} · 돌 {len(rp)}")
