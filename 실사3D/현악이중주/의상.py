@@ -12,6 +12,9 @@ COLORS = {   # 이름: (색(선형), 옷감)
     "남색벨벳": ((0.010, 0.016, 0.060), "벨벳"),
     "샴페인새틴": ((0.42, 0.29, 0.14), "새틴"),
     "검정새틴": ((0.012, 0.011, 0.012), "새틴"),
+    "흰새틴": ((0.80, 0.78, 0.74), "새틴"),          # 흰색 계열(사용자 2026-12-10 '드레스를 흰색계열로')
+    "아이보리새틴": ((0.72, 0.62, 0.46), "새틴"),
+    "진주벨벳": ((0.66, 0.63, 0.60), "벨벳"),
 }
 
 
@@ -23,7 +26,7 @@ def apply(sc, name):
         for m in o.data.materials:
             if m is None or not m.use_nodes: continue
             nt = m.node_tree; N, L = nt.nodes, nt.links
-            bs = next((n for n in N if n.type == "BSDF_PRINCIPLED"), None); tex = next((n for n in N if n.type == "TEX_IMAGE" and n.name == "diffuseTexture"), None)
+            bs = next((n for n in N if n.type == "BSDF_PRINCIPLED"), None); tex = next((n for n in N if n.type == "TEX_IMAGE" and n.name == "diffuseTexture"), None) or next((n for n in N if n.type == "TEX_IMAGE" and n.image and any(l.to_node.type in ("MIX", "BSDF_PRINCIPLED") and l.to_socket.name in ("A", "Base Color") for l in n.outputs["Color"].links)), None)   # GLB 를 들여온 옷은 이름이 'Image Texture'(2026-12-10 영화당 3번 드레스)
             if bs is None or tex is None or tex.image is None: continue
             px = np.array(tex.image.pixels[:], np.float32).reshape(-1, 4)
             ok = px[:, 3] > 0.5 if px.shape[0] else None

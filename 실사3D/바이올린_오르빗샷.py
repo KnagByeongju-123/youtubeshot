@@ -170,6 +170,63 @@ for o in t.objects:
     if o is None or o.type in ("CAMERA", "LIGHT"): continue
     sc.collection.objects.link(o)
 bpy.context.view_layer.update()
+# 드레스 색·옷감(사용자 2026-12-10 '드레스를 바꿔줘'): --의상색 와인벨벳|검정벨벳|초록벨벳|남색벨벳|샴페인새틴|검정새틴 (실사3D/현악이중주/의상.py)
+if opt("--의상색", ""):
+    _ui = {}; exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "현악이중주", "의상.py"), encoding="utf-8").read(), _ui); _ui["apply"](sc, opt("--의상색", ""))
+# 옷 아래 살 숨기기(사용자 2026-12-10 '어깨·가슴 쪽 옷 밖으로 피부가 뚫고 나옴'): 몸이 흔들리면 옷과 살이 따로 휘어 옷 가장자리(겨드랑이·가슴)로 살이 비침
+#   → 옷 겉면 바로 밑(2cm 안, 옆으로 4mm 안)에 있는 살 꼭짓점을 '옷아래' 묶음으로 모아 마스크로 감춤(옷이 덮는 곳만 — 옷 끝 밖의 살은 그대로). --옷아래살 0 이면 끔
+if opt("--옷아래살", "1") != "0":
+    from mathutils.bvhtree import BVHTree as _BVH
+    _dg = bpy.context.evaluated_depsgraph_get()
+    _CL = [o for o in t.objects if o is not None and o.type == "MESH" and any(k in o.name.lower() for k in ("dress", "shirt", "skirt", "blouse", "jacket", "pants", "top", "coat", "camisole"))]
+    _SK = [o for o in t.objects if o is not None and o.type == "MESH" and o not in _CL and (o.name.endswith(".body") or "Face_And_Body" in o.name or o.name.startswith("Mesh_0"))]
+    #   옷 그림에 투명한 곳(알파)이 있으면(홀터 드레스 목·가슴 V 선) 그 밑 살은 보여야 함 → 가장 가까운 옷 점의 그림 알파가 0.9 넘을 때만 숨김
+    #   (처음엔 알파를 안 봐서 V 선 살이 들쭉날쭉 지워졌음, 2026-12-10)
+    import numpy as _np
+    from mathutils.geometry import barycentric_transform as _bary
+    for _c in _CL:
+        _ce = _c.evaluated_get(_dg); _cm = _ce.to_mesh(); _cm.transform(_c.matrix_world); _cm.calc_loop_triangles()
+        _tris = [tuple(lt.vertices) for lt in _cm.loop_triangles]; _tl = [tuple(lt.loops) for lt in _cm.loop_triangles]
+        _cv = [v.co.copy() for v in _cm.vertices]; _uv = [d.uv.copy() for d in _cm.uv_layers.active.data] if _cm.uv_layers.active else None
+        _tr = _BVH.FromPolygons(_cv, _tris); _ce.to_mesh_clear()
+        _al = None
+        for _m in _c.data.materials:
+            for _n in (_m.node_tree.nodes if _m and _m.node_tree else []):
+                if _n.type == "TEX_IMAGE" and _n.image and _n.outputs["Alpha"].links and _n.image.channels == 4:
+                    _im = _n.image; _px = _np.empty(_im.size[0] * _im.size[1] * 4, _np.float32); _im.pixels.foreach_get(_px)
+                    _al = (_px.reshape(_im.size[1], _im.size[0], 4)[..., 3], tuple(_im.size))
+        def _opaque(loc, ti):
+            if _al is None or _uv is None: return True
+            a_, b_, c_ = (_cv[k] for k in _tris[ti]); ua, ub, uc = (_uv[k].to_3d() for k in _tl[ti])
+            u = _bary(loc, a_, b_, c_, ua, ub, uc); A, (W_, H_) = _al
+            return A[min(H_ - 1, max(0, int((u.y % 1.0) * H_))), min(W_ - 1, max(0, int((u.x % 1.0) * W_)))] > 0.9
+        for _s in _SK:
+            _se = _s.evaluated_get(_dg); _sm = _se.to_mesh(); _mw = _s.matrix_world; _hid = []
+            if len(_sm.vertices) != len(_s.data.vertices): _se.to_mesh_clear(); continue
+            #   '덮였다' = 살 꼭짓점에서 살 바깥쪽(법선)으로 쏜 선이 2.5cm 안에서 옷에 닿음 (가까움만 보면 V 선처럼 옷 밖에 드러난 살도 지워졌음, 2026-12-10)
+            _nm = _mw.to_3x3().inverted().transposed()
+            for v in _sm.vertices:
+                w_ = _mw @ v.co; n_ = (_nm @ v.normal).normalized()
+                loc, nrm, _i, dist = _tr.ray_cast(w_ - n_ * 0.002, n_, 0.027)
+                if loc is not None and _opaque(loc, _i): _hid.append(v.index); continue
+                #   이미 옷 밖으로 뚫고 나온 살(겨드랑이): 옷 겉면 바로 위 1.2cm 안 + 옆으로 4mm 안 — 몸통 살(.body)만 (얼굴 모델의 V 선 살은 건드리지 않음)
+                if _s.name.endswith(".body") or abs(w_.x - _mw.translation.x) > 0.085:   # 얼굴 모델 살은 옆구리·겨드랑이(가운데에서 8.5cm 밖)만 — 가슴 V 선은 건드리지 않음
+                    loc, nrm, _i, dist = _tr.find_nearest(w_, 0.012)
+                    if loc is not None:
+                        d_ = w_ - loc; tang = (d_ - nrm * d_.dot(nrm)).length
+                        if tang < 0.004 and _opaque(loc, _i): _hid.append(v.index)
+            #   가장자리 한 겹은 남김(덮인 꼭짓점 중 이웃이 안 덮인 것은 뺌) → 마스크로 지워지는 면은 모두 옷 밑에 있음
+            _hs = set(_hid); _edge = set()
+            for e in _sm.edges:
+                a_, b_ = e.vertices
+                if (a_ in _hs) != (b_ in _hs): _edge.add(a_ if a_ in _hs else b_)
+            _hid = sorted(_hs - _edge)
+            _se.to_mesh_clear()
+            if not _hid: continue
+            vg = _s.vertex_groups.get("옷아래") or _s.vertex_groups.new(name="옷아래"); vg.add(_hid, 1.0, "REPLACE")
+            if "옷아래" not in _s.modifiers:
+                mk_ = _s.modifiers.new("옷아래", "MASK"); mk_.vertex_group = "옷아래"; mk_.invert_vertex_group = True
+            print(f"옷 아래 살 숨김: {_s.name} 꼭짓점 {len(_hid)}개 ({_c.name} 밑)")
 # 피부 실감·혈색(사용자 2026-12-05 '여자모델8도 얼굴혈색을 넣어줘'): 자세.blend 는 GLB 가 아니라 기타샷처럼 자동으로 안 들어갔음
 #   → --모델(기본 여자아나운서8)의 <모델>.혈색.json 으로 피부결·살구색·볼·코끝 혈색을 인물 재질에만 입힘. --모델 없음 이면 끔
 if opt("--모델", "여자아나운서8") != "없음":
@@ -236,10 +293,10 @@ def camat(t):
     return tgt + off * d, tgt
 # ── 컷 촬영(사용자 2026-12-04 '전신샷 등 다이나믹 촬영'): --컷 <컷.json> — 곡 악절에 맞춰 컷마다 카메라가 다르게 움직임
 #   컷.json = [{"끝": 초, "대상": ["전신","얼굴"], "방위": [도,도], "높이각": [도,도], "거리": [m,m], "렌즈": [mm,mm], "조리개": f, "흔들림": 0~1}, ...]
-#   방위 0 = 얼굴 정면, 대상 = 전신 · 상반신 · 얼굴 · 바이올린 · 발, 시작은 앞 컷의 끝(첫 컷은 0초)
+#   방위 0 = 얼굴 정면, 대상 = 전신 · 무릎위(무릎~머리 가운데, 사용자 2026-12-10 최대 줌 규칙) · 상반신 · 얼굴 · 바이올린 · 발, 시작은 앞 컷의 끝(첫 컷은 0초)
 #   렌즈는 컷마다 여러 종류 사용 가능(사용자 2026-12-05): 24~28 광각 · 32~40 전경 · 50~60 표준 · 85 망원, [시작,끝] 다르면 줌
 CUTS = json.load(open(opt("--컷", ""), encoding="utf-8")) if opt("--컷", "") else None
-SPOT = {"얼굴": (eL + eR) / 2, "상반신": CH, "바이올린": VC, "전신": V((0, 0, headc.z * 0.55)), "발": V((0, 0, 0.35))}
+SPOT = {"얼굴": (eL + eR) / 2, "상반신": CH, "바이올린": VC, "전신": V((0, 0, headc.z * 0.55)), "무릎위": V((0, 0, headc.z * 0.70)), "발": V((0, 0, 0.35))}
 FOC = [None]
 def _path(P, k):                                                     # 점이 셋 이상이면 부드러운 곡선(캣멀롬)으로 지나감 — 연꽃 위를 나는 비행 컷(사용자 2026-12-10)
     P = [V(p) for p in P]
@@ -302,6 +359,11 @@ if opt("--조명", "렘브란트") == "렘브란트":
 else:
     fl = bpy.data.objects.new("얼굴채움", bpy.data.lights.new("얼굴채움", "AREA")); fl.data.energy = float(opt("--채움", "60")); fl.data.size = 1.5; fl.data.color = (1.0, 0.92, 0.85)
     fl.location = headc + V((-0.6, -1.6, 0.4)); fl.rotation_euler = (headc - fl.location).to_track_quat("-Z", "Y").to_euler(); sc.collection.objects.link(fl)
+    if float(opt("--얼굴주광", "0")) > 0:   # 얼굴 입체감(사용자 2026-12-10 '조명이랑 피부부터 고쳐서'): 채움을 줄이고 옆 위에서 작은 빛 → 코·볼·턱 밑에 그림자
+        up_ = V((0, 0, 1)); fc = V((0, -1, 0)); rt = fc.cross(up_).normalized()
+        ka = math.radians(float(opt("--주광각", "50"))); ke = math.radians(float(opt("--주광높이", "35")))
+        kd = (fc * math.cos(ka) + rt * math.sin(ka)); kd = (kd * math.cos(ke) + up_ * math.sin(ke)).normalized()
+        _light("얼굴주광", "AREA", float(opt("--얼굴주광", "0")), 0.5, headc + kd * 1.6, headc + V((0, 0, -0.05)), (1.0, 0.9, 0.78))
 print("역광 자리", LP[:])
 # ── 빛 번짐(합성): 안개빛 + 빛줄기
 sc.use_nodes = True; ct = sc.node_tree if hasattr(sc, "node_tree") and sc.node_tree else None

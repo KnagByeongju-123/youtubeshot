@@ -20,6 +20,72 @@ from mathutils import Vector as V, Matrix, Quaternion
 #   값 재기: 실사3D/그린눈_자리재기.py (3번은 옆머리가 눈 칸을 가려 손으로 잰 값)
 EYE_PAINT = {("Announcer_Face_And_Body", 82634): {"눈": [(-0.0336, 1.4780), (0.0259, 1.4780)], "반지름": (0.0085, 0.008, 0.0036)},   # 3번
              ("Mesh_0", 321681): {"눈": [(-0.0288, 1.4792), (0.0267, 1.4798)], "반지름": (0.0085, 0.008, 0.0036), "감기": "키"}}   # 2번: 자기 Blink 키가 눈꺼풀을 제대로 감음 → 그 키로 깜빡임(시선만 그림 옮기기)
+def eye_wet(nt, P, EYES):
+    """② 눈 반짝임(사용자 2026-12-10 '인형처럼 보이지 않게' 묶음): 그린 눈은 피부와 같은 무광이라 눈 속 반사가 없어 멍해 보임 →
+    눈 틈 타원 안에만 투명 코팅(Coat, 거칠기 0.03)을 입히고, 둥근 눈알처럼 가운데가 솟은 범프로 코팅 면을 굽혀 해·하늘이 작은 점으로 비치게.
+    눈을 감으면(값 '눈물기' = 1-감음) 코팅이 사라짐"""
+    N = nt.nodes; Ln = nt.links; bs = next((n for n in N if n.type == "BSDF_PRINCIPLED"), None)
+    if bs is None or "Coat Weight" not in bs.inputs: return None
+    OR = P.get("열림", (0.0135, 0.01, 0.0058)); tot = None
+    for hit, J in EYES:
+        ctr = N.new("ShaderNodeAttribute"); ctr.attribute_name = "쉼자리"
+        sub = N.new("ShaderNodeVectorMath"); sub.operation = "SUBTRACT"; sub.inputs[1].default_value = hit
+        dv = N.new("ShaderNodeVectorMath"); dv.operation = "DIVIDE"; dv.inputs[1].default_value = (OR[0] * 0.82, OR[1], OR[2] * 0.9)
+        dt = N.new("ShaderNodeVectorMath"); dt.operation = "DOT_PRODUCT"
+        Ln.new(ctr.outputs["Vector"], sub.inputs[0]); Ln.new(sub.outputs[0], dv.inputs[0]); Ln.new(dv.outputs[0], dt.inputs[0]); Ln.new(dv.outputs[0], dt.inputs[1])
+        dome = N.new("ShaderNodeMath"); dome.operation = "SUBTRACT"; dome.use_clamp = True; dome.inputs[0].default_value = 1.0; Ln.new(dt.outputs["Value"], dome.inputs[1])
+        if tot is None: tot = dome.outputs[0]
+        else:
+            ad = N.new("ShaderNodeMath"); ad.operation = "ADD"; ad.use_clamp = True; Ln.new(tot, ad.inputs[0]); Ln.new(dome.outputs[0], ad.inputs[1]); tot = ad.outputs[0]
+    msk = N.new("ShaderNodeMapRange"); msk.inputs[1].default_value = 0.0; msk.inputs[2].default_value = 0.25; Ln.new(tot, msk.inputs[0])   # 가장자리 부드럽게
+    wv = N.new("ShaderNodeValue"); wv.name = "눈물기"; wv.outputs[0].default_value = 1.0
+    cw = N.new("ShaderNodeMath"); cw.operation = "MULTIPLY"; Ln.new(msk.outputs[0], cw.inputs[0]); Ln.new(wv.outputs[0], cw.inputs[1])
+    Ln.new(cw.outputs[0], bs.inputs["Coat Weight"]); bs.inputs["Coat Roughness"].default_value = 0.015; bs.inputs["Coat IOR"].default_value = float(_OPT("--눈반짝", "1.75"))   # 1.38(실제 각막)은 반사가 약해 안 보였음 → 1.75 (사용자 2026-12-10 추천대로 "눈 반짝임 더")
+    bp = N.new("ShaderNodeBump"); bp.inputs["Distance"].default_value = 0.008; bp.inputs["Strength"].default_value = 1.0
+    Ln.new(tot, bp.inputs["Height"]); Ln.new(bp.outputs["Normal"], bs.inputs["Coat Normal"])
+    print("눈 반짝임(코팅) 켬")
+    return wv
+def skin_blush(sc, _sk, mats, k):
+    """2·3번(눈이 그림인 얼굴): EYE_PAINT 눈 자리에서 볼·코끝·입술 위·눈 밑 자리를 정해 혈색 json 을 만들어 피부실감 apply_blush 로 (사용자 2026-12-10)"""
+    import json, tempfile, os
+    from mathutils.bvhtree import BVHTree
+    o = next((o for o in sc.objects if o.type == "MESH" and (o.name.split(".")[0], len(o.data.vertices)) in EYE_PAINT), None)
+    if o is None: print("혈색: 얼굴 메시 없음"); return
+    me = o.data; kb = me.shape_keys.key_blocks if me.shape_keys else None
+    rest = [v.co.copy() for v in (kb["Basis"].data if kb else me.vertices)]
+    tree = BVHTree.FromPolygons(rest, [tuple(p.vertices) for p in me.polygons])
+    (lx, lz), (rx, rz) = EYE_PAINT[(o.name.split(".")[0], len(me.vertices))]["눈"]; cx = (lx + rx) / 2; ez = (lz + rz) / 2; w = abs(rx - lx)
+    def pt(nm, kind, x, z, r, s):
+        hit = tree.ray_cast(V((x, -1.0, z)), V((0, 1, 0)))[0]
+        return None if hit is None else {"이름": nm, "종류": kind, "메시": o.name, "xyz": list(hit), "반지름": r, "세기": s}
+    P = [pt("왼볼", "혈색", lx - w * 0.15, ez - w * 0.55, w * 0.42, 0.85), pt("오른볼", "혈색", rx + w * 0.15, ez - w * 0.55, w * 0.42, 0.85),
+         pt("코끝", "혈색", cx, ez - w * 0.70, w * 0.18, 0.55), pt("왼눈밑", "눈밑", lx, ez - w * 0.22, w * 0.20, 0.6),
+         pt("오른눈밑", "눈밑", rx, ez - w * 0.22, w * 0.20, 0.6)]
+    P = [p for p in P if p]
+    jp = os.path.join(tempfile.gettempdir(), "얼굴혈색_%s.json" % len(me.vertices))
+    json.dump({"점": P}, open(jp, "w", encoding="utf-8"), ensure_ascii=False)
+    _sk["apply_blush"](k, jp, mats=mats); print("혈색 자리", len(P), "곳, 세기", k)
+
+def skin_spots(mats, k):
+    """잔잡티·주근깨: 작은 점 무늬로 피부 마스크 안만 아주 살짝 갈색 (사용자 2026-12-10 — 너무 깨끗해서 인형 같음)"""
+    import bpy
+    for mat in mats:
+        nt = mat.node_tree if mat and mat.use_nodes else None
+        if nt is None or "피부마스크" not in nt.nodes or "잡티곱" in nt.nodes: continue
+        N, L = nt.nodes, nt.links; bs = next(n for n in N if n.type == "BSDF_PRINCIPLED"); cur = bs.inputs["Base Color"].links[0].from_socket
+        tc = N.new("ShaderNodeTexCoord"); vo = N.new("ShaderNodeTexVoronoi"); vo.feature = "F1"
+        K = max(1.0, max(o.dimensions.z for o in bpy.data.objects if o.type == "MESH" and mat.name in [m.name for m in o.data.materials if m]) / 1.7)
+        vo.inputs["Scale"].default_value = 700.0 / K; vo.inputs["Randomness"].default_value = 1.0; L.new(tc.outputs["Object"], vo.inputs["Vector"])
+        nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 90.0 / K; L.new(tc.outputs["Object"], nz.inputs["Vector"])
+        sp = N.new("ShaderNodeMapRange"); L.new(vo.outputs["Distance"], sp.inputs[0]); sp.inputs[1].default_value = 0.0; sp.inputs[2].default_value = 0.22; sp.inputs[3].default_value = 1.0; sp.inputs[4].default_value = 0.0
+        gate = N.new("ShaderNodeMapRange"); L.new(nz.outputs["Fac"], gate.inputs[0]); gate.inputs[1].default_value = 0.5; gate.inputs[2].default_value = 0.65
+        f1 = N.new("ShaderNodeMath"); f1.operation = "MULTIPLY"; L.new(sp.outputs[0], f1.inputs[0]); L.new(gate.outputs[0], f1.inputs[1])
+        f2 = N.new("ShaderNodeMath"); f2.operation = "MULTIPLY"; f2.use_clamp = True; L.new(f1.outputs[0], f2.inputs[0]); L.new(N["피부마스크"].outputs[0], f2.inputs[1])
+        f3 = N.new("ShaderNodeMath"); f3.operation = "MULTIPLY"; L.new(f2.outputs[0], f3.inputs[0]); f3.inputs[1].default_value = 0.35 * k
+        mx = N.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.blend_type = "MULTIPLY"; mx.name = "잡티곱"
+        L.new(f3.outputs[0], mx.inputs["Factor"]); L.new(cur, mx.inputs[6]); mx.inputs[7].default_value = (0.80, 0.66, 0.58, 1); L.new(mx.outputs[2], bs.inputs["Base Color"])
+    print("잡티 세기", k)
+
 def eye_setup(sc, opt):
     from mathutils.bvhtree import BVHTree
     o = next((o for o in sc.objects if o.type == "MESH" and (o.name.split(".")[0], len(o.data.vertices)) in EYE_PAINT), None)
@@ -54,9 +120,10 @@ def eye_setup(sc, opt):
     # 눈 감기(사용자 2026-12-10 '깜빡이도록'): 그린 눈에는 눈꺼풀이 없음(3번 'Blink' 키는 눈썹만 찌푸림) →
 #   눈 틈 타원(P["열림"]) 안에서 위에서부터 살색 눈꺼풀(눈 둘레 살 색의 가운데 값)이 ‿ 모양으로 내려와 덮고, 그 끝에 가는 속눈썹 선
     bc = next((l for l in nt.links if l.to_node.type == "BSDF_PRINCIPLED" and l.to_socket.name == "Base Color"), None)
-    if P.get("감기") == "키": return {"눈": out, "감음": None, "키": True}
+    wet = eye_wet(nt, P, EYES) if opt("--실감", "1") != "0" else None
+    if P.get("감기") == "키": return {"눈": out, "감음": None, "키": True, "젖음": wet}
     lidv = N.new("ShaderNodeValue"); lidv.name = "눈감음"; lidv.outputs[0].default_value = 0.0
-    if bc is None: print("눈 감기: 바탕색 줄을 못 찾음"); return {"눈": out, "감음": None}
+    if bc is None: print("눈 감기: 바탕색 줄을 못 찾음"); return {"눈": out, "감음": None, "젖음": wet}
     src_tex = bc.from_node; col_out = bc.from_socket
     # 눈꺼풀 색 = 눈 둘레 살(눈 위·아래 7~11mm) 그림 색의 가운데 값 — 그림을 옮겨 붙이면 그려진 속눈썹이 번져 얼룩처럼 보였음(사용자 2026-12-10 '감겼을 때 모습이 이상')
     import numpy as np
@@ -110,7 +177,7 @@ def eye_setup(sc, opt):
     Ln.new(mx2.outputs[2], bc.to_socket)
     print("눈꺼풀 색:", tuple(round(c, 3) for c in lidcol[:3]))
     print("눈동자·눈 감기 켬:", o.name, [tuple(round(x, 2) for x in r) for _, (r, _r) in out])
-    return {"눈": out, "감음": lidv}
+    return {"눈": out, "감음": lidv, "젖음": wet}
 def gaze(t, ln):
     G = float(_OPT("--시선", "1.5")) * 0.001                              # 눈동자 옮김 m (1.5 = 최대 약 2.7mm, 1.0 은 작아 보였음)
     import random
@@ -188,6 +255,20 @@ def setup(sc, opt):
             for kb_ in o.data.shape_keys.key_blocks: kb_.slider_min = -0.5
         if RBF: print("표정 켬(Rocketbox 키):", [o.name for o in RBF])
     EYEN = eye_setup(sc, opt) if RBF and opt("--눈동자", "1") != "0" else None
+    if opt("--실감", "1") != "0":                                       # ② 진짜 눈알이 있는 MakeHuman 모델(0·7·8·10번…): 눈알 재질(high-poly·eye)이 무광(거칠기 0.7) → 투명 코팅으로 촉촉하게 (모든 모델, 사용자 2026-12-10)
+        for o in sc.objects:
+            if o.type != "MESH" or not any(k in o.name.lower() for k in ("high-poly", "eyeball", ".eye")) or any(k in o.name.lower() for k in ("brow", "lash")): continue
+            for m in o.data.materials:
+                b_ = next((n for n in (m.node_tree.nodes if m and m.node_tree else []) if n.type == "BSDF_PRINCIPLED"), None)
+                if b_ is not None and "Coat Weight" in b_.inputs:
+                    b_.inputs["Coat Weight"].default_value = 1.0; b_.inputs["Coat Roughness"].default_value = 0.015; b_.inputs["Coat IOR"].default_value = 1.5
+                    print("눈알 코팅:", o.name)
+    if RBF and opt("--실감", "1") != "0":                               # ① 피부 속 빛(사용자 2026-12-10 묶음): 2·3번 얼굴(Rocketbox)·몸에 피부실감(속살 빛 번짐·모공·결) — 색(피부톤)은 그대로
+        _sk = {}; exec(open("실사3D/피부실감.py", encoding="utf-8").read().split("# ---- " + "시험 촬영")[0], _sk)
+        _M = {m for o in sc.objects if o.type == "MESH" and (o in RBF or o.name.endswith(".body")) for m in o.data.materials if m}
+        _sk["apply_skin"](1.0, mats=_M, tone=float(opt("--피부톤", "0")))   # 피부톤 0 = 원래 색, 0.5 = 반쯤 살구색 (사용자 2026-12-10 '피부부터 고쳐서')
+        if float(opt("--혈색", "0")) > 0: skin_blush(sc, _sk, _M, float(opt("--혈색", "0")))
+        if float(opt("--잡티", "0")) > 0: skin_spots(_M, float(opt("--잡티", "0")))
     if opt("--표정", "1") != "0" and not RBF:
         try:
             body_ = next(o for o in sc.objects if o.type == "MESH" and o.name.endswith(".body"))
@@ -346,6 +427,7 @@ def setup(sc, opt):
         if "Blink" in RBF[0].data.shape_keys.key_blocks and (not EYEN or EYEN.get("키")):   # 그린 눈이 아니거나 2번(키로 감음)이면 Blink 키가 있으면 그 키로
             for o in RBF: o.data.shape_keys.key_blocks["Blink"].value = min(1.0, close) if "Blink" in o.data.shape_keys.key_blocks else 0
         if EYEN and EYEN["감음"]: EYEN["감음"].outputs[0].default_value = min(1.0, close)
+        if EYEN and EYEN.get("젖음"): EYEN["젖음"].outputs[0].default_value = max(0.0, 1.0 - 1.6 * min(1.0, close))
         if EYEN:                                                         # 눈동자: 긴 음엔 바이올린 쪽(아래·왼쪽), 그 밖엔 1~2.5초마다 휙 옮겨 보는 눈길(사카드)
             gx, gz = gaze(t, ln)
             for nd, J in EYEN["눈"]:
@@ -373,9 +455,13 @@ def setup(sc, opt):
             w_ = WAIST if b in ("spine05", "spine04") else 1.0              # 허리(아래 등뼈) 더 크게 (사용자 2026-12-04 '연주 시 허리 움직임도 조금 더')
             rot(b, Quaternion((1, 0, 0), w_ * fwd / len(spines)) @ Quaternion((0, 0, 1), w_ * side / len(spines)) @ Quaternion((0, 1, 0), w_ * twist / len(spines)))
         # ④ 숨쉬기
-        br = math.sin(2 * math.pi * t / 4.0)
+        br = math.sin(2 * math.pi * t / 4.0); BR = float(opt("--숨", "2.0"))   # 숨 2배(사용자 2026-12-10 '인형처럼 보이지 않게' 묶음, 예전 1): 어깨 오르내림 + 가슴이 살짝 펴짐
         for b in ("clavicle.L", "clavicle.R"):
-            if b in pb: rot(b, Quaternion((0, 0, 1), math.radians(0.9) * br * (1 if b.endswith("L") else -1)))
+            if b in pb: rot(b, Quaternion((0, 0, 1), BR * math.radians(0.9) * br * (1 if b.endswith("L") else -1)))
+        if BR > 1 and spines:                                            # 가슴뼈(이미 흔들림이 들어간 회전)에 숨 회전을 덧곱함
+            _p = pb[spines[0]]; _x = Quaternion((1, 0, 0), -(BR - 1) * math.radians(0.7) * br)
+            if _p.rotation_mode == "QUATERNION": _p.rotation_quaternion = _p.rotation_quaternion @ _x
+            else: _p.rotation_euler = (_p.rotation_euler.to_quaternion() @ _x).to_euler(_p.rotation_mode)
         # ③ 고개: 박자보다 느리게, 긴 음에서 조금 더 숙임
         if "head" in pb:
             hl = 0.35 * len(spines)                                      # 고개는 물결의 끝 (가슴보다 더 늦게)
