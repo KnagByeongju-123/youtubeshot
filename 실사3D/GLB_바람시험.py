@@ -31,12 +31,13 @@ for nm, loc, en, sz in (("key", (-1.6, -2.4, 2.2), 140, 1.5), ("fill", (2.0, -1.
     Lo = bpy.data.objects.new(nm, bpy.data.lights.new(nm, "AREA")); Lo.data.energy = en; Lo.data.size = sz; Lo.location = Vector(loc) + Vector((0, 0, c.z - 1.4))
     Lo.rotation_euler = (c - Lo.location).to_track_quat('-Z', 'Y').to_euler(); sc.collection.objects.link(Lo)
 t_ = math.radians(float(opt("--각도", "35"))); r = 1.45
-if "--얼굴" in a: r = 0.55; c.z += 0.10                             # 얼굴 가까이(눈·입 확인용)
+if "--얼굴" in a: r = float(opt("--거리", "0.55")); c.z += 0.10                            # 얼굴 가까이(눈·입 확인용)
 VID = "--영상" in a      # --영상 [--초 2]: 이어지는 움직임을 24fps mp4 로 (영상 규칙: 가장 가까워도 무릎~머리가 다 나오게, 사용자 2026-12-10)
-if VID:
+if VID: sc.render.resolution_x, sc.render.resolution_y = 540, 720
+if VID and "--얼굴" not in a:                                        # --영상 --얼굴 이면 얼굴 가까이(사용자 2026-12-10 얼굴 가까이 촬영 허용)
     kz = min((arm.matrix_world @ pb.head).z for pb in arm.pose.bones if any(k in pb.name.lower() for k in ("lowerleg", "shin", "calf", "knee"))) if any(any(k in pb.name.lower() for k in ("lowerleg", "shin", "calf", "knee")) for pb in arm.pose.bones) else hb.z * 0.3
     top = hb.z + 0.22; c = Vector((hb.x, hb.y, (kz - 0.05 + top) / 2)); cam.data.lens = 50
-    r = ((top - kz + 0.15) / 2) / math.tan(math.atan(18 / 50)); sc.render.resolution_x, sc.render.resolution_y = 540, 720
+    r = ((top - kz + 0.15) / 2) / math.tan(math.atan(18 / 50))
 cam.location = c + Vector((-math.sin(t_) * r, -math.cos(t_) * r, 0.03)); cam.rotation_euler = (c - cam.location).to_track_quat('-Z', 'Y').to_euler()
 W = Vector(tuple(float(x) for x in opt("--바람", "0.10,0.10,0").split(",")))
 N = int(opt("--장", "6")); blink = int(opt("--깜빡", "3"))
