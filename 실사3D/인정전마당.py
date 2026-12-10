@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
 """창덕궁 인정전 앞마당 무대 — 인정전 동행각 + 서행각이 박석 마당을 사이에 두고 마주 봄 (사용자 2026-12-10 '인정전 양쪽 행각으로 무대 만들어줘')
 자료: 국가유산청 실측모델링 (공공데이터포털 15114636 동행각 · 15114639 서행각, 공공누리 제1유형 = 출처 표시하면 수익 영상 가능)
-      설명란: "무대: 창덕궁 인정전 동행각·서행각 실측모델 (국가유산청, 공공누리 제1유형)"
-      받기: python3 실사3D/국가유산_받기.py 15114636 15114639  (models/국가유산/ 에, 깃에 안 올림)
-배치: 건물 모습은 실측 그대로. 두 행각의 사이 거리·위치는 실제 배치를 잰 것이 아니라 영상용으로 정한 것 (마당 폭 W, 기본 44m)
+      설명란: "무대: 창덕궁 인정전·인정문·동행각·서행각 실측모델 (국가유산청, 공공누리 제1유형)"
+      받기: python3 실사3D/국가유산_받기.py 15114636 15114639 15114624 15114623  (models/국가유산/ 에, 깃에 안 올림)
+배치: 건물 모습은 실측 그대로. 두 행각 사이 거리(마당 폭 W, 기본 56m)와 인정전·인정문 자리(마당 길이 72m)는 실제 배치를 잰 것이 아니라 영상용
+      양 끝: 인정전(15114624, 동쪽 +X, 월대·계단이 마당 쪽) · 인정문(15114623, 서쪽 -X, 안쪽이 마당 쪽)
       동행각은 -Y 쪽이 열린 회랑 → 북쪽(+Y)에 두고 회랑이 남쪽(마당)을 봄, 서행각은 +Y 쪽이 열린 회랑 → 남쪽(-Y)에 둠
       마당 = 박석(넓적한 화강암 판돌, 보로노이 무늬) + 가운데 어도(조금 높은 길, x 방향)
 좌표: 마당 높이 0, 마당 가운데 = 원점, 회랑은 x 방향으로 길게. 인물 자리 예: (0, 0, 0) 어도 위, 회랑 앞 (0, ±(W/2-3), 0)
@@ -15,7 +16,8 @@ import bpy, sys, math, os, glob, statistics
 from mathutils import Vector as V
 a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ["시험"]
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-W = float(a[a.index("--폭") + 1]) if "--폭" in a else 44.0
+W = float(a[a.index("--폭") + 1]) if "--폭" in a else 56.0
+X_MUN, X_JEON = -40.0, 32.0     # 인정문 안쪽 끝 · 인정전 월대 앞 끝 (마당 길이 72m, 영상용)
 LIGHT = os.path.join(ROOT, "실사3D", "인정전마당", "인정전마당_가벼움.blend")
 SAVE = "저장" in a
 
@@ -33,7 +35,7 @@ def find_obj(no):
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
 
-def bring(no, name, rotz, cy):
+def bring(no, name, rotz, cy=None, xedge=None):
     bpy.ops.wm.obj_import(filepath=find_obj(no), forward_axis='NEGATIVE_Z', up_axis='Y')
     o = bpy.context.selected_objects[0]; o.name = name
     o.rotation_euler.z = math.radians(rotz); bpy.ops.object.transform_apply(rotation=True)
@@ -47,8 +49,13 @@ def bring(no, name, rotz, cy):
             if ok: hits.append(loc.z)
     gz = statistics.median(hits)
     # 회랑(열린 쪽) 가장자리를 마당 쪽 cy 에 맞춤: cy>0 이면 건물 -Y 가장자리를 cy 에
-    edge = y0 if cy > 0 else y1
-    o.location = V((-(x0 + x1) / 2, cy - edge, -gz)); bpy.ops.object.transform_apply(location=True)
+    if cy is not None:
+        edge = y0 if cy > 0 else y1
+        o.location = V((-(x0 + x1) / 2, cy - edge, -gz))
+    else:                                         # 양 끝 건물: 마당 쪽 가장자리를 xedge 에, 가운데 y=0
+        edge = x0 if xedge > 0 else x1
+        o.location = V((xedge - edge, -(y0 + y1) / 2, -gz))
+    bpy.ops.object.transform_apply(location=True)
     for m in o.data.materials:
         if m and m.use_nodes and m.node_tree.nodes.get("Principled BSDF"):
             m.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.85
@@ -61,6 +68,9 @@ def bring(no, name, rotz, cy):
 
 동 = bring(15114636, "인정전_동행각", 0, W / 2)
 서 = bring(15114639, "인정전_서행각", 0, -W / 2)
+# 양 끝: 둘 다 정면(현판·계단)이 -Y 라 -90° 돌려 정면이 마당 쪽(인정문은 안쪽 +Y 가 +X)
+전 = bring(15114624, "인정전", -90, xedge=X_JEON)
+문 = bring(15114623, "인정문", -90, xedge=X_MUN)
 
 # ── 박석 마당: 보로노이로 판돌, 틈은 어둡게, 돌마다 밝기 조금씩
 bpy.ops.mesh.primitive_plane_add(size=400, location=(0, 0, 0)); g = bpy.context.object; g.name = "박석마당"
@@ -104,9 +114,10 @@ cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.c
 def aim(p, t, l): cam.location = p; cam.data.lens = l; cam.rotation_euler = (V(t) - V(p)).to_track_quat('-Z', 'Y').to_euler()
 
 h = W / 2
-shots = {"전경": ((-28, -2, 1.7), (20, 0, 3.0), 20),                 # 어도 끝에서 마당 따라
+shots = {"전경": ((X_MUN + 6, -1.5, 1.7), (X_JEON, 0, 6.0), 20),        # 인정문 안에서 어도 따라 인정전
+         "돌아봄": ((X_JEON - 6, 2.0, 2.0), (X_MUN, 0, 4.0), 22),          # 인정전 앞에서 인정문 쪽
          "회랑": ((-16, h - 5, 1.6), (14, h + 1, 2.6), 24),           # 동행각 회랑을 따라
-         "마당": ((0, -h + 6, 1.6), (0, h, 4.0), 24),                 # 서행각 앞에서 맞은편 동행각을 봄
+         "마당": ((-10, -h + 6, 1.6), (12, h, 5.0), 20),                 # 서행각 앞에서 맞은편 동행각을 봄
          "회랑안": ((-10, h + 2.0, 1.6), (12, h + 1.5, 2.4), 18)}      # 회랑 기둥 사이 안쪽
 if SAVE:
     aim(*shots["전경"])
