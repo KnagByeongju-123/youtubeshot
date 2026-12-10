@@ -40,7 +40,13 @@ def get(no):
         f = f"atchFileId={aid}&fileDetailSn=1"
         try: curl("-X", "POST", "https://www.data.go.kr/cmm/cmm/check-limit.json", "-d", f, tries=3)
         except SystemExit: print("  (check-limit 응답 없음 — 그냥 받아 봄)", flush=True)
-        curl("-o", z, f"https://www.data.go.kr/cmm/cmm/fileDownload.do?{f}&dataNm=data")
+        part = z + ".part"
+        for k in range(10):     # 끊기면 이어 받기(-C -)
+            subprocess.run(["curl", "-sL", "--connect-timeout", "20", "--max-time", "1800", "-C", "-", *UA, "-o", part,
+                            f"https://www.data.go.kr/cmm/cmm/fileDownload.do?{f}&dataNm=data"])
+            if os.path.exists(part) and zipfile.is_zipfile(part): os.replace(part, z); break
+            print(f"  끊김 — 이어 받기 {k+1} ({os.path.getsize(part)/1e6 if os.path.exists(part) else 0:.0f}MB)", flush=True); time.sleep(5)
+        else: raise SystemExit("받기 실패(10번): " + str(no))
     for i in zipfile.ZipFile(z).infolist():      # 압축 안 이름이 cp949 → 바로잡아 풂
         n = i.filename
         try: n = n.encode("cp437").decode("cp949")
