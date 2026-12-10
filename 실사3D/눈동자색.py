@@ -8,10 +8,12 @@ from PIL import Image
 a = sys.argv[1:]
 def opt(k, d): return float(a[a.index(k) + 1]) if k in a else d
 src, dst = a[0], a[1]
-im = Image.open(src).convert("RGB"); hsv = np.asarray(im.convert("HSV")).astype(np.float32) / 255.
+im0 = Image.open(src); im = im0.convert("RGB"); hsv = np.asarray(im.convert("HSV")).astype(np.float32) / 255.
 h, s, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
 mask = np.clip((s - 0.22) / 0.2, 0, 1)                          # 홍채만(흰자는 채도가 낮음)
 nh = np.full_like(h, opt("--색상", 0.07)); ns = np.minimum(s * 0.85, opt("--채도", 0.65)); nv = v * opt("--밝기", 0.5)
 out = np.stack([h * (1 - mask) + nh * mask, s * (1 - mask) + ns * mask, v * (1 - mask) + nv * mask], -1)
-Image.fromarray((out * 255).clip(0, 255).astype(np.uint8), "HSV").convert("RGB").save(dst)
+res = Image.fromarray((out * 255).clip(0, 255).astype(np.uint8), "HSV").convert("RGB")
+if "A" in im0.getbands(): res.putalpha(im0.getchannel("A"))       # 투명도(각막 겉막이 비치는 자리)는 원래 그대로 — 빼면 눈 겉막이 하늘색 덮개가 됨
+res.save(dst)
 print("눈동자 색 바꿈 →", dst)

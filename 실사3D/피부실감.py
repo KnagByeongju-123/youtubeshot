@@ -377,7 +377,7 @@ def flatten_group_skin(mats=None):
         nt.links.new(bs.outputs[0], out.inputs["Surface"]); print("  묶음 피부 재질 풀기:", m.name)
 
 
-EYE_GLOSS = {"거칠기": 0.25, "겉막거칠기": 0.015, "겉막IOR": 1.75}   # 1.38(실제 각막)은 반사가 약해 안 보였음(바이올린_움직임 eye_wet) → 1.75
+EYE_GLOSS = {"거칠기": 0.25, "겉막거칠기": 0.015, "겉막IOR": 1.4, "바탕반사": 0.1, "겉막세기": 1.0}   # 겉막IOR 1.75 → 1.4(사용자 2026-12-10 '눈은 맨우측 짙은색': 짙은 눈동자가 회색 반사에 덮이지 않게), 바탕반사: 눈알 바탕의 흐린 반사(짙은 눈동자가 회색으로 덮여 보였음, 2026-12-10) — 또렷한 빛점은 겉막이 냄   # 1.75 는 짙은 눈동자가 회색으로 덮여 보여 1.4 로 (사용자 2026-12-10 "눈은 맨우측 짙은색")
 
 
 def apply_eye_gloss(mats=None):
@@ -394,7 +394,8 @@ def apply_eye_gloss(mats=None):
             for bs in [x for x in m.node_tree.nodes if x.type == "BSDF_PRINCIPLED"]:
                 if "Coat Weight" not in bs.inputs or bs.inputs["Coat Weight"].is_linked: continue
                 if not bs.inputs["Roughness"].is_linked: bs.inputs["Roughness"].default_value = min(bs.inputs["Roughness"].default_value, EYE_GLOSS["거칠기"])
-                bs.inputs["Coat Weight"].default_value = 1.0; bs.inputs["Coat Roughness"].default_value = EYE_GLOSS["겉막거칠기"]; bs.inputs["Coat IOR"].default_value = EYE_GLOSS["겉막IOR"]; n += 1
+                if "Specular IOR Level" in bs.inputs and not bs.inputs["Specular IOR Level"].is_linked: bs.inputs["Specular IOR Level"].default_value = EYE_GLOSS["바탕반사"]
+                bs.inputs["Coat Weight"].default_value = EYE_GLOSS["겉막세기"]; bs.inputs["Coat Roughness"].default_value = EYE_GLOSS["겉막거칠기"]; bs.inputs["Coat IOR"].default_value = EYE_GLOSS["겉막IOR"]; n += 1
     if n: print("  눈알 반사(겉막):", n, "곳")
 
 
