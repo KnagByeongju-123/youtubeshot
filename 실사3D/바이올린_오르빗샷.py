@@ -107,6 +107,14 @@ elif POND:
         if o:
             ok, loc, *_ = o.ray_cast(o.matrix_world.inverted() @ V((_pp.x, _pp.y, 5.0)), V((0, 0, -1)))
             if ok: _pp.z = (o.matrix_world @ loc).z
+        for nm_ in ("부용정", "애련정"):                                   # 정자 안이면 정자 마루 높이(사용자 2026-12-10 '한국 정자에서 연주하는 샷': 애련정 = 8.1,17.0)
+            o = sc.objects.get(nm_)
+            if o:
+                ok, loc, *_ = o.ray_cast(o.matrix_world.inverted() @ V((_pp.x, _pp.y, 2.4)), o.matrix_world.inverted().to_3x3() @ V((0, 0, -1)))
+                if ok and (o.matrix_world @ loc).z > _pp.z: _pp.z = (o.matrix_world @ loc).z
+    _kf = float(opt("--가까운조명", "0.1"))                               # 연주자 3m 안 바닥·마루 조명은 얼굴을 밑에서 세게 비춰 하얗게 탐 → 줄임(정자 안 연주, 사용자 2026-12-10)
+    for o in _new:
+        if o.type == "LIGHT" and o.data.type != "SUN" and (o.matrix_world.translation - _pp).length < 3.0: o.data.energy *= _kf
     _rot = Matrix.Rotation(math.radians(float(opt("--무대돌림", "180"))), 4, "Z") @ Matrix.Translation(-_pp)
     for o in _new:
         if o.parent is None: o.matrix_world = _rot @ o.matrix_world
@@ -317,6 +325,8 @@ def camat(t):
 #   렌즈는 컷마다 여러 종류 사용 가능(사용자 2026-12-05): 24~28 광각 · 32~40 전경 · 50~60 표준 · 85 망원, [시작,끝] 다르면 줌
 CUTS = json.load(open(opt("--컷", ""), encoding="utf-8")) if opt("--컷", "") else None
 SPOT = {"얼굴": (eL + eR) / 2, "상반신": CH, "바이올린": VC, "전신": V((0, 0, headc.z * 0.55)), "무릎위": V((0, 0, headc.z * 0.70)), "발": V((0, 0, 0.35))}
+_arm = next((o for o in sc.objects if o.type == "ARMATURE"), None)
+if _arm and "finger3-1.L" in _arm.pose.bones: SPOT["왼손"] = _arm.matrix_world @ _arm.pose.bones["finger3-1.L"].head   # 왼손 운지 가까이(컷 대상 "왼손")
 FOC = [None]
 def _path(P, k):                                                     # 점이 셋 이상이면 부드러운 곡선(캣멀롬)으로 지나감 — 연꽃 위를 나는 비행 컷(사용자 2026-12-10)
     P = [V(p) for p in P]
