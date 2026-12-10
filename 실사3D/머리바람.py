@@ -33,15 +33,19 @@ for p, isb_ in zip(cm.polygons, MI): p.material_index = 1 if (isb_ and p.center.
 col = bpy.data.objects.new("충돌", cm); sc.collection.objects.link(col); bpy.context.view_layer.update()
 # 두피 덮개: 머리선 위·뒤통수 살을 머리 뿌리 색으로 (가닥 사이로 살색이 비치지 않게) — 몸 면을 1.5mm 밖으로 띄운 판
 hd = VA[[i for p in cm.polygons if p.material_index == 1 for i in p.vertices]]; cyh = (hd[:, 1].min() + hd[:, 1].max()) / 2; ryh = (hd[:, 1].max() - hd[:, 1].min()) / 2
-cap_f = []
+cap_f = []; EDGE = 0.014
+def _lim(y): return zt_ - Hb * float(np.interp((y - cyh) / ryh, [-1, -0.45, 0.1, 1], [float(opt("--머리선", "0.030")), 0.036, 0.085, 0.118]))
 for p in cm.polygons:
     if p.material_index != 1: continue
-    fy = (p.center.y - cyh) / ryh                                    # -1 앞(얼굴) … +1 뒤
-    lim = zt_ - Hb * float(np.interp(fy, [-1, -0.45, 0.1, 1], [float(opt("--머리선", "0.030")), 0.036, 0.085, 0.118]))
-    if p.center.z > lim: cap_f.append(p.index)
+    if p.center.z > _lim(p.center.y) - EDGE: cap_f.append(p.index)   # 머리선보다 1.4cm 아래까지 넣고 가장자리는 서서히 투명하게(면 단위로 자르면 계단 모양 머리선이 귀 뒤로 넘긴 쪽에서 보였음)
 used = sorted({i for f in cap_f for i in cm.polygons[f].vertices}); idx = {v: k for k, v in enumerate(used)}
 cap = bpy.data.meshes.new("머리밑"); cap.from_pydata([tuple(Vector(VV[i]) + cm.vertices[i].normal * 0.0004) for i in used], [], [tuple(idx[i] for i in cm.polygons[f].vertices) for f in cap_f]); cap.update()
 cmat = bpy.data.materials.new("머리밑"); cmat.use_nodes = True; bs = cmat.node_tree.nodes["Principled BSDF"]; bs.inputs["Base Color"].default_value = (0.035, 0.022, 0.016, 1); bs.inputs["Roughness"].default_value = 1.0; bs.inputs["Specular IOR Level"].default_value = 0.0
+_at = cap.attributes.new("가장자리", "FLOAT", "POINT")
+for k_, i_ in enumerate(used): _at.data[k_].value = float(np.clip((VV[i_][2] - (_lim(VV[i_][1]) - EDGE)) / EDGE, 0, 1))
+_an = cmat.node_tree.nodes.new("ShaderNodeAttribute"); _an.attribute_name = "가장자리"; cmat.node_tree.links.new(_an.outputs["Fac"], bs.inputs["Alpha"])
+try: cmat.surface_render_method = "DITHERED"
+except Exception: pass
 cap.materials.append(cmat); capo = bpy.data.objects.new("머리밑", cap); sc.collection.objects.link(capo)
 for pg in cap.polygons: pg.use_smooth = True
 capo.parent = arm; capo.parent_type = "BONE"; capo.parent_bone = "head"; bpy.context.view_layer.update(); capo.matrix_world = mathutils.Matrix.Identity(4)
@@ -54,7 +58,8 @@ from mathutils.bvhtree import BVHTree
 rng = np.random.default_rng(int(opt("--씨앗", "3")))
 bvh = BVHTree.FromPolygons([Vector(v) for v in VV], FF)
 N = int(opt("--가닥", "22000"))
-tri_a = np.array([p.area for p in cap.polygons]); pick = rng.choice(len(tri_a), N, p=tri_a / tri_a.sum())
+_av = np.array([d_.value for d_ in cap.attributes['가장자리'].data])
+tri_a = np.array([p.area * (_av[list(p.vertices)].mean() ** 4 + 1e-6) for p in cap.polygons]); pick = rng.choice(len(tri_a), N, p=tri_a / tri_a.sum())
 CV = np.array([v.co for v in cap.vertices]); roots = np.zeros((N, 3))
 for k, f in enumerate(pick):
     vs = cap.polygons[f].vertices; w_ = rng.dirichlet(np.ones(len(vs))); roots[k] = (CV[list(vs)] * w_[:, None]).sum(0)
