@@ -31,7 +31,7 @@ def eye_setup(sc, opt):
     for i, c in enumerate(rest): at.data[i].vector = c
     tree = BVHTree.FromPolygons(rest, [tuple(p.vertices) for p in me.polygons]); uvd = me.uv_layers.active.data
     mat = o.active_material; nt = mat.node_tree; N = nt.nodes; Ln = nt.links
-    uvn = N.new("ShaderNodeUVMap"); uvn.uv_map = me.uv_layers.active.name; cur = uvn.outputs[0]; out = []
+    uvn = N.new("ShaderNodeUVMap"); uvn.uv_map = me.uv_layers.active.name; cur = uvn.outputs[0]; out = []; EYES = []
     for ex, ez in P["눈"]:
         hit, nrm, fi, _ = tree.ray_cast(V((ex, -1.0, ez)), V((0, 1, 0)))
         if hit is None: print("눈동자: 눈 자리를 못 찾음", ex, ez); return None
@@ -48,11 +48,53 @@ def eye_setup(sc, opt):
         ad = N.new("ShaderNodeVectorMath"); ad.operation = "ADD"
         Ln.new(ctr.outputs["Vector"], sub.inputs[0]); Ln.new(sub.outputs[0], dv.inputs[0]); Ln.new(dv.outputs[0], ln_.inputs[0]); Ln.new(ln_.outputs["Value"], mr.inputs[0])
         Ln.new(cx.outputs[0], sca.inputs[0]); Ln.new(mr.outputs[0], sca.inputs["Scale"]); Ln.new(cur, ad.inputs[0]); Ln.new(sca.outputs[0], ad.inputs[1]); cur = ad.outputs[0]
-        out.append((cx, (tuple(J[0]), tuple(J[1]))))
+        out.append((cx, (tuple(J[0]), tuple(J[1])))); EYES.append((hit, J))
     for n in N:
         if n.type == "TEX_IMAGE" and not n.inputs[0].links: Ln.new(cur, n.inputs[0])
-    print("눈동자 켬:", o.name, [tuple(round(x, 2) for x in r) for _, (r, _r) in out])
-    return out
+    # 눈 감기(사용자 2026-12-10 '깜빡이도록'): 그린 눈에는 눈꺼풀이 없음(3번 'Blink' 키는 눈썹만 찌푸림) →
+    #   눈 틈 타원(P["열림"]) 안에서 위에서부터 '눈꺼풀'이 내려와 덮음 = 그 자리에 눈 위 살(--눈꺼풀살 m 위) 그림을 가져와 칠하고, 내려오는 끝에 속눈썹 선(어둡게)
+    bc = next((l for l in nt.links if l.to_node.type == "BSDF_PRINCIPLED" and l.to_socket.name == "Base Color"), None)
+    lidv = N.new("ShaderNodeValue"); lidv.name = "눈감음"; lidv.outputs[0].default_value = 0.0
+    if bc is None: print("눈 감기: 바탕색 줄을 못 찾음"); return {"눈": out, "감음": None}
+    src_tex = bc.from_node; col_out = bc.from_socket
+    tex2 = N.new("ShaderNodeTexImage"); tex2.image = src_tex.image if src_tex.type == "TEX_IMAGE" else None; tex2.interpolation = "Linear"
+    vec2 = uvn.outputs[0]; covs = []; lashes = []; LIFT = float(opt("--눈꺼풀살", "0.0058")); OR = P.get("열림", (0.0115, 0.01, 0.0048))
+    for hit, J in EYES:
+        at2 = N.new("ShaderNodeAttribute"); at2.attribute_name = "쉼자리"
+        sb = N.new("ShaderNodeVectorMath"); sb.operation = "SUBTRACT"; sb.inputs[1].default_value = hit
+        dv2 = N.new("ShaderNodeVectorMath"); dv2.operation = "DIVIDE"; dv2.inputs[1].default_value = OR
+        Ln.new(at2.outputs["Vector"], sb.inputs[0]); Ln.new(sb.outputs[0], dv2.inputs[0])
+        lg = N.new("ShaderNodeVectorMath"); lg.operation = "LENGTH"; Ln.new(dv2.outputs[0], lg.inputs[0])
+        om = N.new("ShaderNodeMapRange"); om.interpolation_type = "SMOOTHSTEP"; om.inputs[1].default_value = 0.8; om.inputs[2].default_value = 1.0; om.inputs[3].default_value = 1.0; om.inputs[4].default_value = 0.0; Ln.new(lg.outputs["Value"], om.inputs[0])
+        sp = N.new("ShaderNodeSeparateXYZ"); Ln.new(dv2.outputs[0], sp.inputs[0]); u = sp.outputs["Z"]       # -1(아래) ~ 1(위)
+        e = N.new("ShaderNodeMath"); e.operation = "MULTIPLY_ADD"; e.inputs[1].default_value = -2.2; e.inputs[2].default_value = 1.1; Ln.new(lidv.outputs[0], e.inputs[0])   # 눈꺼풀 끝 높이
+        e0 = N.new("ShaderNodeMath"); e0.operation = "SUBTRACT"; e0.inputs[1].default_value = 0.12; Ln.new(e.outputs[0], e0.inputs[0])
+        cv = N.new("ShaderNodeMapRange"); cv.interpolation_type = "SMOOTHSTEP"; cv.inputs[3].default_value = 0.0; cv.inputs[4].default_value = 1.0
+        Ln.new(u, cv.inputs[0]); Ln.new(e0.outputs[0], cv.inputs[1]); Ln.new(e.outputs[0], cv.inputs[2])
+        cm = N.new("ShaderNodeMath"); cm.operation = "MULTIPLY"; Ln.new(cv.outputs[0], cm.inputs[0]); Ln.new(om.outputs[0], cm.inputs[1]); covs.append(cm.outputs[0])
+        dd = N.new("ShaderNodeMath"); dd.operation = "SUBTRACT"; Ln.new(u, dd.inputs[0]); Ln.new(e.outputs[0], dd.inputs[1])
+        ab = N.new("ShaderNodeMath"); ab.operation = "ABSOLUTE"; Ln.new(dd.outputs[0], ab.inputs[0])
+        lb = N.new("ShaderNodeMapRange"); lb.interpolation_type = "SMOOTHSTEP"; lb.inputs[1].default_value = 0.0; lb.inputs[2].default_value = 0.16; lb.inputs[3].default_value = 1.0; lb.inputs[4].default_value = 0.0; Ln.new(ab.outputs[0], lb.inputs[0])
+        gt = N.new("ShaderNodeMapRange"); gt.inputs[1].default_value = 0.03; gt.inputs[2].default_value = 0.15; Ln.new(lidv.outputs[0], gt.inputs[0])
+        l1 = N.new("ShaderNodeMath"); l1.operation = "MULTIPLY"; Ln.new(lb.outputs[0], l1.inputs[0]); Ln.new(om.outputs[0], l1.inputs[1])
+        l2 = N.new("ShaderNodeMath"); l2.operation = "MULTIPLY"; Ln.new(l1.outputs[0], l2.inputs[0]); Ln.new(gt.outputs[0], l2.inputs[1]); lashes.append(l2.outputs[0])
+        off = N.new("ShaderNodeVectorMath"); off.operation = "SCALE"; off.inputs[0].default_value = (J[0][1] * LIFT, J[1][1] * LIFT, 0)   # 눈 위 살 그림
+        Ln.new(cm.outputs[0], off.inputs["Scale"]); a2 = N.new("ShaderNodeVectorMath"); a2.operation = "ADD"; Ln.new(vec2, a2.inputs[0]); Ln.new(off.outputs[0], a2.inputs[1]); vec2 = a2.outputs[0]
+    Ln.new(vec2, tex2.inputs[0])
+    def _sum(xs):
+        a_ = xs[0]
+        for x in xs[1:]:
+            m_ = N.new("ShaderNodeMath"); m_.operation = "ADD"; m_.use_clamp = True; Ln.new(a_, m_.inputs[0]); Ln.new(x, m_.inputs[1]); a_ = m_.outputs[0]
+        return a_
+    mx1 = N.new("ShaderNodeMix"); mx1.data_type = "RGBA"; Ln.new(_sum(covs), mx1.inputs["Factor"]); Ln.new(col_out, mx1.inputs[6])
+    sh = N.new("ShaderNodeMix"); sh.data_type = "RGBA"; sh.blend_type = "MULTIPLY"; sh.inputs["Factor"].default_value = 1.0   # 감은 눈꺼풀은 둘레보다 조금 어둡고 붉게(위 살 그림 그대로면 허옇게 떠 보였음)
+    sh.inputs[7].default_value = tuple(float(x) for x in opt("--눈꺼풀색", "0.74,0.64,0.62").split(",")) + (1,)
+    Ln.new(tex2.outputs["Color"], sh.inputs[6]); Ln.new(sh.outputs[2], mx1.inputs[7])
+    lf = N.new("ShaderNodeMath"); lf.operation = "MULTIPLY"; lf.inputs[1].default_value = 0.8; Ln.new(_sum(lashes), lf.inputs[0])
+    mx2 = N.new("ShaderNodeMix"); mx2.data_type = "RGBA"; mx2.inputs[7].default_value = (0.025, 0.018, 0.016, 1); Ln.new(lf.outputs[0], mx2.inputs["Factor"]); Ln.new(mx1.outputs[2], mx2.inputs[6])
+    Ln.new(mx2.outputs[2], bc.to_socket)
+    print("눈동자·눈 감기 켬:", o.name, [tuple(round(x, 2) for x in r) for _, (r, _r) in out])
+    return {"눈": out, "감음": lidv}
 def gaze(t, ln):
     G = float(_OPT("--시선", "1.5")) * 0.001                              # 눈동자 옮김 m (1.5 = 최대 약 2.7mm, 1.0 은 작아 보였음)
     import random
@@ -278,16 +320,19 @@ def setup(sc, opt):
         wob = 0.5 + 0.5 * math.sin(2 * math.pi * t / 7.3 + 0.7)
         burst = max(0.0, math.sin(2 * math.pi * (t - 1.3) / 6.1)) ** 6     # 6초쯤마다 한 번 번지는 미소
         sm = SMILE * (1.1 * (E - 0.3) * (0.8 + 0.4 * wob) + 0.55 * burst) * (1 - 0.5 * ln)   # 기본 미소는 GLB 에 굳어 있음 → 위아래로 더하고 뺌
-        val = {"HB_07_MouthSmile": max(-0.25, min(0.5, sm)), "Blink": min(1.0, close),
+        val = {"HB_07_MouthSmile": max(-0.25, min(0.5, sm)),
                "AU_24_LipPressor": 0.35 * max(0.0, 0.45 - E) * (1 - burst),
                "MouthOpen": 0.07 * max(0.0, E - 0.2) * (0.5 + 0.5 * math.sin(2 * math.pi * t / 3.1)) + 0.05 * burst}
         for o in RBF:
             kb = o.data.shape_keys.key_blocks
             for k, v in val.items():
                 if k in kb: kb[k].value = v
+        if "Blink" in RBF[0].data.shape_keys.key_blocks and not EYEN:   # 그린 눈이 아닌데 Blink 키가 있으면 그 키로
+            for o in RBF: o.data.shape_keys.key_blocks["Blink"].value = min(1.0, close) if "Blink" in o.data.shape_keys.key_blocks else 0
+        if EYEN and EYEN["감음"]: EYEN["감음"].outputs[0].default_value = min(1.0, close)
         if EYEN:                                                         # 눈동자: 긴 음엔 바이올린 쪽(아래·왼쪽), 그 밖엔 1~2.5초마다 휙 옮겨 보는 눈길(사카드)
             gx, gz = gaze(t, ln)
-            for nd, J in EYEN:
+            for nd, J in EYEN["눈"]:
                 nd.inputs[0].default_value = J[0][0] * gx + J[0][1] * gz; nd.inputs[1].default_value = J[1][0] * gx + J[1][1] * gz
     def apply(t):
         for b in rest:
