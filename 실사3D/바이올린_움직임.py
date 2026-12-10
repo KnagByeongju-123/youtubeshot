@@ -13,7 +13,56 @@ import bpy, json, math
 from mathutils import Vector as V, Matrix, Quaternion
 
 
+# 눈동자(사용자 2026-12-10 '눈동자도 움직이게'): Rocketbox 얼굴 결합 모델(3번)은 눈알이 따로 없이 얼굴 살에 그려져 있음 →
+#   눈 틈 안쪽 작은 타원(쉼 자세 좌표) 안에서만 얼굴 그림(UV)을 밀어 눈동자가 옮겨 가 보이게. 눈꺼풀·속눈썹 자리는 타원 밖이라 그대로.
+#   눈 가운데(얼굴 메시 자기 좌표 x,z — 정면 평행 투영 렌더에서 눈동자 어두운 곳 무게중심으로 잼), 타원 반지름(가로, 앞뒤, 세로) m
+EYE_PAINT = {"Announcer_Face_And_Body": {"눈": [(-0.0336, 1.4780), (0.0259, 1.4780)], "반지름": (0.0085, 0.008, 0.0036)}}
+def eye_setup(sc, opt):
+    from mathutils.bvhtree import BVHTree
+    o = next((o for o in sc.objects if o.type == "MESH" and o.name in EYE_PAINT), None)
+    if o is None: return None
+    P = EYE_PAINT[o.name]; me = o.data; kb = me.shape_keys.key_blocks if me.shape_keys else None
+    rest = [v.co.copy() for v in (kb["Basis"].data if kb else me.vertices)]
+    if "쉼자리" not in me.attributes: me.attributes.new("쉼자리", "FLOAT_VECTOR", "POINT")
+    at = me.attributes["쉼자리"]
+    for i, c in enumerate(rest): at.data[i].vector = c
+    tree = BVHTree.FromPolygons(rest, [tuple(p.vertices) for p in me.polygons]); uvd = me.uv_layers.active.data
+    mat = o.active_material; nt = mat.node_tree; N = nt.nodes; Ln = nt.links
+    uvn = N.new("ShaderNodeUVMap"); uvn.uv_map = me.uv_layers.active.name; cur = uvn.outputs[0]; out = []
+    for ex, ez in P["눈"]:
+        hit, nrm, fi, _ = tree.ray_cast(V((ex, -1.0, ez)), V((0, 1, 0)))
+        if hit is None: print("눈동자: 눈 자리를 못 찾음", ex, ez); return None
+        poly = me.polygons[fi]; pts = [(rest[me.loops[l].vertex_index], uvd[l].uv) for l in poly.loop_indices][:3]
+        (a, ua), (b, ub), (c, uc) = pts                                   # 삼각형 하나로 (x,z) → (u,v) 기울기
+        M = Matrix(((b.x - a.x, c.x - a.x), (b.z - a.z, c.z - a.z))); Mi = M.inverted()
+        dU = Matrix(((ub.x - ua.x, uc.x - ua.x), (ub.y - ua.y, uc.y - ua.y))); J = dU @ Mi
+        ctr = N.new("ShaderNodeAttribute"); ctr.attribute_name = "쉼자리"
+        sub = N.new("ShaderNodeVectorMath"); sub.operation = "SUBTRACT"; sub.inputs[1].default_value = hit
+        dv = N.new("ShaderNodeVectorMath"); dv.operation = "DIVIDE"; dv.inputs[1].default_value = P["반지름"]
+        ln_ = N.new("ShaderNodeVectorMath"); ln_.operation = "LENGTH"
+        mr = N.new("ShaderNodeMapRange"); mr.interpolation_type = "SMOOTHSTEP"; mr.inputs[1].default_value = 0.55; mr.inputs[2].default_value = 1.0; mr.inputs[3].default_value = 1.0; mr.inputs[4].default_value = 0.0
+        cx = N.new("ShaderNodeCombineXYZ"); sca = N.new("ShaderNodeVectorMath"); sca.operation = "SCALE"
+        ad = N.new("ShaderNodeVectorMath"); ad.operation = "ADD"
+        Ln.new(ctr.outputs["Vector"], sub.inputs[0]); Ln.new(sub.outputs[0], dv.inputs[0]); Ln.new(dv.outputs[0], ln_.inputs[0]); Ln.new(ln_.outputs["Value"], mr.inputs[0])
+        Ln.new(cx.outputs[0], sca.inputs[0]); Ln.new(mr.outputs[0], sca.inputs["Scale"]); Ln.new(cur, ad.inputs[0]); Ln.new(sca.outputs[0], ad.inputs[1]); cur = ad.outputs[0]
+        out.append((cx, (tuple(J[0]), tuple(J[1]))))
+    for n in N:
+        if n.type == "TEX_IMAGE" and not n.inputs[0].links: Ln.new(cur, n.inputs[0])
+    print("눈동자 켬:", o.name, [tuple(round(x, 2) for x in r) for _, (r, _r) in out])
+    return out
+def gaze(t, ln):
+    G = float(_OPT("--시선", "1.0")) * 0.001                              # 눈동자 옮김 m (1.0 = 최대 약 1.8mm)
+    import random
+    k = int(t / 1.7); tt = t - k * 1.7
+    def tgt(i):
+        r = random.Random(1000 + i); return (r.uniform(-1.6, 1.6), r.uniform(-0.8, 0.6))
+    a, b = tgt(k - 1), tgt(k); e = min(1.0, tt / 0.12); e = e * e * (3 - 2 * e)
+    x = a[0] + (b[0] - a[0]) * e; z = a[1] + (b[1] - a[1]) * e
+    x = x * (1 - ln) + 1.5 * ln; z = z * (1 - ln) - 1.0 * ln          # 긴 음: 바이올린(인물 왼쪽 아래)을 봄
+    return G * x, G * z
+_OPT = lambda k, d: d
 def setup(sc, opt):
+    global _OPT; _OPT = opt
     arm = next(o for o in sc.objects if o.type == "ARMATURE"); pb = arm.pose.bones
     G = lambda n: sc.objects.get(n)
     bow = [G(n) for n in ("활대", "활털", "프로그") if G(n)]
@@ -77,6 +126,7 @@ def setup(sc, opt):
         for o in RBF:
             for kb_ in o.data.shape_keys.key_blocks: kb_.slider_min = -0.5
         if RBF: print("표정 켬(Rocketbox 키):", [o.name for o in RBF])
+    EYEN = eye_setup(sc, opt) if RBF and opt("--눈동자", "1") != "0" else None
     if opt("--표정", "1") != "0" and not RBF:
         try:
             body_ = next(o for o in sc.objects if o.type == "MESH" and o.name.endswith(".body"))
@@ -88,7 +138,8 @@ def setup(sc, opt):
             print("표정 켬:", [o.name for o in FACE])
         except Exception as e_: print("표정 건너뜀:", e_)
     SMILE = float(opt("--미소", "0.5"))
-    AMP = float(opt("--활폭", "0.3")); SW = float(opt("--흔들", "1.0")); EYE = float(opt("--눈감기", "1.0"))
+    AMP = float(opt("--활폭", "0.3")); EYE = float(opt("--눈감기", "1.0"))
+    SW = float(opt("--흔들", "1.5"))                                     # 상체 흔들림 1.5배(사용자 2026-12-10 '상체도 좀 움직이면서', 예전 1.0)
     Q = 60 / 76.0; strokes = []; J = None
     if opt("--활", ""):
         J = json.load(open(opt("--활", ""), encoding="utf-8")); strokes = [(s["시작"], s["길이"], 1 if s["방향"] == "내림" else -1, s.get("음", "")) for s in J["활"]]
@@ -231,6 +282,10 @@ def setup(sc, opt):
             kb = o.data.shape_keys.key_blocks
             for k, v in val.items():
                 if k in kb: kb[k].value = v
+        if EYEN:                                                         # 눈동자: 긴 음엔 바이올린 쪽(아래·왼쪽), 그 밖엔 1~2.5초마다 휙 옮겨 보는 눈길(사카드)
+            gx, gz = gaze(t, ln)
+            for nd, J in EYEN:
+                nd.inputs[0].default_value = J[0][0] * gx + J[0][1] * gz; nd.inputs[1].default_value = J[1][0] * gx + J[1][1] * gz
     def apply(t):
         for b in rest:
             m_, q0, e0 = rest[b]
