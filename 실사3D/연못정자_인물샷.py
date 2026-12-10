@@ -32,7 +32,7 @@ hair = bpy.data.objects.get("LongHair")
 if hair:
     hm = bpy.data.materials.new("보라머리"); hm.use_nodes = True; hn = hm.node_tree; hn.nodes.clear(); ho = hn.nodes.new("ShaderNodeOutputMaterial"); h = hn.nodes.new("ShaderNodeBsdfHairPrincipled")
     h.parametrization = "ABSORPTION"; h.inputs["Absorption Coefficient"].default_value = [float(v) for v in opt("--머리흡수", "0.85,2.4,0.45").split(",")]
-    h.inputs["Roughness"].default_value = 0.25; h.inputs["Radial Roughness"].default_value = 0.35
+    h.inputs["Roughness"].default_value = float(opt("--머리거칠기", "0.25")); h.inputs["Radial Roughness"].default_value = 0.35; h.inputs["IOR"].default_value = float(opt("--머리반사", "1.55")) if "IOR" in h.inputs else 0; h.inputs["Coat"].default_value = 0 if "Coat" in h.inputs else 0
     if "Random Color" in h.inputs: h.inputs["Random Color"].default_value = 0.18
     hn.links.new(h.outputs[0], ho.inputs["Surface"]); hair.data.materials.clear(); hair.data.materials.append(hm)
     wx, wy = [float(v) for v in opt("--바람", "0.06,0.015").split(",")]
@@ -43,8 +43,19 @@ if hair:
         rng = np.random.default_rng(11); seg = np.linalg.norm(np.diff(P, axis=1), axis=2); L = np.concatenate([np.zeros((n, 1)), np.cumsum(seg, 1)], 1); Lt = L[:, -1:]
         free = np.clip((L - 0.07) / 0.22, 0, 1) ** 1.5 * np.clip(Lt / 0.25, 0.25, 1.2)
         g = rng.uniform(0.55, 1.35, (n, 1)); ph = rng.uniform(0, 6.28, (n, 1)); big = (rng.random((n, 1)) < 0.03) * rng.uniform(0.4, 0.9, (n, 1))
+        if opt("--가닥빼기", ""):                                          # 깜빡이는 가닥 빼기(사용자 2026-12-10 '여기부분 깜빡거림'): 번호 목록 파일의 가닥을 뿌리 한 점으로 접어 안 보이게
+            _kx = np.loadtxt(opt("--가닥빼기", ""), dtype=int, ndmin=1); P[_kx] = P[_kx, :1]; print(f"가닥 뺌: {len(_kx)}올")
         HW0 = P.copy(); HWa = wl * (free * (g + big))[:, :, None] + up * (free ** 2 * 0.35 * np.hypot(wx, wy) * (g + 2 * big))[:, :, None]; HWs = sdv * (free * 0.25 * np.hypot(wx, wy) / 0.06 * 0.06 * np.sin(ph + L * 9))[:, :, None]
+        if opt("--가닥빼기", ""): HWa[_kx] = 0; HWs[_kx] = 0
         P = HW0 + HWa + HWs; HWph = ph; HWL = L
+        HW2 = None
+        if opt("--머리채움", ""):                                          # 성긴 관자놀이 메우기(사용자 2026-12-10 '여기부분 깜빡거림' — 가닥 사이로 피부가 비쳐 깜빡임): 그 곳 가닥을 복사해 1~3mm 옆에 하나 더
+            _fi = np.loadtxt(opt("--머리채움", ""), dtype=int, ndmin=1); h2 = hair.copy(); h2.data = hair.data.copy(); h2.name = "LongHair채움"
+            for _c in hair.users_collection: _c.objects.link(h2)
+            _r2 = np.random.default_rng(5); OFF = np.zeros((n, 1, 3)); _dir = _r2.normal(size=(len(_fi), 1, 3)); _dir /= np.linalg.norm(_dir, axis=2, keepdims=True)
+            OFF[_fi] = _dir * _r2.uniform(0.001, 0.003, (len(_fi), 1, 1)) / max(1e-9, hair.matrix_world.to_scale()[0])
+            MSK = np.zeros((n, 1, 1)); MSK[_fi] = 1; HW2 = (h2, OFF, MSK)
+            P2 = (P + OFF) * MSK + P[:, :1] * (1 - MSK); h2.data.attributes["position"].data.foreach_set("vector", P2.reshape(-1).astype(np.float32)); h2.data.update_tag(); print(f"머리 채움: {len(_fi)}올")
         hc.attributes["position"].data.foreach_set("vector", P.reshape(-1).astype(np.float32)); hc.update_tag(); print(f"바람 머리: {n}올")
 if opt("--모델", "여자아나운서1") != "없음":
     _ns = {}; exec(open(os.path.join(ROOT, "실사3D", "피부실감.py"), encoding="utf-8").read().split("# ---- " + "시험 촬영")[0], _ns)
@@ -54,6 +65,13 @@ for o_ in bpy.data.objects:
     if o_.type == "LIGHT":
         for k_, v_ in LMUL.items():
             if o_.name.startswith(k_): o_.data.energy *= float(v_)
+if hair and opt("--머리빛빼기", "마루조명") != "없음":                    # 마루조명이 머리에 띠 모양으로 반사돼 클로즈업에서 깜빡임(사용자 2026-12-10 '여기부분 깜빡거림') → 그 조명만 머리카락에 안 닿게(라이트 링킹)
+    _hc = bpy.data.collections.new("머리빼기"); _hc.objects.link(hair)
+    for _co in _hc.collection_objects: _co.light_linking.link_state = "EXCLUDE"
+    _nl = 0
+    for o_ in bpy.data.objects:
+        if o_.type == "LIGHT" and any(o_.name.startswith(k_) for k_ in opt("--머리빛빼기", "마루조명").split(",")): o_.light_linking.receiver_collection = _hc; _nl += 1
+    print(f"머리에서 뺀 조명: {_nl}개")
 _bg = sc.world.node_tree.nodes.get("Background")
 if _bg: _bg.inputs["Strength"].default_value *= float(opt("--하늘배", "1.0"))
 NS = float(opt("--노을하늘", "1"))                                       # 저녁노을 하늘 + 은하수(사용자 2026-12-10 '저녁노을빛 하늘 은하수도 보이게', '검은색 푸른색 붉은색 그라데이션 하늘'): 카메라에 보이는 하늘만 바꾸고 무대 빛은 원래 하늘
@@ -174,7 +192,19 @@ if VID:
             sw = (1 + 0.3 * np.sin(T * 2.6 + HWph - HWL * 6))[:, :, None]
             P_ = HW0 + HWa * gust * sw + HWs * (1 + 0.6 * math.sin(T * 1.7))
             hair.data.attributes["position"].data.foreach_set("vector", P_.reshape(-1).astype(np.float32)); hair.data.update_tag()
+            if HW2: _h2, _O, _Mk = HW2; _P2 = (P_ + _O) * _Mk + P_[:, :1] * (1 - _Mk); _h2.data.attributes["position"].data.foreach_set("vector", _P2.reshape(-1).astype(np.float32)); _h2.data.update_tag()
         loc, tgt, ln, fs = camat(T); place(cam, tuple(loc), tuple(tgt)); cam.data.lens = ln; cam.data.dof.aperture_fstop = fs
+        if opt("--가닥보기", ""):                                          # 화면 상자(x0,y0,x1,y1 픽셀, 위가 0) 안을 지나는 가닥 번호를 파일로
+            from bpy_extras.object_utils import world_to_camera_view as _w2c
+            bpy.context.view_layer.update(); x0, y0, x1, y1 = [float(v) for v in opt("--가닥보기", "").split(",")]
+            Pw = np.zeros(len(hair.data.points) * 3, np.float32); hair.data.attributes["position"].data.foreach_get("vector", Pw); Pw = Pw.reshape(-1, 3)
+            Mw = np.array(hair.matrix_world); Pw = Pw @ Mw[:3, :3].T + Mw[:3, 3]; NPp = len(hair.data.points) // len(hair.data.curves)
+            hit = np.zeros(len(Pw), bool)
+            for k_ in range(len(Pw)):
+                c_ = _w2c(sc, cam, V(Pw[k_].tolist())); px, py = c_.x * W_, (1 - c_.y) * H_
+                hit[k_] = x0 <= px <= x1 and y0 <= py <= y1
+            cnt = hit.reshape(-1, NPp).sum(1); idx = np.nonzero(cnt >= 2)[0]
+            np.savetxt(f"{outp}_가닥.txt", idx, fmt="%d"); print(f"상자 안 가닥 {len(idx)}올 → {outp}_가닥.txt", flush=True)
         cam.data.dof.focus_distance = (M @ FACE - M @ loc).length
         sc.render.filepath = fp; bpy.ops.render.render(write_still=True); print(f"장 T={T:.2f}초 렌즈 {ln:.0f}", flush=True)
     if opt("--시험", ""):
