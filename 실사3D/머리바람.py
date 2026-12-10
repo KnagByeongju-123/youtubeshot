@@ -87,6 +87,7 @@ ZB, ZS = zt_ - Hb * float(opt("--뒤길이", "0.285")), zt_ - Hb * float(opt("--
 zend = np.where(fyr > 0.3, ZB, ZS) + rng.normal(0, 0.022, N) + rng.choice([0, 0.03, 0.06], N, p=[0.6, 0.25, 0.15])   # 끝단 층(짧은 가닥 섞기)
 lay = rng.uniform(0.001, 0.004, N); layb = rng.uniform(0.003, 0.016, N)       # 두피 위 층 / 몸 위 층
 FV = float(opt("--앞볼륨", "0.016"))                                 # 앞머리 뿌리 띄움(사용자 2026-12-10 '앞머리가 너무 머리에 붙은것같음'): 이마 쪽 뿌리일수록 두피에서 떠서 넘어감
+PRESS = float(opt("--뒤누름", "0"))                                  # 0~1: 뒤통수 아래 볼륨을 줄여 머리에 붙임 (정수리 높이(뒤볼륨)는 그대로)
 BV = float(opt("--뒤볼륨", "0.022"))                                 # 뒤통수 볼륨(사용자 2026-12-10 '뒤통수가 좀더 높은게 나을듯'): 정수리 뒤~뒤통수 가닥을 두피에서 띄워 뒤통수가 높고 둥글게
 VOL = float(opt("--볼륨", "0.022")); vol = rng.uniform(0.35, 1.0, N)
 TUCK = opt("--귀뒤", "")                                             # 왼쪽|오른쪽|양쪽: 그쪽 옆머리를 귀 뒤로 넘김(사용자 2026-12-10 '왼쪽머리를 귀 뒤쪽으로 뒤넘긴 스타일')
@@ -108,8 +109,9 @@ for k in range(N):
         if loc is not None:
             sd = (p - loc).dot(nrm)
             dep = min(1.0, max(0.0, (zt_ - p.z) / (zt_ - ez[k])))            # 0 정수리 … 1 귀 높이
-            off = lay[k] + VOL * vol[k] * dep ** 1.6 + FV * front * min(1.0, j / 3.0) * (0.5 + 0.5 * vol[k]) + BV * float(np.clip((p.y - cyh) / ryh + 0.15, 0, 1)) * math.sin(math.pi * dep) * min(1.0, j / 3.0)                           # 정수리는 붙고 귀 쪽으로 갈수록 서서히 떠서 볼륨(귀 높이에서 뚝 떨어져 턱이 졌음)
-            if p.z > ez[k] and sd < 0.04:
+            bw_ = PRESS * float(np.clip((p.y - cyh) / ryh + 0.3, 0, 1))        # 뒷머리 누름(사용자 2026-12-10 '뒷머리부 살짝 떠있는부분 눌러서붙여줘'): 뒤쪽일수록 볼륨을 줄임
+            off = lay[k] + VOL * vol[k] * dep ** 1.6 * (1 - bw_) + FV * front * min(1.0, j / 3.0) * (0.5 + 0.5 * vol[k]) + BV * float(np.clip((p.y - cyh) / ryh + 0.15, 0, 1)) * math.sin(math.pi * dep) * min(1.0, j / 3.0)                           # 정수리는 붙고 귀 쪽으로 갈수록 서서히 떠서 볼륨(귀 높이에서 뚝 떨어져 턱이 졌음)
+            if p.z > ez[k] - PRESS * 0.05 * float(np.clip((p.y - cyh) / ryh, 0, 1)) and sd < 0.04:   # 누르면 뒤쪽은 목덜미 쪽까지 두피를 따라 내려감
                 p = loc + nrm * off; d = (d - nrm * d.dot(nrm)).normalized()
             else:
                 off = max(off * 0.6, layb[k]) if p.z > chin_z else layb[k]
