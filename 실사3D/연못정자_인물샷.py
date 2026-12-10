@@ -4,7 +4,7 @@
    무대 파일을 열고(하늘·안개·조명 그대로) 자세.blend 의 인물·악기를 불러와 자리에 세움. 머리색·바람·피부 실감은 부용정샷.py 와 같음
    자리: 기본 = 부용정 연못 쪽 툇마루 가운데(실측 좌표 6.4,-11.5,3.34 를 무대 좌표로 옮김, 연못(+Y)을 봄). 카메라 좌표는 인물 기준(인물 앞 = -y, 발밑 = 0)
    사용: .bpy_venv/bin/python -I 실사3D/연못정자_인물샷.py -- <자세.blend> <결과 앞이름> [--모델 여자아나운서1] [--바람 0.06,0.015] [--머리흡수 0.85,2.4,0.45]
-         [--카메라 "x,y,z,tx,ty,tz,lens;..."] [--얼굴빛 260 --얼굴빛자리 1.6,-3.2,2.3 --얼굴빛크기 1.6] [--빛배 "마루조명_부용정=0.3,물조명=0.35"] [--하늘배 1.0] [--물안개 0 --물안개높이 1.8 (0 이면 끔)] [--새벽안개 0] [--노을하늘 1 (0 이면 원래 하늘) --노을높이 0,0.07,0.15,0.30 --은하수 1.0] [--노출 0] [--크기 960x540] [--샘플 32]"""
+         [--카메라 "x,y,z,tx,ty,tz,lens;..."] [--얼굴빛 260 --얼굴빛자리 1.6,-3.2,2.3 --얼굴빛크기 1.6] [--빛배 "마루조명_부용정=0.3,물조명=0.35"] [--하늘배 1.0] [--물안개 0 --물안개높이 1.8 (0 이면 끔)] [--새벽안개 0] [--노을하늘 1 (0 이면 원래 하늘) --노을높이 0,0.07,0.15,0.30 --은하수 1.0 --은하빛 0] [--은하사진 2 (0 이면 손으로 만든 별) --은하중심 0.1,0.26 --은하기울기 25 --은하대비 1.6 --은하채도 1.2] [--노출 0] [--크기 960x540] [--샘플 32]"""
 import bpy, sys, os, math, numpy as np
 from mathutils import Vector as V, Matrix
 a = sys.argv[sys.argv.index("--") + 1:]; pose, outp = os.path.abspath(a[0]), os.path.abspath(a[1])
@@ -70,14 +70,14 @@ if NS > 0 and _bg:
     el.elements[0].position = HZ[0]; el.elements[0].color = cols[0]; el.elements[1].position = HZ[3]; el.elements[1].color = cols[3]
     for h_, c_ in zip(HZ[1:3], cols[1:3]): e_ = el.elements.new(h_); e_.color = c_
     # 은하수: 남쪽 낮은 하늘을 비스듬히 가로지르는 띠(큰 원), 구름 같은 빛 + 먼지 띠 + 띠 안에 더 촘촘한 별
-    d1 = V((-0.55, -0.8, 0.12)).normalized(); d2 = V((0.35, -0.55, 0.75)).normalized(); bn = d1.cross(d2).normalized()
+    d1 = V((-0.196, -1.058, 0.08)).normalized(); d2 = V((0.539, -0.911, 0.38)).normalized(); bn = d1.cross(d2).normalized()   # 카메라 화면 오른쪽 아래(나무 위) → 왼쪽 위로 비스듬히 (사용자 2026-12-10 '하늘에 은하수를 넣어줘')
     dot = nd("ShaderNodeVectorMath", operation="DOT_PRODUCT"); WL.new(dirv.outputs[0], dot.inputs[0]); dot.inputs[1].default_value = bn
     ab = nd("ShaderNodeMath", operation="ABSOLUTE"); WL.new(dot.outputs["Value"], ab.inputs[0])
-    band = nd("ShaderNodeMapRange", interpolation_type="SMOOTHERSTEP"); WL.new(ab.outputs[0], band.inputs[0]); band.inputs[1].default_value = 0.0; band.inputs[2].default_value = 0.22; band.inputs[3].default_value = 1.0; band.inputs[4].default_value = 0.0
-    nz = nd("ShaderNodeTexNoise"); WL.new(dirv.outputs[0], nz.inputs["Vector"]); nz.inputs["Scale"].default_value = 5.0; nz.inputs["Detail"].default_value = 10; nz.inputs["Roughness"].default_value = 0.6
-    nzc = nd("ShaderNodeMapRange"); WL.new(nz.outputs["Fac"], nzc.inputs[0]); nzc.inputs[1].default_value = 0.4; nzc.inputs[2].default_value = 0.75
-    dust = nd("ShaderNodeTexNoise"); WL.new(dirv.outputs[0], dust.inputs["Vector"]); dust.inputs["Scale"].default_value = 11.0; dust.inputs["Detail"].default_value = 8
-    dc = nd("ShaderNodeMapRange"); WL.new(dust.outputs["Fac"], dc.inputs[0]); dc.inputs[1].default_value = 0.5; dc.inputs[2].default_value = 0.62; dc.inputs[3].default_value = 1.0; dc.inputs[4].default_value = 0.25
+    band = nd("ShaderNodeMapRange", interpolation_type="SMOOTHERSTEP"); WL.new(ab.outputs[0], band.inputs[0]); band.inputs[1].default_value = 0.0; band.inputs[2].default_value = 0.13; band.inputs[3].default_value = 1.0; band.inputs[4].default_value = 0.0
+    nz = nd("ShaderNodeTexNoise"); WL.new(dirv.outputs[0], nz.inputs["Vector"]); nz.inputs["Scale"].default_value = 16.0; nz.inputs["Detail"].default_value = 10; nz.inputs["Roughness"].default_value = 0.6
+    nzc = nd("ShaderNodeMapRange"); WL.new(nz.outputs["Fac"], nzc.inputs[0]); nzc.inputs[1].default_value = 0.35; nzc.inputs[2].default_value = 0.75; nzc.inputs[3].default_value = 0.4; nzc.inputs[4].default_value = 1.0   # 띠 전체에 이어진 은은한 빛 + 결
+    dust = nd("ShaderNodeTexNoise"); WL.new(dirv.outputs[0], dust.inputs["Vector"]); dust.inputs["Scale"].default_value = 30.0; dust.inputs["Detail"].default_value = 8
+    dc = nd("ShaderNodeMapRange"); WL.new(dust.outputs["Fac"], dc.inputs[0]); dc.inputs[1].default_value = 0.5; dc.inputs[2].default_value = 0.62; dc.inputs[3].default_value = 1.0; dc.inputs[4].default_value = 0.12
     glow = nd("ShaderNodeMath", operation="MULTIPLY"); WL.new(band.outputs[0], glow.inputs[0]); WL.new(nzc.outputs[0], glow.inputs[1])
     glow2 = nd("ShaderNodeMath", operation="MULTIPLY"); WL.new(glow.outputs[0], glow2.inputs[0]); WL.new(dc.outputs[0], glow2.inputs[1])
     def stars(scale, rad):
@@ -86,21 +86,45 @@ if NS > 0 and _bg:
         sp = nd("ShaderNodeSeparateColor"); WL.new(vo.outputs["Color"], sp.inputs[0])
         br = nd("ShaderNodeMath", operation="POWER"); WL.new(sp.outputs[0], br.inputs[0]); br.inputs[1].default_value = 6.0       # 밝은 별은 드물게
         m_ = nd("ShaderNodeMath", operation="MULTIPLY"); WL.new(mr.outputs[0], m_.inputs[0]); WL.new(br.outputs[0], m_.inputs[1]); return m_
-    s1 = stars(260, 0.05); s2 = stars(700, 0.06)
-    s2b = nd("ShaderNodeMath", operation="MULTIPLY"); WL.new(s2.outputs[0], s2b.inputs[0]); WL.new(band.outputs[0], s2b.inputs[1])
+    s1 = stars(110, 0.10); s2 = stars(300, 0.22)   # 별 크기 ≈ 화면 1~2칸(960 기준), 너무 작으면 안 보임
+    s3 = stars(520, 0.3); s23 = nd("ShaderNodeMath", operation="ADD"); WL.new(s2.outputs[0], s23.inputs[0]); WL.new(s3.outputs[0], s23.inputs[1])
+    s2b = nd("ShaderNodeMath", operation="MULTIPLY"); WL.new(s23.outputs[0], s2b.inputs[0]); WL.new(band.outputs[0], s2b.inputs[1])   # 은하수 = 띠 안에 촘촘한 별
     sall = nd("ShaderNodeMath", operation="ADD"); WL.new(s1.outputs[0], sall.inputs[0]); WL.new(s2b.outputs[0], sall.inputs[1])
-    fade = nd("ShaderNodeMapRange"); WL.new(sep.outputs["Z"], fade.inputs[0]); fade.inputs[1].default_value = HZ[1]; fade.inputs[2].default_value = HZ[3]   # 노을빛 밝은 지평선 근처는 별·은하수가 묻힘
+    fade = nd("ShaderNodeMapRange"); WL.new(sep.outputs["Z"], fade.inputs[0]); fade.inputs[1].default_value = HZ[1] * 0.8; fade.inputs[2].default_value = HZ[2] * 1.3   # 노을빛 밝은 지평선 근처는 별·은하수가 묻힘
     MW = float(opt("--은하수", "1.0"))
     gm = nd("ShaderNodeMath", operation="MULTIPLY"); WL.new(glow2.outputs[0], gm.inputs[0]); WL.new(fade.outputs[0], gm.inputs[1])
-    gk = nd("ShaderNodeMath", operation="MULTIPLY"); WL.new(gm.outputs[0], gk.inputs[0]); gk.inputs[1].default_value = 0.035 * MW
+    gk = nd("ShaderNodeMath", operation="MULTIPLY"); WL.new(gm.outputs[0], gk.inputs[0]); gk.inputs[1].default_value = float(opt("--은하빛", "0")) * MW   # 뿌연 빛(구름처럼 보임)은 뺌(사용자 2026-12-10 '구름제외'), 별 띠만
     sm = nd("ShaderNodeMath", operation="MULTIPLY"); WL.new(sall.outputs[0], sm.inputs[0]); WL.new(fade.outputs[0], sm.inputs[1])
-    sk = nd("ShaderNodeMath", operation="MULTIPLY"); WL.new(sm.outputs[0], sk.inputs[0]); sk.inputs[1].default_value = 1.2 * MW
-    gcol = nd("ShaderNodeMix", data_type="RGBA", blend_type="MULTIPLY"); gcol.inputs["Factor"].default_value = 1.0; WL.new(gk.outputs[0], gcol.inputs[6]); gcol.inputs[7].default_value = (0.85, 0.8, 1.0, 1)
+    sk = nd("ShaderNodeMath", operation="MULTIPLY"); WL.new(sm.outputs[0], sk.inputs[0]); sk.inputs[1].default_value = 2.5 * MW
+    gcol = nd("ShaderNodeMix", data_type="RGBA", blend_type="MULTIPLY"); gcol.inputs["Factor"].default_value = 1.0; WL.new(gk.outputs[0], gcol.inputs[6]); gcol.inputs[7].default_value = (1.0, 0.9, 0.85, 1)
     a1 = nd("ShaderNodeMix", data_type="RGBA", blend_type="ADD"); a1.inputs["Factor"].default_value = 1.0; WL.new(cr.outputs["Color"], a1.inputs[6]); WL.new(gcol.outputs[2], a1.inputs[7])
     a2 = nd("ShaderNodeMix", data_type="RGBA", blend_type="ADD"); a2.inputs["Factor"].default_value = 1.0; WL.new(a1.outputs[2], a2.inputs[6]); WL.new(sk.outputs[0], a2.inputs[7])
-    skyb = nd("ShaderNodeBackground"); WL.new(a2.outputs[2], skyb.inputs["Color"]); skyb.inputs["Strength"].default_value = NS
+    SKYCOL = a2.outputs[2]
+    MAPF = os.path.join(ROOT, "models", "별지도", "eso0932a_large.jpg")   # 실제 은하수 전체 하늘 사진(ESO/S. Brunier, CC BY 4.0 — 설명란 출처), 제미나이 참고 그림처럼(사용자 2026-12-10 '은하수참조용')
+    MG = float(opt("--은하사진", "2"))
+    if MG > 0 and os.path.exists(MAPF):
+        sk.inputs[1].default_value = 0.0                                  # 손으로 만든 별은 끔
+        f_ = V((0.196, -0.98, 0.0)).normalized(); r_ = V((-0.98, -0.196, 0.0)); up_ = V((0, 0, 1))   # 카메라 앞·오른쪽
+        cx, cy = [float(x) for x in opt("--은하중심", "0.1,0.26").split(",")][:2]
+        C = (f_ + r_ * cx + up_ * cy).normalized()                         # 은하 한가운데(밝은 곳): 정자 위 조금 오른쪽
+        ang = math.radians(float(opt("--은하기울기", "25")))
+        T = (r_ * -math.cos(ang) + up_ * math.sin(ang)); T = (T - C * T.dot(C)).normalized()   # 띠가 오른쪽 아래 → 왼쪽 위로
+        N = C.cross(T).normalized(); Ey = N.cross(C)
+        comps = []
+        for row in (C, Ey, N):   # 그림 가운데(u=0.5) = 블렌더 +X 방향
+            dp = nd("ShaderNodeVectorMath", operation="DOT_PRODUCT"); WL.new(dirv.outputs[0], dp.inputs[0]); dp.inputs[1].default_value = row; comps.append(dp)
+        cxyz = nd("ShaderNodeCombineXYZ")
+        for i_, c_ in enumerate(comps): WL.new(c_.outputs["Value"], cxyz.inputs[i_])
+        et = nd("ShaderNodeTexEnvironment"); et.image = bpy.data.images.load(MAPF); et.interpolation = "Cubic"; WL.new(cxyz.outputs[0], et.inputs["Vector"])
+        gam = nd("ShaderNodeGamma"); WL.new(et.outputs["Color"], gam.inputs["Color"]); gam.inputs["Gamma"].default_value = float(opt("--은하대비", "1.6"))   # 흐린 빛을 눌러 띠를 가늘게, 별은 또렷하게
+        hsv = nd("ShaderNodeHueSaturation"); WL.new(gam.outputs["Color"], hsv.inputs["Color"]); hsv.inputs["Saturation"].default_value = float(opt("--은하채도", "1.2"))   # 참고 그림처럼 주황·보랏빛
+        mg = nd("ShaderNodeMath", operation="MULTIPLY"); WL.new(fade.outputs[0], mg.inputs[0]); mg.inputs[1].default_value = MG
+        mm = nd("ShaderNodeMix", data_type="RGBA", blend_type="MULTIPLY"); mm.inputs["Factor"].default_value = 1.0; WL.new(hsv.outputs["Color"], mm.inputs[6]); WL.new(mg.outputs[0], mm.inputs[7])
+        ad = nd("ShaderNodeMix", data_type="RGBA", blend_type="ADD"); ad.inputs["Factor"].default_value = 1.0; WL.new(a2.outputs[2], ad.inputs[6]); WL.new(mm.outputs[2], ad.inputs[7])
+        SKYCOL = ad.outputs[2]; print(f"은하수 사진 하늘: 밝기 {MG}")
+    skyb = nd("ShaderNodeBackground"); WL.new(SKYCOL, skyb.inputs["Color"]); skyb.inputs["Strength"].default_value = NS
     lp = nd("ShaderNodeLightPath"); mix = nd("ShaderNodeMixShader")
-    WL.new(lp.outputs["Is Camera Ray"], mix.inputs[0]); WL.new(_bg.outputs[0], mix.inputs[1]); WL.new(skyb.outputs[0], mix.inputs[2])
+    mx_ = nd("ShaderNodeMath", operation="MAXIMUM"); WL.new(lp.outputs["Is Camera Ray"], mx_.inputs[0]); WL.new(lp.outputs["Is Glossy Ray"], mx_.inputs[1]); WL.new(mx_.outputs[0], mix.inputs[0]); WL.new(_bg.outputs[0], mix.inputs[1]); WL.new(skyb.outputs[0], mix.inputs[2])   # 물에도 노을·은하수가 비침
     WL.new(mix.outputs[0], WN["World Output"].inputs["Surface"]); print(f"저녁노을 하늘 + 은하수(밝기 {NS}, 은하수 {MW})")
 if opt("--새벽안개", "0") == "0" and bpy.data.objects.get("물안개"): bpy.data.objects["물안개"].hide_render = True   # 물안개 뺌(사용자 2026-12-10 '물안개 제외'), 무대의 옅은 새벽 안개도
 MF = float(opt("--물안개", "0"))                                       # 물 위에 자욱하게 깔린 물안개(사용자 2026-12-10 '물안개가 자욱하게 깔림'): 물에서 --물안개높이 m 까지 짙고 위로 옅어짐, 마루(인물)보다 낮게
