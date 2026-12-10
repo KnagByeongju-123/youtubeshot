@@ -360,8 +360,13 @@ if opt("--영상"):   # 리듬 영상(사용자 2026-12-10 '영상테스트해�
         bob = 2.5 * math.exp(-((tb % 1.0) if tb > 0 else 1) / 0.25)      # 박마다 고개 살짝 끄덕
         for b, m_ in HD.items(): pb[b].matrix_basis = m_ @ Quaternion((1, 0, 0), math.radians(bob)).to_matrix().to_4x4()
         upd()
-        u = f / max(1, NF - 1); u = u * u * (3 - 2 * u); cam.location = camA.lerp(camB, u)
-        cam.rotation_euler = (lookc - cam.location).to_track_quat("-Z", "Y").to_euler()
+        CUT2 = (LEAD + max(1, BARS // 2) * 4 * BEAT) if opt("--컷", "1") == "2" else 1e9   # 컷 2개(사용자 2026-12-10): 앞 절반 = 앞 비스듬 다가가기, 뒤 절반 = 연주자 왼쪽 옆 허리 높이 옆 이동
+        if t < CUT2:
+            T1 = min(CUT2, NF / FPS); u = t / T1; u = u * u * (3 - 2 * u); cam.location = camA.lerp(camB, u); lk = lookc; cam.data.lens = float(opt("--렌즈", "35"))
+        else:
+            u = (t - CUT2) / max(0.1, NF / FPS - CUT2); u = u * u * (3 - 2 * u)
+            cam.location = V((2.05, -0.95, ZS + 0.35)).lerp(V((2.0, -0.35, ZS + 0.30)), u); lk = V((0.05, -0.30, ZS - 0.02)); cam.data.lens = float(opt("--렌즈2", "32"))
+        cam.rotation_euler = (lk - cam.location).to_track_quat("-Z", "Y").to_euler()
         sc.render.filepath = f"{fdir}/{f:04d}.png"; bpy.ops.render.render(write_still=True)
 if opt("--저장"): bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(opt("--저장")))
 print("끝")
