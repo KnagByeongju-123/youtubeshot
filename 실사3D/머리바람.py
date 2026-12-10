@@ -13,6 +13,19 @@ from bl_ext.user_default.mpfb.services.humanservice import HumanService
 RES = os.environ['BLENDER_USER_RESOURCES']; DATA = RES + "/extensions/.user/user_default/mpfb/data"
 bpy.ops.wm.open_mainfile(filepath=src); sc = bpy.context.scene
 b = next(o for o in bpy.data.objects if o.type == "MESH" and o.name.endswith(".body"))
+if opt("--입다물기"):    # 쉬는 얼굴에서 입술 사이로 이가 보임 → ARKit 얼굴 움직임(CC0)으로 입술을 닫아 쉬는 얼굴 자체에 굳힘 (사용자 2026-12-10 '입은 다물게')
+    from bl_ext.user_default.mpfb.services.faceservice import FaceService
+    _kb0 = {k.name for k in b.data.shape_keys.key_blocks} if b.data.shape_keys else set()
+    FaceService.load_targets(b, load_microsoft_visemes=False, load_arkit_faceunits=True)
+    _w = {kv.split("=")[0]: float(kv.split("=")[1]) for kv in opt("--입다물기").split(",")}
+    _kb = b.data.shape_keys.key_blocks; _bs = _kb[0]; _n = len(b.data.vertices)
+    _base = np.empty(_n * 3, np.float32); _bs.data.foreach_get("co", _base); _d = np.zeros_like(_base)
+    for k_, w_ in _w.items():
+        _c = np.empty_like(_base); _kb[k_].data.foreach_get("co", _c); _d += w_ * (_c - _base)
+    for k in list(_kb):          # 모든 키를 같이 옮겨야 이미 있는 모양 키(얼굴형) 결과에 더해짐
+        _c = np.empty_like(_base); k.data.foreach_get("co", _c); k.data.foreach_set("co", _c + _d)
+    for k in [k for k in _kb if k.name not in _kb0]: b.shape_key_remove(k)
+    print("입 다물기 굳힘:", _w, "최대 이동 mm", round(float(np.abs(_d).max()) * 1000, 2))
 HAIRS = ("bob", "long0", "ponytail", "braid", "short0", "afro", "hair")
 def is_hair(o): return any(isinstance(o[k], str) and o[k].lower() == "hair" for k in o.keys()) or any(h in o.name.lower() for h in HAIRS)
 for o in [o for o in bpy.data.objects if o.type == "MESH" and is_hair(o)]: print("머리 지움:", o.name); bpy.data.objects.remove(o)
@@ -74,13 +87,14 @@ ZB, ZS = zt_ - Hb * float(opt("--뒤길이", "0.285")), zt_ - Hb * float(opt("--
 zend = np.where(fyr > 0.3, ZB, ZS) + rng.normal(0, 0.022, N) + rng.choice([0, 0.03, 0.06], N, p=[0.6, 0.25, 0.15])   # 끝단 층(짧은 가닥 섞기)
 lay = rng.uniform(0.001, 0.004, N); layb = rng.uniform(0.003, 0.016, N)       # 두피 위 층 / 몸 위 층
 FV = float(opt("--앞볼륨", "0.016"))                                 # 앞머리 뿌리 띄움(사용자 2026-12-10 '앞머리가 너무 머리에 붙은것같음'): 이마 쪽 뿌리일수록 두피에서 떠서 넘어감
+PRESS = float(opt("--뒤누름", "0"))                                  # 0~1: 뒤통수 아래 볼륨을 줄여 머리에 붙임 (정수리 높이(뒤볼륨)는 그대로)
 BV = float(opt("--뒤볼륨", "0.022"))                                 # 뒤통수 볼륨(사용자 2026-12-10 '뒤통수가 좀더 높은게 나을듯'): 정수리 뒤~뒤통수 가닥을 두피에서 띄워 뒤통수가 높고 둥글게
 VOL = float(opt("--볼륨", "0.022")); vol = rng.uniform(0.35, 1.0, N)
 TUCK = opt("--귀뒤", "")                                             # 왼쪽|오른쪽|양쪽: 그쪽 옆머리를 귀 뒤로 넘김(사용자 2026-12-10 '왼쪽머리를 귀 뒤쪽으로 뒤넘긴 스타일')
 TUCK_Y = float(opt("--귀뒤자리", "0.30")); tuck = ((sgn > 0) & (TUCK in ("왼쪽", "양쪽"))) | ((sgn < 0) & (TUCK in ("오른쪽", "양쪽")))
 SEG = 0.012; MAXS = 70; pts = np.zeros((N, MAXS, 3)); pts[:, 0] = roots; nlen = np.ones(N, int)
 ear_z = zt_ - 0.075 * Hb; brow_z = zt_ - 0.060 * Hb; chin_z = zt_ - 0.125 * Hb
-ez = ear_z + rng.uniform(-0.04, 0.02, N)                             # 가닥마다 두피에서 떨어지는 높이를 다르게(같은 높이에서 떨어져 층이 졌음)
+ez = ear_z + rng.uniform(-0.04, 0.02, N) - 0.045 * np.clip(fyr, 0, 1)                             # 가닥마다 두피에서 떨어지는 높이를 다르게(같은 높이에서 떨어져 층이 졌음)
 for k in range(N):
     p = Vector(roots[k]); loc, nrm, _, _ = bvh.find_nearest(p)
     front = max(0.0, -fyr[k])                                         # 앞쪽 뿌리일수록 뒤로 더 넘김(얼굴로 안 떨어지게)
@@ -95,8 +109,9 @@ for k in range(N):
         if loc is not None:
             sd = (p - loc).dot(nrm)
             dep = min(1.0, max(0.0, (zt_ - p.z) / (zt_ - ez[k])))            # 0 정수리 … 1 귀 높이
-            off = lay[k] + VOL * vol[k] * dep ** 1.6 + FV * front * min(1.0, j / 3.0) * (0.5 + 0.5 * vol[k]) + BV * float(np.clip((p.y - cyh) / ryh + 0.15, 0, 1)) * math.sin(math.pi * min(1.0, dep * 1.15)) ** 1.5 * min(1.0, j / 3.0)                           # 정수리는 붙고 귀 쪽으로 갈수록 서서히 떠서 볼륨(귀 높이에서 뚝 떨어져 턱이 졌음)
-            if p.z > ez[k] and sd < 0.04:
+            bw_ = PRESS * float(np.clip((p.y - cyh) / ryh + 0.3, 0, 1))        # 뒷머리 누름(사용자 2026-12-10 '뒷머리부 살짝 떠있는부분 눌러서붙여줘'): 뒤쪽일수록 볼륨을 줄임
+            off = lay[k] + VOL * vol[k] * dep ** 1.6 * (1 - bw_) + FV * front * min(1.0, j / 3.0) * (0.5 + 0.5 * vol[k]) + BV * float(np.clip((p.y - cyh) / ryh + 0.15, 0, 1)) * math.sin(math.pi * dep) * min(1.0, j / 3.0)                           # 정수리는 붙고 귀 쪽으로 갈수록 서서히 떠서 볼륨(귀 높이에서 뚝 떨어져 턱이 졌음)
+            if p.z > ez[k] - PRESS * 0.05 * float(np.clip((p.y - cyh) / ryh, 0, 1)) and sd < 0.04:   # 누르면 뒤쪽은 목덜미 쪽까지 두피를 따라 내려감
                 p = loc + nrm * off; d = (d - nrm * d.dot(nrm)).normalized()
             else:
                 off = max(off * 0.6, layb[k]) if p.z > chin_z else layb[k]
@@ -113,7 +128,7 @@ NP = 40; out = np.zeros((N, NP, 3))
 for k in range(N):                                                    # 가닥마다 24점으로 다시 나눔
     q = pts[k, :nlen[k]]; u = np.linspace(0, nlen[k] - 1, NP); i_ = np.minimum(u.astype(int), nlen[k] - 2); f_ = (u - i_)[:, None]
     out[k] = q[i_] * (1 - f_) + q[i_ + 1] * f_
-for _ in range(2): out[:, 1:-1] = out[:, 1:-1] * 0.5 + (out[:, :-2] + out[:, 2:]) * 0.25
+for _ in range(5): out[:, 1:-1] = out[:, 1:-1] * 0.5 + (out[:, :-2] + out[:, 2:]) * 0.25
 for k in range(N):                                                    # 다듬은 뒤 머리·몸 속으로 들어간 점을 다시 밖으로 (곡선을 펴면 두피 속을 가로질러 머리가 안 보였음)
     for j in range(1, NP):
         p = Vector(out[k, j]); loc, nrm, _, dist = bvh.find_nearest(p, 0.05)
@@ -148,6 +163,10 @@ if opt("--저장"):
     col = None
 
 # ── 5방향 상반신 사진 ──
+if opt("--피부"):                                                   # --피부 <인물.glb>: 촬영 도구처럼 피부 실감·혈색(그 GLB 의 .혈색.json)을 입혀서 찍음
+    _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "피부실감.py"); _sk = {"__file__": _sp}
+    exec(open(_sp, encoding="utf-8").read().split("# ---- " + "시험 촬영")[0], _sk)
+    _sk["apply_all"](opt("--피부"), mats=[m for o in bpy.data.objects if o.type == "MESH" and o.name != "충돌" for m in o.data.materials if m])
 os.makedirs(outdir, exist_ok=True)
 for o in list(bpy.data.objects):
     if o.type in ("CAMERA", "LIGHT"): bpy.data.objects.remove(o)
@@ -164,9 +183,11 @@ for nm, loc, en, sz in (("key", (-1.6, -2.4, 2.2), 140, 1.5), ("fill", (2.0, -1.
     Lo.rotation_euler = (c - Lo.location).to_track_quat('-Z', 'Y').to_euler(); sc.collection.objects.link(Lo)
 files = []
 VIEWS = [int(x) for x in opt("--뷰", "0,1,2,3,4").split(",")]
-for k, (nm, az) in enumerate((("앞", 0), ("반측면", 35), ("좌측면", 90), ("우측면", -90), ("뒤", 180))):
+for k, (nm, az) in enumerate((("앞", 0), ("반측면", 35), ("좌측면", 90), ("우측면", -90), ("뒤", 180), ("얼굴", 0))):
     if k not in VIEWS: continue
     r = 1.45; t = math.radians(az)
-    cam.location = c + mathutils.Vector((-math.sin(t) * r, -math.cos(t) * r, 0.03))   # 앞 = -Y, az>0 = 인물 오른쪽(화면 왼쪽)에서
-    cam.rotation_euler = (c - cam.location).to_track_quat('-Z', 'Y').to_euler()
+    if nm == "얼굴": r = 0.62                                         # 5번 = 얼굴 가까이(입술·혈색 보기)
+    cc = c + mathutils.Vector((0, 0, 0.075 if nm == "얼굴" else 0))
+    cam.location = cc + mathutils.Vector((-math.sin(t) * r, -math.cos(t) * r, 0.03))   # 앞 = -Y, az>0 = 인물 오른쪽(화면 왼쪽)에서
+    cam.rotation_euler = (cc - cam.location).to_track_quat('-Z', 'Y').to_euler()
     fp = os.path.join(outdir, f"{name}_{k}_{nm}.png"); sc.render.filepath = fp; bpy.ops.render.render(write_still=True); files.append(fp); print("찍음", fp)
