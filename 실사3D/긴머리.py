@@ -563,9 +563,33 @@ def add_ribbon(cfg, bvh, C, R, s, arm):
 HAIR_BASE = {}
 
 
+def fade_cap(objs, edge=0.014):
+    """두피 덮개(머리밑)의 가장자리를 흐리게 — GLB 에는 '가장자리' 값·투명 재질이 안 실려(사용자 2026-12-10 확인: 이마 머리선에 네모난 짙은 조각)
+       덮개 테두리에서 edge(m) 안쪽까지 서서히 투명하게 다시 만듦 (머리바람.py 의 덮개와 같은 모양)"""
+    import bmesh, mathutils
+    for o in [o for o in objs if o.type == "MESH" and o.name.startswith("머리밑")]:
+        me = o.data; bm = bmesh.new(); bm.from_mesh(me)
+        bnd = [v.index for v in bm.verts if any(e.is_boundary for e in v.link_edges)]; bm.free()
+        if not bnd: continue
+        mw = o.matrix_world; co = [mw @ v.co for v in me.vertices]
+        kd = mathutils.kdtree.KDTree(len(bnd))
+        for i, vi in enumerate(bnd): kd.insert(co[vi], i)
+        kd.balance()
+        at = me.attributes.get("가장자리") or me.attributes.new("가장자리", "FLOAT", "POINT")
+        for i, c in enumerate(co): at.data[i].value = float(min(1.0, kd.find(c)[2] / edge))
+        m = bpy.data.materials.new("머리밑"); m.use_nodes = True; bs = m.node_tree.nodes["Principled BSDF"]
+        bs.inputs["Base Color"].default_value = (0.035, 0.022, 0.016, 1); bs.inputs["Roughness"].default_value = 1.0; bs.inputs["Specular IOR Level"].default_value = 0.0
+        an = m.node_tree.nodes.new("ShaderNodeAttribute"); an.attribute_name = "가장자리"; m.node_tree.links.new(an.outputs["Fac"], bs.inputs["Alpha"])
+        try: m.surface_render_method = "DITHERED"
+        except Exception: pass
+        me.materials.clear(); me.materials.append(m)
+        print(f"  두피 덮개 가장자리 흐리게: 테두리 점 {len(bnd)}개")
+
+
 def load_strands(sp, objs, arm, seed=3):
     """머리바람.py 가 저장한 가닥(.가닥머리.npz: pts = 머리뼈 뿌리 기준 m, height = 만들 때 키)을 지금 인물 크기에 맞춰 머리뼈에 붙임 (쉼 자세·정면(-Y)을 볼 때 부름)"""
     z = np.load(sp, allow_pickle=False); pts = z["pts"].astype(np.float64); cfg = json.loads(str(z["cfg"])); rng = np.random.default_rng(seed)
+    fade_cap(objs)
     hb = next((b for b in ("Head", "head", "Bip01 Head") if b in arm.pose.bones), None)
     bpy.context.view_layer.update()
     hw = np.array(arm.matrix_world @ arm.pose.bones[hb].head) if hb else np.zeros(3)
