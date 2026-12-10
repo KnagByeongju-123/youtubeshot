@@ -205,7 +205,13 @@ if opt("--옷아래살", "1") != "0":
             for v in _sm.vertices:
                 w_ = _mw @ v.co; n_ = (_nm @ v.normal).normalized()
                 loc, nrm, _i, dist = _tr.ray_cast(w_ - n_ * 0.002, n_, 0.027)
-                if loc is not None and _opaque(loc, _i): _hid.append(v.index)
+                if loc is not None and _opaque(loc, _i): _hid.append(v.index); continue
+                #   이미 옷 밖으로 뚫고 나온 살(겨드랑이): 옷 겉면 바로 위 1.2cm 안 + 옆으로 4mm 안 — 몸통 살(.body)만 (얼굴 모델의 V 선 살은 건드리지 않음)
+                if _s.name.endswith(".body"):
+                    loc, nrm, _i, dist = _tr.find_nearest(w_, 0.012)
+                    if loc is not None:
+                        d_ = w_ - loc; tang = (d_ - nrm * d_.dot(nrm)).length
+                        if tang < 0.004 and _opaque(loc, _i): _hid.append(v.index)
             #   가장자리 한 겹은 남김(덮인 꼭짓점 중 이웃이 안 덮인 것은 뺌) → 마스크로 지워지는 면은 모두 옷 밑에 있음
             _hs = set(_hid); _edge = set()
             for e in _sm.edges:
