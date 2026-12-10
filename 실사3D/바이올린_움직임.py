@@ -16,12 +16,15 @@ from mathutils import Vector as V, Matrix, Quaternion
 # 눈동자(사용자 2026-12-10 '눈동자도 움직이게'): Rocketbox 얼굴 결합 모델(3번)은 눈알이 따로 없이 얼굴 살에 그려져 있음 →
 #   눈 틈 안쪽 작은 타원(쉼 자세 좌표) 안에서만 얼굴 그림(UV)을 밀어 눈동자가 옮겨 가 보이게. 눈꺼풀·속눈썹 자리는 타원 밖이라 그대로.
 #   눈 가운데(얼굴 메시 자기 좌표 x,z — 정면 평행 투영 렌더에서 눈동자 어두운 곳 무게중심으로 잼), 타원 반지름(가로, 앞뒤, 세로) m
-EYE_PAINT = {"Announcer_Face_And_Body": {"눈": [(-0.0336, 1.4780), (0.0259, 1.4780)], "반지름": (0.0085, 0.008, 0.0036)}}
+#   (메시 이름, 꼭짓점 수) 로 모델을 가림. 2·3번 얼굴은 블렌더로 만든 것(그린 눈), 나머지 모델은 MakeHuman 얼굴(진짜 눈알 + 눈 뼈 → 필요 없음, 사용자 2026-12-10)
+#   값 재기: 실사3D/그린눈_자리재기.py (3번은 옆머리가 눈 칸을 가려 손으로 잰 값)
+EYE_PAINT = {("Announcer_Face_And_Body", 82634): {"눈": [(-0.0336, 1.4780), (0.0259, 1.4780)], "반지름": (0.0085, 0.008, 0.0036)},   # 3번
+             ("Mesh_0", 321681): {"눈": [(-0.0288, 1.4792), (0.0267, 1.4798)], "반지름": (0.0085, 0.008, 0.0036)}}                 # 2번
 def eye_setup(sc, opt):
     from mathutils.bvhtree import BVHTree
-    o = next((o for o in sc.objects if o.type == "MESH" and o.name in EYE_PAINT), None)
+    o = next((o for o in sc.objects if o.type == "MESH" and (o.name.split(".")[0], len(o.data.vertices)) in EYE_PAINT), None)
     if o is None: return None
-    P = EYE_PAINT[o.name]; me = o.data; kb = me.shape_keys.key_blocks if me.shape_keys else None
+    P = EYE_PAINT[(o.name.split(".")[0], len(o.data.vertices))]; me = o.data; kb = me.shape_keys.key_blocks if me.shape_keys else None
     rest = [v.co.copy() for v in (kb["Basis"].data if kb else me.vertices)]
     if "쉼자리" not in me.attributes: me.attributes.new("쉼자리", "FLOAT_VECTOR", "POINT")
     at = me.attributes["쉼자리"]
