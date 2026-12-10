@@ -1,0 +1,367 @@
+"""MPFB 인물 .blend 에 앉아서 치는 드럼(기본 록 세트) 연주 자세 (사용자 2026-12-09 '드럼 연주도 가능해' — 기본 록 세트·모델 7번 기본 차림·자세 샘플샷 먼저)
+   세트(직접 만든 오리지널): 큰북(킥, 오른발 페달)·작은북(스네어, 두 무릎 사이)·탐 2개(큰북 위)·플로어 탐(오른쪽)·하이햇(왼쪽, 왼발 페달)·크래시(왼쪽 위)·라이드(오른쪽 위)·의자(둥근 드럼 의자)
+   순서: ① 의자에 앉힘(첼로자세와 같음) → ② 세트를 몸에 맞춰 놓음(작은북 윗면 = 팔꿈치 - --작은북아래) → ③ 두 발을 페달에 →
+         ④ 손: 북채가 엄지·검지 사이에서 앞으로(손바닥 아래·안쪽으로 비스듬, 매치드 그립) — 채 끝이 치는 자리에 닿게 손목을 맞춤(오르간의 손 맞춤과 같은 방식) → 손가락은 채를 감쌈
+   좌표: 인물 앞 = -Y, 인물 왼쪽 = +X, 바닥 z=0
+   사용: BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/드럼자세.py -- <인물.blend> <결과폴더> <이름>
+         [--치기 기본,탐,심벌,플로어] [--방향 앞,왼옆,오른옆,비스듬] [--샘플 32] [--저장 결과.blend]
+   치기(손 자리) 이름: 기본(오른손 하이햇·왼손 작은북, 팔 엇갈림) · 탐(오른손 탐2·왼손 탐1) · 심벌(오른손 라이드·왼손 크래시) · 플로어(오른손 플로어 탐·왼손 작은북) · 작은북(두 손 작은북)
+         + 이름 뒤에 ^ 를 붙이면 채를 든 모습(치기 직전, 채 끝이 15cm 위) 예: --치기 기본,기본^"""
+import bpy, sys, os, math
+from mathutils import Vector as V, Matrix, Quaternion
+a = sys.argv[sys.argv.index("--") + 1:]
+src, outdir, name = a[0], a[1], a[2]
+def opt(k, d=None): return a[a.index(k) + 1] if k in a else d
+bpy.ops.wm.open_mainfile(filepath=os.path.abspath(src)); sc = bpy.context.scene
+for o in list(bpy.data.objects):
+    if o.type in ("CAMERA", "LIGHT"): bpy.data.objects.remove(o)
+arm = next(o for o in bpy.data.objects if o.type == "ARMATURE"); pb = arm.pose.bones; B = arm.data.bones
+def W(n, tail=False): return arm.matrix_world @ (pb[n].tail if tail else pb[n].head)
+def upd(): bpy.context.view_layer.update()
+def mat(nm, col, rough, metal=0.0):
+    m = bpy.data.materials.new(nm); m.use_nodes = True; b = m.node_tree.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (*col, 1); b.inputs["Roughness"].default_value = rough; b.inputs["Metallic"].default_value = metal
+    return m
+def rot(bn, ax, deg):
+    b = pb[bn]; b.rotation_mode = "QUATERNION"; b.rotation_quaternion = Quaternion(ax, math.radians(deg)) @ b.rotation_quaternion
+
+# ── 신발 밑창 ~ 발목 높이(선 자세에서 잼): 페달 위에 발을 올릴 때 씀
+dg = bpy.context.evaluated_depsgraph_get(); zmin = 9.0
+for o in bpy.data.objects:
+    if o.type == "MESH" and any(k in o.name.lower() for k in ("shoe", "boot", "flat", "heel", "sandal", ".body")):
+        me = o.evaluated_get(dg).to_mesh(); M_ = o.matrix_world
+        zmin = min(zmin, min((M_ @ v.co).z for v in me.vertices)); o.evaluated_get(dg).to_mesh_clear()
+ANK = (W("foot.L").z + W("foot.R").z) / 2 - zmin
+print(f"발목 ~ 신발 바닥 {ANK * 100:.1f}cm")
+
+# ── ① 앉힘: 엉덩관절이 의자 위 --엉덩이 에 오게 인물 전체를 옮김(의자 가운데 = x 0, y 0)
+SEAT = float(opt("--의자높이", "0.52")); HIPUP = float(opt("--엉덩이", "0.09"))
+hip0 = (W("upperleg01.L") + W("upperleg01.R")) / 2
+DZ, DY = SEAT + HIPUP - hip0.z, float(opt("--엉덩이뒤", "0.04")) - hip0.y
+for o in bpy.data.objects:
+    if o.parent is None and o.type in ("ARMATURE", "EMPTY", "MESH"): o.location.z += DZ; o.location.y += DY
+upd(); hip = (W("upperleg01.L") + W("upperleg01.R")) / 2
+for bn, k in (("spine05", 0.25), ("spine04", 0.25), ("spine03", 0.25), ("spine02", 0.25)):
+    if bn in pb: rot(bn, (1, 0, 0), float(opt("--숙임", "8")) * k)
+for bn, k in (("neck01", 0.5), ("head", 0.5)):
+    if bn in pb: rot(bn, (1, 0, 0), float(opt("--고개숙임", "10")) * k)
+upd()
+print(f"인물을 {DZ:+.3f}m 내림, 엉덩관절 {tuple(round(v, 2) for v in hip)}")
+
+def ik(chain_end, chain, tgt, pole, mid, tag, quiet=False):
+    e = bpy.data.objects.new("목표" + tag, None); e.location = tgt; sc.collection.objects.link(e)
+    p = bpy.data.objects.new("폴" + tag, None); p.location = pole; sc.collection.objects.link(p)
+    for bn_ in ("lowerarm02", "upperarm02", "lowerleg02", "upperleg02"):
+        for sd_ in "LR":
+            if f"{bn_}.{sd_}" in pb: b_ = pb[f"{bn_}.{sd_}"]; b_.lock_ik_x = b_.lock_ik_z = True
+    c = pb[chain_end].constraints.new("IK"); c.target = e; c.chain_count = chain; c.iterations = 300; c.pole_target = p
+    best = None
+    for ang in range(-180, 180, 15):
+        c.pole_angle = math.radians(ang); upd(); d = (W(mid) - pole).length
+        if best is None or d < best[0]: best = (d, ang)
+    c.pole_angle = math.radians(best[1]); upd()
+    if not quiet: print(f"  IK {tag}: 끝 오차 {(W(chain_end, True) - tgt).length * 100:.1f}cm, 관절 {tuple(round(v, 2) for v in W(mid))}")
+    return c
+
+# ── ② 드럼 세트: 높이는 팔꿈치(앉은 자세) 기준
+ELB = (W("lowerarm01.L").z + W("lowerarm01.R").z) / 2
+ZS = ELB - float(opt("--작은북아래", "0.13"))          # 작은북 윗면
+KIT = bpy.data.objects.new("드럼", None); sc.collection.objects.link(KIT)
+SHELL = mat("북통", tuple(float(c) for c in opt("--북색", "0.35,0.02,0.03").split(",")), 0.25, 0.35)
+try: SHELL.node_tree.nodes["Principled BSDF"].inputs["Coat Weight"].default_value = 0.8
+except Exception: pass
+HEAD = mat("북가죽", (0.86, 0.85, 0.80), 0.55); HEADB = mat("앞가죽", (0.02, 0.02, 0.02), 0.4)
+CHR = mat("크롬", (0.82, 0.82, 0.84), 0.12, 1.0); BRZ = mat("심벌", (0.72, 0.52, 0.22), 0.22, 1.0)
+BLK = mat("검정", (0.015, 0.015, 0.017), 0.5); STK = mat("북채", (0.62, 0.42, 0.22), 0.45)
+def put(o, nm, m, parent=KIT):
+    o.name = nm; o.data.materials.append(m); o.parent = parent; return o
+def cyl(nm, c, r, h, m, axis=V((0, 0, 1)), verts=48):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r, depth=h, location=c); o = bpy.context.object
+    o.rotation_mode = "QUATERNION"; o.rotation_quaternion = V((0, 0, 1)).rotation_difference(axis.normalized())
+    for f in o.data.polygons: f.use_smooth = len(f.vertices) == 4
+    return put(o, nm, m)
+def rod(nm, p0, p1, r=0.009, m=None):
+    p0, p1 = V(p0), V(p1); return cyl(nm, (p0 + p1) / 2, r, (p1 - p0).length, m or CHR, p1 - p0, 16)
+def torus(nm, c, R, r, m, axis=V((0, 0, 1))):
+    bpy.ops.mesh.primitive_torus_add(major_radius=R, minor_radius=r, major_segments=48, minor_segments=8, location=c); o = bpy.context.object
+    o.rotation_mode = "QUATERNION"; o.rotation_quaternion = V((0, 0, 1)).rotation_difference(axis.normalized())
+    for f in o.data.polygons: f.use_smooth = True
+    return put(o, nm, m)
+TARGET = {}      # 치는 자리: 이름 → (채 끝 자리, 북 윗면 방향)
+def drum(nm, top, r, depth, tilt=V((0, 0, 1)), lugs=8, legs=False, front=None):
+    """윗면 가운데 top, 반지름 r, 깊이 depth, 윗면 방향 tilt"""
+    n = tilt.normalized(); c = top - n * depth / 2
+    cyl(nm + "통", c, r, depth - 0.006, SHELL, n)
+    cyl(nm + "가죽", top - n * 0.002, r - 0.004, 0.003, HEAD, n)
+    cyl(nm + "아래가죽", top - n * (depth - 0.002), r - 0.004, 0.003, front or HEAD, n)
+    torus(nm + "테", top, r + 0.002, 0.006, CHR, n); torus(nm + "아래테", top - n * depth, r + 0.002, 0.006, CHR, n)
+    u = n.orthogonal().normalized(); w = n.cross(u)
+    for k in range(lugs):                                         # 북 옆 쇠 고리(러그)
+        t = 2 * math.pi * k / lugs; d = u * math.cos(t) + w * math.sin(t)
+        rod(f"{nm}러그{k}", top - n * (depth * 0.3) + d * (r + 0.008), top - n * (depth * 0.7) + d * (r + 0.008), 0.006)
+    TARGET[nm] = (top + n * 0.004 - (top - V((0, 0, top.z))).normalized() * 0 , n, r)
+    return c
+def stand(base, top, spread=0.22):
+    rod("받침대", base + V((0, 0, 0.12)), top, 0.011)
+    for k in range(3):
+        t = 2 * math.pi * k / 3 + 0.5; d = V((math.cos(t), math.sin(t), 0))
+        rod("받침다리", base + V((0, 0, 0.13)), base + d * spread + V((0, 0, 0.01)), 0.008)
+def cymbal(nm, c, r, tilt):
+    n = tilt.normalized()
+    bpy.ops.mesh.primitive_cone_add(vertices=64, radius1=r, radius2=0.05, depth=0.022, location=c); o = bpy.context.object
+    o.rotation_mode = "QUATERNION"; o.rotation_quaternion = V((0, 0, 1)).rotation_difference(n)
+    s = o.modifiers.new("두께", "SOLIDIFY"); s.thickness = 0.002
+    for f in o.data.polygons: f.use_smooth = True
+    put(o, nm, BRZ)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.055, location=c + n * 0.004, segments=32, ring_count=12); b = bpy.context.object
+    b.scale = (1, 1, 0.35); b.rotation_mode = "QUATERNION"; b.rotation_quaternion = o.rotation_quaternion; put(b, nm + "종", BRZ)
+    TARGET[nm] = (c + n * 0.006, n, r)
+
+hx = float(opt("--세트옆", "0.0"))
+# 큰북(22인치): 치는 면이 연주자 쪽, 바닥에 놓임
+KR, KY = 0.28, float(opt("--큰북앞", "-0.62"))
+drum("큰북", V((hx - 0.04, KY, KR)), KR, 0.40, V((0, 1, 0)), 10, front=HEADB)
+for sx in (1, -1): rod("큰북발", V((hx - 0.04 + sx * 0.22, KY - 0.05, 0.10)), V((hx - 0.04 + sx * 0.34, KY + 0.05, 0.005)), 0.007)
+# 작은북(14인치): 두 무릎 사이 조금 왼쪽, 연주자 쪽으로 살짝 기울임
+SN = V((hx + 0.13, -0.33, ZS)); drum("작은북", SN, 0.178, 0.14, V((0, 0.10, 1)), 10)
+stand(V((SN.x, SN.y - 0.02, 0)), SN - V((0, 0, 0.15)), 0.20)
+for sx in (1, -1): rod("작은북받침팔", SN - V((0, 0, 0.15)), SN + V((sx * 0.16, 0.04 * sx, -0.10)), 0.006)
+# 탐 2개(12·13인치): 큰북 위, 연주자 쪽으로 기울임
+ZT = ZS + float(opt("--탐높이", "0.12"))
+T1 = V((hx + 0.10, -0.60, ZT)); T2 = V((hx - 0.20, -0.60, ZT - 0.005))
+drum("탐1", T1, 0.152, 0.20, V((-0.10, 0.45, 1)), 6); drum("탐2", T2, 0.165, 0.22, V((0.12, 0.45, 1)), 6)
+for T_ in (T1, T2): rod("탐받침", V((hx - 0.05, KY + 0.02, 2 * KR - 0.01)), T_ - V((0, -0.10, 0.18)), 0.010)
+# 플로어 탐(16인치): 오른쪽, 다리 셋
+FT = V((hx - 0.46, -0.30, ZS - 0.02)); drum("플로어탐", FT, 0.203, 0.40, V((0.05, 0.08, 1)), 8)
+for k in range(3):
+    t = 2 * math.pi * k / 3 + 0.3; d = V((math.cos(t), math.sin(t), 0)); rod("플로어탐다리", FT + d * 0.23 - V((0, 0, 0.15)), FT + d * 0.27 - V((0, 0, FT.z - 0.005)), 0.008)
+# 하이햇(14인치 두 장): 작은북 왼쪽, 왼발 페달
+HH = V((hx + 0.42, -0.34, ZS + float(opt("--하이햇높이", "0.17"))))
+cymbal("하이햇", HH, 0.178, V((0, 0, 1))); cymbal("하이햇아래", HH - V((0, 0, 0.012)), 0.178, V((0, 0, -1)))
+stand(V((HH.x, HH.y, 0)), HH - V((0, 0, 0.02)), 0.24); rod("하이햇봉", HH - V((0, 0, 0.02)), HH + V((0, 0, 0.06)), 0.004)
+# 크래시(16인치): 왼쪽 위, 라이드(20인치): 오른쪽 위
+CR = V((hx + 0.40, -0.70, ZS + 0.52)); RD = V((hx - 0.58, -0.58, ZS + 0.32))
+cymbal("크래시", CR, 0.203, V((-0.25, 0.35, 1))); stand(V((CR.x + 0.08, CR.y - 0.05, 0)), CR - V((0, 0, 0.03)), 0.26)
+cymbal("라이드", RD, 0.254, V((0.25, 0.30, 1))); stand(V((RD.x - 0.08, RD.y - 0.05, 0)), RD - V((0, 0, 0.03)), 0.28)
+# 페달: 큰북(오른발)·하이햇(왼발). 발판은 앞이 들림(--페달각)
+PA = math.radians(float(opt("--페달각", "18")))
+def pedal(nm, heel):
+    L = 0.27; d = V((0, -math.cos(PA), math.sin(PA)))
+    o = cyl(nm + "발판", heel + d * L / 2 + V((0, 0, 0.012)), 0.045, L, BLK, d, 4); o.scale = (1.0, 0.25, 1.0)
+    o.rotation_quaternion = d.to_track_quat("Z", "X")
+    rod(nm + "밑판", heel + V((-0.05, 0.02, 0.006)), heel + V((0.05, 0.02, 0.006)), 0.012, BLK)
+    return heel + V((0, 0, 0.012)), d
+PK = V((hx - 0.13, -0.36, 0.0)); KHEEL, KDIR = pedal("큰북페달", PK)
+rod("큰북비터", PK + KDIR * 0.27 + V((0, -0.04, 0.05)), V((PK.x, KY + 0.01, KR - 0.05)), 0.005)
+PH = V((hx + 0.30, -0.30, 0.0)); HHEEL, HDIR = pedal("하이햇페달", PH)
+# 의자(둥근 드럼 의자)
+cyl("의자판", V((0, 0.02, SEAT - 0.04)), 0.19, 0.08, BLK); stand(V((0, 0.02, 0)), V((0, 0.02, SEAT - 0.08)), 0.25)
+print(f"작은북 윗면 {ZS:.3f} (팔꿈치 {ELB:.3f}), 탐 {ZT:.3f}, 하이햇 {HH.z:.3f}")
+
+# ── ③ 발: 오른발 = 큰북 페달, 왼발 = 하이햇 페달 (뒤꿈치가 발판 뒤에, 발바닥이 발판 기울기)
+for sd, heel, d in (("R", KHEEL, KDIR), ("L", HHEEL, HDIR)):
+    s = 1 if sd == "L" else -1
+    ank = heel + d * float(opt("--발목앞", "0.06")) + V((0, 0, ANK * 0.85))
+    c = ik("lowerleg02." + sd, 4, ank, V((s * 0.30 + heel.x, heel.y - 0.6, 0.7)), "lowerleg01." + sd, "다리" + sd)
+    mats = {b_: pb[b_].matrix.copy() for b_ in (f"upperleg01.{sd}", f"upperleg02.{sd}", f"lowerleg01.{sd}", f"lowerleg02.{sd}")}
+    pb["lowerleg02." + sd].constraints.remove(c)
+    for b_, m_ in mats.items(): pb[b_].matrix = m_; upd()
+    f = pb["foot." + sd]; f.rotation_mode = "QUATERNION"
+    cur = (W("foot." + sd, True) - W("foot." + sd)); want = d.copy(); want.x = cur.normalized().x * 0.3; want.normalize()
+    Aw0 = arm.matrix_world.to_3x3()
+    dq = cur.normalized().rotation_difference(want)
+    M = f.matrix.copy(); t = M.translation.copy(); M2 = (Aw0.inverted() @ dq.to_matrix() @ Aw0 @ M.to_3x3()).to_4x4(); M2.translation = t; f.matrix = M2; upd()
+
+# ── ④ 손: 팔 IK → 손 방향 → 손가락 감쌈 → 북채(엄지·검지 사이) 끝이 치는 자리에 오게 손목을 옮겨 다시
+Aw = arm.matrix_world.to_3x3()
+def hand_frame(sd):
+    w = W("wrist." + sd); k3 = W(f"finger3-1.{sd}"); fdir = (k3 - w).normalized()
+    tipv = W(f"finger3-3.{sd}", True) - k3; palm = (tipv - fdir * tipv.dot(fdir)).normalized()
+    return fdir, palm
+def frame_m(f, p):
+    p = (p - f * p.dot(f)).normalized(); return Matrix((f, p, f.cross(p))).transposed()
+def turn(bn, dq_world):
+    b_ = pb[bn]; M = b_.matrix.copy(); t = M.translation.copy()
+    dq = (Aw.inverted() @ dq_world.to_matrix() @ Aw); M2 = (dq @ M.to_3x3()).to_4x4(); M2.translation = t; b_.matrix = M2; upd()
+def orient(sd, DF, DP):
+    for it in range(3):
+        f0, p0 = hand_frame(sd); dq = (frame_m(DF, DP) @ frame_m(f0, p0).inverted()).to_quaternion()
+        fa = (W(f"lowerarm02.{sd}", True) - W(f"lowerarm01.{sd}")).normalized()
+        sw = V((dq.x, dq.y, dq.z)); pr = fa * sw.dot(fa); tw = Quaternion((dq.w, pr.x, pr.y, pr.z)).normalized()
+        tang = tw.angle * (1 if V((tw.x, tw.y, tw.z)).dot(fa) >= 0 else -1); tang = (tang + math.pi) % (2 * math.pi) - math.pi
+        if it == 0:
+            for bn_ in (f"lowerarm01.{sd}", f"lowerarm02.{sd}"): turn(bn_, Quaternion(fa, tang * 0.4))
+        f0, p0 = hand_frame(sd); dq = (frame_m(DF, DP) @ frame_m(f0, p0).inverted()).to_quaternion(); turn(f"wrist.{sd}", dq)
+    f0, p0 = hand_frame(sd)
+    return math.degrees(f0.angle(DF)), math.degrees(p0.angle(DP)), math.degrees(f0.angle((W(f'lowerarm02.{sd}', True) - W(f'lowerarm01.{sd}')).normalized()))
+GRIP = {2: (40, 75), 3: (55, 85), 4: (60, 85), 5: (62, 80)}       # 손가락 뿌리·가운데 굽힘(끝 = 가운데의 0.6) — 채를 감쌈
+def curl(sd):
+    for f, (b, m_) in GRIP.items():
+        for j, th in ((1, b), (2, m_), (3, m_ * 0.6)):
+            n = f"finger{f}-{j}.{sd}"; p_ = pb[n]; p_.rotation_mode = "QUATERNION"; p_.rotation_quaternion = Quaternion((1, 0, 0), math.radians(th))
+    for j, (ax, th) in enumerate((((0, 0, 1), -10), ((1, 0, 0), 15), ((1, 0, 0), 20)), 1):   # 엄지는 채 옆을 따라 펴짐
+        p_ = pb[f"finger1-{j}.{sd}"]; p_.rotation_mode = "QUATERNION"; p_.rotation_quaternion = Quaternion(ax, math.radians(th))
+    upd()
+def grip_point(sd):
+    """채가 지나는 곳 = 엄지 끝마디 뿌리와 검지 가운데 마디 사이(조금 손바닥 쪽)"""
+    return (W(f"finger1-3.{sd}") + W(f"finger2-2.{sd}")) / 2
+LF = float(opt("--채앞길이", "0.29")); LB = float(opt("--채뒤길이", "0.115"))   # 북채 41cm: 잡는 곳에서 앞 29cm·뒤 11.5cm
+STICK = {}
+def make_stick(sd):
+    o = cyl("북채" + sd, V((0, 0, 0)), 0.0075, LF + LB, STK, V((0, 0, 1)), 16); o.parent = None
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.0065, location=(0, 0, 0), segments=16, ring_count=8); t = bpy.context.object; put(t, "채끝" + sd, STK, o)
+    t.scale = (1, 1, 1.5); STICK[sd] = (o, t)
+def place_stick(sd, gp, tip):
+    if sd not in STICK: make_stick(sd)
+    o, t = STICK[sd]; d = (tip - gp).normalized(); L = LF + LB
+    o.rotation_mode = "QUATERNION"; o.rotation_quaternion = V((0, 0, 1)).rotation_difference(d)
+    o.location = gp + d * (LF - LB) / 2; t.location = V((0, 0, L / 2))
+REST = {}
+def pose_hand(sd, tip, up=0.0):
+    """채 끝을 tip(치는 자리) 에. 채 방향 후보(위에서 본 방향 ± · 내려가는 각)마다 손을 맞춰 보고 손목이 가장 덜 꺾이는 것을 고름
+       손 방향 = 채를 엄지 반대쪽으로 --채비틈 돌린 것(채는 엄지·검지 사이에서 손바닥을 비스듬히 지남), 손바닥은 아래에서 안쪽으로 --손바닥안쪽"""
+    s = 1 if sd == "L" else -1; nm = "왼손" if sd == "L" else "오른손"
+    CH = [f"{b}.{sd}" for b in ("upperarm01", "upperarm02", "lowerarm01", "lowerarm02", "wrist")]
+    HB = CH + [f"finger{f}-{j}.{sd}" for f in range(1, 6) for j in (1, 2, 3)]
+    for b_ in HB: pb[b_].rotation_mode = "QUATERNION"
+    if sd not in REST: REST[sd] = {b_: pb[b_].matrix_basis.copy() for b_ in HB}
+    sh = W(f"upperarm01.{sd}"); tipw = tip + V((0, 0, up))
+    hz0 = (tip - sh); hz0.z = 0; hz0.normalize()
+    inward = V((-s, 0, 0)); yaw = math.radians(float(opt("--채비틈", "25"))); pa = math.radians(float(opt("--손바닥안쪽", "35")))
+    def solve(dyaw, pitch, nit=2):
+        hz = Quaternion(V((0, 0, 1)), math.radians(dyaw)) @ hz0
+        D = (hz * math.cos(math.radians(pitch)) + V((0, 0, -math.sin(math.radians(pitch))))).normalized()
+        DF = Quaternion(V((0, 0, 1)), s * yaw) @ D
+        if DF.dot(inward) > D.dot(inward): DF = Quaternion(V((0, 0, 1)), -s * yaw) @ D
+        DP = V((0, 0, -1)) * math.cos(pa) + inward * math.sin(pa); DP = (DP - DF * DP.dot(DF)).normalized()
+        want = tipw - D * LF; tgt = want + V((0, 0.07, 0.03))
+        for it in range(nit):
+            for b_ in HB: pb[b_].matrix_basis = REST[sd][b_]
+            upd()
+            c = ik(f"lowerarm02.{sd}", 4, tgt, sh + V((s * float(opt("--팔꿈치옆", "0.22")), float(opt("--팔꿈치뒤", "0.25")), -0.50)), f"lowerarm01.{sd}", "팔" + sd, quiet=True)
+            mats = {b_: pb[b_].matrix.copy() for b_ in CH}
+            pb[f"lowerarm02.{sd}"].constraints.remove(c)
+            for b_ in CH: pb[b_].matrix = mats[b_]; upd()
+            e1, e2, e3 = orient(sd, DF, DP); curl(sd)
+            gp = grip_point(sd); tgt = tgt + (want - gp)
+        err = (want - gp).length
+        cost = e3 + 0.5 * e2 + 1000 * err + 0.3 * abs(pitch - (float(opt("--채각", "15")) - up * 250))   # 든 모습은 채 끝이 위로
+        return cost, (D, want, gp, e1, e2, e3, dyaw, pitch)
+    best = None
+    for dyaw in (-40, -20, 0, 20, 40):
+        for pitch in (5, 20, 35):
+            r_ = solve(dyaw, pitch - up * 300)
+            if best is None or r_[0] < best[0]: best = r_
+    _, (D, want, gp, e1, e2, e3, dy, pt) = best
+    for dyaw in (dy - 10, dy, dy + 10):                              # 가까이 다시 촘촘히
+        for pitch in (pt - 7, pt, pt + 7):
+            r_ = solve(dyaw, pitch)
+            if r_[0] < best[0]: best = r_
+    _, (D, want, gp, e1, e2, e3, dy, pt) = best
+    _, (D, want, gp, e1, e2, e3, dy, pt) = solve(dy, pt, 4)
+    place_stick(sd, gp, gp + D * LF)
+    print(f"  {nm}: 채 끝 오차 {(gp + D * LF - tipw).length * 1000:.0f}mm, 채 방향 {dy:+.0f}° 내려감 {pt:.0f}°, 손바닥 {e2:.0f}° 손목 꺾임 {e3:.0f}°")
+def hit(nm, toward=0.35):
+    """북·심벌 위 치는 자리: 가운데에서 연주자 쪽으로 반지름의 toward 만큼"""
+    c, n, r = TARGET[nm]; to_me = V((0, 0.0, 0)) - c; to_me = (to_me - n * to_me.dot(n)).normalized()
+    return c + to_me * r * toward + n * 0.006
+POSES = {"기본": ("하이햇", "작은북"), "탐": ("탐2", "탐1"), "심벌": ("라이드", "크래시"), "플로어": ("플로어탐", "작은북"), "작은북": ("작은북", "작은북")}
+def pose(p):
+    up = 0.15 if p.endswith("^") else 0.0; R_, L_ = POSES[p.rstrip("^")]
+    print(f"치기 {p}: 오른손 {R_} · 왼손 {L_}" + (" (채 듦)" if up else ""))
+    tR, tL = hit(R_, 0.55 if R_ in ("하이햇", "라이드", "크래시") else 0.3), hit(L_, 0.3)
+    if R_ == L_: tR += V((-0.05, 0, 0)); tL += V((0.05, 0, 0))
+    pose_hand("L", tL, up); pose_hand("R", tR + V((0, 0, 0.0)), up)
+SEQ = opt("--치기", "기본,탐,심벌,플로어").split(",")
+pose(SEQ[0])
+
+# ── 확인 샷: 검은 배경, 짙은 바닥
+w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True; bg = w.node_tree.nodes["Background"]; bg.inputs[0].default_value = (0, 0, 0, 1); bg.inputs[1].default_value = 0.0
+bpy.ops.mesh.primitive_plane_add(size=20); fl = bpy.context.object; fl.name = "바닥"; fl.data.materials.append(mat("바닥", (0.05, 0.05, 0.055), 0.7))
+cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); sc.collection.objects.link(cam); sc.camera = cam
+c0 = V((0, -0.3, 0.8))
+for nm_, loc, en in (("key", (-2, -3, 3), 500), ("fill", (3, -2, 2), 250), ("back", (0, 4, 3), 400), ("top", (0, -0.5, 4), 200)):
+    L = bpy.data.objects.new(nm_, bpy.data.lights.new(nm_, "AREA")); L.data.energy = en; L.data.size = 3; L.location = loc
+    L.rotation_euler = (c0 - L.location).to_track_quat("-Z", "Y").to_euler(); sc.collection.objects.link(L)
+sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = int(opt("--샘플", "32")); sc.cycles.use_denoising = True
+os.makedirs(outdir, exist_ok=True)
+import numpy as np
+def sheet(shots, size, outname):
+    files = []
+    for tag, loc, look, lens in shots:
+        cam.location = loc; cam.data.lens = lens; cam.rotation_euler = (look - V(loc)).to_track_quat("-Z", "Y").to_euler()
+        sc.render.resolution_x, sc.render.resolution_y = size
+        f = os.path.abspath(f"{outdir}/{name}_{tag}.png"); sc.render.filepath = f; bpy.ops.render.render(write_still=True); files.append(f)
+    Wd, Hd = size; out = np.ones((Hd, Wd * len(files), 4), np.float32)
+    for k, f in enumerate(files):
+        im = bpy.data.images.load(f); out[:, k * Wd:(k + 1) * Wd] = np.array(im.pixels[:], np.float32).reshape(Hd, Wd, 4)
+    oi = bpy.data.images.new("모음", Wd * len(files), Hd); oi.pixels = out.ravel(); oi.filepath_raw = os.path.abspath(f"{outdir}/{name}_{outname}.png"); oi.file_format = "PNG"; oi.save()
+VIEWS = {"앞": ((0, -4.4, 1.2), 40), "왼옆": ((4.4, -0.3, 1.1), 40), "오른옆": ((-4.4, -0.3, 1.1), 40), "비스듬": ((-2.8, -3.4, 1.6), 40), "뒤": ((0, 4.4, 1.3), 40)}
+look = V((0, -0.30, 0.78))
+if "--방향없음" not in a:
+    sheet([(t, VIEWS[t][0], look, VIEWS[t][1]) for t in opt("--방향", "앞,왼옆,오른옆,비스듬").split(",")], (520, 680), "방향")
+if len(SEQ) > 1 or "--치기사진" in a:                    # 치기마다 두 장(연주자 오른쪽 앞 위·왼쪽 앞 위, 허리 위)
+    rows = []
+    for k, p in enumerate(SEQ):
+        pose(p); hc = V((0, -0.12, ZS + 0.30))
+        sheet([(f"치기{k}가", hc + V((-0.35, -2.1, 0.75)), hc, 34), (f"치기{k}나", hc + V((2.0, -0.55, 0.35)), hc + V((0, -0.1, 0)), 34)], (640, 420), f"치기{k}")
+        rows.append(os.path.abspath(f"{outdir}/{name}_치기{k}.png"))
+    out = np.concatenate([np.array(bpy.data.images.load(f).pixels[:], np.float32).reshape(420, 1280, 4) for f in rows][::-1], axis=0)
+    oi = bpy.data.images.new("치기모음", 1280, 420 * len(rows)); oi.pixels = out.ravel(); oi.filepath_raw = os.path.abspath(f"{outdir}/{name}_치기모음.png"); oi.file_format = "PNG"; oi.save()
+    pose(SEQ[0])
+if opt("--영상"):   # 리듬 영상(사용자 2026-12-10 '영상테스트해줘'): 손 자세(친 모습·든 모습)를 한 번씩 풀어 두고 프레임마다 박자에 맞춰 섞음 → 프레임 그림, mp4 는 밖에서
+    BPM = float(opt("--빠르기", "100")); BEAT = 60 / BPM; BARS = int(opt("--마디", "2")); LEAD = BEAT
+    FPS = int(opt("--fps", "24")); sc.render.fps = FPS
+    def hb(sd): return [f"{b}.{sd}" for b in ("upperarm01", "upperarm02", "lowerarm01", "lowerarm02", "wrist")] + [f"finger{f}-{j}.{sd}" for f in range(1, 6) for j in (1, 2, 3)]
+    def grab(sd):
+        Mw = arm.matrix_world @ pb["wrist." + sd].matrix
+        return {b: pb[b].matrix_basis.copy() for b in hb(sd)}, Mw.inverted() @ STICK[sd][0].matrix_world
+    KEY = {}
+    for sd, nm_, hits in (("R", "하이햇", 0.55), ("L", "작은북", 0.3)):
+        t_ = hit(nm_, hits)
+        pose_hand(sd, t_, 0.0); KEY[sd + "친"] = grab(sd)
+        pose_hand(sd, t_, float(opt("--드는높이", "0.12"))); KEY[sd + "든"] = grab(sd)
+    def mix(sd, w):
+        A, SA = KEY[sd + "친"]; Bk, SB = KEY[sd + "든"]
+        for b in hb(sd):
+            la, ra, _ = A[b].decompose(); lb, rb, _ = Bk[b].decompose()
+            pb[b].matrix_basis = Matrix.Translation(la.lerp(lb, w)) @ ra.slerp(rb, w).to_matrix().to_4x4()
+        upd(); la, ra, _ = SA.decompose(); lb, rb, _ = SB.decompose()
+        STICK[sd][0].matrix_world = arm.matrix_world @ pb["wrist." + sd].matrix @ (Matrix.Translation(la.lerp(lb, w)) @ ra.slerp(rb, w).to_matrix().to_4x4())
+    def ease(x): x = max(0.0, min(1.0, x)); return x * x * (3 - 2 * x)
+    # 박자표(박 단위, 0 = 첫 박): 오른손 하이햇 8분음표, 왼손 작은북 2·4박, 오른발 큰북 1·3·3&박
+    RH = [k * 0.5 for k in range(BARS * 8)]; LH = [b * 4 + o for b in range(BARS) for o in (1, 3)]; KK = [b * 4 + o for b in range(BARS) for o in (0, 2, 2.5)]
+    def hand_w(tb, hits, up_t, down_t, rest):
+        """tb = 지금(박). 치기 직후 up_t 박 동안 올라가고, 다음 치기 down_t 박 전부터 내려옴. 치기가 없을 땐 rest"""
+        nxt = [h for h in hits if h >= tb - 1e-6]; prv = [h for h in hits if h <= tb + 1e-6]
+        if not nxt: return ease((tb - prv[-1]) / up_t) * rest if prv else rest
+        n = nxt[0]; p_ = prv[-1] if prv else None
+        if p_ is None: return min(rest, ease((n - tb) / down_t))
+        return min(ease((tb - p_) / up_t), ease((n - tb) / down_t))
+    fb = pb["foot.R"]; F0 = fb.matrix_basis.copy(); HD = {b: pb[b].matrix_basis.copy() for b in ("neck01", "head") if b in pb}
+    PL = bpy.data.objects.get("큰북페달발판"); PL0 = PL.matrix_world.copy() if PL else None
+    def kick_w(tb):
+        d = min([tb - k for k in KK if tb - k >= -0.12] + [9]); return math.exp(-max(0, d) / 0.12) if d > -0.12 else 0.0
+    camA, camB = V(tuple(float(v) for v in opt("--캠시작", "0.6,-2.4,1.9").split(","))), V(tuple(float(v) for v in opt("--캠끝", "0.4,-1.85,1.7").split(",")))
+    lookc = V((0, -0.22, ZS + 0.18)); cam.data.lens = float(opt("--렌즈", "35"))
+    sc.render.resolution_x, sc.render.resolution_y = (int(v) for v in opt("--크기", "640x360").split("x"))
+    NF = int(round((LEAD + BARS * 4 * BEAT + 0.6) * FPS)); fr = opt("--프레임"); f0, f1 = (int(v) for v in fr.split("-")) if fr else (0, NF - 1)
+    fdir = os.path.abspath(f"{outdir}/{name}_프레임"); os.makedirs(fdir, exist_ok=True)
+    import json as _js; _js.dump({"빠르기": BPM, "앞": LEAD, "하이햇": RH, "작은북": LH, "큰북": KK, "fps": FPS, "프레임수": NF}, open(f"{outdir}/{name}_박자.json", "w"), ensure_ascii=False)
+    print(f"영상: {BPM:.0f}BPM {BARS}마디, {NF}프레임")
+    for f in range(f0, min(f1, NF - 1) + 1):
+        t = f / FPS; tb = (t - LEAD) / BEAT
+        mix("R", 0.45 * hand_w(tb, RH, 0.22, 0.22, 1.0))                 # 하이햇: 작게 빠르게
+        mix("L", hand_w(tb, LH, 0.35, 0.35, 0.8))                         # 작은북: 크게(2·4박 사이엔 들고 있음)
+        kw = kick_w(tb); ax = ((arm.matrix_world @ pb["foot.R"].matrix).to_3x3() @ V((1, 0, 0))).normalized()
+        fb.matrix_basis = F0; upd(); M = fb.matrix.copy(); t0_ = M.translation.copy()
+        M2 = (Aw.inverted() @ Quaternion(ax, math.radians(-14 * kw)).to_matrix() @ Aw @ M.to_3x3()).to_4x4(); M2.translation = t0_; fb.matrix = M2
+        if PL: PL.matrix_world = Matrix.Translation(KHEEL) @ Matrix.Rotation(math.radians(14 * kw), 4, "X") @ Matrix.Translation(-KHEEL) @ PL0
+        bob = 2.5 * math.exp(-((tb % 1.0) if tb > 0 else 1) / 0.25)      # 박마다 고개 살짝 끄덕
+        for b, m_ in HD.items(): pb[b].matrix_basis = m_ @ Quaternion((1, 0, 0), math.radians(bob)).to_matrix().to_4x4()
+        upd()
+        u = f / max(1, NF - 1); u = u * u * (3 - 2 * u); cam.location = camA.lerp(camB, u)
+        cam.rotation_euler = (lookc - cam.location).to_track_quat("-Z", "Y").to_euler()
+        sc.render.filepath = f"{fdir}/{f:04d}.png"; bpy.ops.render.render(write_still=True)
+if opt("--저장"): bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(opt("--저장")))
+print("끝")
