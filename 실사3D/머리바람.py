@@ -168,9 +168,11 @@ for nm, loc, en, sz in (("key", (-1.6, -2.4, 2.2), 140, 1.5), ("fill", (2.0, -1.
     Lo.rotation_euler = (c - Lo.location).to_track_quat('-Z', 'Y').to_euler(); sc.collection.objects.link(Lo)
 files = []
 VIEWS = [int(x) for x in opt("--뷰", "0,1,2,3,4").split(",")]
-for k, (nm, az) in enumerate((("앞", 0), ("반측면", 35), ("좌측면", 90), ("우측면", -90), ("뒤", 180))):
+for k, (nm, az) in enumerate((("앞", 0), ("반측면", 35), ("좌측면", 90), ("우측면", -90), ("뒤", 180), ("얼굴", 0))):
     if k not in VIEWS: continue
     r = 1.45; t = math.radians(az)
-    cam.location = c + mathutils.Vector((-math.sin(t) * r, -math.cos(t) * r, 0.03))   # 앞 = -Y, az>0 = 인물 오른쪽(화면 왼쪽)에서
-    cam.rotation_euler = (c - cam.location).to_track_quat('-Z', 'Y').to_euler()
+    if nm == "얼굴": r = 0.62                                         # 5번 = 얼굴 가까이(입술·혈색 보기)
+    cc = c + mathutils.Vector((0, 0, 0.075 if nm == "얼굴" else 0))
+    cam.location = cc + mathutils.Vector((-math.sin(t) * r, -math.cos(t) * r, 0.03))   # 앞 = -Y, az>0 = 인물 오른쪽(화면 왼쪽)에서
+    cam.rotation_euler = (cc - cam.location).to_track_quat('-Z', 'Y').to_euler()
     fp = os.path.join(outdir, f"{name}_{k}_{nm}.png"); sc.render.filepath = fp; bpy.ops.render.render(write_still=True); files.append(fp); print("찍음", fp)
