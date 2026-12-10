@@ -43,7 +43,8 @@ if hair:
         rng = np.random.default_rng(11); seg = np.linalg.norm(np.diff(P, axis=1), axis=2); L = np.concatenate([np.zeros((n, 1)), np.cumsum(seg, 1)], 1); Lt = L[:, -1:]
         free = np.clip((L - 0.07) / 0.22, 0, 1) ** 1.5 * np.clip(Lt / 0.25, 0.25, 1.2)
         g = rng.uniform(0.55, 1.35, (n, 1)); ph = rng.uniform(0, 6.28, (n, 1)); big = (rng.random((n, 1)) < 0.03) * rng.uniform(0.4, 0.9, (n, 1))
-        P += wl * (free * (g + big))[:, :, None] + up * (free ** 2 * 0.35 * np.hypot(wx, wy) * (g + 2 * big))[:, :, None] + sdv * (free * 0.25 * np.hypot(wx, wy) / 0.06 * 0.06 * np.sin(ph + L * 9))[:, :, None]
+        HW0 = P.copy(); HWa = wl * (free * (g + big))[:, :, None] + up * (free ** 2 * 0.35 * np.hypot(wx, wy) * (g + 2 * big))[:, :, None]; HWs = sdv * (free * 0.25 * np.hypot(wx, wy) / 0.06 * 0.06 * np.sin(ph + L * 9))[:, :, None]
+        P = HW0 + HWa + HWs; HWph = ph; HWL = L
         hc.attributes["position"].data.foreach_set("vector", P.reshape(-1).astype(np.float32)); hc.update_tag(); print(f"바람 머리: {n}올")
 if opt("--모델", "여자아나운서1") != "없음":
     _ns = {}; exec(open(os.path.join(ROOT, "실사3D", "피부실감.py"), encoding="utf-8").read().split("# ---- " + "시험 촬영")[0], _ns)
@@ -146,6 +147,44 @@ fl = bpy.data.objects.new("얼굴빛", bpy.data.lights.new("얼굴빛", "AREA"))
 def place(o, loc, tgt): o.matrix_world = Matrix.Translation(M @ V(loc)) @ ((M @ V(tgt)) - (M @ V(loc))).to_track_quat("-Z", "Y").to_matrix().to_4x4()
 place(fl, [float(v) for v in opt("--얼굴빛자리", "1.6,-3.2,2.3").split(",")], (0, 0, 1.3)); fl.data.size = float(opt("--얼굴빛크기", "1.6"))
 cam = bpy.data.objects.new("인물카메라", bpy.data.cameras.new("인물카메라")); sc.collection.objects.link(cam); sc.camera = cam; cam.data.dof.use_dof = True; cam.data.dof.aperture_fstop = 4.0; cam.data.clip_end = 2000
+VID = opt("--영상", "")                                                   # 연주 영상(사용자 2026-12-10 '추천 구성으로 찍어줘'): --영상 <컷.json> --활 <곡_활.json> --초 42
+if VID:
+    import json
+    CUTS = json.load(open(VID, encoding="utf-8")); DUR = float(opt("--초", str(CUTS[-1]["끝"]))); FPS = 24; NF = int(round(DUR * FPS))
+    _mp = os.path.join(ROOT, "실사3D", "바이올린_움직임.py"); _M = {"__file__": _mp}; exec(open(_mp, encoding="utf-8").read(), _M); MOVE = _M["setup"](sc, opt)
+    def ease(x): return x * x * (3 - 2 * x)
+    def path(P, k):                                                        # 점 셋 이상이면 부드러운 곡선
+        P = [V(p) for p in P]
+        if len(P) <= 2: return P[0].lerp(P[-1], k)
+        n_ = len(P) - 1; f_ = min(n_ - 1e-6, max(0.0, k * n_)); i_ = int(f_); u = f_ - i_
+        p0, p1, p2, p3 = P[max(0, i_ - 1)], P[i_], P[i_ + 1], P[min(n_, i_ + 2)]
+        return 0.5 * (2 * p1 + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (-p0 + 3 * p1 - 3 * p2 + p3) * u ** 3)
+    def camat(T):
+        s0 = 0.0
+        for c in CUTS:
+            if T <= c["끝"] or c is CUTS[-1]:
+                x = min(1.0, max(0.0, (T - s0) / max(1e-6, c["끝"] - s0))); k = 0.5 * x + 0.5 * ease(x)   # 컷 안에서 멈추지 않고 계속 움직임
+                L_ = c.get("렌즈", [35, 35]); return path(c["위치"], k), path(c["보기"], k), L_[0] + (L_[-1] - L_[0]) * k, c.get("조리개", 4.0)
+            s0 = c["끝"]
+    FACE = V((0, 0, 1.45))
+    def frame(T, fp):
+        MOVE(T)
+        if hair and "HW0" in globals():                                      # 산들바람: 바람 세기가 천천히 오르내리고 가닥마다 조금씩 늦게 흔들림
+            gust = 1 + 0.28 * math.sin(T * 0.9) + 0.12 * math.sin(T * 2.3 + 1)
+            sw = (1 + 0.3 * np.sin(T * 2.6 + HWph - HWL * 6))[:, :, None]
+            P_ = HW0 + HWa * gust * sw + HWs * (1 + 0.6 * math.sin(T * 1.7))
+            hair.data.attributes["position"].data.foreach_set("vector", P_.reshape(-1).astype(np.float32)); hair.data.update_tag()
+        loc, tgt, ln, fs = camat(T); place(cam, tuple(loc), tuple(tgt)); cam.data.lens = ln; cam.data.dof.aperture_fstop = fs
+        cam.data.dof.focus_distance = (M @ FACE - M @ loc).length
+        sc.render.filepath = fp; bpy.ops.render.render(write_still=True); print(f"장 T={T:.2f}초 렌즈 {ln:.0f}", flush=True)
+    if opt("--시험", ""):
+        for x in opt("--시험", "").split(","): frame(float(x), f"{outp}_시험_{float(x):05.2f}.png")
+    else:
+        os.makedirs(outp, exist_ok=True)
+        for i in range(int(opt("--시작장", "0")), min(int(opt("--끝장", str(NF - 1))), NF - 1) + 1):
+            fp = os.path.join(outp, f"{i:04d}.png")
+            if not os.path.exists(fp): frame(i / FPS, fp)
+    print("끝"); sys.exit(0)
 for i, c in enumerate(opt("--카메라", "4,-20,0.4,0,0,2.2,35").split(";")):
     x, y, z, tx, ty, tz, ln = [float(v) for v in c.split(",")]; place(cam, (x, y, z), (tx, ty, tz)); cam.data.lens = ln; cam.data.dof.focus_distance = (V((x, y, z)) - V((0, 0, 1.4))).length
     sc.render.filepath = f"{outp}_{i}.png"; bpy.ops.render.render(write_still=True); print("찍음", sc.render.filepath)
