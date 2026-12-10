@@ -2,7 +2,7 @@
    (사용자 2026-12-10 '모델 7의 머리스타일을 바람에 날리는 스타일로하되 이미지기준으로 다듬어줘' — 기준 그림: 단정한 긴 생머리, 짙은 갈색, 옆 가르마, 끝단 층)
    → '기존 머리스타일을 제거하고 한올씩 바람에 날리게': 판 머리를 지우고 가닥 머리(긴머리.py)를 심어 blow() 로 날림
    사용(저장소 맨 위에서): BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/머리바람.py -- <원본.blend> <결과폴더> <이름>
-      [--바람 0.13,0.10,0 (머리끝이 밀리는 m: +X 인물 왼쪽, +Y 뒤, 0,0,0 이면 바람 없음)] [--들림 0.30] [--펄럭 0.35] [--가닥 26000] [--뒤끝 1.20] [--옆끝 1.25]
+      [--바람 0.13,0.10,0 (머리끝이 밀리는 m: +X 인물 왼쪽, +Y 뒤, 0,0,0 이면 바람 없음)] [--들림 0.30] [--펄럭 0.35] [--가닥 22000] [--부위 전체|왼쪽|오른쪽|뒤] [--가르마 0.018] [--뒤길이 0.285] [--옆길이 0.265] [--뷰 0,2,4]
       [--머리선 0.030] [--설정 '{"멜라닌":0.8}'] [--저장 <결과.blend>] [--샘플 48]"""
 import bpy, sys, os, math, numpy as np, mathutils
 a = sys.argv[sys.argv.index("--") + 1:]
@@ -41,17 +41,74 @@ for p in cm.polygons:
     if p.center.z > lim: cap_f.append(p.index)
 used = sorted({i for f in cap_f for i in cm.polygons[f].vertices}); idx = {v: k for k, v in enumerate(used)}
 cap = bpy.data.meshes.new("머리밑"); cap.from_pydata([tuple(Vector(VV[i]) + cm.vertices[i].normal * 0.0004) for i in used], [], [tuple(idx[i] for i in cm.polygons[f].vertices) for f in cap_f]); cap.update()
-cmat = bpy.data.materials.new("머리밑"); cmat.use_nodes = True; bs = cmat.node_tree.nodes["Principled BSDF"]; bs.inputs["Base Color"].default_value = (0.035, 0.022, 0.016, 1); bs.inputs["Roughness"].default_value = 1.0
+cmat = bpy.data.materials.new("머리밑"); cmat.use_nodes = True; bs = cmat.node_tree.nodes["Principled BSDF"]; bs.inputs["Base Color"].default_value = (0.035, 0.022, 0.016, 1); bs.inputs["Roughness"].default_value = 1.0; bs.inputs["Specular IOR Level"].default_value = 0.0
 cap.materials.append(cmat); capo = bpy.data.objects.new("머리밑", cap); sc.collection.objects.link(capo)
 for pg in cap.polygons: pg.use_smooth = True
 capo.parent = arm; capo.parent_type = "BONE"; capo.parent_bone = "head"; bpy.context.view_layer.update(); capo.matrix_world = mathutils.Matrix.Identity(4)
-cfg = {"원래키": 1.727, "가닥": int(opt("--가닥", "26000")), "멜라닌": 0.80, "붉은기": 0.55, "윤기": 0.22, "색편차": 0.18,
-       "뒤끝": float(opt("--뒤끝", "1.20")), "옆끝": float(opt("--옆끝", "1.25")), "끝고르기": 2.2,
-       "앞머리": True, "앞머리방식": "옆으로", "앞머리가닥": 9000, "앞머리뿌리끝": 56, "앞쪽뿌리": 30, "앞머리뒤로": 0.55, "옆머리끝": 0.30, "앞쪽띄움": 0.004,
-       "전체면따라": True, "몸띄움": 0.005, "최대띄움": 0.006, "잔털": 0.4, "다듬기": 4, "뭉침": 0.45, "두께": 0.6, "앞머리두께": 0.8}
+cfg = {"멜라닌": 0.88, "붉은기": 0.5, "윤기": 0.2, "색편차": 0.18}
 if opt("--설정"): cfg.update(json.loads(opt("--설정")))
 _hp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "긴머리.py"); _hs = {"__file__": _hp}; exec(open(_hp, encoding="utf-8").read(), _hs)
-HAIR = _hs["add_long_hair"]("x.glb", [col], arm, cfg=cfg)
+# ── 가닥 심기(직접): 두피 덮개 면에 뿌리를 고르게 → 가르마에서 양옆·뒤로 빗겨 두피를 타고 흐르다 아래로 떨어짐, 몸·옷에 닿으면 밖으로 ──
+#    (긴머리.py 의 타원체 방식은 MPFB 머리에서 이마 위 챙·뒤통수 빈 곳이 생겼음 → 실제 머리 면만 따라가게. 사용자 '조금씩 붙여가며': --부위 로 한 부분씩 심어 봄)
+from mathutils.bvhtree import BVHTree
+rng = np.random.default_rng(int(opt("--씨앗", "3")))
+bvh = BVHTree.FromPolygons([Vector(v) for v in VV], FF)
+N = int(opt("--가닥", "22000"))
+tri_a = np.array([p.area for p in cap.polygons]); pick = rng.choice(len(tri_a), N, p=tri_a / tri_a.sum())
+CV = np.array([v.co for v in cap.vertices]); roots = np.zeros((N, 3))
+for k, f in enumerate(pick):
+    vs = cap.polygons[f].vertices; w_ = rng.dirichlet(np.ones(len(vs))); roots[k] = (CV[list(vs)] * w_[:, None]).sum(0)
+cxh = (hd[:, 0].min() + hd[:, 0].max()) / 2; rxh = (hd[:, 0].max() - hd[:, 0].min()) / 2
+PX = cxh + float(opt("--가르마", "0.018"))                          # 가르마 자리(+X = 인물 왼쪽), 기준 그림: 살짝 왼쪽 옆 가르마
+sgn = np.where(roots[:, 0] >= PX, 1.0, -1.0)
+PART = opt("--부위", "전체")                                        # 왼쪽·오른쪽·뒤·전체 (한 부분씩 심어 보기)
+fyr = (roots[:, 1] - cyh) / ryh
+keep = {"전체": np.ones(N, bool), "왼쪽": (sgn > 0) & (fyr < 0.55), "오른쪽": (sgn < 0) & (fyr < 0.55), "뒤": fyr >= 0.55}[PART]
+roots, sgn, fyr = roots[keep], sgn[keep], fyr[keep]; N = len(roots)
+ZB, ZS = zt_ - Hb * float(opt("--뒤길이", "0.285")), zt_ - Hb * float(opt("--옆길이", "0.265"))   # 머리끝 높이(정수리에서 키의 몇 %) — 기준 그림: 가슴 위
+zend = np.where(fyr > 0.3, ZB, ZS) + rng.normal(0, 0.022, N) + rng.choice([0, 0.03, 0.06], N, p=[0.6, 0.25, 0.15])   # 끝단 층(짧은 가닥 섞기)
+lay = rng.uniform(0.001, 0.004, N); layb = rng.uniform(0.003, 0.016, N)       # 두피 위 층 / 몸 위 층
+SEG = 0.012; MAXS = 70; pts = np.zeros((N, MAXS, 3)); pts[:, 0] = roots; nlen = np.ones(N, int)
+ear_z = zt_ - 0.075 * Hb; brow_z = zt_ - 0.060 * Hb; chin_z = zt_ - 0.125 * Hb
+for k in range(N):
+    p = Vector(roots[k]); loc, nrm, _, _ = bvh.find_nearest(p)
+    front = max(0.0, -fyr[k])                                         # 앞쪽 뿌리일수록 뒤로 더 넘김(얼굴로 안 떨어지게)
+    d = Vector((sgn[k] * (0.9 - 0.5 * max(fyr[k], 0)), 0.35 + 0.5 * front + 0.6 * max(fyr[k], 0), -0.25)); d = (d - nrm * d.dot(nrm)).normalized()
+    for j in range(1, MAXS):
+        g = min(1.0, 0.10 + 0.045 * j)                                 # 갈수록 아래로
+        d = (d * (1 - g * 0.35) + Vector((0, 0, -1)) * g * 0.35).normalized()
+        p = p + d * SEG
+        loc, nrm, _, dist = bvh.find_nearest(p, 0.08)
+        if loc is not None:
+            sd = (p - loc).dot(nrm)
+            if p.z > ear_z and sd < 0.03:                              # 귀 위: 두피에 바짝 붙어 흐름(허공으로 뻗어 나가 포물선을 그렸음)
+                p = loc + nrm * lay[k]; d = (d - nrm * d.dot(nrm)).normalized()
+            else:
+                off = layb[k] * (0.4 if p.z > ear_z - 0.05 else 1.0)
+                if sd < off: p = loc + nrm * off
+                elif sd > off + 0.006: d = (d * 0.45 + Vector((0, 0, -1)) * 0.55).normalized()   # 허공에선 바로 아래로
+        else: d = (d * 0.45 + Vector((0, 0, -1)) * 0.55).normalized()
+        if p.y < cyh - 0.15 * ryh and brow_z > p.z > chin_z - 0.02 and abs(p.x - cxh) < rxh * 0.97:      # 얼굴 앞으로 흘러온 가닥은 볼 옆으로 비킴
+            p.x = cxh + (1.0 if p.x >= cxh else -1.0) * rxh * 0.97
+        pts[k, j] = p; nlen[k] = j + 1
+        if p.z < zend[k]: break
+NP = 40; out = np.zeros((N, NP, 3))
+for k in range(N):                                                    # 가닥마다 24점으로 다시 나눔
+    q = pts[k, :nlen[k]]; u = np.linspace(0, nlen[k] - 1, NP); i_ = np.minimum(u.astype(int), nlen[k] - 2); f_ = (u - i_)[:, None]
+    out[k] = q[i_] * (1 - f_) + q[i_ + 1] * f_
+for _ in range(2): out[:, 1:-1] = out[:, 1:-1] * 0.5 + (out[:, :-2] + out[:, 2:]) * 0.25
+for k in range(N):                                                    # 다듬은 뒤 머리·몸 속으로 들어간 점을 다시 밖으로 (곡선을 펴면 두피 속을 가로질러 머리가 안 보였음)
+    for j in range(1, NP):
+        p = Vector(out[k, j]); loc, nrm, _, dist = bvh.find_nearest(p, 0.05)
+        if loc is not None and (p - loc).dot(nrm) < lay[k]: out[k, j] = loc + nrm * lay[k]
+wt = np.linspace(0, 1, NP)[None, :, None] ** 1.5; out += rng.normal(0, float(opt("--잔털", "0.004")), (N, 1, 3)) * wt      # 끝으로 갈수록 가닥마다 살짝 흩어짐
+hc = bpy.data.hair_curves.new("LongHair"); hc.add_curves([NP] * N); hc.position_data.foreach_set("vector", out.reshape(-1).astype(np.float32))
+rad = hc.attributes.get("radius") or hc.attributes.new("radius", "FLOAT", "POINT")
+rad.data.foreach_set("value", (np.linspace(1.0, 0.3, NP)[None, :] * 0.00034 * rng.uniform(0.8, 1.2, (N, 1))).reshape(-1).astype(np.float32))
+HAIR = bpy.data.objects.new("LongHair", hc); sc.collection.objects.link(HAIR); hc.materials.append(_hs["_hair_mat"](cfg))
+HAIR.parent = arm; HAIR.parent_type = "BONE"; HAIR.parent_bone = "head"; bpy.context.view_layer.update(); HAIR.matrix_world = mathutils.Matrix.Identity(4); bpy.context.view_layer.update()
+_hs["HAIR_BASE"][HAIR.name] = (out.copy(), rng.uniform(0, 6.28, N), HAIR.matrix_world.inverted().copy())
+print("가닥", N, "부위", PART, "가르마 x", round(PX, 3))
 col.hide_render = True; col.hide_viewport = True
 wv = [float(x) for x in opt("--바람", "0.03,0.09,0").split(",")]      # 머리끝이 밀리는 양(m): +X = 인물 왼쪽, +Y = 뒤
 if any(wv): _hs["blow"](HAIR, Vector(wv), t=float(opt("--시각", "0.3")), lift=float(opt("--들림", "0.15")), flutter=float(opt("--펄럭", "0.35")))
@@ -69,7 +126,7 @@ sc.render.resolution_x, sc.render.resolution_y = 560, 760; sc.render.film_transp
 try: sc.view_settings.view_transform = 'AgX'
 except Exception: pass
 cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); sc.collection.objects.link(cam); sc.camera = cam; cam.data.lens = 85
-for nm, loc, en, sz in (("key", (-1.6, -2.4, 2.2), 140, 1.5), ("fill", (2.0, -1.8, 1.7), 45, 2.0), ("rim", (0.8, 2.6, 2.3), 160, 1.2), ("rim2", (-1.2, 2.4, 2.0), 100, 1.2)):
+for nm, loc, en, sz in (("key", (-1.6, -2.4, 2.2), 140, 1.5), ("fill", (2.0, -1.8, 1.7), 45, 2.0), ("rim", (0.8, 2.6, 2.3), 80, 1.2), ("rim2", (-1.2, 2.4, 2.0), 50, 1.2), ("backfill", (0, 3.0, 1.6), 120, 2.5)):
     Lo = bpy.data.objects.new(nm, bpy.data.lights.new(nm, "AREA")); Lo.data.energy = en; Lo.data.size = sz; Lo.location = mathutils.Vector(loc) + mathutils.Vector((0, 0, c.z - 1.4))
     Lo.rotation_euler = (c - Lo.location).to_track_quat('-Z', 'Y').to_euler(); sc.collection.objects.link(Lo)
 files = []
