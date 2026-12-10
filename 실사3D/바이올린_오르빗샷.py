@@ -200,11 +200,18 @@ if opt("--옷아래살", "1") != "0":
         for _s in _SK:
             _se = _s.evaluated_get(_dg); _sm = _se.to_mesh(); _mw = _s.matrix_world; _hid = []
             if len(_sm.vertices) != len(_s.data.vertices): _se.to_mesh_clear(); continue
+            #   '덮였다' = 살 꼭짓점에서 살 바깥쪽(법선)으로 쏜 선이 2.5cm 안에서 옷에 닿음 (가까움만 보면 V 선처럼 옷 밖에 드러난 살도 지워졌음, 2026-12-10)
+            _nm = _mw.to_3x3().inverted().transposed()
             for v in _sm.vertices:
-                w_ = _mw @ v.co; loc, nrm, _i, dist = _tr.find_nearest(w_, 0.02)
-                if loc is None: continue
-                d_ = w_ - loc; tang = (d_ - nrm * d_.dot(nrm)).length
-                if tang < 0.004 and _opaque(loc, _i): _hid.append(v.index)
+                w_ = _mw @ v.co; n_ = (_nm @ v.normal).normalized()
+                loc, nrm, _i, dist = _tr.ray_cast(w_ - n_ * 0.002, n_, 0.027)
+                if loc is not None and _opaque(loc, _i): _hid.append(v.index)
+            #   가장자리 한 겹은 남김(덮인 꼭짓점 중 이웃이 안 덮인 것은 뺌) → 마스크로 지워지는 면은 모두 옷 밑에 있음
+            _hs = set(_hid); _edge = set()
+            for e in _sm.edges:
+                a_, b_ = e.vertices
+                if (a_ in _hs) != (b_ in _hs): _edge.add(a_ if a_ in _hs else b_)
+            _hid = sorted(_hs - _edge)
             _se.to_mesh_clear()
             if not _hid: continue
             vg = _s.vertex_groups.get("옷아래") or _s.vertex_groups.new(name="옷아래"); vg.add(_hid, 1.0, "REPLACE")
