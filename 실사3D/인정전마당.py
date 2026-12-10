@@ -35,7 +35,7 @@ def find_obj(no):
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
 
-def bring(no, name, rotz, cy=None, xedge=None):
+def bring(no, name, rotz, cy=None, xedge=None, ratio=0.5):
     bpy.ops.wm.obj_import(filepath=find_obj(no), forward_axis='NEGATIVE_Z', up_axis='Y')
     o = bpy.context.selected_objects[0]; o.name = name
     o.rotation_euler.z = math.radians(rotz); bpy.ops.object.transform_apply(rotation=True)
@@ -61,7 +61,7 @@ def bring(no, name, rotz, cy=None, xedge=None):
             m.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.85
             m.node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = 0.3
     if SAVE:
-        d = o.modifiers.new("줄임", "DECIMATE"); d.ratio = 0.5
+        d = o.modifiers.new("줄임", "DECIMATE"); d.ratio = ratio
         bpy.context.view_layer.objects.active = o; bpy.ops.object.modifier_apply(modifier="줄임")
     print(f"  {name}: {x1-x0:.0f}×{y1-y0:.0f}m, 땅 {gz:.2f} → 0", flush=True)
     return o
@@ -69,8 +69,8 @@ def bring(no, name, rotz, cy=None, xedge=None):
 동 = bring(15114636, "인정전_동행각", 0, W / 2)
 서 = bring(15114639, "인정전_서행각", 0, -W / 2)
 # 양 끝: 둘 다 정면(현판·계단)이 -Y 라 -90° 돌려 정면이 마당 쪽(인정문은 안쪽 +Y 가 +X)
-전 = bring(15114624, "인정전", -90, xedge=X_JEON)
-문 = bring(15114623, "인정문", -90, xedge=X_MUN)
+전 = bring(15114624, "인정전", -90, xedge=X_JEON, ratio=0.2)      # 멀리 보임 → 면 20% (파일 50MB 아래로)
+문 = bring(15114623, "인정문", -90, xedge=X_MUN, ratio=0.3)
 
 # ── 박석 마당: 보로노이로 판돌, 틈은 어둡게, 돌마다 밝기 조금씩
 bpy.ops.mesh.primitive_plane_add(size=400, location=(0, 0, 0)); g = bpy.context.object; g.name = "박석마당"
@@ -122,11 +122,14 @@ shots = {"전경": ((X_MUN + 6, -1.5, 1.7), (X_JEON, 0, 6.0), 20),        # 인�
 if SAVE:
     aim(*shots["전경"])
     os.makedirs(os.path.dirname(LIGHT), exist_ok=True)
+    작게 = {n.image.name for o in (전, 문) for m in o.data.materials if m and m.use_nodes for n in m.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image}
     for im in bpy.data.images:
         if im.source == 'FILE':
-            if max(im.size) > 4096: im.scale(4096, 4096)
+            top = 2048 if im.name in 작게 else 4096      # 인정전·인정문은 멀리 보임 → 2048 (파일 50MB 아래로)
+            if max(im.size) > top: im.scale(top, top)
             im.filepath_raw = os.path.join("/tmp", im.name + ".jpg"); im.file_format = 'JPEG'; im.save(); im.pack()
     bpy.ops.wm.save_as_mainfile(filepath=LIGHT, compress=True)
+    if os.path.exists(LIGHT + "1"): os.remove(LIGHT + "1")
     print("저장:", LIGHT, round(os.path.getsize(LIGHT) / 1e6, 1), "MB")
 else:
     for n, (p, t, l) in shots.items():
