@@ -85,6 +85,17 @@ nt.links.new(mix.outputs["Shader"], outw.inputs["Surface"])
 
 # ── 바닥: 그림자만 받음 ──
 bpy.ops.mesh.primitive_plane_add(size=30, location=(0, 0, 0)); fl = bpy.context.object; fl.is_shadow_catcher = True
+if "--무대blend" in a:     # 블렌더 무대 파일(예: 실사3D/인정전마당/인정전마당_가벼움.blend)을 배경으로 불러옴 (사용자 2026-12-10 '인정전 앞마당에 1번 모델 세워서 샘플샷') — 인물은 원점, 무대를 --무대돌림 도·--무대옮김 x,y 만큼 움직여 맞춤. 무대의 조명·카메라는 안 가져옴(빛은 --장소 하늘)
+    import math as _m
+    with bpy.data.libraries.load(os.path.abspath(a[a.index("--무대blend") + 1]), link=False) as (_src, _dst): _dst.objects = list(_src.objects)
+    _par = bpy.data.objects.new("무대", None); bpy.context.collection.objects.link(_par)
+    for _o in _dst.objects:
+        if _o is None or _o.type in ("LIGHT", "CAMERA"): continue
+        bpy.context.collection.objects.link(_o)
+        if _o.parent is None: _o.parent = _par
+    _mv = [float(v) for v in (a[a.index("--무대옮김") + 1] if "--무대옮김" in a else "0,0").split(",")]
+    _par.rotation_euler = (0, 0, _m.radians(float(a[a.index("--무대돌림") + 1]) if "--무대돌림" in a else 0)); _par.location = (_mv[0], _mv[1], 0)
+    fl.hide_render = True; print("무대:", a[a.index("--무대blend") + 1], "물체", len(_dst.objects))
 
 # ── 인물 ──
 before = set(bpy.data.objects)
