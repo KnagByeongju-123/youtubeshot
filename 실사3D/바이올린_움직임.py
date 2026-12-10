@@ -40,8 +40,8 @@ def eye_wet(nt, P, EYES):
     msk = N.new("ShaderNodeMapRange"); msk.inputs[1].default_value = 0.0; msk.inputs[2].default_value = 0.25; Ln.new(tot, msk.inputs[0])   # 가장자리 부드럽게
     wv = N.new("ShaderNodeValue"); wv.name = "눈물기"; wv.outputs[0].default_value = 1.0
     cw = N.new("ShaderNodeMath"); cw.operation = "MULTIPLY"; Ln.new(msk.outputs[0], cw.inputs[0]); Ln.new(wv.outputs[0], cw.inputs[1])
-    Ln.new(cw.outputs[0], bs.inputs["Coat Weight"]); bs.inputs["Coat Roughness"].default_value = 0.03; bs.inputs["Coat IOR"].default_value = 1.38
-    bp = N.new("ShaderNodeBump"); bp.inputs["Distance"].default_value = 0.004; bp.inputs["Strength"].default_value = 1.0
+    Ln.new(cw.outputs[0], bs.inputs["Coat Weight"]); bs.inputs["Coat Roughness"].default_value = 0.015; bs.inputs["Coat IOR"].default_value = float(_OPT("--눈반짝", "1.75"))   # 1.38(실제 각막)은 반사가 약해 안 보였음 → 1.75 (사용자 2026-12-10 추천대로 "눈 반짝임 더")
+    bp = N.new("ShaderNodeBump"); bp.inputs["Distance"].default_value = 0.008; bp.inputs["Strength"].default_value = 1.0
     Ln.new(tot, bp.inputs["Height"]); Ln.new(bp.outputs["Normal"], bs.inputs["Coat Normal"])
     print("눈 반짝임(코팅) 켬")
     return wv
