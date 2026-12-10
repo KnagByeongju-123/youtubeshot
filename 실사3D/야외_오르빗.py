@@ -108,8 +108,16 @@ for r in roots:
 bpy.context.view_layer.update()
 # 가닥 머리(사용자 2026-12-01 '2번은 머리카락을 덧붙여 어깨까지'): <인물>.긴머리.json 이 있는 GLB 만 — 실사3D/긴머리.py
 if "--긴머리끔" not in a:
-    _hs = {}; exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "긴머리.py"), encoding="utf-8").read(), _hs)
-    _hs["add_long_hair"](os.path.abspath(glb), [o for o in objs if o.type == "MESH" and not o.name.startswith("Icosphere")], next(o for o in objs if o.type == "ARMATURE"))
+    _hp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "긴머리.py"); _hs = {"__file__": _hp}; exec(open(_hp, encoding="utf-8").read(), _hs)
+    HAIR = _hs["add_long_hair"](os.path.abspath(glb), [o for o in objs if o.type == "MESH" and not o.name.startswith("Icosphere")], next(o for o in objs if o.type == "ARMATURE"))
+else: HAIR = None
+def hair_wind(i):
+    """--머리날림 <m>: 서 있어도 바람에 가닥 머리가 날림 (사용자 2026-12-10 '머리카락이 한가닥씩 바람에도 날리게') — 끝이 밀리는 양(m), 돌풍처럼 세졌다 약해짐.
+       --바람방향 x,y (세상 좌표, 기본 1,0.6 = 화면 오른쪽 뒤로), --머리들림 (끝이 위로 들리는 비율)"""
+    if HAIR is None or "--머리날림" not in a: return
+    t_ = i / 24.0; amt_ = float(a[a.index("--머리날림") + 1]) * (0.75 + 0.25 * math.sin(2 * math.pi * 0.35 * t_) + 0.1 * math.sin(2 * math.pi * 1.1 * t_ + 1.3))
+    d_ = mathutils.Vector([float(x) for x in (a[a.index("--바람방향") + 1] if "--바람방향" in a else "1,0.6").split(",")] + [0.0]).normalized()
+    _hs["blow"](HAIR, d_ * amt_, t=t_, lift=float(a[a.index("--머리들림") + 1]) if "--머리들림" in a else 0.25)
 if "--인물방향" in a:     # 인물을 제자리에서 돌림(도, + = 화면 오른쪽을 봄) — 사용자 2026-11-25 '아나운서는 오른쪽 방향을 보게'
     bpy.context.view_layer.update()                                       # 위에서 옮긴 자리를 먼저 반영 (안 하면 돌릴 때 옮기기 전 자리로 돌아감)
     Rz_ = mathutils.Matrix.Rotation(math.radians(float(a[a.index("--인물방향") + 1])), 4, "Z")
@@ -1063,7 +1071,7 @@ def face(i):
 os.makedirs(folder, exist_ok=True)
 if "--찍점" in a:      # 검사용: 화면 점(x,y) 아래에 무엇이 있는지 (물체·재질·겉면 그림 좌표)
     px, py = (float(v) for v in a[a.index("--찍점") + 1].split(","))
-    fi_ = int(opt["--미리보기"] or 0); sc.frame_set(fi_); WHO[0] = walk(fi_); place(fi_, WHO[0] * 0.6); face(fi_); bpy.context.view_layer.update()   # 입 모양까지 그 장면대로
+    fi_ = int(opt["--미리보기"] or 0); sc.frame_set(fi_); WHO[0] = walk(fi_); place(fi_, WHO[0] * 0.6); face(fi_); hair_wind(fi_); bpy.context.view_layer.update()   # 입 모양까지 그 장면대로
     dg = bpy.context.evaluated_depsgraph_get(); fr = cam.data.view_frame(scene=sc)
     tr, br, bl, tl = [cam.matrix_world @ v for v in fr]; u, v = px / W_, py / H_
     tgt = tl + (tr - tl) * u + (bl - tl) * v; o = cam.matrix_world.translation; d = (tgt - o).normalized()
@@ -1100,6 +1108,6 @@ if "--애니저장" in a:   # 찍지 않고, 장면마다 뼈 자세·인물 자
                               export_force_sampling=True, export_morph=True, export_skins=True, export_image_format="AUTO", export_animation_mode="SCENE")
     print("움직이는 GLB:", dst_, os.path.getsize(dst_) // 1024, "KB,", N, "장면"); sys.exit(0)
 for i in frames:
-    set_xf(i); who = walk(i); WHO[0] = who; place(i, who * 0.6); face(i)     # 카메라는 인물을 반쯤 따라감 (나머지는 인물이 다가오는 느낌)
+    set_xf(i); who = walk(i); WHO[0] = who; place(i, who * 0.6); face(i); hair_wind(i)     # 카메라는 인물을 반쯤 따라감 (나머지는 인물이 다가오는 느낌)
     sc.render.filepath = os.path.join(os.path.abspath(folder), f"f{i:04d}.png"); bpy.ops.render.render(write_still=True)
 print("찍음:", len(list(frames)), "장 →", folder)
