@@ -17,6 +17,7 @@ _hp = os.path.join(HERE, "긴머리.py"); _hs = {"__file__": _hp}; exec(open(_hp
 HAIR = _hs["add_long_hair"](glb, [o for o in objs if o.type == "MESH" and not o.name.startswith("Icosphere")], arm)
 _sk = {}; exec(open(os.path.join(HERE, "피부실감.py"), encoding="utf-8").read().split("# ---- " + "시험 촬영")[0], _sk)
 if opt("--눈IOR"): _sk["EYE_GLOSS"]["겉막IOR"] = float(opt("--눈IOR"))
+if opt("--눈겉막"): _sk["EYE_GLOSS"]["겉막세기"] = float(opt("--눈겉막"))
 _sk["apply_all"](glb, mats={m for o in objs if o.type == "MESH" for m in o.data.materials if m})
 bpy.context.view_layer.update()
 hb = arm.matrix_world @ arm.pose.bones["head"].head if "head" in arm.pose.bones else Vector((0, 0, 1.5))
