@@ -245,12 +245,12 @@ def pose_hand(sd, tip, up=0.0):
             e1, e2, e3 = orient(sd, DF, DP); curl(sd)
             gp = grip_point(sd); tgt = tgt + (want - gp)
         err = (want - gp).length
-        cost = e3 + 0.5 * e2 + 1000 * err + 0.3 * abs(pitch - float(opt("--채각", "15")))
+        cost = e3 + 0.5 * e2 + 1000 * err + 0.3 * abs(pitch - (float(opt("--채각", "15")) - up * 250))   # 든 모습은 채 끝이 위로
         return cost, (D, want, gp, e1, e2, e3, dyaw, pitch)
     best = None
     for dyaw in (-40, -20, 0, 20, 40):
         for pitch in (5, 20, 35):
-            r_ = solve(dyaw, pitch - up * 200)
+            r_ = solve(dyaw, pitch - up * 300)
             if best is None or r_[0] < best[0]: best = r_
     _, (D, want, gp, e1, e2, e3, dy, pt) = best
     for dyaw in (dy - 10, dy, dy + 10):                              # 가까이 다시 촘촘히
@@ -309,5 +309,59 @@ if len(SEQ) > 1 or "--치기사진" in a:                    # 치기마다 두 
     out = np.concatenate([np.array(bpy.data.images.load(f).pixels[:], np.float32).reshape(420, 1280, 4) for f in rows][::-1], axis=0)
     oi = bpy.data.images.new("치기모음", 1280, 420 * len(rows)); oi.pixels = out.ravel(); oi.filepath_raw = os.path.abspath(f"{outdir}/{name}_치기모음.png"); oi.file_format = "PNG"; oi.save()
     pose(SEQ[0])
+if opt("--영상"):   # 리듬 영상(사용자 2026-12-10 '영상테스트해줘'): 손 자세(친 모습·든 모습)를 한 번씩 풀어 두고 프레임마다 박자에 맞춰 섞음 → 프레임 그림, mp4 는 밖에서
+    BPM = float(opt("--빠르기", "100")); BEAT = 60 / BPM; BARS = int(opt("--마디", "2")); LEAD = BEAT
+    FPS = int(opt("--fps", "24")); sc.render.fps = FPS
+    def hb(sd): return [f"{b}.{sd}" for b in ("upperarm01", "upperarm02", "lowerarm01", "lowerarm02", "wrist")] + [f"finger{f}-{j}.{sd}" for f in range(1, 6) for j in (1, 2, 3)]
+    def grab(sd):
+        Mw = arm.matrix_world @ pb["wrist." + sd].matrix
+        return {b: pb[b].matrix_basis.copy() for b in hb(sd)}, Mw.inverted() @ STICK[sd][0].matrix_world
+    KEY = {}
+    for sd, nm_, hits in (("R", "하이햇", 0.55), ("L", "작은북", 0.3)):
+        t_ = hit(nm_, hits)
+        pose_hand(sd, t_, 0.0); KEY[sd + "친"] = grab(sd)
+        pose_hand(sd, t_, float(opt("--드는높이", "0.12"))); KEY[sd + "든"] = grab(sd)
+    def mix(sd, w):
+        A, SA = KEY[sd + "친"]; Bk, SB = KEY[sd + "든"]
+        for b in hb(sd):
+            la, ra, _ = A[b].decompose(); lb, rb, _ = Bk[b].decompose()
+            pb[b].matrix_basis = Matrix.Translation(la.lerp(lb, w)) @ ra.slerp(rb, w).to_matrix().to_4x4()
+        upd(); la, ra, _ = SA.decompose(); lb, rb, _ = SB.decompose()
+        STICK[sd][0].matrix_world = arm.matrix_world @ pb["wrist." + sd].matrix @ (Matrix.Translation(la.lerp(lb, w)) @ ra.slerp(rb, w).to_matrix().to_4x4())
+    def ease(x): x = max(0.0, min(1.0, x)); return x * x * (3 - 2 * x)
+    # 박자표(박 단위, 0 = 첫 박): 오른손 하이햇 8분음표, 왼손 작은북 2·4박, 오른발 큰북 1·3·3&박
+    RH = [k * 0.5 for k in range(BARS * 8)]; LH = [b * 4 + o for b in range(BARS) for o in (1, 3)]; KK = [b * 4 + o for b in range(BARS) for o in (0, 2, 2.5)]
+    def hand_w(tb, hits, up_t, down_t, rest):
+        """tb = 지금(박). 치기 직후 up_t 박 동안 올라가고, 다음 치기 down_t 박 전부터 내려옴. 치기가 없을 땐 rest"""
+        nxt = [h for h in hits if h >= tb - 1e-6]; prv = [h for h in hits if h <= tb + 1e-6]
+        if not nxt: return ease((tb - prv[-1]) / up_t) * rest if prv else rest
+        n = nxt[0]; p_ = prv[-1] if prv else None
+        if p_ is None: return min(rest, ease((n - tb) / down_t))
+        return min(ease((tb - p_) / up_t), ease((n - tb) / down_t))
+    fb = pb["foot.R"]; F0 = fb.matrix_basis.copy(); HD = {b: pb[b].matrix_basis.copy() for b in ("neck01", "head") if b in pb}
+    PL = bpy.data.objects.get("큰북페달발판"); PL0 = PL.matrix_world.copy() if PL else None
+    def kick_w(tb):
+        d = min([tb - k for k in KK if tb - k >= -0.12] + [9]); return math.exp(-max(0, d) / 0.12) if d > -0.12 else 0.0
+    camA, camB = V(tuple(float(v) for v in opt("--캠시작", "0.6,-2.4,1.9").split(","))), V(tuple(float(v) for v in opt("--캠끝", "0.4,-1.85,1.7").split(",")))
+    lookc = V((0, -0.22, ZS + 0.18)); cam.data.lens = float(opt("--렌즈", "35"))
+    sc.render.resolution_x, sc.render.resolution_y = (int(v) for v in opt("--크기", "640x360").split("x"))
+    NF = int(round((LEAD + BARS * 4 * BEAT + 0.6) * FPS)); fr = opt("--프레임"); f0, f1 = (int(v) for v in fr.split("-")) if fr else (0, NF - 1)
+    fdir = os.path.abspath(f"{outdir}/{name}_프레임"); os.makedirs(fdir, exist_ok=True)
+    import json as _js; _js.dump({"빠르기": BPM, "앞": LEAD, "하이햇": RH, "작은북": LH, "큰북": KK, "fps": FPS, "프레임수": NF}, open(f"{outdir}/{name}_박자.json", "w"), ensure_ascii=False)
+    print(f"영상: {BPM:.0f}BPM {BARS}마디, {NF}프레임")
+    for f in range(f0, min(f1, NF - 1) + 1):
+        t = f / FPS; tb = (t - LEAD) / BEAT
+        mix("R", 0.45 * hand_w(tb, RH, 0.22, 0.22, 1.0))                 # 하이햇: 작게 빠르게
+        mix("L", hand_w(tb, LH, 0.35, 0.35, 0.8))                         # 작은북: 크게(2·4박 사이엔 들고 있음)
+        kw = kick_w(tb); ax = ((arm.matrix_world @ pb["foot.R"].matrix).to_3x3() @ V((1, 0, 0))).normalized()
+        fb.matrix_basis = F0; upd(); M = fb.matrix.copy(); t0_ = M.translation.copy()
+        M2 = (Aw.inverted() @ Quaternion(ax, math.radians(-14 * kw)).to_matrix() @ Aw @ M.to_3x3()).to_4x4(); M2.translation = t0_; fb.matrix = M2
+        if PL: PL.matrix_world = Matrix.Translation(KHEEL) @ Matrix.Rotation(math.radians(14 * kw), 4, "X") @ Matrix.Translation(-KHEEL) @ PL0
+        bob = 2.5 * math.exp(-((tb % 1.0) if tb > 0 else 1) / 0.25)      # 박마다 고개 살짝 끄덕
+        for b, m_ in HD.items(): pb[b].matrix_basis = m_ @ Quaternion((1, 0, 0), math.radians(bob)).to_matrix().to_4x4()
+        upd()
+        u = f / max(1, NF - 1); u = u * u * (3 - 2 * u); cam.location = camA.lerp(camB, u)
+        cam.rotation_euler = (lookc - cam.location).to_track_quat("-Z", "Y").to_euler()
+        sc.render.filepath = f"{fdir}/{f:04d}.png"; bpy.ops.render.render(write_still=True)
 if opt("--저장"): bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(opt("--저장")))
 print("끝")
