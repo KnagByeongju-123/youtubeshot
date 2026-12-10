@@ -9,7 +9,7 @@ D=실사3D/영화당바이올린; OUT=/tmp/영화당; mkdir -p $OUT
 echo "[$(date +%T)] 조각 $N: $S~${E}장"
 swapon --show | grep -q swapfile || { fallocate -l 8G /home/user/swapfile && chmod 600 /home/user/swapfile && mkswap -q /home/user/swapfile && swapon /home/user/swapfile; echo "스왑 켬"; }
 [ -x .bpy_venv/bin/python ] || { python3.11 -m venv .bpy_venv && .bpy_venv/bin/pip -q install bpy==5.0.1 pillow; }
-C="--무대 영화당 --모델 여자아나운서3_드레스 --얼굴방위 0 --조명 숲 --채움 30 --노출 0 --컷 $D/컷.json --활 $D/활.json --초 24.35 --크기 960x540 --샘플 12"
+C="--무대 영화당 --모델 여자아나운서3_드레스 --얼굴방위 0 --조명 숲 --채움 30 --노출 0 --컷 $D/컷.json --활 $D/활.json --초 24.35 --크기 960x540 --샘플 12 --의상색 흰새틴"
 for try in 1 2 3; do
   echo "[$(date +%T)] 찍기 $try"
   .bpy_venv/bin/python -I 실사3D/바이올린_오르빗샷.py -- 실사3D/바이올린합주/자세3_드레스.blend 없음 $OUT $C --시작장 $S --끝장 $E > /tmp/찍기.log 2>&1
