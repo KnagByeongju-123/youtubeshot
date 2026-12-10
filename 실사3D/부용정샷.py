@@ -4,7 +4,7 @@
       받기: python3 실사3D/국가유산_받기.py 15114611   (겉모습만 있는 모델 — 실내는 비어 있고 어두움 → 연못 쪽(남쪽) 난간 툇마루에 세움)
 자리: 실측 좌표로 남쪽 툇마루 가운데 (6.4, -11.5), 마루 높이 3.34m, 난간 y≈-11.8(높이 약 0.35m), 문짝 벽 y≈-11.1. 인물은 원점에 두고 건물을 옮김. 연못 물은 판 한 장
 인물: 바이올린자세.py --저장 으로 만든 자세.blend (가닥 머리 LongHair 포함). 머리색 --머리흡수 r,g,b(보라 0.85,2.4,0.45), 바람 --바람 x,y(m, 머리끝이 밀리는 양)
-사용: .bpy_venv/bin/python -I 실사3D/부용정샷.py -- <자세.blend> <결과 앞이름> [--모델 여자아나운서1] [--바람 0.17,0.04] [--카메라 "x,y,z,tx,ty,tz,lens;..."] [--크기 960x540] [--샘플 32] [--얼굴빛 220]"""
+사용: .bpy_venv/bin/python -I 실사3D/부용정샷.py -- <자세.blend> <결과 앞이름> [--모델 여자아나운서1] [--바람 0.06,0.015 (산들바람, 사용자 2026-12-10 — 센 바람은 0.17,0.04)] [--카메라 "x,y,z,tx,ty,tz,lens;..."] [--크기 960x540] [--샘플 32] [--얼굴빛 220]"""
 import bpy, sys, os, math, glob, numpy as np
 from mathutils import Vector as V
 a = sys.argv[sys.argv.index("--") + 1:]; pose, outp = os.path.abspath(a[0]), os.path.abspath(a[1])
@@ -66,7 +66,7 @@ if hair:
     h.inputs["Roughness"].default_value = 0.25; h.inputs["Radial Roughness"].default_value = 0.35
     if "Random Color" in h.inputs: h.inputs["Random Color"].default_value = 0.18
     hn.links.new(h.outputs[0], ho.inputs["Surface"]); hair.data.materials.clear(); hair.data.materials.append(hm)
-    wx, wy = [float(v) for v in opt("--바람", "0.17,0.04").split(",")]
+    wx, wy = [float(v) for v in opt("--바람", "0.06,0.015").split(",")]
     if abs(wx) + abs(wy) > 0:
         bpy.context.view_layer.update(); hc = hair.data; n = len(hc.curves); NP = len(hc.points) // n
         P = np.zeros(n * NP * 3, np.float32); hc.attributes["position"].data.foreach_get("vector", P); P = P.reshape(n, NP, 3).astype(np.float64)
