@@ -32,7 +32,7 @@ hair = bpy.data.objects.get("LongHair")
 if hair:
     hm = bpy.data.materials.new("보라머리"); hm.use_nodes = True; hn = hm.node_tree; hn.nodes.clear(); ho = hn.nodes.new("ShaderNodeOutputMaterial"); h = hn.nodes.new("ShaderNodeBsdfHairPrincipled")
     h.parametrization = "ABSORPTION"; h.inputs["Absorption Coefficient"].default_value = [float(v) for v in opt("--머리흡수", "0.85,2.4,0.45").split(",")]
-    h.inputs["Roughness"].default_value = 0.25; h.inputs["Radial Roughness"].default_value = 0.35
+    h.inputs["Roughness"].default_value = float(opt("--머리거칠기", "0.25")); h.inputs["Radial Roughness"].default_value = 0.35
     if "Random Color" in h.inputs: h.inputs["Random Color"].default_value = 0.18
     hn.links.new(h.outputs[0], ho.inputs["Surface"]); hair.data.materials.clear(); hair.data.materials.append(hm)
     wx, wy = [float(v) for v in opt("--바람", "0.06,0.015").split(",")]
