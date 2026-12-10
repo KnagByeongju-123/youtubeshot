@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """연못 정자 무대(실사3D/연못정자/연못정자_가벼움.blend — 부용정·애련정·숲 언덕·새벽 물안개·바닥조명)에 자세 잡은 인물을 세워 찍는 샘플샷
-   (사용자 2026-12-10 '연못 정자 무대로 옮겨서 찍어줘' — 부용정 연못 쪽 난간 마루, 바이올린, 산들바람 → '두번째 위치'(연못 건너 전경) · '첫번째 조명'(조명 A)이 기본값)
+   (사용자 2026-12-10 '연못 정자 무대로 옮겨서 찍어줘' — 부용정 연못 쪽 난간 마루, 바이올린, 산들바람 → '두번째 위치'(연못 건너 전경) · '첫번째 조명' = 조절 전 원래 새벽 조명(마루조명만 0.3배)이 기본값, 밝은 조명 A 는 배경목록.md 에)
    무대 파일을 열고(하늘·안개·조명 그대로) 자세.blend 의 인물·악기를 불러와 자리에 세움. 머리색·바람·피부 실감은 부용정샷.py 와 같음
    자리: 기본 = 부용정 연못 쪽 툇마루 가운데(실측 좌표 6.4,-11.5,3.34 를 무대 좌표로 옮김, 연못(+Y)을 봄). 카메라 좌표는 인물 기준(인물 앞 = -y, 발밑 = 0)
    사용: .bpy_venv/bin/python -I 실사3D/연못정자_인물샷.py -- <자세.blend> <결과 앞이름> [--모델 여자아나운서1] [--바람 0.06,0.015] [--머리흡수 0.85,2.4,0.45]
@@ -13,7 +13,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 bpy.ops.wm.open_mainfile(filepath=os.path.join(ROOT, "실사3D", "연못정자", "연못정자_가벼움.blend")); sc = bpy.context.scene
 sc.cycles.samples = int(opt("--샘플", "32")); sc.cycles.use_denoising = True; sc.cycles.device = "CPU"
 W_, H_ = (int(x) for x in opt("--크기", "960x540").split("x")); sc.render.resolution_x, sc.render.resolution_y = W_, H_; sc.render.resolution_percentage = 100
-sc.view_settings.exposure += float(opt("--노출", "0.3"))
+sc.view_settings.exposure += float(opt("--노출", "0"))
 bld = bpy.data.objects["부용정"]                                           # 정자 건물 그물 (마루조명_부용정_… 같은 등기구가 아님)
 bb = [bld.matrix_world @ V(c) for c in bld.bound_box]; mn = V([min(b[i] for b in bb) for i in range(3)]); mx = V([max(b[i] for b in bb) for i in range(3)])
 T = V((mx.x, mn.y, mn.z)); spot = V((T.x - 6.4, T.y + 11.5, T.z + 3.34))                      # 실측 모델을 180° 돌려 놓은 무대 → (x,y) 뒤집힘
@@ -48,16 +48,16 @@ if hair:
 if opt("--모델", "여자아나운서1") != "없음":
     _ns = {}; exec(open(os.path.join(ROOT, "실사3D", "피부실감.py"), encoding="utf-8").read().split("# ---- " + "시험 촬영")[0], _ns)
     _ns["apply_all"](os.path.join(ROOT, "models", "glb", opt("--모델", "여자아나운서1") + ".glb"), mats={m for o in chars if o.type == "MESH" and o.name.startswith("버스킹.") for m in o.data.materials if m})
-LMUL = dict(kv.split("=") for kv in opt("--빛배", "마루조명_부용정=0.45,물조명=0.3,바닥조명_부용정=0.6").split(",") if kv)   # 무대 조명 세기 배율(이름 앞부분=배율): 마루조명(인물 옷이 분홍빛), 물조명(돌기둥 밑이 하얗게 탐), 바닥조명, 해
+LMUL = dict(kv.split("=") for kv in opt("--빛배", "마루조명_부용정=0.3").split(",") if kv)   # 무대 조명 세기 배율(이름 앞부분=배율): 마루조명(인물 옷이 분홍빛), 물조명(돌기둥 밑이 하얗게 탐), 바닥조명, 해
 for o_ in bpy.data.objects:
     if o_.type == "LIGHT":
         for k_, v_ in LMUL.items():
             if o_.name.startswith(k_): o_.data.energy *= float(v_)
 _bg = sc.world.node_tree.nodes.get("Background")
-if _bg: _bg.inputs["Strength"].default_value *= float(opt("--하늘배", "1.5"))
-fl = bpy.data.objects.new("얼굴빛", bpy.data.lights.new("얼굴빛", "AREA")); sc.collection.objects.link(fl); fl.data.size = 1.6; fl.data.energy = float(opt("--얼굴빛", "1400")); fl.data.color = (1.0, 0.93, 0.85)
+if _bg: _bg.inputs["Strength"].default_value *= float(opt("--하늘배", "1.0"))
+fl = bpy.data.objects.new("얼굴빛", bpy.data.lights.new("얼굴빛", "AREA")); sc.collection.objects.link(fl); fl.data.size = 1.6; fl.data.energy = float(opt("--얼굴빛", "260")); fl.data.color = (1.0, 0.93, 0.85)
 def place(o, loc, tgt): o.matrix_world = Matrix.Translation(M @ V(loc)) @ ((M @ V(tgt)) - (M @ V(loc))).to_track_quat("-Z", "Y").to_matrix().to_4x4()
-place(fl, [float(v) for v in opt("--얼굴빛자리", "1.5,-6,2.6").split(",")], (0, 0, 1.3)); fl.data.size = float(opt("--얼굴빛크기", "2.5"))
+place(fl, [float(v) for v in opt("--얼굴빛자리", "1.6,-3.2,2.3").split(",")], (0, 0, 1.3)); fl.data.size = float(opt("--얼굴빛크기", "1.6"))
 cam = bpy.data.objects.new("인물카메라", bpy.data.cameras.new("인물카메라")); sc.collection.objects.link(cam); sc.camera = cam; cam.data.dof.use_dof = True; cam.data.dof.aperture_fstop = 4.0; cam.data.clip_end = 2000
 for i, c in enumerate(opt("--카메라", "4,-20,0.4,0,0,2.2,35").split(";")):
     x, y, z, tx, ty, tz, ln = [float(v) for v in c.split(",")]; place(cam, (x, y, z), (tx, ty, tz)); cam.data.lens = ln; cam.data.dof.focus_distance = (V((x, y, z)) - V((0, 0, 1.4))).length
