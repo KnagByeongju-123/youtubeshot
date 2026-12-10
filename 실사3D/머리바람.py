@@ -80,7 +80,7 @@ TUCK = opt("--귀뒤", "")                                             # 왼쪽|
 TUCK_Y = float(opt("--귀뒤자리", "0.30")); tuck = ((sgn > 0) & (TUCK in ("왼쪽", "양쪽"))) | ((sgn < 0) & (TUCK in ("오른쪽", "양쪽")))
 SEG = 0.012; MAXS = 70; pts = np.zeros((N, MAXS, 3)); pts[:, 0] = roots; nlen = np.ones(N, int)
 ear_z = zt_ - 0.075 * Hb; brow_z = zt_ - 0.060 * Hb; chin_z = zt_ - 0.125 * Hb
-ez = ear_z + rng.uniform(-0.04, 0.02, N)                             # 가닥마다 두피에서 떨어지는 높이를 다르게(같은 높이에서 떨어져 층이 졌음)
+ez = ear_z + rng.uniform(-0.04, 0.02, N) - 0.045 * np.clip(fyr, 0, 1)                             # 가닥마다 두피에서 떨어지는 높이를 다르게(같은 높이에서 떨어져 층이 졌음)
 for k in range(N):
     p = Vector(roots[k]); loc, nrm, _, _ = bvh.find_nearest(p)
     front = max(0.0, -fyr[k])                                         # 앞쪽 뿌리일수록 뒤로 더 넘김(얼굴로 안 떨어지게)
@@ -95,7 +95,7 @@ for k in range(N):
         if loc is not None:
             sd = (p - loc).dot(nrm)
             dep = min(1.0, max(0.0, (zt_ - p.z) / (zt_ - ez[k])))            # 0 정수리 … 1 귀 높이
-            off = lay[k] + VOL * vol[k] * dep ** 1.6 + FV * front * min(1.0, j / 3.0) * (0.5 + 0.5 * vol[k]) + BV * float(np.clip((p.y - cyh) / ryh + 0.15, 0, 1)) * math.sin(math.pi * min(1.0, dep * 1.15)) ** 1.5 * min(1.0, j / 3.0)                           # 정수리는 붙고 귀 쪽으로 갈수록 서서히 떠서 볼륨(귀 높이에서 뚝 떨어져 턱이 졌음)
+            off = lay[k] + VOL * vol[k] * dep ** 1.6 + FV * front * min(1.0, j / 3.0) * (0.5 + 0.5 * vol[k]) + BV * float(np.clip((p.y - cyh) / ryh + 0.15, 0, 1)) * math.sin(math.pi * dep) * min(1.0, j / 3.0)                           # 정수리는 붙고 귀 쪽으로 갈수록 서서히 떠서 볼륨(귀 높이에서 뚝 떨어져 턱이 졌음)
             if p.z > ez[k] and sd < 0.04:
                 p = loc + nrm * off; d = (d - nrm * d.dot(nrm)).normalized()
             else:
@@ -113,7 +113,7 @@ NP = 40; out = np.zeros((N, NP, 3))
 for k in range(N):                                                    # 가닥마다 24점으로 다시 나눔
     q = pts[k, :nlen[k]]; u = np.linspace(0, nlen[k] - 1, NP); i_ = np.minimum(u.astype(int), nlen[k] - 2); f_ = (u - i_)[:, None]
     out[k] = q[i_] * (1 - f_) + q[i_ + 1] * f_
-for _ in range(2): out[:, 1:-1] = out[:, 1:-1] * 0.5 + (out[:, :-2] + out[:, 2:]) * 0.25
+for _ in range(5): out[:, 1:-1] = out[:, 1:-1] * 0.5 + (out[:, :-2] + out[:, 2:]) * 0.25
 for k in range(N):                                                    # 다듬은 뒤 머리·몸 속으로 들어간 점을 다시 밖으로 (곡선을 펴면 두피 속을 가로질러 머리가 안 보였음)
     for j in range(1, NP):
         p = Vector(out[k, j]); loc, nrm, _, dist = bvh.find_nearest(p, 0.05)
