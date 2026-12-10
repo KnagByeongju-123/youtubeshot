@@ -377,8 +377,31 @@ def flatten_group_skin(mats=None):
         nt.links.new(bs.outputs[0], out.inputs["Surface"]); print("  묶음 피부 재질 풀기:", m.name)
 
 
+EYE_GLOSS = {"거칠기": 0.25, "겉막거칠기": 0.015, "겉막IOR": 1.75}   # 1.38(실제 각막)은 반사가 약해 안 보였음(바이올린_움직임 eye_wet) → 1.75
+
+
+def apply_eye_gloss(mats=None):
+    """눈알 반사(사용자 2026-12-10 '눈반사도 눈깜빡임처럼 기본으로 넣어줘. 모든모델에 적용되게'): 따로 된 눈알(MakeHuman 'high-poly',
+       이름에 eye 가 든 눈알 재질 — 눈썹·속눈썹·그림자 빼고)에 매끈한 겉막(코트)을 입혀 수정체·각막에 빛이 맺힘. 원래 거칠기 0.7 이라 인형 눈 같았음.
+       눈알이 얼굴 그림에 그려진 모델(2·3번)은 촬영 도구의 eye_wet(바이올린_움직임)이 따로 함"""
+    n = 0
+    for o in bpy.data.objects:
+        if o.type != "MESH": continue
+        for m in o.data.materials:
+            if m is None or not m.use_nodes or (mats is not None and m not in mats): continue
+            nm = (o.name + " " + m.name).lower()
+            if not ("high-poly" in nm or "eyeball" in nm or ("eye" in nm and not any(k in nm for k in ("brow", "lash", "shadow", "lid")))): continue
+            for bs in [x for x in m.node_tree.nodes if x.type == "BSDF_PRINCIPLED"]:
+                if "Coat Weight" not in bs.inputs or bs.inputs["Coat Weight"].is_linked: continue
+                if not bs.inputs["Roughness"].is_linked: bs.inputs["Roughness"].default_value = min(bs.inputs["Roughness"].default_value, EYE_GLOSS["거칠기"])
+                bs.inputs["Coat Weight"].default_value = 1.0; bs.inputs["Coat Roughness"].default_value = EYE_GLOSS["겉막거칠기"]; bs.inputs["Coat IOR"].default_value = EYE_GLOSS["겉막IOR"]; n += 1
+    if n: print("  눈알 반사(겉막):", n, "곳")
+
+
 def apply_all(glb, mats=None, strength=1.0, tone=1.0, blush=1.0):
-    """촬영 도구용 한 번에: 피부결 + 피부톤 + 혈색(<인물>.혈색.json 이 있으면). mats = 인물 재질만 (배경 사진 재질이 피부로 잘못 잡히지 않게)"""
+    """촬영 도구용 한 번에: 피부결 + 피부톤 + 혈색(<인물>.혈색.json 이 있으면). mats = 인물 재질만 (배경 사진 재질이 피부로 잘못 잡히지 않게)
+       눈알 반사는 모든 모델에 (피부 실감 자동 모델이 아니어도)"""
+    apply_eye_gloss(mats)
     if model_key(glb) not in AUTO_MODELS or "마네킹" in os.path.basename(glb):   # 마네킹(한 색)은 피부 아님
         print("  피부 실감: 원래 피부 그대로 (", os.path.basename(glb), ")"); return
     flatten_group_skin(mats)
