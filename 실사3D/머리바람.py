@@ -148,6 +148,10 @@ if opt("--저장"):
     col = None
 
 # ── 5방향 상반신 사진 ──
+if opt("--피부"):                                                   # --피부 <인물.glb>: 촬영 도구처럼 피부 실감·혈색(그 GLB 의 .혈색.json)을 입혀서 찍음
+    _sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "피부실감.py"); _sk = {"__file__": _sp}
+    exec(open(_sp, encoding="utf-8").read().split("# ---- " + "시험 촬영")[0], _sk)
+    _sk["apply_all"](opt("--피부"), mats=[m for o in bpy.data.objects if o.type == "MESH" and o.name != "충돌" for m in o.data.materials if m])
 os.makedirs(outdir, exist_ok=True)
 for o in list(bpy.data.objects):
     if o.type in ("CAMERA", "LIGHT"): bpy.data.objects.remove(o)
