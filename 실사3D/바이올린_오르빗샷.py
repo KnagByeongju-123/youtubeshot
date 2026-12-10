@@ -359,6 +359,11 @@ if opt("--조명", "렘브란트") == "렘브란트":
 else:
     fl = bpy.data.objects.new("얼굴채움", bpy.data.lights.new("얼굴채움", "AREA")); fl.data.energy = float(opt("--채움", "60")); fl.data.size = 1.5; fl.data.color = (1.0, 0.92, 0.85)
     fl.location = headc + V((-0.6, -1.6, 0.4)); fl.rotation_euler = (headc - fl.location).to_track_quat("-Z", "Y").to_euler(); sc.collection.objects.link(fl)
+    if float(opt("--얼굴주광", "0")) > 0:   # 얼굴 입체감(사용자 2026-12-10 '조명이랑 피부부터 고쳐서'): 채움을 줄이고 옆 위에서 작은 빛 → 코·볼·턱 밑에 그림자
+        up_ = V((0, 0, 1)); fc = V((0, -1, 0)); rt = fc.cross(up_).normalized()
+        ka = math.radians(float(opt("--주광각", "50"))); ke = math.radians(float(opt("--주광높이", "35")))
+        kd = (fc * math.cos(ka) + rt * math.sin(ka)); kd = (kd * math.cos(ke) + up_ * math.sin(ke)).normalized()
+        _light("얼굴주광", "AREA", float(opt("--얼굴주광", "0")), 0.5, headc + kd * 1.6, headc + V((0, 0, -0.05)), (1.0, 0.9, 0.78))
 print("역광 자리", LP[:])
 # ── 빛 번짐(합성): 안개빛 + 빛줄기
 sc.use_nodes = True; ct = sc.node_tree if hasattr(sc, "node_tree") and sc.node_tree else None

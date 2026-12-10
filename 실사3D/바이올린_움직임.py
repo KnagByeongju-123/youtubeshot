@@ -45,6 +45,47 @@ def eye_wet(nt, P, EYES):
     Ln.new(tot, bp.inputs["Height"]); Ln.new(bp.outputs["Normal"], bs.inputs["Coat Normal"])
     print("눈 반짝임(코팅) 켬")
     return wv
+def skin_blush(sc, _sk, mats, k):
+    """2·3번(눈이 그림인 얼굴): EYE_PAINT 눈 자리에서 볼·코끝·입술 위·눈 밑 자리를 정해 혈색 json 을 만들어 피부실감 apply_blush 로 (사용자 2026-12-10)"""
+    import json, tempfile, os
+    from mathutils.bvhtree import BVHTree
+    o = next((o for o in sc.objects if o.type == "MESH" and (o.name.split(".")[0], len(o.data.vertices)) in EYE_PAINT), None)
+    if o is None: print("혈색: 얼굴 메시 없음"); return
+    me = o.data; kb = me.shape_keys.key_blocks if me.shape_keys else None
+    rest = [v.co.copy() for v in (kb["Basis"].data if kb else me.vertices)]
+    tree = BVHTree.FromPolygons(rest, [tuple(p.vertices) for p in me.polygons])
+    (lx, lz), (rx, rz) = EYE_PAINT[(o.name.split(".")[0], len(me.vertices))]["눈"]; cx = (lx + rx) / 2; ez = (lz + rz) / 2; w = abs(rx - lx)
+    def pt(nm, kind, x, z, r, s):
+        hit = tree.ray_cast(V((x, -1.0, z)), V((0, 1, 0)))[0]
+        return None if hit is None else {"이름": nm, "종류": kind, "메시": o.name, "xyz": list(hit), "반지름": r, "세기": s}
+    P = [pt("왼볼", "혈색", lx - w * 0.15, ez - w * 0.55, w * 0.42, 0.85), pt("오른볼", "혈색", rx + w * 0.15, ez - w * 0.55, w * 0.42, 0.85),
+         pt("코끝", "혈색", cx, ez - w * 0.70, w * 0.18, 0.55), pt("왼눈밑", "눈밑", lx, ez - w * 0.22, w * 0.20, 0.6),
+         pt("오른눈밑", "눈밑", rx, ez - w * 0.22, w * 0.20, 0.6)]
+    P = [p for p in P if p]
+    jp = os.path.join(tempfile.gettempdir(), "얼굴혈색_%s.json" % len(me.vertices))
+    json.dump({"점": P}, open(jp, "w", encoding="utf-8"), ensure_ascii=False)
+    _sk["apply_blush"](k, jp, mats=mats); print("혈색 자리", len(P), "곳, 세기", k)
+
+def skin_spots(mats, k):
+    """잔잡티·주근깨: 작은 점 무늬로 피부 마스크 안만 아주 살짝 갈색 (사용자 2026-12-10 — 너무 깨끗해서 인형 같음)"""
+    import bpy
+    for mat in mats:
+        nt = mat.node_tree if mat and mat.use_nodes else None
+        if nt is None or "피부마스크" not in nt.nodes or "잡티곱" in nt.nodes: continue
+        N, L = nt.nodes, nt.links; bs = next(n for n in N if n.type == "BSDF_PRINCIPLED"); cur = bs.inputs["Base Color"].links[0].from_socket
+        tc = N.new("ShaderNodeTexCoord"); vo = N.new("ShaderNodeTexVoronoi"); vo.feature = "F1"
+        K = max(1.0, max(o.dimensions.z for o in bpy.data.objects if o.type == "MESH" and mat.name in [m.name for m in o.data.materials if m]) / 1.7)
+        vo.inputs["Scale"].default_value = 700.0 / K; vo.inputs["Randomness"].default_value = 1.0; L.new(tc.outputs["Object"], vo.inputs["Vector"])
+        nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 90.0 / K; L.new(tc.outputs["Object"], nz.inputs["Vector"])
+        sp = N.new("ShaderNodeMapRange"); L.new(vo.outputs["Distance"], sp.inputs[0]); sp.inputs[1].default_value = 0.0; sp.inputs[2].default_value = 0.22; sp.inputs[3].default_value = 1.0; sp.inputs[4].default_value = 0.0
+        gate = N.new("ShaderNodeMapRange"); L.new(nz.outputs["Fac"], gate.inputs[0]); gate.inputs[1].default_value = 0.5; gate.inputs[2].default_value = 0.65
+        f1 = N.new("ShaderNodeMath"); f1.operation = "MULTIPLY"; L.new(sp.outputs[0], f1.inputs[0]); L.new(gate.outputs[0], f1.inputs[1])
+        f2 = N.new("ShaderNodeMath"); f2.operation = "MULTIPLY"; f2.use_clamp = True; L.new(f1.outputs[0], f2.inputs[0]); L.new(N["피부마스크"].outputs[0], f2.inputs[1])
+        f3 = N.new("ShaderNodeMath"); f3.operation = "MULTIPLY"; L.new(f2.outputs[0], f3.inputs[0]); f3.inputs[1].default_value = 0.35 * k
+        mx = N.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.blend_type = "MULTIPLY"; mx.name = "잡티곱"
+        L.new(f3.outputs[0], mx.inputs["Factor"]); L.new(cur, mx.inputs[6]); mx.inputs[7].default_value = (0.80, 0.66, 0.58, 1); L.new(mx.outputs[2], bs.inputs["Base Color"])
+    print("잡티 세기", k)
+
 def eye_setup(sc, opt):
     from mathutils.bvhtree import BVHTree
     o = next((o for o in sc.objects if o.type == "MESH" and (o.name.split(".")[0], len(o.data.vertices)) in EYE_PAINT), None)
@@ -224,7 +265,10 @@ def setup(sc, opt):
                     print("눈알 코팅:", o.name)
     if RBF and opt("--실감", "1") != "0":                               # ① 피부 속 빛(사용자 2026-12-10 묶음): 2·3번 얼굴(Rocketbox)·몸에 피부실감(속살 빛 번짐·모공·결) — 색(피부톤)은 그대로
         _sk = {}; exec(open("실사3D/피부실감.py", encoding="utf-8").read().split("# ---- " + "시험 촬영")[0], _sk)
-        _sk["apply_skin"](1.0, mats={m for o in sc.objects if o.type == "MESH" and (o in RBF or o.name.endswith(".body")) for m in o.data.materials if m}, tone=0.0)
+        _M = {m for o in sc.objects if o.type == "MESH" and (o in RBF or o.name.endswith(".body")) for m in o.data.materials if m}
+        _sk["apply_skin"](1.0, mats=_M, tone=float(opt("--피부톤", "0")))   # 피부톤 0 = 원래 색, 0.5 = 반쯤 살구색 (사용자 2026-12-10 '피부부터 고쳐서')
+        if float(opt("--혈색", "0")) > 0: skin_blush(sc, _sk, _M, float(opt("--혈색", "0")))
+        if float(opt("--잡티", "0")) > 0: skin_spots(_M, float(opt("--잡티", "0")))
     if opt("--표정", "1") != "0" and not RBF:
         try:
             body_ = next(o for o in sc.objects if o.type == "MESH" and o.name.endswith(".body"))
