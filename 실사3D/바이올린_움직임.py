@@ -19,7 +19,7 @@ from mathutils import Vector as V, Matrix, Quaternion
 #   (메시 이름, 꼭짓점 수) 로 모델을 가림. 2·3번 얼굴은 블렌더로 만든 것(그린 눈), 나머지 모델은 MakeHuman 얼굴(진짜 눈알 + 눈 뼈 → 필요 없음, 사용자 2026-12-10)
 #   값 재기: 실사3D/그린눈_자리재기.py (3번은 옆머리가 눈 칸을 가려 손으로 잰 값)
 EYE_PAINT = {("Announcer_Face_And_Body", 82634): {"눈": [(-0.0336, 1.4780), (0.0259, 1.4780)], "반지름": (0.0085, 0.008, 0.0036)},   # 3번
-             ("Mesh_0", 321681): {"눈": [(-0.0288, 1.4792), (0.0267, 1.4798)], "반지름": (0.0085, 0.008, 0.0036)}}                 # 2번
+             ("Mesh_0", 321681): {"눈": [(-0.0288, 1.4792), (0.0267, 1.4798)], "반지름": (0.0085, 0.008, 0.0036), "감기": "키"}}   # 2번: 자기 Blink 키가 눈꺼풀을 제대로 감음 → 그 키로 깜빡임(시선만 그림 옮기기)
 def eye_setup(sc, opt):
     from mathutils.bvhtree import BVHTree
     o = next((o for o in sc.objects if o.type == "MESH" and (o.name.split(".")[0], len(o.data.vertices)) in EYE_PAINT), None)
@@ -54,6 +54,7 @@ def eye_setup(sc, opt):
     # 눈 감기(사용자 2026-12-10 '깜빡이도록'): 그린 눈에는 눈꺼풀이 없음(3번 'Blink' 키는 눈썹만 찌푸림) →
 #   눈 틈 타원(P["열림"]) 안에서 위에서부터 살색 눈꺼풀(눈 둘레 살 색의 가운데 값)이 ‿ 모양으로 내려와 덮고, 그 끝에 가는 속눈썹 선
     bc = next((l for l in nt.links if l.to_node.type == "BSDF_PRINCIPLED" and l.to_socket.name == "Base Color"), None)
+    if P.get("감기") == "키": return {"눈": out, "감음": None, "키": True}
     lidv = N.new("ShaderNodeValue"); lidv.name = "눈감음"; lidv.outputs[0].default_value = 0.0
     if bc is None: print("눈 감기: 바탕색 줄을 못 찾음"); return {"눈": out, "감음": None}
     src_tex = bc.from_node; col_out = bc.from_socket
@@ -342,7 +343,7 @@ def setup(sc, opt):
             kb = o.data.shape_keys.key_blocks
             for k, v in val.items():
                 if k in kb: kb[k].value = v
-        if "Blink" in RBF[0].data.shape_keys.key_blocks and not EYEN:   # 그린 눈이 아닌데 Blink 키가 있으면 그 키로
+        if "Blink" in RBF[0].data.shape_keys.key_blocks and (not EYEN or EYEN.get("키")):   # 그린 눈이 아니거나 2번(키로 감음)이면 Blink 키가 있으면 그 키로
             for o in RBF: o.data.shape_keys.key_blocks["Blink"].value = min(1.0, close) if "Blink" in o.data.shape_keys.key_blocks else 0
         if EYEN and EYEN["감음"]: EYEN["감음"].outputs[0].default_value = min(1.0, close)
         if EYEN:                                                         # 눈동자: 긴 음엔 바이올린 쪽(아래·왼쪽), 그 밖엔 1~2.5초마다 휙 옮겨 보는 눈길(사카드)
