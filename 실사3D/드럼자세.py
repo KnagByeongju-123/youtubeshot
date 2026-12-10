@@ -28,7 +28,7 @@ def rot(bn, ax, deg):
 # ── 신발 밑창 ~ 발목 높이(선 자세에서 잼): 페달 위에 발을 올릴 때 씀
 dg = bpy.context.evaluated_depsgraph_get(); zmin = 9.0
 for o in bpy.data.objects:
-    if o.type == "MESH" and any(k in o.name.lower() for k in ("shoe", "boot", "flat", "heel", "sandal", ".body")):
+    if o.type == "MESH" and (any(k in o.name.lower() for k in ("shoe", "boot", "flat", "heel", "sandal", ".body")) or o.name.startswith("Mesh_")):   # Mesh_ = GLB 에서 옷·신발을 합친 메시(모델 2번)
         me = o.evaluated_get(dg).to_mesh(); M_ = o.matrix_world
         zmin = min(zmin, min((M_ @ v.co).z for v in me.vertices)); o.evaluated_get(dg).to_mesh_clear()
 ANK = (W("foot.L").z + W("foot.R").z) / 2 - zmin
