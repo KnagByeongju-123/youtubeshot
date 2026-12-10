@@ -40,21 +40,21 @@ for p in cm.polygons:
     lim = zt_ - Hb * float(np.interp(fy, [-1, -0.45, 0.1, 1], [float(opt("--머리선", "0.030")), 0.036, 0.085, 0.118]))
     if p.center.z > lim: cap_f.append(p.index)
 used = sorted({i for f in cap_f for i in cm.polygons[f].vertices}); idx = {v: k for k, v in enumerate(used)}
-cap = bpy.data.meshes.new("머리밑"); cap.from_pydata([tuple(Vector(VV[i]) + cm.vertices[i].normal * 0.0015) for i in used], [], [tuple(idx[i] for i in cm.polygons[f].vertices) for f in cap_f]); cap.update()
-cmat = bpy.data.materials.new("머리밑"); cmat.use_nodes = True; bs = cmat.node_tree.nodes["Principled BSDF"]; bs.inputs["Base Color"].default_value = (0.035, 0.022, 0.016, 1); bs.inputs["Roughness"].default_value = 0.7
+cap = bpy.data.meshes.new("머리밑"); cap.from_pydata([tuple(Vector(VV[i]) + cm.vertices[i].normal * 0.0004) for i in used], [], [tuple(idx[i] for i in cm.polygons[f].vertices) for f in cap_f]); cap.update()
+cmat = bpy.data.materials.new("머리밑"); cmat.use_nodes = True; bs = cmat.node_tree.nodes["Principled BSDF"]; bs.inputs["Base Color"].default_value = (0.035, 0.022, 0.016, 1); bs.inputs["Roughness"].default_value = 1.0
 cap.materials.append(cmat); capo = bpy.data.objects.new("머리밑", cap); sc.collection.objects.link(capo)
 for pg in cap.polygons: pg.use_smooth = True
 capo.parent = arm; capo.parent_type = "BONE"; capo.parent_bone = "head"; bpy.context.view_layer.update(); capo.matrix_world = mathutils.Matrix.Identity(4)
 cfg = {"원래키": 1.727, "가닥": int(opt("--가닥", "26000")), "멜라닌": 0.80, "붉은기": 0.55, "윤기": 0.22, "색편차": 0.18,
        "뒤끝": float(opt("--뒤끝", "1.20")), "옆끝": float(opt("--옆끝", "1.25")), "끝고르기": 2.2,
-       "앞머리": True, "앞머리방식": "옆으로", "앞머리가닥": 9000, "앞머리뿌리끝": 56, "앞쪽뿌리": 30, "앞머리뒤로": 0.35, "옆머리끝": 0.30, "앞쪽띄움": 0.004,
-       "뿌리면붙이기": True, "눕혀출발": True, "최대띄움": 0.010, "잔털": 0.5, "다듬기": 3, "뭉침": 0.45, "두께": 0.9}
+       "앞머리": True, "앞머리방식": "옆으로", "앞머리가닥": 9000, "앞머리뿌리끝": 56, "앞쪽뿌리": 30, "앞머리뒤로": 0.55, "옆머리끝": 0.30, "앞쪽띄움": 0.004,
+       "전체면따라": True, "몸띄움": 0.005, "최대띄움": 0.006, "잔털": 0.4, "다듬기": 4, "뭉침": 0.45, "두께": 0.6, "앞머리두께": 0.8}
 if opt("--설정"): cfg.update(json.loads(opt("--설정")))
 _hp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "긴머리.py"); _hs = {"__file__": _hp}; exec(open(_hp, encoding="utf-8").read(), _hs)
 HAIR = _hs["add_long_hair"]("x.glb", [col], arm, cfg=cfg)
 col.hide_render = True; col.hide_viewport = True
-wv = [float(x) for x in opt("--바람", "0.13,0.10,0").split(",")]      # 머리끝이 밀리는 양(m): +X = 인물 왼쪽, +Y = 뒤
-if any(wv): _hs["blow"](HAIR, Vector(wv), t=float(opt("--시각", "0.3")), lift=float(opt("--들림", "0.30")), flutter=float(opt("--펄럭", "0.35")))
+wv = [float(x) for x in opt("--바람", "0.03,0.09,0").split(",")]      # 머리끝이 밀리는 양(m): +X = 인물 왼쪽, +Y = 뒤
+if any(wv): _hs["blow"](HAIR, Vector(wv), t=float(opt("--시각", "0.3")), lift=float(opt("--들림", "0.15")), flutter=float(opt("--펄럭", "0.35")))
 if opt("--저장"): bpy.ops.file.pack_all(); bpy.ops.wm.save_as_mainfile(filepath=opt("--저장")); print("저장", opt("--저장"))
 
 # ── 5방향 상반신 사진 ──
@@ -73,7 +73,9 @@ for nm, loc, en, sz in (("key", (-1.6, -2.4, 2.2), 140, 1.5), ("fill", (2.0, -1.
     Lo = bpy.data.objects.new(nm, bpy.data.lights.new(nm, "AREA")); Lo.data.energy = en; Lo.data.size = sz; Lo.location = mathutils.Vector(loc) + mathutils.Vector((0, 0, c.z - 1.4))
     Lo.rotation_euler = (c - Lo.location).to_track_quat('-Z', 'Y').to_euler(); sc.collection.objects.link(Lo)
 files = []
+VIEWS = [int(x) for x in opt("--뷰", "0,1,2,3,4").split(",")]
 for k, (nm, az) in enumerate((("앞", 0), ("반측면", 35), ("좌측면", 90), ("우측면", -90), ("뒤", 180))):
+    if k not in VIEWS: continue
     r = 1.45; t = math.radians(az)
     cam.location = c + mathutils.Vector((-math.sin(t) * r, -math.cos(t) * r, 0.03))   # 앞 = -Y, az>0 = 인물 오른쪽(화면 왼쪽)에서
     cam.rotation_euler = (c - cam.location).to_track_quat('-Z', 'Y').to_euler()
