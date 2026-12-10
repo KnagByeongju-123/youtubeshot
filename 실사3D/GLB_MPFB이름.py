@@ -30,7 +30,49 @@ def 열기(path):
     arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")
     miss = [k for k in NEED if k not in arm.data.bones]
     if miss: raise SystemExit(f"악기 도구에 필요한 뼈가 없음: {miss} — 이 모델은 MPFB 뼈대가 아님")
+    if "--옷속살숨김끔" not in sys.argv: 옷속살숨김()
     return arm
+CLOTH = ("dress", "suit", "skirt", "shirt", "blouse", "top", "pants", "jean", "coat", "jacket", "camisole", "halter", "sweater", "vest", "gown", "robe", "hanbok")
+SKIN = (".body", "face_and_body", "mesh_0", "살테이프")
+def 옷속살숨김(reach=0.04):
+    """옷이 덮은 살을 숨김(사용자 2026-12-10 '여기 부분 옷이 파고듦' — 3번 드레스 목 뒤 홀터 끈·겨드랑이 아래 옆구리에 살이 옷을 뚫고 나옴).
+       열자마자(선 자세) 살 점마다 바깥(점 방향)으로 --살숨김거리 안에 옷이 있으면 '덮인 살' → 가장자리 한 줄은 남기고(틈 막기) MASK 로 숨김.
+       숨긴 살은 자세를 바꿔도 옷을 뚫고 나올 수 없음. 끄기: --옷속살숨김끔"""
+    from mathutils.bvhtree import BVHTree
+    dg = bpy.context.evaluated_depsgraph_get()
+    cl = [o for o in bpy.data.objects if o.type == "MESH" and any(k in o.name.lower() for k in CLOTH) and "boot" not in o.name.lower() and "shoe" not in o.name.lower()]
+    if not cl: return
+    PUFF = float(sys.argv[sys.argv.index("--옷띄움") + 1]) if "--옷띄움" in sys.argv else 0.004
+    for o in cl:                                                       # 옷을 살에서 4mm 띄움(뼈대 다음에): 옷 가장자리에서 살과 옷이 같은 자리라 얼룩지며 뚫고 나왔음
+        if PUFF > 0 and "옷띄움" not in o.modifiers:
+            d = o.modifiers.new("옷띄움", "DISPLACE"); d.direction = "NORMAL"; d.strength = PUFF; d.mid_level = 0.0
+    trees = []
+    for o in cl:
+        me = o.evaluated_get(dg).to_mesh(); M = o.matrix_world
+        trees.append(BVHTree.FromPolygons([M @ v.co for v in me.vertices], [tuple(p.vertices) for p in me.polygons])); o.evaluated_get(dg).to_mesh_clear()
+    if "--살숨김거리" in sys.argv: reach = float(sys.argv[sys.argv.index("--살숨김거리") + 1])
+    for o in bpy.data.objects:
+        if o.type != "MESH" or not any(k in o.name.lower() for k in SKIN) or o in cl: continue
+        ev = o.evaluated_get(dg); me = ev.to_mesh(); M = o.matrix_world; N3 = M.to_3x3().inverted().transposed()
+        if len(me.vertices) != len(o.data.vertices): ev.to_mesh_clear(); continue
+        hit = set()
+        for v in me.vertices:
+            p = M @ v.co; n = (N3 @ v.normal).normalized()
+            for t in trees:
+                h = t.ray_cast(p + n * 0.0005, n, reach)
+                if h[0] is not None: hit.add(v.index); break
+        ev.to_mesh_clear()
+        if not hit: continue
+        nb = {i: set() for i in hit}                                       # 가장자리 한 줄 남김: 이웃 중 하나라도 안 덮인 점은 빼기
+        for e in o.data.edges:
+            a_, b_ = e.vertices
+            if a_ in nb: nb[a_].add(b_)
+            if b_ in nb: nb[b_].add(a_)
+        keep = [i for i in hit if nb[i] <= hit]
+        vg = o.vertex_groups.get("옷속살") or o.vertex_groups.new(name="옷속살"); vg.add(keep, 1.0, "REPLACE")
+        mk = o.modifiers.get("옷속살숨김") or o.modifiers.new("옷속살숨김", "MASK"); mk.vertex_group = vg.name; mk.invert_vertex_group = True
+        while o.modifiers.find(mk.name) > 0: o.modifiers.move(o.modifiers.find(mk.name), o.modifiers.find(mk.name) - 1)   # 뼈대(armature)보다 먼저: 점 번호 기준으로 숨김
+        print(f"옷 속 살 숨김: {o.name} {len(keep)}점 / {len(o.data.vertices)}")
 if __name__ == "__main__":
     a = sys.argv[sys.argv.index("--") + 1:]
     if a and a[0] == "--검사":
