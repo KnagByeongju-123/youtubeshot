@@ -7,7 +7,7 @@ from mathutils import Vector as V, Matrix, Quaternion
 a = sys.argv[sys.argv.index("--") + 1:]
 src, outdir, name = a[0], a[1], a[2]
 def opt(k, d=None): return a[a.index(k) + 1] if k in a else d
-bpy.ops.wm.open_mainfile(filepath=src); sc = bpy.context.scene
+import importlib.util as _iu0; _s0 = _iu0.spec_from_file_location("인물열기", os.path.join(os.path.dirname(os.path.abspath(__file__)), "GLB_MPFB이름.py")); _m0 = _iu0.module_from_spec(_s0); _s0.loader.exec_module(_m0); _m0.열기(src); sc = bpy.context.scene   # 인물 열기: .blend 또는 .glb(뼈 이름을 MPFB 로) — 모든 모델(사용자 2026-12-10)
 for o in list(bpy.data.objects):
     if o.type in ("CAMERA", "LIGHT"): bpy.data.objects.remove(o)
 arm = next(o for o in bpy.data.objects if o.type == "ARMATURE"); pb = arm.pose.bones; MW = arm.matrix_world
@@ -69,7 +69,7 @@ grip = frog + n * 0.018 - bdir * 0.01
 handR = grip - Eb @ (Bi @ (g_r - w0))
 er = bpy.data.objects.new("오른손방향", None); er.matrix_world = Matrix.Translation(handR) @ Eb.to_4x4(); sc.collection.objects.link(er)
 cr = pb["wrist.R"].constraints.new("COPY_ROTATION"); cr.target = er; cr.target_space = "WORLD"; cr.owner_space = "WORLD"
-ik("L", handL - d * 0.02, shL + V((0.02, -0.30, -0.60))); ik("R", handR, shR + V(tuple(float(v) for v in opt("--오른팔꿈치", "-0.70,0.05,0.05").split(","))))   # 오른 팔꿈치 방향: 옆으로 벌림(사용자 2026-12-09 '오른팔 너무 오므리지 않게', 예전 -0.35,-0.10,-0.35 는 팔이 몸에 붙음)
+ik("L", handL - d * 0.02, shL + V((0.02, -0.30, -0.60))); ik("R", handR, shR + V((-0.35, -0.10, -0.35)))
 # ── 고개: 왼쪽으로 돌리고 턱받침 쪽으로 숙임 / 손가락 살짝 오므림
 def rot(bn, ax, deg):
     b = pb[bn]; b.rotation_mode = "QUATERNION"; b.rotation_quaternion = Quaternion(ax, math.radians(deg)) @ b.rotation_quaternion
