@@ -56,7 +56,7 @@ def get(no):
         os.makedirs(os.path.dirname(p), exist_ok=True)
         if not os.path.exists(p):
             with open(p, "wb") as w: w.write(zipfile.ZipFile(z).read(i))
-    objs = [os.path.join(r, f) for r, _, fs in os.walk(d) for f in fs if f.lower().endswith(".obj")]
+    objs = [os.path.join(r, f) for r, _, fs in os.walk(d) for f in fs if f.lower().endswith((".obj", ".fbx"))]
     with open(os.path.join(d, "출처.txt"), "w") as w: w.write(f"{name}\n공공데이터포털 {no}\n{lic}\n")
     print(f"  → {d}  ({os.path.getsize(z)/1e6:.0f}MB)\n  OBJ: " + "\n       ".join(sorted(objs)), flush=True)
 
