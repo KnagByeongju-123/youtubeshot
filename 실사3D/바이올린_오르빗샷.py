@@ -210,7 +210,7 @@ if opt("--옷아래살", "1") != "0":
                 loc, nrm, _i, dist = _tr.ray_cast(w_ - n_ * 0.002, n_, 0.027)
                 if loc is not None and _opaque(loc, _i): _hid.append(v.index); continue
                 #   이미 옷 밖으로 뚫고 나온 살(겨드랑이): 옷 겉면 바로 위 1.2cm 안 + 옆으로 4mm 안 — 몸통 살(.body)만 (얼굴 모델의 V 선 살은 건드리지 않음)
-                if _s.name.endswith(".body"):
+                if _s.name.endswith(".body") or abs(w_.x - _mw.translation.x) > 0.085:   # 얼굴 모델 살은 옆구리·겨드랑이(가운데에서 8.5cm 밖)만 — 가슴 V 선은 건드리지 않음
                     loc, nrm, _i, dist = _tr.find_nearest(w_, 0.012)
                     if loc is not None:
                         d_ = w_ - loc; tang = (d_ - nrm * d_.dot(nrm)).length

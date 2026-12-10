@@ -214,6 +214,14 @@ def setup(sc, opt):
             for kb_ in o.data.shape_keys.key_blocks: kb_.slider_min = -0.5
         if RBF: print("표정 켬(Rocketbox 키):", [o.name for o in RBF])
     EYEN = eye_setup(sc, opt) if RBF and opt("--눈동자", "1") != "0" else None
+    if opt("--실감", "1") != "0":                                       # ② 진짜 눈알이 있는 MakeHuman 모델(0·7·8·10번…): 눈알 재질(high-poly·eye)이 무광(거칠기 0.7) → 투명 코팅으로 촉촉하게 (모든 모델, 사용자 2026-12-10)
+        for o in sc.objects:
+            if o.type != "MESH" or not any(k in o.name.lower() for k in ("high-poly", "eyeball", ".eye")) or any(k in o.name.lower() for k in ("brow", "lash")): continue
+            for m in o.data.materials:
+                b_ = next((n for n in (m.node_tree.nodes if m and m.node_tree else []) if n.type == "BSDF_PRINCIPLED"), None)
+                if b_ is not None and "Coat Weight" in b_.inputs:
+                    b_.inputs["Coat Weight"].default_value = 1.0; b_.inputs["Coat Roughness"].default_value = 0.015; b_.inputs["Coat IOR"].default_value = 1.5
+                    print("눈알 코팅:", o.name)
     if RBF and opt("--실감", "1") != "0":                               # ① 피부 속 빛(사용자 2026-12-10 묶음): 2·3번 얼굴(Rocketbox)·몸에 피부실감(속살 빛 번짐·모공·결) — 색(피부톤)은 그대로
         _sk = {}; exec(open("실사3D/피부실감.py", encoding="utf-8").read().split("# ---- " + "시험 촬영")[0], _sk)
         _sk["apply_skin"](1.0, mats={m for o in sc.objects if o.type == "MESH" and (o in RBF or o.name.endswith(".body")) for m in o.data.materials if m}, tone=0.0)
