@@ -354,8 +354,9 @@ def _combed_hair(glb, cfg, bvh, V, C, R, s, zt, zmin, arm, seed=3):
         k = np.arange(N0) + 0.5; th = np.arccos(1 - 2 * k / N0); ph = (np.pi * (1 + 5 ** 0.5) * k) % (2 * np.pi) - np.pi     # ph 0 = 뒤, ±π = 앞
         bk = np.cos(ph); FL = cfg.get("머리선각", 52)
         thmax = np.radians(np.where(bk >= 0, 80 + 20 * bk, 80 - (80 - FL) * bk * bk))
-        keep = th < thmax; th, ph = th[keep], ph[keep]
-        sel = rng.choice(len(th), min(len(th), int(cfg.get("가닥", 30000))), replace=False); th, ph = th[sel], ph[sel]; n = len(th)
+        keep = th < thmax; th, ph, thmax = th[keep], ph[keep], thmax[keep]
+        pw = 1.0 + cfg.get("이마선숱", 2.5) * (np.cos(ph) < -0.2) * np.clip(1 - (thmax - th) / np.radians(22), 0, 1); pw /= pw.sum()   # 이마선 가까이는 숱을 더 (두피 비침 막기)
+        sel = rng.choice(len(th), min(len(th), int(cfg.get("가닥", 30000))), replace=False, p=pw); th, ph = th[sel], ph[sel]; n = len(th)
         U = np.stack([np.sin(th) * np.sin(ph), np.sin(th) * np.cos(ph), np.cos(th)], 1); Uw = U * R[None, :]; Uw /= np.linalg.norm(Uw, axis=1, keepdims=True)
         P = np.zeros((n, 3)); ok = np.ones(n, bool)
         for i in range(n):
@@ -369,9 +370,9 @@ def _combed_hair(glb, cfg, bvh, V, C, R, s, zt, zmin, arm, seed=3):
         side0 = np.where(P[:, 0] >= xp, 1.0, -1.0)                                           # 가르마 어느 쪽 뿌리인지
         # 끝 높이: 뒤 가운데가 가장 길고(등 가운데), 옆·앞은 가슴 위. 층지게 들쭉날쭉 + 일부는 더 짧게
         zb, zs_ = sh_z - cfg.get("뒤길이", 0.20) * s, sh_z - cfg.get("옆길이", 0.15) * s
-        zend = zb + (zs_ - zb) * np.abs(np.sin(ph)) ** 1.5 + rng.normal(0, 0.012 * s, n) + np.where(rng.random(n) < 0.3, rng.uniform(0, cfg.get("층", 0.07) * s, n), 0)
+        zend = zb + (zs_ - zb) * np.abs(np.sin(ph)) ** 1.5 + rng.normal(0, 0.012 * s, n) + np.where(rng.random(n) < 0.3, rng.uniform(0, cfg.get("층", 0.12) * s, n), 0)
         fan = rng.uniform(-0.05, 1.0, n) * cfg.get("퍼짐", 0.30); xback = cfg.get("뒤폭", 0.150) * s; xfront = cfg.get("앞폭", 0.125) * s
-        VOL = cfg.get("볼륨", 0.009) * s; vy_ = cy + cfg.get("볼륨자리", 0.035) * s
+        VOL = cfg.get("볼륨", 0.0) * s; vy_ = cy + cfg.get("볼륨자리", 0.035) * s
         NS = 190; ds = 0.005 * s; g = np.array([0, 0, -1.0])
         path = np.zeros((NS + 1, n, 3)); path[0] = P; alive = np.ones(n, bool)
         D = np.zeros((n, 3)); D[:, 2] = -1; z_stick = ear_z + 0.045 * s; xmax = ear_x + cfg.get("폭여유", 0.030) * s
@@ -408,8 +409,8 @@ def _combed_hair(glb, cfg, bvh, V, C, R, s, zt, zmin, arm, seed=3):
                 loc, nor, _, dist = bvh.find_nearest(Vector(pn[j]), 0.10 * s)
                 if loc is None: continue
                 nn = np.array(nor); dv = pn[j] - np.array(loc); inside = dv @ nn < 0
-                off = min(lay[i], 0.0008 * s + t * 0.0012 * s)                                # 뿌리에서 서서히 제 층으로
-                off += VOL * min(1.0, t / 30.0) * np.exp(-((pn[j][1] - vy_) ** 2 + (pn[j][0] - cx) ** 2) / (0.075 * s) ** 2)   # 정수리 뒤쪽 볼륨 (앞보다 뒤가 높게)
+                off = min(lay[i] * (0.25 + 0.75 * min(1.0, max(0.0, (z_stick + 0.04 * s - pn[j][2]) / (0.07 * s)))), 0.0008 * s + t * 0.0012 * s)   # 정수리에선 층을 얇게(삐죽 가닥 막기)                                # 뿌리에서 서서히 제 층으로
+                off += VOL * min(1.0, t / 30.0) * np.exp(-((pn[j][1] - vy_) ** 2 + (pn[j][0] - cx) ** 2) / (0.085 * s) ** 2)   # 정수리 뒤쪽 볼륨 (앞보다 뒤가 높게)
                 if pn[j][2] > z_stick: pn[j] = np.array(loc) + nn * off      # 붙여 빗기
                 elif inside or dist < off + 0.003 * s: pn[j] = np.array(loc) + nn * (off + 0.003 * s)
             low = pn[:, 2] < z_jaw
@@ -430,6 +431,18 @@ def _combed_hair(glb, cfg, bvh, V, C, R, s, zt, zmin, arm, seed=3):
         for _ in range(int(cfg.get("다듬기", 4))): out[:, 1:-1] = out[:, 1:-1] * 0.5 + (out[:, :-2] + out[:, 2:]) * 0.25
         wv = np.linspace(0, 1, NP)[None, :, None]
         out += rng.normal(0, 0.0012 * s, (n, 1, 3)) * wv * cfg.get("잔털", 0.5)
+        M = int(cfg.get("짧은머리", 14000))                                    # 빈 곳 메우는 짧은 머리카락 (사용자 2026-12-10 '빈곳은 짧은 머리카락으로 보완, 특히 앞머리 이마쪽')
+        if M > 0:                                                             # 긴 가닥의 뿌리 쪽 2~6cm 만 베껴 뿌리를 2~3mm 옮겨 심음 → 같은 결로 두피에 붙어 누움. 이마·가르마 근처에 더 많이
+            r0 = out[:, 0]; pw = 1.0 + 3.0 * (r0[:, 1] < cy - 0.25 * R[1]) + 3.0 * (np.abs(r0[:, 0] - xp) < 0.02 * s) + 2.0 * (np.abs(r0[:, 0] - cx) > 0.8 * ear_x) * (r0[:, 1] < ear_y)
+            pick = rng.choice(n, M, p=pw / pw.sum()); L = rng.uniform(0.02, 0.06, M) * s
+            seg = np.linalg.norm(np.diff(out[pick], axis=1), axis=2); cum = np.concatenate([np.zeros((M, 1)), np.cumsum(seg, 1)], 1)
+            sh_ = np.zeros((M, NP, 3)); tt = np.linspace(0, 1, NP)
+            for i in range(M):
+                for c in range(3): sh_[i, :, c] = np.interp(tt * min(L[i], cum[i, -1]), cum[i], out[pick[i], :, c])
+            un = r0[pick] - C[None, :]; un /= np.linalg.norm(un, axis=1, keepdims=True)
+            jit = rng.normal(0, 0.0028 * s, (M, 3)); jit -= un * (jit * un).sum(1, keepdims=True)          # 두피 면을 따라서만 옮김
+            sh_ += (jit + un * 0.0006 * s)[:, None, :]
+            out = np.concatenate([out, sh_]); n = len(out)
         tmp = cache + f".{os.getpid()}.npz"; np.savez_compressed(tmp, out=out.astype(np.float32)); os.replace(tmp, cache)
         print(f"  빗은머리: 가닥 {n}개 만듦 ({time.time() - t0:.0f}초)")
     rng = np.random.default_rng(seed + 1)                                    # 굵기·펄럭임은 늘 같은 난수로 (나눠 찍어도 같은 머리)
