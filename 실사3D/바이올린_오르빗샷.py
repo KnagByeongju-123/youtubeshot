@@ -99,16 +99,16 @@ elif POND:
     with bpy.data.libraries.load(_pf) as (f_, t_): t_.objects = list(f_.objects); t_.worlds = list(f_.worlds)
     sc.world = t_.worlds[0]; wd = sc.world
     _pp = V(tuple(float(v) for v in opt("--인물자리", "0.3,-18.2").split(",")) + ((0.0,) if opt("--인물자리", "0.3,-18.2").count(",") == 1 else ()))
-    if opt("--인물자리", "0.3,-18.2").count(",") == 1:                    # 높이는 땅을 위에서 쏴서
-        bpy.context.view_layer.update()
-        for o in t_.objects:
-            if o and o.name in ("땅", "부용정"):
-                ok, loc, *_ = o.ray_cast(o.matrix_world.inverted() @ V((_pp.x, _pp.y, 2.0)), V((0, 0, -1)))
-                if ok: _pp.z = max(_pp.z, (o.matrix_world @ loc).z) if o.name == "땅" else _pp.z
+    _new = [o for o in t_.objects if o is not None and o.type != "CAMERA" and not o.users_collection]
+    for o in _new: sc.collection.objects.link(o)
+    bpy.context.view_layer.update()
+    if opt("--인물자리", "0.3,-18.2").count(",") == 1:                    # 높이는 땅을 위에서 쏴서(장면에 넣은 뒤라야 쏠 수 있음)
+        o = sc.objects.get("땅")
+        if o:
+            ok, loc, *_ = o.ray_cast(o.matrix_world.inverted() @ V((_pp.x, _pp.y, 5.0)), V((0, 0, -1)))
+            if ok: _pp.z = (o.matrix_world @ loc).z
     _rot = Matrix.Rotation(math.radians(float(opt("--무대돌림", "180"))), 4, "Z") @ Matrix.Translation(-_pp)
-    for o in t_.objects:
-        if o is None or o.type == "CAMERA" or o.users_collection: continue
-        sc.collection.objects.link(o)
+    for o in _new:
         if o.parent is None: o.matrix_world = _rot @ o.matrix_world
     print("연못 무대: 인물 자리", tuple(round(c, 2) for c in _pp), "→ 원점, 돌림", opt("--무대돌림", "180"))
 elif DOME:
