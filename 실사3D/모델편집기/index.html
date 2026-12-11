@@ -531,9 +531,11 @@ function shapeText(){const out=[]; for(const s of M.sliders){ if(!changed(s)) co
     for(const n of s.neg) out.push(n+"="+(v<0?-v:0)); for(const n of s.pos) out.push(n+"="+(v>0?v:0))} return out.join(",")}
 function saveText(){const p=[]; const sh=shapeText(); if(sh) p.push("모양="+sh);
   const mc=M.macros.filter(mchanged).map(m=>m.id+"="+(Math.round(MV[m.id]*100)/100)).join(","); if(mc) p.push("체형="+mc);
-  if(ST.hair&&ST.hair!==ST0.hair) p.push("머리="+ST.hair);   // 머리·옷은 그 모델이 처음 입은 것과 다를 때만(같으면 3D 모델 것 그대로)
-  if((ST.hair&&ST.hair!==ST0.hair)||ST.c1!==ST0.c1||ST.c2!==ST0.c2||ST.ratio!==ST0.ratio) p.push("머리색="+ST.c1+","+ST.c2+","+(Math.round(ST.ratio*100)/100));
-  if(ST.clothes.length&&ST.clothes.join("+")!==ST0.clothes.join("+")) p.push("옷="+ST.clothes.join("+"));
+  const ch=p.length||(ST.hair!==ST0.hair)||ST.c1!==ST0.c1||ST.c2!==ST0.c2||ST.ratio!==ST0.ratio||ST.clothes.join("+")!==ST0.clothes.join("+")||browChanged();
+  // 무엇이든 바꿨으면 머리·머리색·옷은 바뀌지 않았어도 늘 함께 적음(사용자 2026-12-11 '글복사에 고친것도 나와야 붙여넣기 쉬움' — 머리 이름이 있어야 머리색도 가닥에 제대로 들어감)
+  if(ch&&ST.hair) p.push("머리="+ST.hair);
+  if(ch) p.push("머리색="+ST.c1+","+ST.c2+","+(Math.round(ST.ratio*100)/100));
+  if(ch&&ST.clothes.length) p.push("옷="+ST.clothes.join("+"));
   if(browChanged()) p.push("눈썹="+(browText(ST.brow)||"크기=0"));
   return p.length?"모델값("+M.name+"): "+p.join(" | "):""}
 function buildSave(box){
@@ -805,9 +807,11 @@ function showSkin(C){const box=$("skres"); if(!box) return; box.textContent="";
 let ROOM=null; try{ window.claude&&window.claude.use("room").then(r=>{ROOM=r; if(sec==="저장") buildList()},()=>{}) }catch(e){}
 function compactText(){ const p=[]; const sl=M.sliders.filter(changed).map(s=>s.id+"="+(Math.round(S[s.id]*100)/100)).join(","); if(sl) p.push("슬라이더="+sl);
   const mc=M.macros.filter(mchanged).map(m=>m.id+"="+(Math.round(MV[m.id]*100)/100)).join(","); if(mc) p.push("체형="+mc);
-  if(ST.hair&&ST.hair!==ST0.hair) p.push("머리="+ST.hair);   // 머리·옷은 그 모델이 처음 입은 것과 다를 때만(같으면 3D 모델 것 그대로)
-  if((ST.hair&&ST.hair!==ST0.hair)||ST.c1!==ST0.c1||ST.c2!==ST0.c2||ST.ratio!==ST0.ratio) p.push("머리색="+ST.c1+","+ST.c2+","+(Math.round(ST.ratio*100)/100));
-  if(ST.clothes.length&&ST.clothes.join("+")!==ST0.clothes.join("+")) p.push("옷="+ST.clothes.join("+"));
+  const ch=p.length||(ST.hair!==ST0.hair)||ST.c1!==ST0.c1||ST.c2!==ST0.c2||ST.ratio!==ST0.ratio||ST.clothes.join("+")!==ST0.clothes.join("+")||browChanged();
+  // 무엇이든 바꿨으면 머리·머리색·옷은 바뀌지 않았어도 늘 함께 적음(사용자 2026-12-11 '글복사에 고친것도 나와야 붙여넣기 쉬움' — 머리 이름이 있어야 머리색도 가닥에 제대로 들어감)
+  if(ch&&ST.hair) p.push("머리="+ST.hair);
+  if(ch) p.push("머리색="+ST.c1+","+ST.c2+","+(Math.round(ST.ratio*100)/100));
+  if(ch&&ST.clothes.length) p.push("옷="+ST.clothes.join("+"));
   if(browChanged()) p.push("눈썹="+(browText(ST.brow)||"크기=0"));
   return p.length?"모델값("+M.name+"): "+p.join(" | "):""}
 function sendUpdate(){ const msg=t=>{const e=$("updMsg"); if(e) e.textContent=t}, t=compactText(), key=($("pick")||{}).value;
