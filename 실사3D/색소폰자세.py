@@ -36,6 +36,10 @@ if zmin < 8:
         if o.parent is None and o.type in ("ARMATURE", "EMPTY", "MESH"): o.location.z -= zmin
     upd()
 
+# ── 인물 실감(기타샷과 같음): 눈알 반사(수정체·각막에 빛) + 자동 모델(1·2·4·7·8·10번)은 피부결·피부톤·혈색(<인물>.혈색.json)·눈썹 — 실사3D/피부실감.py
+if "--실감끔" not in a:
+    _ns = {}; exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "피부실감.py"), encoding="utf-8").read().split("# ---- " + "시험 촬영")[0], _ns)
+    _ns["apply_all"](os.path.abspath(src), mats={m for o in bpy.data.objects if o.type == "MESH" for m in o.data.materials if m}, strength=float(opt("--피부세기", "1.0")))
 # ── 가닥 머리(<인물>.가닥머리.npz·.긴머리.json 이 있는 모델, 예: 여자모델2번): 쉼 자세에서 심고 머리뼈에 붙임 → 고개를 숙이면 함께
 if "--긴머리끔" not in a:
     _hp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "긴머리.py"); _hs = {"__file__": _hp}; exec(open(_hp, encoding="utf-8").read(), _hs)
@@ -54,6 +58,23 @@ for o in bpy.data.objects:
         LIP = sum(F_, V()) / len(F_); LIP.y = y0 - 0.006; o.evaluated_get(dg).to_mesh_clear(); break
 if LIP is None: LIP = W("head") + V((0, -0.085, -0.085)); print("앞니를 못 찾아 머리 뼈로 입 자리를 어림함")
 print(f"입 {tuple(round(v, 3) for v in LIP)}")
+# 입술 틈: 앞에서 얼굴 살(.body)로 광선을 쏴 입술 겉면보다 4mm 넘게 깊이 들어가는 곳 = 두 입술 사이 틈 → 그 가운데로 마우스피스를 물림
+#   (앞니 가운데로 맞추면 마우스피스가 아랫입술·턱 쪽에 꽂혀 보였음, 사용자 2026-12-11 '섹소폰 입구가 입과 위치가 어긋난듯')
+from mathutils.bvhtree import BVHTree as _BVH
+_bo = next((o for o in bpy.data.objects if o.type == "MESH" and o.name.endswith(".body")), None); SLIT = None
+if _bo is not None:
+    _me = _bo.evaluated_get(dg).to_mesh(); _bv = _BVH.FromPolygons([tuple(_bo.matrix_world @ v.co) for v in _me.vertices], [tuple(p_.vertices) for p_ in _me.polygons]); _bo.evaluated_get(dg).to_mesh_clear()
+    hits = []
+    for dz in range(-25, 26):
+        for dx in range(-6, 7, 2):
+            loc = _bv.ray_cast(V((LIP.x + dx * 0.001, LIP.y - 0.2, LIP.z + dz * 0.001)), V((0, 1, 0)))[0]
+            hits.append((dx, dz, loc.y if loc else 9.0))
+    front = min(h[2] for h in hits if h[2] < 9 and abs(h[1]) <= 20)            # 입술 겉면(가장 앞)
+    deep = [h for h in hits if h[2] > front + 0.004 and abs(h[0]) <= 4 and abs(h[1]) <= 20]
+    if deep:
+        zc = sorted(h[1] for h in deep)[len(deep) // 2]
+        SLIT = V((LIP.x, front + 0.002, LIP.z + zc * 0.001)); print(f"입술 틈 {tuple(round(v, 3) for v in SLIT)} (앞니 가운데보다 {zc}mm, 입술 겉면 y {front:.3f}, 틈 칸 {len(deep)})")
+    else: print("입술 틈을 못 찾음(입이 닫힘?) → 앞니 가운데로")
 
 # ── 색소폰 만들기(직접 만든 오리지널): 관은 가운데 줄을 따라 둥근 단면을 쓸어 만듦
 BRASS = mat("색소폰금빛", (0.86, 0.64, 0.30), 0.20, 1.0); KEYM = mat("키금빛", (0.90, 0.70, 0.36), 0.16, 1.0)
@@ -86,7 +107,7 @@ FR = V((float(opt("--앞돌림", "0.45")), -1, 0)); FR = (FR - UP * FR.dot(UP)).
 LFT = UP.cross(FR).normalized() * -1                                    # 관에 수직, 연주자 왼쪽(+X) 쪽
 if LFT.x < 0: LFT = -LFT
 MP = V((0, math.cos(math.radians(float(opt("--물림각", "35")))), math.sin(math.radians(float(opt("--물림각", "35")))))).normalized()   # 마우스피스 끝이 가리키는 쪽: 뒤(입 쪽)·위
-TIP = LIP + MP * float(opt("--물림깊이", "0.012"))                     # 마우스피스 끝은 입 안으로 1.2cm
+TIP = (SLIT if SLIT is not None else LIP) + MP * float(opt("--물림깊이", "0.015"))   # 마우스피스 끝은 입술 틈에서 입 안으로 1.5cm
 LMP = 0.085; P3 = TIP - MP * LMP                                         # 마우스피스 뿌리(목관 끝)
 TOP = P3 - MP * 0.07 - UP * 0.09                                         # 몸통 위끝
 L_BODY = 0.50
@@ -334,5 +355,8 @@ if "--상체" in a or "--방향없음" not in a:                                
     sheet([("상체앞", hc + V((0.25, -1.7, 0.15)), hc, 50), ("상체옆", hc + V((-1.4, -1.0, 0.1)), hc, 50), ("상체왼", hc + V((1.5, -0.8, 0.12)), hc, 50)], (560, 560), "상체")
 if "--손확대" in a:                                                        # 확인용(Claude 만 봄)
     sheet([(f"손{k}", ax_pt(0.17) + d * 0.5, ax_pt(0.17), 50) for k, d in enumerate((FR, -LFT * 1.0 + FR * 0.6, LFT + FR * 0.4, -FR + LFT * 0.3))], (420, 420), "손확대")
+if "--머리보기" in a:                                                      # 확인용(Claude 만 봄): 머리·앞머리선 가까이 앞·비스듬·위
+    hh = W("head") + V((0, -0.02, 0.09))
+    sheet([("머리앞", hh + V((0, -0.75, 0.05)), hh, 85), ("머리비스듬", hh + V((0.45, -0.6, 0.12)), hh, 85), ("머리위", hh + V((0, -0.45, 0.55)), hh, 85)], (600, 600), "머리보기")
 if opt("--저장"): bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(opt("--저장")))
 print("끝")
