@@ -1,0 +1,1 @@
+{"name": "elvs_braid_bun", "kind": "hair", "tex": "elvs_braid_bun.png", "arrays": {"pos": [0, 31716, "float32"], "fi": [126864, 42288, "uint32"], "fw": [296016, 42288, "float32"], "elvs_braid_bun_pi": [465168, 10768, "uint32"], "elvs_braid_bun_uv": [508240, 21536, "float32"], "elvs_braid_bun_tri": [594384, 63048, "uint32"]}}

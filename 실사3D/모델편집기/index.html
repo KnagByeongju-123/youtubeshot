@@ -61,6 +61,7 @@ input[type=range]{width:100%;margin:6px 0 2px;accent-color:var(--accent);height:
 h2{font-size:15px;margin:14px 0 4px}
 .file{display:inline-block;background:var(--accent);color:var(--accent-ink);border-radius:8px;padding:9px 14px;cursor:pointer}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}
+.ubox{border:1px dashed var(--sub);border-radius:10px;padding:4px 12px 10px;margin:6px 0 14px}.filebtn{display:inline-block;padding:8px 14px;border-radius:8px;background:var(--chip);cursor:pointer;font-weight:600}.udel{font-size:12px;margin:2px 4px 2px 0}
 .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin:8px 0}
 .pgrid button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px;white-space:normal;font-size:12px;line-height:1.25;text-align:center;word-break:break-all}
 .pgrid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;display:block;background:var(--chip)}
@@ -97,7 +98,7 @@ h2{font-size:15px;margin:14px 0 4px}
 const $=id=>document.getElementById(id);
 let D="",M,BIN,S={},V0={},MV={},MV0={},hist=[],sec="얼굴",tab="얼굴형 기준",showAll=false,comparing=false;
 let ST={hair:"",c1:"#e7c88d",c2:"#6a2c9c",ratio:0.4,clothes:[]}, ST0=null;   // 머리·색·옷 (처음 값은 ST0)
-let LIB,REFBASE,base,cur,nrm,T={},MA={},parts={},renderer,scene,camera,need=true,bodyTri=null,bodyPi=null;
+let BASEK=null,OUTFIT=null,SLOTKEY=null,LIB,REFBASE,base,cur,nrm,T={},MA={},parts={},renderer,scene,camera,need=true,bodyTri=null,bodyPi=null;
 const view={yaw:0,pitch:0,dist:1,cx:0,cy:0,cz:0,ox:0,oy:0,oz:0}; let FR={};   // ox·oy·oz = 두 손가락으로 옮긴 만큼
 function arrOf(meta,bin,n){const[a,c,t]=meta.arrays[n];const C={float32:Float32Array,uint16:Uint16Array,uint32:Uint32Array,int16:Int16Array}[t];return new C(bin,a,c)}
 function arr(n){return arrOf(M,BIN,n)}
@@ -112,7 +113,10 @@ async function boot(){
     let key=null; try{key=localStorage.getItem("model-pick")}catch(e){} if(!list.some(m=>m.key===key)) key=list[0].key;
     const pk=$("pick"); for(const m of list){const o=document.createElement("option");o.value=m.key;o.textContent=m.name;pk.appendChild(o)} pk.value=key;
     pk.onchange=()=>{try{localStorage.setItem("model-pick",pk.value)}catch(e){} location.reload()};
-    D="m/"+key+"/"; const ent=list.find(m=>m.key===key); LIB="m/"+((ent&&ent.lib)||key)+"/";   // 머리·옷은 같이 쓰는 자료(LIB)에서
+    const ent=list.find(m=>m.key===key); BASEK=(ent&&ent.base)||null; D="m/"+(BASEK||key)+"/"; LIB="m/"+((ent&&ent.lib)||BASEK||key)+"/";   // 머리·옷은 같이 쓰는 자료(LIB)에서
+    // 0~10번 칸(사용자 2026-12-11 '여자모델 0~10번을 보유… 만들지 않은 모델은 0번(기본)으로, 수정시 업데이트' · '기존 모델은 의상까지 나오게'):
+    //   아직 없는 번호 = base 모델(0번) 자료·옷으로 보이고, 저장 글은 '모델값(여자모델N번·0번바탕)' → Claude 가 0번에서 N번을 만듦. 있는 모델은 outfit(입은 옷·머리·머리색)으로 시작
+    const bent=BASEK?list.find(m=>m.key===BASEK):null; OUTFIT=(ent&&ent.outfit)||(bent&&bent.outfit)||null; SLOTKEY=key;
     M=await (await fetch(D+"body.json")).json(); BIN=await b64buf(D+"body.b64.txt");
     // 머리·옷이 맞춰진 기준 몸: LIB 에 ref.json 이 있으면 그것, 다른 모델의 자료를 빌리면 그 모델의 몸 (모든 MakeHuman 몸은 점 순서가 같음)
     for(const nm of ["ref","body"]){ if(nm==="body"&&LIB===D) break;
@@ -121,8 +125,10 @@ async function boot(){
   if(!window.THREE){ $("msg").textContent="3D 그리기 도구(three.js)를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요."; return }
   for(const s of M.sliders){V0[s.id]=s.v0;S[s.id]=s.v0}
   for(const m of M.macros){MV0[m.id]=m.v0;MV[m.id]=m.v0}
+  if(OUTFIT){ if("hair" in OUTFIT) ST.hair=OUTFIT.hair||""; for(const k of ["c1","c2","ratio"]) if(k in OUTFIT) ST[k]=OUTFIT[k]; if(OUTFIT.clothes) ST.clothes=OUTFIT.clothes.slice() }
+  if(BASEK) M.name="여자모델"+SLOTKEY+"번·"+BASEK+"번바탕";   // 저장 글 이름 = 만들 번호 + 바탕
   ST0=JSON.parse(JSON.stringify(ST));
-  try{const j=JSON.parse(localStorage.getItem(MKEY+M.name)||"null"); if(j){ for(const k in j.S||{}) if(k in S) S[k]=j.S[k]; for(const k in j.MV||{}) if(k in MV) MV[k]=j.MV[k]; if(j.ST) Object.assign(ST,j.ST)}}catch(e){}
+  try{const j=JSON.parse(localStorage.getItem(MKEY+M.name)||"null"); if(j){ for(const k in j.S||{}) if(k in S) S[k]=j.S[k]; for(const k in j.MV||{}) if(k in MV) MV[k]=j.MV[k]; if(j.ST&&(j.ST.hair||(j.ST.clothes||[]).length||!OUTFIT)) Object.assign(ST,j.ST)}}catch(e){}   // 예전에 아무것도 안 입혀 둔 기억은 그 모델 옷을 지우지 않게
   for(const n in M.targets) T[n]={i:arr("t_"+n+"_i"),d:arr("t_"+n+"_d"),k:M.targets[n].scale/32767};
   for(const m of M.macros) MA[m.id]={a:m.steps.map((_,j)=>arr("m_"+m.id+"_"+j)),k:m.scale/32767,steps:m.steps};
   base=arr("body_pos"); if(!REFBASE||REFBASE.length!==base.length) REFBASE=base; cur=new Float32Array(base.length); nrm=new Float32Array(base.length);
@@ -132,7 +138,7 @@ async function boot(){
 
 const TL=new THREE.TextureLoader();
 function mkMesh(meta,bin,key,kind,pi,texUrl,follow){
-  const uv=arrOf(meta,bin,key+"_uv"),tri=arrOf(meta,bin,key+"_tri");
+  const uv=meta.uvA||arrOf(meta,bin,key+"_uv"),tri=meta.triA||arrOf(meta,bin,key+"_tri");
   const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.BufferAttribute(new Float32Array(pi.length*3),3));
   g.setAttribute("normal",new THREE.BufferAttribute(new Float32Array(pi.length*3),3)); g.setAttribute("uv",new THREE.BufferAttribute(uv,2)); g.setIndex(new THREE.BufferAttribute(tri,1));
   const o={roughness:0.6,metalness:0}; let order=0;
@@ -220,6 +226,7 @@ function loop(){
 const cache={};
 async function loadAsset(kind,key){
   const k=kind+"/"+key; if(cache[k]) return cache[k];
+  await loadUser(); if(USER[kind][key]){busy("내 파일 입히는 중… "+key); try{cache[k]=await fitUser(USER[kind][key])}finally{busy("")} return cache[k]}
   busy("불러오는 중… "+key);
   const meta=await (await fetch(LIB+kind+"/"+key+".json")).json(), bin=await b64buf(LIB+kind+"/"+key+".b64.txt");
   meta.pos=arrOf(meta,bin,"pos"); meta.fi=arrOf(meta,bin,"fi"); meta.fw=arrOf(meta,bin,"fw"); meta.pi=arrOf(meta,bin,key+"_pi");
@@ -228,11 +235,11 @@ function dropPart(k){const p=parts[k]; if(!p) return; scene.remove(p.mesh); p.me
 async function loadHair(key){
   dropPart("hair"); if(!key){need=true;return}
   try{const a=await loadAsset("hair",key); if(ST.hair!==key) return;
-    parts.hair=mkMesh(a,a.bin,key,"hair",a.pi,a.tex?LIB+"hair/"+a.tex:null,{pos:a.pos,fi:a.fi,fw:a.fw,ref:REFBASE}); follow(parts.hair); need=true}
+    parts.hair=mkMesh(a,a.bin,key,"hair",a.pi,a.texUrl||(a.tex?LIB+"hair/"+a.tex:null),{pos:a.pos,fi:a.fi,fw:a.fw,ref:REFBASE}); follow(parts.hair); need=true}
   catch(e){busy("머리를 불러오지 못했습니다: "+key); setTimeout(()=>busy(""),2500)}}
 async function loadCloth(key){
   try{const a=await loadAsset("clothes",key); if(!ST.clothes.includes(key)||parts["c:"+key]) return;
-    parts["c:"+key]=mkMesh(a,a.bin,key,"cloth",a.pi,a.tex?LIB+"clothes/"+a.tex:null,{pos:a.pos,fi:a.fi,fw:a.fw,ref:REFBASE}); follow(parts["c:"+key]); updateHide(); need=true}
+    parts["c:"+key]=mkMesh(a,a.bin,key,"cloth",a.pi,a.texUrl||(a.tex?LIB+"clothes/"+a.tex:null),{pos:a.pos,fi:a.fi,fw:a.fw,ref:REFBASE}); follow(parts["c:"+key]); updateHide(); need=true}
   catch(e){busy("옷을 불러오지 못했습니다: "+key); setTimeout(()=>busy(""),2500)}}
 function updateHide(){ // 입은 옷이 가리는 몸 점이 든 삼각형을 숨김(몸이 옷을 뚫고 나오지 않게)
   const hid=new Uint8Array(base.length/3); for(const c of ST.clothes){const a=cache["clothes/"+c]; if(a&&a.hide) for(const v of a.hide) hid[v]=1}
@@ -351,9 +358,83 @@ function buildMacros(box){
 function thumbGrid(box,items,kind,isOn,onPick){
   const g=document.createElement("div"); g.className="pgrid";
   for(const it of items){const b=document.createElement("button"); b.setAttribute("aria-pressed",isOn(it.key));
-    const im=document.createElement("img"); im.alt=""; im.loading="lazy"; if(it.thumb) im.src=LIB+kind+"/"+it.thumb;
-    const t=document.createElement("span"); t.textContent=it.key.replace(/_/g," "); b.append(im,t); b.onclick=()=>onPick(it.key); g.appendChild(b)}
+    const im=document.createElement("img"); im.alt=""; im.loading="lazy"; if(it.thumbUrl) im.src=it.thumbUrl; else if(it.thumb) im.src=LIB+kind+"/"+it.thumb;
+    const t=document.createElement("span"); t.textContent=(it.user?"[내 파일] ":"")+it.key.replace(/_/g," "); b.append(im,t); b.onclick=()=>onPick(it.key); g.appendChild(b)}
   box.appendChild(g)}
+
+/* ── 내 파일 올리기(사용자 2026-12-11 '의상이나 머리스타일은 오프라인파일 업로드가능하게, 한 종류에 파일이 여러 개'):
+   MakeHuman 머리·옷 = .mhclo(몸에 붙는 자리) + .obj(모양) + .mhmat(재질) + 그림(.png·.jpg) + .thumb(미리보기). 한꺼번에 고르면 .mhclo 마다 묶어
+   이 브라우저(IndexedDB)에 저장하고, mhclo 의 '몸 점 3개 + 거리'로 기준 몸(m/1/ref + 보조 점 m/1/helper)에 직접 입힘 → 몸을 바꾸면 가까운 몸 점 4개를 따라감 */
+const USER={hair:{},clothes:{}}, ULAST={}; let UDBP=null, ULOADED=null, HELP=null;
+function udb(){return UDBP||(UDBP=new Promise((ok,no)=>{const r=indexedDB.open("모델편집기_내파일",1); r.onupgradeneeded=()=>r.result.createObjectStore("a",{keyPath:"id"}); r.onsuccess=()=>ok(r.result); r.onerror=()=>no(r.error)}))}
+async function udbDo(mode,fn){const d=await udb(); return new Promise((ok,no)=>{const t=d.transaction("a",mode),q=fn(t.objectStore("a")); t.oncomplete=()=>ok(q&&q.result); t.onerror=()=>no(t.error)})}
+function loadUser(){return ULOADED||(ULOADED=(async()=>{try{for(const x of await udbDo("readonly",st=>st.getAll())) USER[x.kind][x.key]=x}catch(e){}})())}
+function userItems(kind){return Object.values(USER[kind]).map(x=>({key:x.key,user:true,thumbUrl:x.thumb?(x.thumbUrl||(x.thumbUrl=URL.createObjectURL(x.thumb))):null}))}
+async function helpers(){ if(HELP) return HELP; HELP={first:1e9,pos:new Float32Array(0)};
+  try{const m=await (await fetch(LIB+"helper.json")).json(), b=await b64buf(LIB+"helper.b64.txt"); HELP={first:m.first,pos:arrOf(m,b,"hpos")}}catch(e){} return HELP}
+function parseMhclo(t){ const sc={},vs=[],del=[]; let mode="", info={};
+  for(const l of t.split(/\r?\n/)){ const w=l.trim().split(/\s+/); if(!w[0]||w[0][0]==="#") continue;
+    if(/^[a-z_]/i.test(w[0])){ mode=w[0]==="verts"?"v":w[0]==="delete_verts"?"d":""; if(/^[xyz]_scale$/.test(w[0])) sc[w[0][0]]=[+w[1],+w[2],+w[3]];
+      else if(!mode) info[w[0]]=(info[w[0]]?info[w[0]]+" ":"")+w.slice(1).join(" "); continue}
+    if(mode==="v"){ if(w.length>=9) vs.push(w.slice(0,9).map(Number)); else if(w.length===1) vs.push([+w[0],0,0,1,0,0,0,0,0]) }
+    else if(mode==="d"){ for(let i=0;i<w.length;i++){ if(w[i]==="-"&&del.length&&i+1<w.length){const a=del[del.length-1],b=+w[++i]; for(let k=a+1;k<=b;k++) del.push(k)} else if(/^\d+$/.test(w[i])) del.push(+w[i]) } } }
+  return {sc,vs,del,info}}
+function parseObj(t){ const v=[],vt=[],pairs=new Map(),pi=[],uv=[],tri=[];
+  for(const l of t.split(/\r?\n/)){ if(l.startsWith("v ")) v.push(1); else if(l.startsWith("vt ")){const w=l.trim().split(/\s+/); vt.push(+w[1],+w[2])}
+    else if(l.startsWith("f ")){ const ids=[]; for(const c of l.trim().split(/\s+/).slice(1)){ const q=c.split("/"), vi=+q[0]-1, ti=q[1]?+q[1]-1:-1, k=vi+"/"+ti;
+        let id=pairs.get(k); if(id===undefined){id=pi.length; pairs.set(k,id); pi.push(vi); uv.push(ti>=0?vt[ti*2]:0, ti>=0?vt[ti*2+1]:0)} ids.push(id) }
+      for(let j=1;j<ids.length-1;j++) tri.push(ids[0],ids[j],ids[j+1]) } }
+  return {nv:v.length,pi:new Uint32Array(pi),uv:new Float32Array(uv),tri:new Uint32Array(tri)}}
+async function fitUser(x){
+  const H=await helpers(), R=REFBASE, nb=R.length/3, X=i=>i<nb?[R[i*3],R[i*3+1],R[i*3+2]]:(i-H.first)*3+2<H.pos.length&&i>=H.first?[H.pos[(i-H.first)*3],H.pos[(i-H.first)*3+1],H.pos[(i-H.first)*3+2]]:null;
+  const C=parseMhclo(x.mhclo), O=parseObj(x.obj), n=C.vs.length, pos=new Float32Array(n*3); let lost=0;
+  const S=["x","y","z"].map((a,ax)=>{const s=C.sc[a]; if(!s) return 0.1; const p=X(s[0]),q=X(s[1]); return p&&q?Math.abs(p[ax]-q[ax])/s[2]:0.1});
+  for(let i=0;i<n;i++){ const r=C.vs[i]; let x0=0,y0=0,z0=0,ws=0;
+    for(let k=0;k<3;k++){ if(!r[3+k]) continue; const p=X(r[k]); if(!p){lost++;continue} x0+=r[3+k]*p[0];y0+=r[3+k]*p[1];z0+=r[3+k]*p[2];ws+=r[3+k] }
+    if(ws>0){x0/=ws;y0/=ws;z0/=ws}
+    pos[i*3]=x0+r[6]*S[0]; pos[i*3+1]=y0+r[7]*S[1]; pos[i*3+2]=z0+r[8]*S[2] }
+  // 가까운 몸 점 4개(2cm 칸으로 나눠 찾음)
+  const cs=0.02, G=new Map(), key3=(a,b,c)=>a+","+b+","+c;
+  for(let i=0;i<nb;i++){const k=key3(Math.floor(R[i*3]/cs),Math.floor(R[i*3+1]/cs),Math.floor(R[i*3+2]/cs)); let a=G.get(k); if(!a) G.set(k,a=[]); a.push(i)}
+  const fi=new Uint32Array(n*4), fw=new Float32Array(n*4);
+  for(let i=0;i<n;i++){ const px=pos[i*3],py=pos[i*3+1],pz=pos[i*3+2], cx=Math.floor(px/cs),cy=Math.floor(py/cs),cz=Math.floor(pz/cs); let best=[];
+    for(let r=1;r<40;r++){ best=[]; for(let a=-r;a<=r;a++)for(let b=-r;b<=r;b++)for(let c=-r;c<=r;c++){const L=G.get(key3(cx+a,cy+b,cz+c)); if(L) for(const j of L) best.push([(R[j*3]-px)**2+(R[j*3+1]-py)**2+(R[j*3+2]-pz)**2,j])}
+      if(best.length>=4){best.sort((p,q)=>p[0]-q[0]); if(Math.sqrt(best[3][0])<=r*cs) break} }
+    let ws=0; for(let m=0;m<4;m++){const b=best[m]||best[0]; fi[i*4+m]=b[1]; fw[i*4+m]=1/(Math.sqrt(b[0])+1e-4); ws+=fw[i*4+m]} for(let m=0;m<4;m++) fw[i*4+m]/=ws }
+  const hide=C.del.filter(v=>v<nb);
+  return {name:x.key,kind:x.kind,user:true,pos,fi,fw,pi:O.pi,uvA:O.uv,triA:O.tri,hide:hide.length?new Uint32Array(hide):null,
+          texUrl:x.tex?(x.texUrl||(x.texUrl=URL.createObjectURL(x.tex))):null,bin:null,arrays:{},lost,nv:O.nv}}
+async function addUserFiles(files,wantKind,say){
+  const all=[...files], by=n=>{n=(n||"").split(/[\\/]/).pop().toLowerCase(); return all.find(f=>f.name.toLowerCase()===n)}, ext=(f,re)=>re.test(f.name);
+  const ms=all.filter(f=>ext(f,/\.mhclo$/i)); if(!ms.length){say(".mhclo 파일이 없습니다. 머리·옷 하나에 딸린 파일(.mhclo .obj .mhmat 그림 .thumb)을 한꺼번에 골라 주세요.");return}
+  const done=[];
+  for(const m of ms){ const t=await m.text(), C=parseMhclo(t), stem=m.name.replace(/\.mhclo$/i,"");
+    const objF=by(C.info.obj_file)||(all.filter(f=>ext(f,/\.obj$/i)).length===1?all.find(f=>ext(f,/\.obj$/i)):all.find(f=>ext(f,/\.obj$/i)&&f.name.toLowerCase().startsWith(stem.toLowerCase())));
+    if(!objF){say(m.name+": 모양 파일(.obj)이 없습니다 — "+(C.info.obj_file||""));continue}
+    const matF=by(C.info.material)||all.find(f=>ext(f,/\.mhmat$/i)); let texName="", texF=null, miss=[];
+    if(matF){const mt=await matF.text(), g=mt.match(/^\s*diffuseTexture\s+(.+?)\s*$/m); texName=g?g[1]:""; texF=by(texName)}
+    if(!texF){const im=all.filter(f=>/\.(png|jpe?g|webp)$/i.test(f.name)&&!/norm|spec|_ao|ao\.|bump|rough|thumb|disp/i.test(f.name)); if(im.length===1) texF=im[0]; else if(texName) miss.push(texName)}
+    const th=by(stem+".thumb")||all.find(f=>ext(f,/\.thumb$/i));
+    const kind=/^\s*tag\s+hair\s*$/mi.test(t)||/hair/i.test(stem)?"hair":(wantKind||"clothes");
+    const rec={id:kind+"/"+stem,kind,key:stem,name:C.info.name||stem,mhclo:t,obj:await objF.text(),tex:texF||null,thumb:th||null,
+      license:C.info.license||"",author:C.info.author||"",files:all.filter(f=>[m,objF,matF,texF,th].includes(f)).map(f=>f.name),miss,added:Date.now()};
+    await udbDo("readwrite",st=>st.put(rec)); USER[kind][stem]=rec; delete cache[kind+"/"+stem]; done.push(rec)}
+  if(done.length) say("넣었습니다: "+done.map(r=>(r.kind==="hair"?"머리 ":"옷 ")+r.key+(r.miss.length?" (그림 없음: "+r.miss.join(", ")+")":"")+(r.license?" · "+r.author+" "+r.license:"")).join(" / ")+
+    " — 이 브라우저에만 저장됩니다. 3D 모델(갱신)에 쓰려면 같은 파일을 Claude 대화에도 올려 주세요.");
+  return done}
+async function delUser(kind,key){await udbDo("readwrite",st=>st.delete(kind+"/"+key)); delete USER[kind][key]; delete cache[kind+"/"+key]}
+function userBox(kind){ // 머리·의상 탭 맨 위: 파일 고르기 + 내 파일 지우기
+  const d=document.createElement("div"); d.className="ubox";
+  d.innerHTML='<h2>내 파일 올리기 ('+(kind==="hair"?"머리":"옷")+')</h2><p class="note">MakeHuman '+(kind==="hair"?"머리":"옷")+' 하나에 딸린 파일을 <b>한꺼번에</b> 고르세요: .mhclo · .obj · .mhmat · 그림(.png) · .thumb. 여러 개를 함께 골라도 .mhclo 마다 나눠 넣습니다.</p>'
+    +'<div class="btns"><label class="filebtn">파일 고르기<input type="file" multiple accept=".mhclo,.obj,.mhmat,.png,.jpg,.jpeg,.webp,.thumb" hidden></label></div><p class="note umsg" role="status"></p><div class="ulist"></div>';
+  const say=t=>{ULAST[kind]=t; const e=document.querySelector(".ubox .umsg"); if(e) e.textContent=t}, inp=d.querySelector("input"); d.querySelector(".umsg").textContent=ULAST[kind]||"";
+  inp.onchange=async()=>{ if(!inp.files.length) return; say("읽는 중…"); try{ const r=await addUserFiles(inp.files,kind,say); inp.value="";
+      if(r&&r.length){ const k=r.find(x=>x.kind===kind)||r[0]; pushHist(); if(k.kind==="hair"){ST.hair=k.key;loadHair(k.key)} else if(!ST.clothes.includes(k.key)){ST.clothes.push(k.key);loadCloth(k.key)} remember(); buildList() } }
+    catch(e){say("넣지 못했습니다: "+(e&&e.message||e))} };
+  const ul=d.querySelector(".ulist");
+  for(const x of Object.values(USER[kind])){ const b=document.createElement("button"); b.className="udel"; b.textContent="'"+x.key+"' 지우기"; b.onclick=async()=>{ if(!confirm(x.key+" 을(를) 이 브라우저에서 지울까요?")) return;
+      await delUser(kind,x.key); if(kind==="hair"&&ST.hair===x.key){ST.hair="";loadHair("")} if(ST.clothes.includes(x.key)){ST.clothes=ST.clothes.filter(c=>c!==x.key);dropPart("c:"+x.key);updateHide()} remember(); buildList() }; ul.appendChild(b) }
+  return d}
 let HLIST=null,CLIST=null;
 async function buildHair(box){
   box.innerHTML='<h2>머리 색 (두 색 섞기)</h2><div class="colors"><label>색 1 <input type="color" id="c1" value="'+ST.c1+'"></label><label>색 2 <input type="color" id="c2" value="'+ST.c2+'"></label></div>'
@@ -363,16 +444,16 @@ async function buildHair(box){
   $("c1").oninput=e=>{ST.c1=e.target.value;setHairColor();remember()}; $("c2").oninput=e=>{ST.c2=e.target.value;setHairColor();remember()};
   $("rt").oninput=e=>{ST.ratio=+e.target.value;$("rto").textContent=Math.round(ST.ratio*100)+"%";setHairColor();remember()};
   $("nohair").onclick=()=>{pushHist();ST.hair="";loadHair("");remember();buildList()};
-  if(!HLIST){try{HLIST=await (await fetch(LIB+"hair/list.json")).json()}catch(e){HLIST=[]}}
-  const hg=$("hgrid"); if(!hg) return; hg.textContent="";
-  thumbGrid(hg,HLIST,"hair",k=>ST.hair===k,k=>{pushHist();ST.hair=k;loadHair(k);remember();buildList()})}
+  if(!HLIST){try{HLIST=await (await fetch(LIB+"hair/list.json")).json()}catch(e){HLIST=[]}} await loadUser();
+  const hg=$("hgrid"); if(!hg) return; hg.textContent=""; box.insertBefore(userBox("hair"),box.firstChild);
+  thumbGrid(hg,userItems("hair").concat(HLIST),"hair",k=>ST.hair===k,k=>{pushHist();ST.hair=k;loadHair(k);remember();buildList()})}
 const CCAT={"드레스":/dress|kimono|suit/,"상의":/shirt|top|sweater|bodice|tank|tube/,"하의":/pants|shorts|skirt/,"신발":/boot|shoe|flat|t-bar|booties/};
 async function buildClothes(box){
   box.innerHTML='<p class="note">눌러서 입고, 다시 누르면 벗습니다. 여러 벌을 함께 입을 수 있습니다(상의 + 하의 + 신발). 3D 모델에 넣으면 지금 옷을 벗고 고른 옷을 입힙니다.</p><div class="btns"><button id="noc">옷 고르기 비우기</button></div><div id="cgrid"><p class="note">불러오는 중…</p></div>';
   $("noc").onclick=()=>{pushHist();for(const c of ST.clothes) dropPart("c:"+c); ST.clothes=[];updateHide();remember();buildList()};
-  if(!CLIST){try{CLIST=await (await fetch(LIB+"clothes/list.json")).json()}catch(e){CLIST=[]}}
-  const cg=$("cgrid"); if(!cg) return; cg.textContent="";
-  const items=tab==="전체"||!CCAT[tab]?CLIST:CLIST.filter(c=>CCAT[tab].test(c.key));
+  if(!CLIST){try{CLIST=await (await fetch(LIB+"clothes/list.json")).json()}catch(e){CLIST=[]}} await loadUser();
+  const cg=$("cgrid"); if(!cg) return; cg.textContent=""; box.insertBefore(userBox("clothes"),box.firstChild);
+  const ALL=userItems("clothes").concat(CLIST), items=tab==="전체"||!CCAT[tab]?ALL:ALL.filter(c=>c.user||CCAT[tab].test(c.key));
   thumbGrid(cg,items,"clothes",k=>ST.clothes.includes(k),k=>{pushHist(); if(ST.clothes.includes(k)){ST.clothes=ST.clothes.filter(x=>x!==k);dropPart("c:"+k);updateHide()} else {ST.clothes.push(k);loadCloth(k)} remember();buildList()})}
 
 function refreshRows(){buildList()}
@@ -389,9 +470,9 @@ function shapeText(){const out=[]; for(const s of M.sliders){ if(!changed(s)) co
     for(const n of s.neg) out.push(n+"="+(v<0?-v:0)); for(const n of s.pos) out.push(n+"="+(v>0?v:0))} return out.join(",")}
 function saveText(){const p=[]; const sh=shapeText(); if(sh) p.push("모양="+sh);
   const mc=M.macros.filter(mchanged).map(m=>m.id+"="+(Math.round(MV[m.id]*100)/100)).join(","); if(mc) p.push("체형="+mc);
-  if(ST.hair) p.push("머리="+ST.hair);
-  if(ST.hair||ST.c1!==ST0.c1||ST.c2!==ST0.c2||ST.ratio!==ST0.ratio) p.push("머리색="+ST.c1+","+ST.c2+","+(Math.round(ST.ratio*100)/100));
-  if(ST.clothes.length) p.push("옷="+ST.clothes.join("+"));
+  if(ST.hair&&ST.hair!==ST0.hair) p.push("머리="+ST.hair);   // 머리·옷은 그 모델이 처음 입은 것과 다를 때만(같으면 3D 모델 것 그대로)
+  if((ST.hair&&ST.hair!==ST0.hair)||ST.c1!==ST0.c1||ST.c2!==ST0.c2||ST.ratio!==ST0.ratio) p.push("머리색="+ST.c1+","+ST.c2+","+(Math.round(ST.ratio*100)/100));
+  if(ST.clothes.length&&ST.clothes.join("+")!==ST0.clothes.join("+")) p.push("옷="+ST.clothes.join("+"));
   return p.length?"모델값("+M.name+"): "+p.join(" | "):""}
 function buildSave(box){
   const t=saveText();
@@ -604,9 +685,9 @@ document.addEventListener("paste",e=>{ if(tab!=="인물 분석") return; for(con
 let ROOM=null; try{ window.claude&&window.claude.use("room").then(r=>{ROOM=r; if(sec==="저장") buildList()},()=>{}) }catch(e){}
 function compactText(){ const p=[]; const sl=M.sliders.filter(changed).map(s=>s.id+"="+(Math.round(S[s.id]*100)/100)).join(","); if(sl) p.push("슬라이더="+sl);
   const mc=M.macros.filter(mchanged).map(m=>m.id+"="+(Math.round(MV[m.id]*100)/100)).join(","); if(mc) p.push("체형="+mc);
-  if(ST.hair) p.push("머리="+ST.hair);
-  if(ST.hair||ST.c1!==ST0.c1||ST.c2!==ST0.c2||ST.ratio!==ST0.ratio) p.push("머리색="+ST.c1+","+ST.c2+","+(Math.round(ST.ratio*100)/100));
-  if(ST.clothes.length) p.push("옷="+ST.clothes.join("+"));
+  if(ST.hair&&ST.hair!==ST0.hair) p.push("머리="+ST.hair);   // 머리·옷은 그 모델이 처음 입은 것과 다를 때만(같으면 3D 모델 것 그대로)
+  if((ST.hair&&ST.hair!==ST0.hair)||ST.c1!==ST0.c1||ST.c2!==ST0.c2||ST.ratio!==ST0.ratio) p.push("머리색="+ST.c1+","+ST.c2+","+(Math.round(ST.ratio*100)/100));
+  if(ST.clothes.length&&ST.clothes.join("+")!==ST0.clothes.join("+")) p.push("옷="+ST.clothes.join("+"));
   return p.length?"모델값("+M.name+"): "+p.join(" | "):""}
 function sendUpdate(){ const msg=t=>{const e=$("updMsg"); if(e) e.textContent=t}, t=compactText(), key=($("pick")||{}).value;
   if(!t){msg("바꾼 것이 없습니다.");return}
