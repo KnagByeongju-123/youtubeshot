@@ -44,8 +44,18 @@ R = 768                                                                # UV 격�
 NS, NP, TH = int(opt("--가닥", "24000")), int(opt("--점", "36")), float(opt("--두께", "0.007"))
 strands = []; areas = []
 G = []
+# 좌우가 같은 UV 를 같이 쓰는 머리(toigo_blunt_bob 등)는 격자에 한쪽만 남아 가닥이 반쪽만 생겼음(2026-12-11 2번) → 겹치면 좌우로 나눔
+CX = np.median(CO[:, 0]); TCX = CO[TRI].mean(1)[:, 0]
+def uvcells(ti):
+    m = np.zeros((128, 128), bool); c = (TUV[ti].mean(1) * 127).astype(int).clip(0, 127); m[c[:, 1], c[:, 0]] = True; return m
+GROUPS = []
 for c in comps:
-    ti = np.where(comp == c)[0]
+    ti = np.where(comp == c)[0]; L_, R_ = ti[TCX[ti] < CX], ti[TCX[ti] >= CX]
+    if len(L_) > 50 and len(R_) > 50:
+        mL, mR = uvcells(L_), uvcells(R_); ov = (mL & mR).sum() / max(1, min(mL.sum(), mR.sum()))
+        if ov > 0.3: print("  조각", c, "좌우가 UV 를 같이 씀(겹침", round(ov, 2), ") → 좌우로 나눔"); GROUPS += [(c, L_), (str(c) + "R", R_)]; continue
+    GROUPS.append((c, ti))
+for c, ti in GROUPS:
     grid = -np.ones((R, R), np.int32)
     for k in ti:                                                       # 삼각형마다 UV 칸 칠하기
         uv = TUV[k] * (R - 1); x0, y0 = np.floor(uv.min(0)).astype(int); x1, y1 = np.ceil(uv.max(0)).astype(int)
