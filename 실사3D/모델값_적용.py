@@ -37,6 +37,8 @@ import colorsys
 def hair_col(h):
     """자연 머리색(금발·갈색·검정·적갈색)은 멜라닌으로 — '색' 그대로 넣으면 금발이 회색으로 보였음(시험 2026-12-11), 보라·파랑 같은 색은 색 그대로"""
     r, g, b = [int(h.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4)]; hu, sa, va = colorsys.rgb_to_hsv(r, g, b)
+    if sa < 0.12 and va > 0.55:                                         # 흰색·은색·밝은 회색은 색 그대로(멜라닌으로 바꾸면 연한 금발 → 올리브 갈색으로 보였음, 사용자 2026-12-11 '은색으로')
+        return {"색": [round(min(x, 0.8), 4) for x in lin(h)]}
     if sa < 0.12 or (10 / 360 <= hu <= 50 / 360 and sa < 0.8):
         return {"멜라닌": round(min(1, max(0, 1.15 - 1.05 * va)), 3), "붉은기": round(min(1, max(0, (r - b) / max(r, 1e-3))), 3)}
     return {"색": lin(h)}
@@ -47,7 +49,7 @@ if "머리색" in V:
     if len(c) > 1 and float(c[2] if len(c) > 2 else 0.4) > 0:
         cfg["색2"] = hair_col(c[1]); cfg["색2비율"] = float(c[2] if len(c) > 2 else 0.4)
     r2 = float(c[2]) if len(c) > 2 else 0.4; L1 = lin(c[0]); L2 = lin(c[1]) if len(c) > 1 else L1
-    cfg["받침색"] = [round(((1 - r2) * u + r2 * v) * 0.35, 4) for u, v in zip(L1, L2)]   # 두피 덮개 = 두 색을 비율대로 섞어 어둡게 (바탕색만 쓰니 흰 머리 88% 사이로 검은 얼룩이 보였음)
+    cfg["받침색"] = [round(((1 - r2) * u + r2 * v) * 0.2, 4) for u, v in zip(L1, L2)]   # 두피 덮개 = 두 색을 비율대로 섞어 어둡게(0.35 는 은색 머리에서 정수리 덮개가 밝게 떠 보였음 → 0.2) (바탕색만 쓰니 흰 머리 88% 사이로 검은 얼룩이 보였음)
 
 # ① 모양·체형·옷·머리 껍데기
 step1 = f"{OUT}/1_모양.blend"; cmd = BPY + ["실사3D/얼굴형_바꾸기.py", "--", SRC, step1]
