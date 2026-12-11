@@ -17,7 +17,9 @@ from mathutils.bvhtree import BVHTree
 def _hair_mat(cfg):
     m = bpy.data.materials.new("LongHair"); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputMaterial"); h = nt.nodes.new("ShaderNodeBsdfHairPrincipled")
-    if "흡수" in cfg:     # 빛 흡수(R,G,B)를 바로 — 클수록 어두움
+    if "색" in cfg:       # 색을 바로(선형 RGB, 모델 편집기 '색 1' — 사용자 2026-12-11)
+        h.parametrization = "COLOR"; h.inputs["Color"].default_value = list(cfg["색"]) + [1.0]
+    elif "흡수" in cfg:     # 빛 흡수(R,G,B)를 바로 — 클수록 어두움
         h.parametrization = "ABSORPTION"; h.inputs["Absorption Coefficient"].default_value = cfg["흡수"]
     else:
         h.parametrization = "MELANIN"

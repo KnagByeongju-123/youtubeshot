@@ -2,6 +2,8 @@
    (사용자 2026-12-04 '여자모델7번의 얼굴을 좀더 예쁘게, 머리스타일과 얼굴형을 바꿔 여자모델8번으로')
    · --모양 "head-oval=0.5,chin-width-decr=0.6": 몸 모양 키 값을 바꿈. 없는 키는 MPFB target 파일에서 새로 만듦.
      눈썹·속눈썹·눈·이·혀·옷깃은 가까운 몸 점이 움직인 만큼 따라감(둥근두상.py 와 같은 방법)
+   · --체형 "weight=0.8,height=0.9": MakeHuman 전체 체형값(gender age muscle weight height proportions cupsize firmness caucasian african, 0~1)을 바꿈
+     (사용자 2026-12-11 모델 편집기 '체형'). 옷·눈·눈썹·가닥 머리 곡선은 몸이 움직인 만큼 따라감
    · --머리 long01: 지금 머리를 지우고 MPFB 머리(data/hair: bob01 bob02 long01 ponytail01 braid01 short01~04)를 바뀐 두상에 맞춰 새로 입힘
      --머리색 0.16,0.11,0.09 (머리 그림에 곱하는 색, 기본 짙은 갈색)
    · --눈썹색 0.25,0.2,0.18 (눈썹 짙게), --피부그림 <png> (립스틱 칠한 피부 그림으로 바꿈)
@@ -54,7 +56,21 @@ newhair = opt("--머리")
 if newhair:
     for o in [o for o in bpy.data.objects if o.type == "MESH" and is_hair(o)]:
         print("머리 지움:", o.name); bpy.data.objects.remove(o)
+    for o in [o for o in bpy.data.objects if o.type == "CURVES" or o.name.startswith("머리밑")]:   # 가닥 머리·두피 덮개도 지움 (새 머리로 다시 만듦)
+        print("가닥 머리 지움:", o.name); bpy.data.objects.remove(o)
 P0 = mix()
+if opt("--체형"):                                                  # 모델 편집기 '체형' 값 (MPFB 체형값 → 체형 모양 다시 계산)
+    from bl_ext.user_default.mpfb.services.targetservice import TargetService
+    from bl_ext.user_default.mpfb.entities.objectproperties import HumanObjectProperties
+    _mv = {k: float(HumanObjectProperties.get_value(k, entity_reference=b)) for k in ("caucasian", "african", "asian")}
+    for it in opt("--체형").split(","):
+        k_, v_ = it.split("="); k_ = k_.strip(); v_ = max(0.0, min(1.0, float(v_)))
+        if k_ in ("caucasian", "african"):                           # 인종: 아시아인 = 1 − 서양인 − 아프리카인
+            o_ = "african" if k_ == "caucasian" else "caucasian"; v_ = min(v_, 1 - _mv[o_]); _mv[k_] = v_
+            HumanObjectProperties.set_value("asian", max(0.0, 1 - v_ - _mv[o_]), entity_reference=b)
+        print("체형", k_, round(float(HumanObjectProperties.get_value(k_, entity_reference=b)), 3), "→", v_)
+        HumanObjectProperties.set_value(k_, v_, entity_reference=b)
+    TargetService.reapply_macro_details(b); kb = b.data.shape_keys.key_blocks
 if opt("--모양"):
     B = co(kb["Basis"])
     for it in opt("--모양").split(","):
@@ -64,6 +80,7 @@ if opt("--모양"):
             for i, v in enumerate(k.data): v.co = B[i] + D_[i]
             kb = b.data.shape_keys.key_blocks; print("모양 키 새로:", k_)
         print("모양", k_, round(kb[k_].value, 3), "→", v_); kb[k_].value = v_
+if opt("--모양") or opt("--체형"):
     P1 = mix(); D = P1 - P0
     print("최대 움직임(m)", round(float(np.linalg.norm(D, axis=1).max()), 4))
     kd = mathutils.kdtree.KDTree(len(P0))
@@ -76,6 +93,16 @@ if opt("--모양"):
             nb = kd.find_n(v.co, 6); w = np.array([1 / (d + 1e-4) for _, _, d in nb]); dd = np.array([D[i] for _, i, _ in nb])
             dv = (w[:, None] * dd).sum(0) / w.sum(); v.co += mathutils.Vector(dv); mv = max(mv, float(np.linalg.norm(dv)))
         o.data.update(); print("따라감", o.name, round(mv, 4))
+    for o in [o for o in bpy.data.objects if o.type == "CURVES"]:      # 가닥 머리(LongHair)도 따라감
+        pa = o.data.attributes["position"].data; mw = o.matrix_world; mi = mw.inverted(); mv = 0
+        for e in pa:
+            wp = mw @ e.vector; nb = kd.find_n(wp, 6); w = np.array([1 / (d + 1e-4) for _, _, d in nb]); dd = np.array([D[i] for _, i, _ in nb])
+            dv = (w[:, None] * dd).sum(0) / w.sum(); e.vector = mi @ (wp + mathutils.Vector(dv)); mv = max(mv, float(np.linalg.norm(dv)))
+        o.data.update_tag(); print("가닥 따라감", o.name, round(mv, 4))
+    if opt("--체형"):                                                # 키·몸무게가 바뀌면 뼈대도 새 몸에 맞춤 (옷·머리는 위에서 점 따라가기로)
+        from bl_ext.user_default.mpfb.services.rigservice import RigService
+        rig_ = next((o for o in bpy.data.objects if o.type == "ARMATURE"), None)
+        if rig_: RigService.refit_existing_armature(rig_, b); print("뼈대 다시 맞춤", rig_.name)
 if newhair:
     bpy.context.view_layer.update()
     h = HumanService.add_mhclo_asset(f"{DATA}/hair/{newhair}/{newhair}.mhclo", b, asset_type="Hair", subdiv_levels=1, material_type="MAKESKIN")
