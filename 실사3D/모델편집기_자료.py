@@ -261,5 +261,9 @@ if "--몸만" not in a:
 lp = os.path.join(os.path.dirname(os.path.abspath(out)), "list.json")
 if os.path.basename(os.path.dirname(os.path.abspath(out))) == "m":
     L = json.load(open(lp, encoding="utf-8")) if os.path.exists(lp) else []; k = os.path.basename(os.path.abspath(out))
-    L = [m for m in L if m["key"] != k] + [{"key": k, "name": opt("--이름", k)}]; json.dump(L, open(lp, "w", encoding="utf-8"), ensure_ascii=False)
+    old = next((m for m in L if m["key"] == k), {}); e = {**old, "key": k, "name": opt("--이름", old.get("name", k))}
+    # 머리·옷 자료가 없는 모델(--몸만)은 1번의 머리·옷 자료를 같이 씀(편집기가 기준 몸 m/1/ref 로 맞춰 따라가게 함)
+    if not os.path.exists(os.path.join(out, "hair", "list.json")) and k != "1": e.setdefault("lib", "1")
+    L = sorted([m for m in L if m["key"] != k] + [e], key=lambda m: int(m["key"]) if m["key"].isdigit() else 999)
+    json.dump(L, open(lp, "w", encoding="utf-8"), ensure_ascii=False)
 print("끝", out)

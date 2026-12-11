@@ -97,7 +97,7 @@ h2{font-size:15px;margin:14px 0 4px}
 const $=id=>document.getElementById(id);
 let D="",M,BIN,S={},V0={},MV={},MV0={},hist=[],sec="얼굴",tab="얼굴형 기준",showAll=false,comparing=false;
 let ST={hair:"",c1:"#e7c88d",c2:"#6a2c9c",ratio:0.4,clothes:[]}, ST0=null;   // 머리·색·옷 (처음 값은 ST0)
-let base,cur,nrm,T={},MA={},parts={},renderer,scene,camera,need=true,bodyTri=null,bodyPi=null;
+let LIB,REFBASE,base,cur,nrm,T={},MA={},parts={},renderer,scene,camera,need=true,bodyTri=null,bodyPi=null;
 const view={yaw:0,pitch:0,dist:1,cx:0,cy:0,cz:0,ox:0,oy:0,oz:0}; let FR={};   // ox·oy·oz = 두 손가락으로 옮긴 만큼
 function arrOf(meta,bin,n){const[a,c,t]=meta.arrays[n];const C={float32:Float32Array,uint16:Uint16Array,uint32:Uint32Array,int16:Int16Array}[t];return new C(bin,a,c)}
 function arr(n){return arrOf(M,BIN,n)}
@@ -112,8 +112,11 @@ async function boot(){
     let key=null; try{key=localStorage.getItem("model-pick")}catch(e){} if(!list.some(m=>m.key===key)) key=list[0].key;
     const pk=$("pick"); for(const m of list){const o=document.createElement("option");o.value=m.key;o.textContent=m.name;pk.appendChild(o)} pk.value=key;
     pk.onchange=()=>{try{localStorage.setItem("model-pick",pk.value)}catch(e){} location.reload()};
-    D="m/"+key+"/";
+    D="m/"+key+"/"; const ent=list.find(m=>m.key===key); LIB="m/"+((ent&&ent.lib)||key)+"/";   // 머리·옷은 같이 쓰는 자료(LIB)에서
     M=await (await fetch(D+"body.json")).json(); BIN=await b64buf(D+"body.b64.txt");
+    // 머리·옷이 맞춰진 기준 몸: LIB 에 ref.json 이 있으면 그것, 다른 모델의 자료를 빌리면 그 모델의 몸 (모든 MakeHuman 몸은 점 순서가 같음)
+    for(const nm of ["ref","body"]){ if(nm==="body"&&LIB===D) break;
+      try{const rm=await (await fetch(LIB+nm+".json")).json(), rb=await b64buf(LIB+nm+".b64.txt"); REFBASE=arrOf(rm,rb,"body_pos"); break}catch(e){} }
   }catch(e){ $("msg").textContent="모델 자료(body.json · body.b64.txt)를 읽지 못했습니다."; return }
   if(!window.THREE){ $("msg").textContent="3D 그리기 도구(three.js)를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요."; return }
   for(const s of M.sliders){V0[s.id]=s.v0;S[s.id]=s.v0}
@@ -122,7 +125,7 @@ async function boot(){
   try{const j=JSON.parse(localStorage.getItem(MKEY+M.name)||"null"); if(j){ for(const k in j.S||{}) if(k in S) S[k]=j.S[k]; for(const k in j.MV||{}) if(k in MV) MV[k]=j.MV[k]; if(j.ST) Object.assign(ST,j.ST)}}catch(e){}
   for(const n in M.targets) T[n]={i:arr("t_"+n+"_i"),d:arr("t_"+n+"_d"),k:M.targets[n].scale/32767};
   for(const m of M.macros) MA[m.id]={a:m.steps.map((_,j)=>arr("m_"+m.id+"_"+j)),k:m.scale/32767,steps:m.steps};
-  base=arr("body_pos"); cur=new Float32Array(base.length); nrm=new Float32Array(base.length);
+  base=arr("body_pos"); if(!REFBASE||REFBASE.length!==base.length) REFBASE=base; cur=new Float32Array(base.length); nrm=new Float32Array(base.length);
   init3d(); buildSec(); buildTabs(); buildList(); apply(); $("msg").hidden=true; loop();
   if(ST.hair) loadHair(ST.hair); for(const c of ST.clothes) loadCloth(c);
 }
@@ -196,9 +199,9 @@ function apply(){
   if(FR.face){calcFrames(cur); view.cy=FR[frameNow].cy}   // 키를 바꿔도 보던 곳(얼굴·상반신·전신)을 따라감
   need=true;
 }
-function follow(p){ // 눈·눈썹·속눈썹·머리·옷: 가까운 몸 점 4개가 움직인 만큼 따라감
-  const A=p.mesh.geometry.attributes.position.array,fi=p.fi,fw=p.fw,pos=p.pos,pi=p.pi;
-  for(let j=0;j<pi.length;j++){const i=pi[j]; let x=0,y=0,z=0; for(let m=0;m<4;m++){const o=fi[i*4+m]*3,ww=fw[i*4+m]; x+=ww*(cur[o]-base[o]);y+=ww*(cur[o+1]-base[o+1]);z+=ww*(cur[o+2]-base[o+2])}
+function follow(p){ // 눈·눈썹·속눈썹·머리·옷: 가까운 몸 점 4개가 움직인 만큼 따라감(머리·옷은 기준 몸에서부터)
+  const B=p.ref||base,A=p.mesh.geometry.attributes.position.array,fi=p.fi,fw=p.fw,pos=p.pos,pi=p.pi;
+  for(let j=0;j<pi.length;j++){const i=pi[j]; let x=0,y=0,z=0; for(let m=0;m<4;m++){const o=fi[i*4+m]*3,ww=fw[i*4+m]; x+=ww*(cur[o]-B[o]);y+=ww*(cur[o+1]-B[o+1]);z+=ww*(cur[o+2]-B[o+2])}
     A[j*3]=pos[i*3]+x;A[j*3+1]=pos[i*3+1]+y;A[j*3+2]=pos[i*3+2]+z}
   p.mesh.geometry.attributes.position.needsUpdate=true; p.mesh.geometry.computeVertexNormals();
 }
@@ -218,18 +221,18 @@ const cache={};
 async function loadAsset(kind,key){
   const k=kind+"/"+key; if(cache[k]) return cache[k];
   busy("불러오는 중… "+key);
-  const meta=await (await fetch(D+kind+"/"+key+".json")).json(), bin=await b64buf(D+kind+"/"+key+".b64.txt");
+  const meta=await (await fetch(LIB+kind+"/"+key+".json")).json(), bin=await b64buf(LIB+kind+"/"+key+".b64.txt");
   meta.pos=arrOf(meta,bin,"pos"); meta.fi=arrOf(meta,bin,"fi"); meta.fw=arrOf(meta,bin,"fw"); meta.pi=arrOf(meta,bin,key+"_pi");
   meta.hide=meta.arrays.hide?arrOf(meta,bin,"hide"):null; meta.bin=bin; cache[k]=meta; busy(""); return meta}
 function dropPart(k){const p=parts[k]; if(!p) return; scene.remove(p.mesh); p.mesh.geometry.dispose(); p.mesh.material.dispose(); delete parts[k]}
 async function loadHair(key){
   dropPart("hair"); if(!key){need=true;return}
   try{const a=await loadAsset("hair",key); if(ST.hair!==key) return;
-    parts.hair=mkMesh(a,a.bin,key,"hair",a.pi,a.tex?D+"hair/"+a.tex:null,{pos:a.pos,fi:a.fi,fw:a.fw}); follow(parts.hair); need=true}
+    parts.hair=mkMesh(a,a.bin,key,"hair",a.pi,a.tex?LIB+"hair/"+a.tex:null,{pos:a.pos,fi:a.fi,fw:a.fw,ref:REFBASE}); follow(parts.hair); need=true}
   catch(e){busy("머리를 불러오지 못했습니다: "+key); setTimeout(()=>busy(""),2500)}}
 async function loadCloth(key){
   try{const a=await loadAsset("clothes",key); if(!ST.clothes.includes(key)||parts["c:"+key]) return;
-    parts["c:"+key]=mkMesh(a,a.bin,key,"cloth",a.pi,a.tex?D+"clothes/"+a.tex:null,{pos:a.pos,fi:a.fi,fw:a.fw}); follow(parts["c:"+key]); updateHide(); need=true}
+    parts["c:"+key]=mkMesh(a,a.bin,key,"cloth",a.pi,a.tex?LIB+"clothes/"+a.tex:null,{pos:a.pos,fi:a.fi,fw:a.fw,ref:REFBASE}); follow(parts["c:"+key]); updateHide(); need=true}
   catch(e){busy("옷을 불러오지 못했습니다: "+key); setTimeout(()=>busy(""),2500)}}
 function updateHide(){ // 입은 옷이 가리는 몸 점이 든 삼각형을 숨김(몸이 옷을 뚫고 나오지 않게)
   const hid=new Uint8Array(base.length/3); for(const c of ST.clothes){const a=cache["clothes/"+c]; if(a&&a.hide) for(const v of a.hide) hid[v]=1}
@@ -347,7 +350,7 @@ function buildMacros(box){
 function thumbGrid(box,items,kind,isOn,onPick){
   const g=document.createElement("div"); g.className="pgrid";
   for(const it of items){const b=document.createElement("button"); b.setAttribute("aria-pressed",isOn(it.key));
-    const im=document.createElement("img"); im.alt=""; im.loading="lazy"; if(it.thumb) im.src=D+kind+"/"+it.thumb;
+    const im=document.createElement("img"); im.alt=""; im.loading="lazy"; if(it.thumb) im.src=LIB+kind+"/"+it.thumb;
     const t=document.createElement("span"); t.textContent=it.key.replace(/_/g," "); b.append(im,t); b.onclick=()=>onPick(it.key); g.appendChild(b)}
   box.appendChild(g)}
 let HLIST=null,CLIST=null;
@@ -359,14 +362,14 @@ async function buildHair(box){
   $("c1").oninput=e=>{ST.c1=e.target.value;setHairColor();remember()}; $("c2").oninput=e=>{ST.c2=e.target.value;setHairColor();remember()};
   $("rt").oninput=e=>{ST.ratio=+e.target.value;$("rto").textContent=Math.round(ST.ratio*100)+"%";setHairColor();remember()};
   $("nohair").onclick=()=>{pushHist();ST.hair="";loadHair("");remember();buildList()};
-  if(!HLIST){try{HLIST=await (await fetch(D+"hair/list.json")).json()}catch(e){HLIST=[]}}
+  if(!HLIST){try{HLIST=await (await fetch(LIB+"hair/list.json")).json()}catch(e){HLIST=[]}}
   const hg=$("hgrid"); if(!hg) return; hg.textContent="";
   thumbGrid(hg,HLIST,"hair",k=>ST.hair===k,k=>{pushHist();ST.hair=k;loadHair(k);remember();buildList()})}
 const CCAT={"드레스":/dress|kimono|suit/,"상의":/shirt|top|sweater|bodice|tank|tube/,"하의":/pants|shorts|skirt/,"신발":/boot|shoe|flat|t-bar|booties/};
 async function buildClothes(box){
   box.innerHTML='<p class="note">눌러서 입고, 다시 누르면 벗습니다. 여러 벌을 함께 입을 수 있습니다(상의 + 하의 + 신발). 3D 모델에 넣으면 지금 옷을 벗고 고른 옷을 입힙니다.</p><div class="btns"><button id="noc">옷 고르기 비우기</button></div><div id="cgrid"><p class="note">불러오는 중…</p></div>';
   $("noc").onclick=()=>{pushHist();for(const c of ST.clothes) dropPart("c:"+c); ST.clothes=[];updateHide();remember();buildList()};
-  if(!CLIST){try{CLIST=await (await fetch(D+"clothes/list.json")).json()}catch(e){CLIST=[]}}
+  if(!CLIST){try{CLIST=await (await fetch(LIB+"clothes/list.json")).json()}catch(e){CLIST=[]}}
   const cg=$("cgrid"); if(!cg) return; cg.textContent="";
   const items=tab==="전체"||!CCAT[tab]?CLIST:CLIST.filter(c=>CCAT[tab].test(c.key));
   thumbGrid(cg,items,"clothes",k=>ST.clothes.includes(k),k=>{pushHist(); if(ST.clothes.includes(k)){ST.clothes=ST.clothes.filter(x=>x!==k);dropPart("c:"+k);updateHide()} else {ST.clothes.push(k);loadCloth(k)} remember();buildList()})}
