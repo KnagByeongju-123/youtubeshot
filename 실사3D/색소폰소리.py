@@ -36,7 +36,7 @@ for b, d, nm in J["음"]:
     note(b * spb, d * spb * 0.95, WRIT[nm])
 # 방 울림: 짧게 잦아드는 소음과 겹침
 ir_t = np.arange(int(0.9 * SR)) / SR; ir = rng.standard_normal(len(ir_t)) * np.exp(-ir_t / 0.25) * 0.08; ir[0] = 1
-wet = np.convolve(y, ir)[: len(y)]
+nfft = 1 << int(np.ceil(np.log2(len(y) + len(ir)))); wet = np.fft.irfft(np.fft.rfft(y, nfft) * np.fft.rfft(ir, nfft), nfft)[: len(y)]   # 긴 겹침은 FFT 로(바로 하면 몇 분)
 y = 0.8 * y + 0.2 * wet
 y = y / (np.abs(y).max() + 1e-9) * 0.8
 st = np.stack([y, y], 1)

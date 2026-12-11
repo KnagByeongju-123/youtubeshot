@@ -306,7 +306,7 @@ if "--영상" in a:
         if nt is None and tb <= LEAD + 16: nxt, nt = "쉼", LEAD + 16 + 0.25
         if nt is None: return cur, cur, 0
         k = (tb - (nt - 0.06 / SPB_)) / (0.06 / SPB_); k = max(0, min(1, k)); return cur, nxt, k * k * (3 - 2 * k)
-    hc = V((-0.05, -0.12, 1.22)); sc.render.resolution_x, sc.render.resolution_y = (int(v) for v in opt("--크기", "640x360").split("x")); sc.render.fps = FPS
+    hc = V((-0.05, -0.12, LIP.z - 0.17)); sc.render.resolution_x, sc.render.resolution_y = (int(v) for v in opt("--크기", "640x360").split("x")); sc.render.fps = FPS
     fdir = os.path.abspath(f"{outdir}/{name}_프레임"); os.makedirs(fdir, exist_ok=True)
     for fi in range(NF):
         f = f"{fdir}/{fi:04d}.png"
