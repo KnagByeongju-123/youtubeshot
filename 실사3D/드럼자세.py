@@ -200,12 +200,12 @@ def curl(sd):
         for j, th in ((1, b), (2, m_), (3, m_ * 0.6)):
             n = f"finger{f}-{j}.{sd}"; p_ = pb[n]; p_.rotation_mode = "QUATERNION"; p_.rotation_quaternion = Quaternion((1, 0, 0), math.radians(th))
     for j, (ax, th) in enumerate((((0, 0, 1), -10), ((1, 0, 0), 15), ((1, 0, 0), 20)), 1):   # 엄지는 채 옆을 따라 펴짐
-        p_ = pb[f"finger1-{j}.{sd}"]; p_.rotation_mode = "QUATERNION"; p_.rotation_quaternion = Quaternion(ax, math.radians(th))
+        p_ = pb[f"finger1-{j}.{sd}"]; p_.rotation_mode = "QUATERNION"; p_.rotation_quaternion = Quaternion(ax, math.radians(th * ((1 if sd == "L" else -1) if ax[2] else 1)))   # 옆으로 도는 각은 좌우 거울
     upd()
 def grip_point(sd):
     """채가 지나는 곳 = 엄지 끝마디 뿌리와 검지 가운데 마디 사이(조금 손바닥 쪽)"""
     fdir, palm = hand_frame(sd)                                     # 채는 손바닥 쪽으로 조금(손가락이 채를 감싸고 살을 뚫지 않게)
-    return (W(f"finger1-3.{sd}") + W(f"finger2-2.{sd}")) / 2 + palm * float(opt("--채손바닥", "0.014"))
+    return (W(f"finger1-3.{sd}") + W(f"finger2-2.{sd}")) / 2 + palm * float(opt("--채손바닥", "0.016"))
 LF = float(opt("--채앞길이", "0.29")); LB = float(opt("--채뒤길이", "0.115"))   # 북채 41cm: 잡는 곳에서 앞 29cm·뒤 11.5cm
 STICK = {}
 def make_stick(sd):
@@ -230,7 +230,7 @@ def pose_hand(sd, tip, up=0.0):
         for b_ in HB: pb[b_].matrix_basis = REST[sd][b_]
         curl(sd); f_, p_ = hand_frame(sd); s_ = f_.cross(p_); A_ = grip_point(sd); w_ = W("wrist." + sd)
         sg = 1 if (W(f"finger5-1.{sd}") - W(f"finger2-1.{sd}")).dot(s_) > 0 else -1
-        B_ = w_ + s_ * sg * float(opt("--채뒤새끼쪽", "0.030")) + p_ * float(opt("--채뒤손바닥", "0.030")) + f_ * 0.015
+        B_ = w_ + s_ * sg * float(opt("--채뒤새끼쪽", "0.020")) + p_ * float(opt("--채뒤손바닥", "0.036")) + f_ * 0.010
         d_ = (A_ - B_).normalized(); l1 = V((d_.dot(f_), d_.dot(p_), d_.dot(s_))); l2 = V((0, 1, 0)) - l1 * l1[1]; l2.normalize(); GRIPDIR[sd] = (l1, l2, l1.cross(l2))
         print(f"  {nm} 채 길: 손 방향에서 옆으로 {math.degrees(math.atan2(abs(l1[2]), l1[0])):.0f}°, 손바닥 쪽으로 {math.degrees(math.asin(-l1[1])):.0f}°")
     sh = W(f"upperarm01.{sd}"); tipw = tip + V((0, 0, up))
