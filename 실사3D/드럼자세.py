@@ -388,7 +388,8 @@ if opt("--영상"):   # 리듬 영상(사용자 2026-12-10 '영상테스트해�
         fb.matrix_basis = F0; upd(); M = fb.matrix.copy(); t0_ = M.translation.copy()
         M2 = (Aw.inverted() @ Quaternion(ax, math.radians(-14 * kw)).to_matrix() @ Aw @ M.to_3x3()).to_4x4(); M2.translation = t0_; fb.matrix = M2
         if PL: PL.matrix_world = Matrix.Translation(KHEEL) @ Matrix.Rotation(math.radians(14 * kw), 4, "X") @ Matrix.Translation(-KHEEL) @ PL0
-        bob = 2.5 * math.exp(-((tb % 1.0) if tb > 0 else 1) / 0.25)      # 박마다 고개 살짝 끄덕
+        NB = float(opt("--끄덕박", "2")); ph = ((tb - 0.15) / NB) if tb > 0 else 0.0   # 고개: NB 박에 한 번, 물결처럼 부드럽게 앞뒤(사용자 2026-12-11 '목이 너무 빠르게 움직임 — 앞뒤는 좋은데')
+        bob = float(opt("--끄덕각", "3.0")) * (0.5 - 0.5 * math.cos(2 * math.pi * ph)) * min(1.0, max(0.0, tb) / NB)
         for b, m_ in HD.items(): pb[b].matrix_basis = m_ @ Quaternion((1, 0, 0), math.radians(bob)).to_matrix().to_4x4()
         upd()
         CUT2 = (LEAD + max(1, BARS // 2) * 4 * BEAT) if opt("--컷", "1") == "2" else 1e9   # 컷 2개(사용자 2026-12-10): 앞 절반 = 앞 비스듬 다가가기, 뒤 절반 = 연주자 왼쪽 옆 허리 높이 옆 이동
