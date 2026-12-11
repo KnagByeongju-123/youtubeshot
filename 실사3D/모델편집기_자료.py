@@ -274,7 +274,10 @@ def bind_asset(c):
         fi[i] = [j for _, j, _ in nb]; fw[i] = w; c0[i] -= (w[:, None] * sdu[fi[i]]).sum(0)
     return c0, fi, fw
 FEMALE_SKIP = ("male", "hero_boots", "fedora", "polo", "worksuit", "mycenaean")
-def female(n): return "--여자옷만" not in a or ("female" in n) or not any(s in n for s in FEMALE_SKIP) and not n.startswith("shoes0")   # 사용자 2026-12-11 '옷도 전부보이게' → 기본 70벌 전부
+MALE_ONLY = ("male_casualsuit", "male_elegantsuit", "male_worksuit", "male_polo", "male_boots", "t-shirt_male", "boots_male")
+def female(n):   # 사용자 2026-12-11 '옷도 전부보이게' → 기본 전부, 단 남자 옷 12벌은 뺌(사용자 2026-12-11 '네': 편집기 파일 수 512개 한도 — 새 머리 자리)
+    if "female" not in n and any(s in n for s in MALE_ONLY): return False
+    return "--여자옷만" not in a or ("female" in n) or not any(s in n for s in FEMALE_SKIP) and not n.startswith("shoes0")
 if "--몸만" not in a:
     only_h = set(opt("--머리만").split(",")) if opt("--머리만") else None
     only_c = set(opt("--옷만").split(",")) if opt("--옷만") else None
