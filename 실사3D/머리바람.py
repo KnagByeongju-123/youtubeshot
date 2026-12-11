@@ -104,7 +104,7 @@ TUCK_Y = float(opt("--귀뒤자리", "0.30")); tuck = ((sgn > 0) & (TUCK in ("�
 SEG = 0.012; MAXS = 70; pts = np.zeros((N, MAXS, 3)); pts[:, 0] = roots; nlen = np.ones(N, int)
 ear_z = zt_ - 0.075 * Hb; brow_z = zt_ - 0.060 * Hb; chin_z = zt_ - 0.125 * Hb
 ez = ear_z + rng.uniform(-0.04, 0.02, N) - 0.045 * np.clip(fyr, 0, 1)                             # 가닥마다 두피에서 떨어지는 높이를 다르게(같은 높이에서 떨어져 층이 졌음)
-zend[bang] = brow_z + float(opt("--앞머리끝", "0")) + 0.004 + rng.normal(0, 0.005, int(bang.sum()))   # 앞머리는 눈썹 바로 위에서 끝(들쭉날쭉)
+zend[bang] = brow_z + float(opt("--앞머리끝", "0")) + 0.003 + np.abs(rng.normal(0, 0.006, int(bang.sum())))   # 앞머리는 눈썹 바로 위에서 끝(들쭉날쭉, 눈썹선 아래로는 안 내려감)
 zend[frame] = chin_z + rng.uniform(-0.07, 0.03, int(frame.sum()))                                   # 옆머리 층: 광대~턱~어깨 위
 for k in range(N):
     p = Vector(roots[k]); loc, nrm, _, _ = bvh.find_nearest(p)
@@ -134,7 +134,7 @@ for k in range(N):
                 if sd < off: p = loc + nrm * off
                 elif sd > off + 0.006: d = (d * 0.45 + Vector((0, 0, -1)) * 0.55).normalized()   # 허공에선 바로 아래로
         else: d = (d * 0.45 + Vector((0, 0, -1)) * 0.55).normalized()
-        if p.y < cyh - 0.15 * ryh and brow_z > p.z > chin_z - 0.02 and abs(p.x - cxh) < rxh * 0.97:      # 얼굴 앞으로 흘러온 가닥은 볼 옆으로 비킴
+        if p.y < cyh - 0.15 * ryh and brow_z > p.z > chin_z - 0.02 and abs(p.x - cxh) < rxh * 0.97 and not bang[k]:      # 얼굴 앞으로 흘러온 가닥은 볼 옆으로 비킴 (앞머리는 빼고 — 눈썹 아래로 조금 내려간 앞머리 끝이 관자놀이까지 가로로 옮겨졌음)
             p.x = cxh + (1.0 if p.x >= cxh else -1.0) * rxh * 0.97
         if p.z < brow_z and p.y < cyh - 0.30 * ryh and not (bang[k] or frame[k]): p.y = cyh - 0.30 * ryh      # 관자놀이 앞(얼굴 쪽)으로는 안 넘어옴 — 옆에서 보면 얼굴 앞에 실처럼 걸렸음 (앞머리·옆머리는 빼고)
         if tuck[k] and p.z < brow_z + 0.02 and p.y < cyh + TUCK_Y * ryh: p.y = cyh + TUCK_Y * ryh   # 귀 앞으로 내려오지 않고 귀 뒤로
