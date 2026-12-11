@@ -185,11 +185,18 @@ if "--머리만" not in a and "--옷만" not in a:
             nb = kd.find_n(c[i], 4); w = np.array([1 / (d + 1e-4) for _, _, d in nb]); w /= w.sum()
             fi[i] = [j for _, j, _ in nb]; fw[i] = w; c0[i] -= (w[:, None] * sdu[fi[i]]).sum(0)
         return c0, fi, fw
+    browval = ""
     for o in bpy.data.objects:
         if o.type != "MESH" or o is b: continue
         nm = o.name.lower(); kind = "eye" if "high-poly" in nm or "low-poly" in nm else "brow" if "eyebrow" in nm else "lash" if "eyelash" in nm else None
         if not kind: continue
-        c0, fi, fw = bind(o, None); pk.put(kind + "_pos", tw(c0)); pk.put(kind + "_fi", fi); pk.put(kind + "_fw", fw)
+        cw_ = None
+        if kind == "brow":                                            # 눈썹: 모델에 넣은 크기·모양(눈썹변형)을 빼고 처음 눈썹을 내보냄 — 편집기가 '눈썹값'으로 다시 바꿔 보여 줌(두 번 바뀌지 않게)
+            at_ = o.data.attributes.get("눈썹변형"); co_ = np.array([v.co[:] for v in o.data.vertices])
+            if at_:
+                dd_ = np.zeros(len(co_) * 3, np.float32); at_.data.foreach_get("vector", dd_); co_ = co_ - dd_.reshape(-1, 3)
+            cw_ = np.array([o.matrix_world @ mathutils.Vector(c) for c in co_]); browval = o.get("눈썹값", "")
+        c0, fi, fw = bind(o, cw_); pk.put(kind + "_pos", tw(c0)); pk.put(kind + "_fi", fi); pk.put(kind + "_fw", fw)
         fn, _, _ = mesh_geo(o, pk, kind, list(o.data.polygons), list(range(len(o.data.vertices))), 512, True, out); parts.append({"key": kind, "tex": fn, "kind": kind})
     tmeta = {}
     for n, (idx, d, _) in targets.items():
@@ -198,7 +205,7 @@ if "--머리만" not in a and "--옷만" not in a:
     for k, arrs in mpk.items():
         for j, ar in enumerate(arrs): pk.put("m_" + k + "_" + str(j), ar)
     meta = {"name": opt("--이름", os.path.splitext(os.path.basename(src))[0]), "source": os.path.basename(src), "nbody": int(len(used)), "parts": parts, "arrays": pk.arrays,
-            "sliders": sliders, "targets": tmeta, "groups": [g for _, g in FGROUPS] + [g for _, g in BG], "macros": macros, "units": "m, y 위, 얼굴 +z"}
+            "sliders": sliders, "targets": tmeta, "groups": [g for _, g in FGROUPS] + [g for _, g in BG], "macros": macros, "brow": browval, "units": "m, y 위, 얼굴 +z"}
     json.dump(meta, open(os.path.join(out, "body.json"), "w", encoding="utf-8"), ensure_ascii=False); pk.save(os.path.join(out, "body.b64.txt"))
     print("몸 자료", len(pk.bin) // 1024, "KB, 슬라이더", len(sliders), "(얼굴", sum(s["part"] == "얼굴" for s in sliders), "몸", sum(s["part"] == "몸" for s in sliders), "), 체형값", len(macros))
 else:

@@ -6,7 +6,7 @@
      (사용자 2026-12-11 모델 편집기 '체형'). 옷·눈·눈썹·가닥 머리 곡선은 몸이 움직인 만큼 따라감
    · --머리 long01: 지금 머리를 지우고 MPFB 머리(data/hair: bob01 bob02 long01 ponytail01 braid01 short01~04)를 바뀐 두상에 맞춰 새로 입힘
      --머리색 0.16,0.11,0.09 (머리 그림에 곱하는 색, 기본 짙은 갈색)
-   · --눈썹색 0.25,0.2,0.18 (눈썹 짙게), --피부그림 <png> (립스틱 칠한 피부 그림으로 바꿈)
+   · --눈썹 "크기=0.2,아치=0.5,색=#3a2a20,진하기=0.3" (눈썹 크기·모양, 눈썹모양.py), --눈썹색 0.25,0.2,0.18 (눈썹 짙게), --피부그림 <png> (립스틱 칠한 피부 그림으로 바꿈)
    · --허리자름 <윗옷 이름>,<아래옷 이름>[,여유m]: 윗옷에 가려지는 아래옷 허리를 잘라 냄
    · --옷 <옷>+<신발> [--옷색 이름=r,g,b;이름=r,g,b]: 옷을 갈아입힘 (data/clothes 이름, 드레스 묶음 dress01 은 준비.sh 가 받음)
    · --시트 <폴더> <이름>: 앞·왼옆·오른옆·뒤(투명 바탕 560×1120) + 얼굴 가까이 2장(<이름>_얼굴0·1.png)
@@ -116,10 +116,47 @@ if opt("--눈썹색"):                                                # 눈썹�
             for l in [l for l in nt_.links if l.to_socket.name == "Alpha" and l.to_node.type == 'BSDF_PRINCIPLED']:
                 m_ = nt_.nodes.new('ShaderNodeMath'); m_.operation = 'MULTIPLY'; m_.use_clamp = True; m_.inputs[1].default_value = float(opt("--눈썹진하기", 1.6))
                 fs, ts = l.from_socket, l.to_socket; nt_.links.remove(l); nt_.links.new(fs, m_.inputs[0]); nt_.links.new(m_.outputs[0], ts)
+if opt("--눈썹"):                                                  # 눈썹 크기·모양·색·진하기 (모델 편집기 '눈썹' 탭, 셈은 눈썹모양.py — 편집기와 같음)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import 눈썹모양 as EB
+    bv = EB.parse(opt("--눈썹")); Pb = mix(); MW = b.matrix_world; Pb = np.array([MW @ mathutils.Vector(p) for p in Pb])
+    toE = lambda A: np.stack([A[:, 0], A[:, 2], -A[:, 1]], 1); fromE = lambda A: np.stack([A[:, 0], -A[:, 2], A[:, 1]], 1)
+    for o in [o for o in bpy.data.objects if o.type == "MESH" and "eyebrow" in o.name.lower()]:
+        me = o.data; n = len(me.vertices); old = me.attributes.get("눈썹변형")
+        dold = np.zeros(n * 3, np.float32)
+        if old: old.data.foreach_get("vector", dold)
+        dold = dold.reshape(n, 3); keys = me.shape_keys.key_blocks if me.shape_keys else []
+        C = np.array([v.co[:] for v in me.vertices]) - dold                     # 전에 바꾼 만큼 빼고 처음 눈썹에서 다시 셈(두 번 바뀌지 않게)
+        W_ = np.array([o.matrix_world @ mathutils.Vector(c) for c in C])
+        Wn = fromE(EB.deform(toE(W_), toE(Pb), bv)); Mi = o.matrix_world.inverted()
+        Cn = np.array([Mi @ mathutils.Vector(p) for p in Wn]); d = Cn - C - dold
+        for i, v in enumerate(me.vertices): v.co = mathutils.Vector(Cn[i])
+        for kb_ in keys:
+            for i, e in enumerate(kb_.data): e.co = e.co + mathutils.Vector(d[i])
+        if not old: old = me.attributes.new("눈썹변형", "FLOAT_VECTOR", "POINT")
+        old.data.foreach_set("vector", (Cn - C).astype(np.float32).ravel()); me.update()
+        o["눈썹값"] = EB.text(bv); print("눈썹 모양", o.name, o["눈썹값"] or "처음", "최대 움직임(mm)", round(float(np.abs(Cn - C).max()) * 1000, 1))
+        nt_ = me.materials[0].node_tree; bsdf = next((x for x in nt_.nodes if x.type == 'BSDF_PRINCIPLED'), None)
+        if bsdf is None: continue
+        for nm_, sock in (("눈썹조절색", "Base Color"), ("눈썹조절진하기", "Alpha")):   # 전에 넣은 조절 마디는 빼고 다시(겹쳐 곱해지지 않게)
+            x = nt_.nodes.get(nm_)
+            if x:
+                src = x.inputs[6 if nm_ == "눈썹조절색" else 0].links; src = src[0].from_socket if src else None
+                nt_.nodes.remove(x)
+                if src: nt_.links.new(src, bsdf.inputs[sock])
+        if bv.get("색") and bsdf.inputs["Base Color"].links:
+            c_ = [min(3.0, a_ / b_) for a_, b_ in zip(EB.lin(bv["색"]), EB.lin(EB.DEF_COLOR))]   # 편집기 기본 눈썹색(DEF_COLOR)을 1 로 — 고른 색이 기본보다 밝으면/어두우면 그만큼
+            s_ = bsdf.inputs["Base Color"].links[0].from_socket; m_ = nt_.nodes.new('ShaderNodeMix'); m_.name = "눈썹조절색"
+            m_.data_type = 'RGBA'; m_.blend_type = 'MULTIPLY'; m_.inputs['Factor'].default_value = 1
+            m_.inputs[7].default_value = (*c_, 1)
+            nt_.links.new(s_, m_.inputs[6]); nt_.links.new(m_.outputs[2], bsdf.inputs["Base Color"])
+        if abs(bv.get("진하기", 0)) > 1e-4 and bsdf.inputs["Alpha"].links:
+            s_ = bsdf.inputs["Alpha"].links[0].from_socket; m_ = nt_.nodes.new('ShaderNodeMath'); m_.name = "눈썹조절진하기"
+            m_.operation = 'MULTIPLY'; m_.use_clamp = True; m_.inputs[1].default_value = 2 ** bv["진하기"]
+            nt_.links.new(s_, m_.inputs[0]); nt_.links.new(m_.outputs[0], bsdf.inputs["Alpha"])
 if opt("--피부그림"):                                              # 립스틱 칠한 피부 그림으로 바꿈 (꺼내기: MPFB_촬영용.py --피부그림꺼내기, 칠하기: 립스틱.py)
     def _walk(nt):
         for n in nt.nodes:
-            if n.type == "TEX_IMAGE" and n.image and "diffuse" in n.image.name.lower(): yield n
+            if n.type == "TEX_IMAGE" and n.image and ("diffuse" in n.image.name.lower() or n.name == "DiffuseTexture"): yield n   # 한 번 바꾼 그림은 이름이 달라 마디 이름으로도 찾음
             elif n.type == "GROUP" and n.node_tree: yield from _walk(n.node_tree)
     _new = bpy.data.images.load(os.path.abspath(opt("--피부그림"))); _new.pack(); _n = 0
     for m in b.data.materials:

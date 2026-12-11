@@ -96,7 +96,7 @@ h2{font-size:15px;margin:14px 0 4px}
 "use strict";
 const $=id=>document.getElementById(id);
 let D="",M,BIN,S={},V0={},MV={},MV0={},hist=[],sec="얼굴",tab="얼굴형 기준",showAll=false,comparing=false;
-let ST={hair:"",c1:"#e7c88d",c2:"#6a2c9c",ratio:0.4,clothes:[]}, ST0=null;   // 머리·색·옷 (처음 값은 ST0)
+let ST={hair:"",c1:"#e7c88d",c2:"#6a2c9c",ratio:0.4,clothes:[],brow:{}}, ST0=null;   // 머리·색·옷 (처음 값은 ST0)
 let LIB,REFBASE,base,cur,nrm,T={},MA={},parts={},renderer,scene,camera,need=true,bodyTri=null,bodyPi=null;
 const view={yaw:0,pitch:0,dist:1,cx:0,cy:0,cz:0,ox:0,oy:0,oz:0}; let FR={};   // ox·oy·oz = 두 손가락으로 옮긴 만큼
 function arrOf(meta,bin,n){const[a,c,t]=meta.arrays[n];const C={float32:Float32Array,uint16:Uint16Array,uint32:Uint32Array,int16:Int16Array}[t];return new C(bin,a,c)}
@@ -121,8 +121,8 @@ async function boot(){
   if(!window.THREE){ $("msg").textContent="3D 그리기 도구(three.js)를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요."; return }
   for(const s of M.sliders){V0[s.id]=s.v0;S[s.id]=s.v0}
   for(const m of M.macros){MV0[m.id]=m.v0;MV[m.id]=m.v0}
-  ST0=JSON.parse(JSON.stringify(ST));
-  try{const j=JSON.parse(localStorage.getItem(MKEY+M.name)||"null"); if(j){ for(const k in j.S||{}) if(k in S) S[k]=j.S[k]; for(const k in j.MV||{}) if(k in MV) MV[k]=j.MV[k]; if(j.ST) Object.assign(ST,j.ST)}}catch(e){}
+  ST.brow=parseBrow(M.brow||""); ST0=JSON.parse(JSON.stringify(ST));
+  try{const j=JSON.parse(localStorage.getItem(MKEY+M.name)||"null"); if(j){ for(const k in j.S||{}) if(k in S) S[k]=j.S[k]; for(const k in j.MV||{}) if(k in MV) MV[k]=j.MV[k]; if(j.ST) Object.assign(ST,j.ST); if(!ST.brow) ST.brow={}}}catch(e){}
   for(const n in M.targets) T[n]={i:arr("t_"+n+"_i"),d:arr("t_"+n+"_d"),k:M.targets[n].scale/32767};
   for(const m of M.macros) MA[m.id]={a:m.steps.map((_,j)=>arr("m_"+m.id+"_"+j)),k:m.scale/32767,steps:m.steps};
   base=arr("body_pos"); if(!REFBASE||REFBASE.length!==base.length) REFBASE=base; cur=new Float32Array(base.length); nrm=new Float32Array(base.length);
@@ -166,7 +166,7 @@ function init3d(){
     const fol=p.key==="body"?{}:{pos:arr(p.key+"_pos"),fi:arr(p.key+"_fi"),fw:arr(p.key+"_fw")};
     parts[p.key]=mkMesh(M,BIN,p.key,p.kind,pi,p.tex?D+p.tex:null,fol);
   }
-  bodyTri=parts.body.tri; bodyPi=parts.body.pi;
+  bodyTri=parts.body.tri; bodyPi=parts.body.pi; if(parts.brow){parts.brow.pos0=parts.brow.pos; parts.brow.baseColor=parts.brow.mesh.material.color.clone()}
   calcFrames(base); setFrame("face"); new ResizeObserver(()=>{need=true}).observe($("stage"));
 }
 function calcFrames(P){ // 지금 몸 크기로 보기 자리(키를 바꾸면 얼굴이 화면 밖으로 나갔음)
@@ -194,6 +194,7 @@ function apply(){
   const P=H.mesh.geometry.attributes.position,Nn=H.mesh.geometry.attributes.normal;
   for(let j=0;j<pi.length;j++){const o=pi[j]*3,q=j*3;P.array[q]=cur[o];P.array[q+1]=cur[o+1];P.array[q+2]=cur[o+2];Nn.array[q]=nrm[o];Nn.array[q+1]=nrm[o+1];Nn.array[q+2]=nrm[o+2]}
   P.needsUpdate=Nn.needsUpdate=true;
+  browUpdate();
   for(const k in parts){ if(k==="body") continue; follow(parts[k]) }
   {const e=document.getElementById("cmNow"); if(e) e.textContent=Math.round(bodyCm())+" cm"}
   if(FR.face){calcFrames(cur); view.cy=FR[frameNow].cy}   // 키를 바꿔도 보던 곳(얼굴·상반신·전신)을 따라감
@@ -267,7 +268,7 @@ function fmt(v){return (v>0?"+":"")+(Math.round(v*100)/100).toFixed(2)}
 /* ── 탭 ── */
 const FACEG=()=>M.groups.filter(g=>M.sliders.some(s=>s.group===g&&s.part==="얼굴"));
 const BODYG=()=>M.groups.filter(g=>M.sliders.some(s=>s.group===g&&s.part==="몸"));
-const SECTABS={"얼굴":()=>["얼굴형 기준",...FACEG(),"사진 맞추기","인물 분석"],"체형":()=>["전체 체형",...BODYG()],"머리":()=>[],"의상":()=>["전체","드레스","상의","하의","신발"],"저장":()=>["바꾼 것","저장"]};
+const SECTABS={"얼굴":()=>["얼굴형 기준",...FACEG(),"사진 맞추기","인물 분석","피부 꾸미기"],"체형":()=>["전체 체형",...BODYG()],"머리":()=>[],"의상":()=>["전체","드레스","상의","하의","신발"],"저장":()=>["바꾼 것","저장"]};
 function buildSec(){const box=$("sec"); box.textContent="";
   for(const s of Object.keys(SECTABS)){const b=document.createElement("button");b.textContent=s;b.setAttribute("aria-pressed",s===sec);b.onclick=()=>{sec=s;tab=SECTABS[s]()[0]||"";showAll=false;buildSec();buildTabs();buildList()};box.appendChild(b)}}
 function buildTabs(){const box=$("tabs"); box.textContent="";
@@ -279,16 +280,18 @@ function buildList(){
   if(sec==="저장"&&tab==="저장") return buildSave(box);
   if(sec==="얼굴"&&tab==="사진 맞추기") return buildPhoto(box);
   if(sec==="얼굴"&&tab==="인물 분석") return buildAnalyze(box);
+  if(sec==="얼굴"&&tab==="피부 꾸미기") return buildSkin(box);
   if(sec==="얼굴"&&tab==="얼굴형 기준") return buildPresets(box);
   if(sec==="머리") return buildHair(box);
   if(sec==="의상") return buildClothes(box);
   if(sec==="체형"&&tab==="전체 체형") return buildMacros(box);
   let L=M.sliders.filter(s=>tab==="바꾼 것"?changed(s):s.group===tab);
   if(tab==="바꾼 것"){ const ms=M.macros.filter(mchanged); for(const m of ms) box.appendChild(macroRow(m));
-    if(!L.length&&!ms.length&&!ST.hair&&!ST.clothes.length){box.innerHTML='<p class="note">아직 바꾼 곳이 없습니다.</p>';return}
-    if(ST.hair||ST.clothes.length){const p=document.createElement("p");p.className="note";p.textContent=(ST.hair?"머리: "+ST.hair+"  ":"")+(ST.clothes.length?"옷: "+ST.clothes.join(", "):"");box.appendChild(p)}}
+    if(!L.length&&!ms.length&&!ST.hair&&!ST.clothes.length&&!browChanged()){box.innerHTML='<p class="note">아직 바꾼 곳이 없습니다.</p>';return}
+    if(ST.hair||ST.clothes.length||browChanged()){const p=document.createElement("p");p.className="note";p.textContent=(ST.hair?"머리: "+ST.hair+"  ":"")+(ST.clothes.length?"옷: "+ST.clothes.join(", ")+"  ":"")+(browChanged()?"눈썹: "+(browText(ST.brow)||"처음대로"):"");box.appendChild(p)}}
   const rest=tab==="바꾼 것"?[]:L.filter(s=>!s.main&&!changed(s)&&!S[s.id]); if(!showAll&&rest.length) L=L.filter(s=>!rest.includes(s));
   if(tab==="눈"){ box.appendChild(eyeShapeBox()); box.appendChild(eyeAngleRow()); }
+  if(tab==="눈썹") browBox(box);
   for(const s of L) box.appendChild(sliderRow(s));
   if(rest.length){const b=document.createElement("button");b.id="more";b.textContent=showAll?"자주 쓰는 것만 보기":"더 보기 ("+rest.length+"개)";b.onclick=()=>{showAll=!showAll;buildList()};box.appendChild(b)}
 }
@@ -378,11 +381,69 @@ async function buildClothes(box){
 function refreshRows(){buildList()}
 function snap(){return JSON.stringify({S,MV,ST})}
 function pushHist(){hist.push(snap()); if(hist.length>60) hist.shift()}
-function restore(h){const j=JSON.parse(h); S=j.S;MV=j.MV; const oh=ST.hair,oc=ST.clothes; ST=j.ST;
+function restore(h){const j=JSON.parse(h); S=j.S;MV=j.MV; const oh=ST.hair,oc=ST.clothes; ST=j.ST; if(!ST.brow) ST.brow={};
   if(ST.hair!==oh) loadHair(ST.hair); for(const c of oc) if(!ST.clothes.includes(c)) dropPart("c:"+c); for(const c of ST.clothes) if(!oc.includes(c)) loadCloth(c); updateHide(); setHairColor()}
 function remember(){try{localStorage.setItem(MKEY+M.name,JSON.stringify({S,MV,ST}))}catch(e){}}
 $("undo").onclick=()=>{const h=hist.pop(); if(!h) return; restore(h);apply();remember();refreshRows()};
 $("reset").onclick=()=>{pushHist();S=Object.assign({},V0);MV=Object.assign({},MV0);restore(JSON.stringify({S,MV,ST:JSON.parse(JSON.stringify(ST0))}));apply();remember();refreshRows()};
+
+/* ── 눈썹 크기·모양(사용자 2026-12-11 '눈썹관련 수정가능부분 보완 사이즈 형태변형도'): 셈은 저장소 실사3D/눈썹모양.py 와 같음(둘을 같이 고침) ── */
+const BK=["크기","길이","두께","굵기변화","높이","간격","각도","아치","꼬리"], BDEF="#574537";
+const BLAB={"크기":["크기","작게","크게"],"길이":["길이(꼬리 쪽으로)","짧게","길게"],"두께":["두께(위아래 폭)","가늘게","굵게"],"굵기변화":["앞머리·꼬리 굵기","꼬리 굵게","앞머리 굵게"],
+  "높이":["높이","내림","올림"],"간격":["두 눈썹 사이","좁게","넓게"],"각도":["기울기","처진 눈썹","올라간 눈썹"],"아치":["아치(가운데 솟음)","일자","둥글게"],"꼬리":["꼬리 끝","내림","올림"],"진하기":["진하기","흐리게","진하게"]};
+const BROWS=[["처음 눈썹",{}],["일자 눈썹",{아치:-0.8,각도:-0.15}],["아치형",{아치:0.8,꼬리:-0.2}],["각진(갈매기)",{아치:0.55,각도:0.35,꼬리:-0.7,굵기변화:0.3}],["둥근 눈썹",{아치:0.6,꼬리:-0.35,두께:0.2,길이:-0.15}],
+  ["올라간(또렷한)",{각도:0.7,아치:0.2}],["처진(순한)",{각도:-0.6,꼬리:-0.4}],["짙고 굵게",{두께:0.6,진하기:0.6,굵기변화:0.2}],["가늘고 길게",{두께:-0.45,길이:0.4,굵기변화:0.4}],["짧고 도톰",{길이:-0.45,두께:0.35}]];
+const BCOL=[["처음 색",""],["검정",'#1f1a18'],["진갈색",'#3b2a20'],["밝은 갈색",'#8a6a4f'],["금발",'#c8a978'],["회색",'#8a8580']];
+function parseBrow(t){const v={}; for(const it of String(t||"").split(",")){const i=it.indexOf("="); if(i<0) continue; const k=it.slice(0,i).trim(),x=it.slice(i+1).trim();
+  if(k==="색"){if(/^#[0-9a-f]{6}$/i.test(x)) v[k]=x} else if(BK.includes(k)||k==="진하기"){const n=+x; if(isFinite(n)) v[k]=Math.max(-1,Math.min(1,n))}} return v}
+function browText(v){const o=[]; for(const k of [...BK,"진하기"]) if(v[k]&&Math.abs(v[k])>1e-4) o.push(k+"="+(Math.round(v[k]*100)/100)); if(v["색"]) o.push("색="+v["색"]); return o.join(",")}
+function browChanged(){return ST0&&browText(ST.brow)!==browText(ST0.brow)}
+function linC(h){h=h.replace("#",""); return [0,2,4].map(i=>{const x=parseInt(h.slice(i,i+2),16)/255; return Math.max(1e-3,x<=0.04045?x/12.92:Math.pow((x+0.055)/1.055,2.4))})}
+function solve(A,b){const n=b.length; A=A.map((r,i)=>[...r,b[i]]);
+  for(let c=0;c<n;c++){let p=c; for(let r=c+1;r<n;r++) if(Math.abs(A[r][c])>Math.abs(A[p][c])) p=r; [A[c],A[p]]=[A[p],A[c]]; const d=A[c][c]||1e-12;
+    for(let r=0;r<n;r++){ if(r===c) continue; const f=A[r][c]/d; for(let k=c;k<=n;k++) A[r][k]-=f*A[c][k]}}
+  return A.map((r,i)=>r[n]/(r[i]||1e-12))}
+function lsq(rows,ys){const n=rows[0].length,A=Array.from({length:n},()=>new Array(n).fill(0)),b=new Array(n).fill(0);
+  for(let j=0;j<rows.length;j++){const r=rows[j]; for(let a=0;a<n;a++){b[a]+=r[a]*ys[j]; for(let c=0;c<n;c++) A[a][c]+=r[a]*r[c]}} return solve(A,b)}
+const bfeat=(a,y)=>[1,a,a*a,a*a*a,y,y*y,a*y];
+function browDeform(P,skin,v){
+  const g=k=>+(v[k]||0), n=P.length/3, Q=new Float32Array(P);
+  if(!BK.some(k=>Math.abs(g(k))>1e-4)) return Q;
+  let amin=1e9,amax=-1e9,y0=1e9,y1=-1e9,zmin=1e9;
+  for(let i=0;i<n;i++){const a=Math.abs(P[i*3]),y=P[i*3+1],z=P[i*3+2]; amin=Math.min(amin,a);amax=Math.max(amax,a);y0=Math.min(y0,y);y1=Math.max(y1,y);zmin=Math.min(zmin,z)}
+  const R=[],Z=[]; for(let i=0;i<skin.length;i+=3){const a=Math.abs(skin[i]),y=skin[i+1],z=skin[i+2];
+    if(a>amin-0.012&&a<amax+0.03&&y>y0-0.02&&y<y1+0.025&&z>zmin-0.035){R.push(bfeat(a,y));Z.push(z)}}
+  const cf=lsq(R,Z), f=(a,y)=>bfeat(a,y).reduce((s,x,i)=>s+x*cf[i],0);
+  for(const side of [1,-1]){
+    const idx=[]; for(let i=0;i<n;i++) if(P[i*3]*side>0) idx.push(i); if(idx.length<3) continue;
+    const X=idx.map(i=>Math.abs(P[i*3])),Y=idx.map(i=>P[i*3+1]),Zs=idx.map(i=>P[i*3+2]);
+    const xin=Math.min(...X),xout=Math.max(...X),L=Math.max(xout-xin,1e-6),t=X.map(x=>(x-xin)/L);
+    const cy=lsq(t.map(u=>[u*u,u,1]),Y), pv=u=>cy[0]*u*u+cy[1]*u+cy[2], xc=(xin+xout)/2, ycm=pv(0.5), k=1+0.3*g("크기"), xin1=xc+(xin-xc)*k;
+    for(let j=0;j<idx.length;j++){const u=t[j],yc=pv(u),off=Y[j]-yc,zo=Zs[j]-f(X[j],Y[j]);
+      const a1=xc+(X[j]-xc)*k, a2=xin1+(a1-xin1)*(1+0.35*g("길이"))+0.006*g("간격");
+      const kt=k*(1+0.7*g("두께"))*Math.max(0.2,1+0.9*g("굵기변화")*(0.5-u)), p=0.62;
+      const bump=u<p?Math.sin(Math.PI/2*Math.min(1,Math.max(0,u/p))):Math.cos(Math.PI/2*Math.min(1,Math.max(0,(u-p)/(1-p))));
+      const dy=0.006*g("높이")+0.006*g("각도")*(u-0.5)*2+0.004*g("아치")*bump+0.004*g("꼬리")*Math.pow(Math.min(1,Math.max(0,(u-0.55)/0.45)),2);
+      const Y2=ycm+(yc-ycm)*k+dy+off*kt, o=idx[j]*3; Q[o]=side*a2; Q[o+1]=Y2; Q[o+2]=f(a2,Y2)+zo}}
+  return Q}
+let browKey=null;
+function browUpdate(){const p=parts.brow; if(!p||!p.pos0) return; const v=comparing?ST0.brow:ST.brow, key=browText(v); if(key===browKey) return; browKey=key;
+  p.pos=browDeform(p.pos0,base,v); const m=p.mesh.material, c=p.baseColor.clone();
+  if(v["색"]){const a=linC(v["색"]),b=linC(BDEF); c.r*=Math.min(3,a[0]/b[0]); c.g*=Math.min(3,a[1]/b[1]); c.b*=Math.min(3,a[2]/b[2])}
+  m.color.copy(c); m.opacity=Math.pow(2,+(v["진하기"]||0)); m.needsUpdate=true}
+function browBox(box){
+  const d=document.createElement("div");
+  d.innerHTML='<h2>눈썹 모양 기본형</h2><p class="note">누르면 눈썹 모양만 바뀝니다(색은 그대로). 그다음 아래 줄로 다듬으세요. 얼굴 가까이 보기로 확인하세요.</p><div class="chips" id="bshape"></div>'
+    +'<h2>눈썹 색</h2><div class="chips" id="bcol"></div><div class="colors"><label>직접 고르기 <input type="color" id="bcp" value="'+(ST.brow["색"]||BDEF)+'"></label></div><h2>크기·모양 다듬기</h2>';
+  box.appendChild(d);
+  for(const [nm,v] of BROWS){const b=document.createElement("button");b.type="button";b.textContent=nm;
+    b.onclick=()=>{pushHist(); const c=ST.brow["색"]; ST.brow=Object.assign({},v); if(c) ST.brow["색"]=c; apply();buildList();remember()}; d.querySelector("#bshape").appendChild(b)}
+  for(const [nm,c] of BCOL){const b=document.createElement("button");b.type="button";b.textContent=nm; if(c){b.style.borderLeft="14px solid "+c}
+    b.onclick=()=>{pushHist(); if(c) ST.brow["색"]=c; else delete ST.brow["색"]; apply();buildList();remember()}; d.querySelector("#bcol").appendChild(b)}
+  const cp=d.querySelector("#bcp"); cp.addEventListener("input",()=>{ST.brow["색"]=cp.value;apply()}); cp.addEventListener("change",()=>{pushHist();remember()});
+  for(const k of [...BK,"진하기"]){const [lab,lo,hi]=BLAB[k], v0=+(ST0.brow[k]||0);
+    box.appendChild(rowCore("b-"+k,lab,-1,lo,hi,()=>+(ST.brow[k]||0),v=>{ST.brow[k]=v},()=>Math.abs((ST.brow[k]||0)-v0)>0.004,v0))}
+  const n=document.createElement("p"); n.className="note"; n.textContent="아래 '눈썹 높이·각도·앞뒤' 줄은 MakeHuman 얼굴 모양(이마 살까지 같이 움직임)이고, 위 줄들은 눈썹 털만 바꿉니다."; box.appendChild(n)}
 
 /* ── 저장: 바꾼 값을 글로 → Claude 에게 붙여 넣으면 3D 모델에 그대로 들어감 ── */
 function shapeText(){const out=[]; for(const s of M.sliders){ if(!changed(s)) continue; const v=Math.round(S[s.id]*100)/100;
@@ -392,6 +453,7 @@ function saveText(){const p=[]; const sh=shapeText(); if(sh) p.push("모양="+sh
   if(ST.hair) p.push("머리="+ST.hair);
   if(ST.hair||ST.c1!==ST0.c1||ST.c2!==ST0.c2||ST.ratio!==ST0.ratio) p.push("머리색="+ST.c1+","+ST.c2+","+(Math.round(ST.ratio*100)/100));
   if(ST.clothes.length) p.push("옷="+ST.clothes.join("+"));
+  if(browChanged()) p.push("눈썹="+(browText(ST.brow)||"크기=0"));
   return p.length?"모델값("+M.name+"): "+p.join(" | "):""}
 function buildSave(box){
   const t=saveText();
@@ -402,13 +464,14 @@ function buildSave(box){
   $("outText").value=t; $("upd").onclick=sendUpdate;
   $("copy").onclick=async()=>{const el=$("outText"); try{await navigator.clipboard.writeText(el.value);$("copied").textContent="복사했습니다."}catch(e){el.focus();el.select();$("copied").textContent="자동 복사가 막혔습니다. 글이 선택됐으니 직접 복사해 주세요."}};
   $("load").onclick=()=>{let txt=$("inText").value.replace(/^[^:]*:/,""); pushHist(); let hit=0;
-    const segs=txt.includes("=")&&/(모양|체형|머리|옷)=/.test(txt)?txt.split("|"):["모양="+txt];
+    const segs=txt.includes("=")&&/(모양|체형|머리|옷|눈썹)=/.test(txt)?txt.split("|"):["모양="+txt];
     for(let sg of segs){sg=sg.trim(); const i=sg.indexOf("="); const k=sg.slice(0,i).trim(),v=sg.slice(i+1);
       if(k==="모양"){const w={}; for(const it of v.split(",")){const m=it.trim().match(/^([a-z0-9-]+)\s*=\s*(-?[0-9.]+)$/i); if(m) w[m[1]]=+m[2]}
         for(const s of M.sliders){const p=s.pos[0],q=s.neg[0]; if((p in w)||(q in w)){S[s.id]=Math.max(s.neg.length?-1:0,Math.min(1,(w[p]||0)-(w[q]||0)));hit++}}}
       else if(k==="체형"){for(const it of v.split(",")){const m=it.trim().match(/^([a-z]+)\s*=\s*([0-9.]+)$/); if(m&&m[1] in MV){MV[m[1]]=+m[2];hit++}}}
       else if(k==="머리"){ST.hair=v.trim();loadHair(ST.hair);hit++}
       else if(k==="머리색"){const c=v.split(",");ST.c1=c[0].trim();ST.c2=(c[1]||ST.c2).trim();ST.ratio=+(c[2]||ST.ratio);setHairColor();hit++}
+      else if(k==="눈썹"){ST.brow=parseBrow(v);hit++}
       else if(k==="옷"){for(const c of ST.clothes) dropPart("c:"+c); ST.clothes=v.split("+").map(x=>x.trim()).filter(Boolean); for(const c of ST.clothes) loadCloth(c); hit++}}
     apply();remember();$("loaded").textContent=hit+"군데를 불러왔습니다."; $("outText").value=saveText()};
 }
@@ -599,6 +662,63 @@ function buildAnalyze(box){
     catch(e){msg((e&&e.message)||"맞추지 못했습니다.")} fitting=false; if($("anGo")) $("anGo").disabled=false}}
 document.addEventListener("paste",e=>{ if(tab!=="인물 분석") return; for(const it of (e.clipboardData&&e.clipboardData.items)||[]) if(it.type.startsWith("image/")){anaLoad(it.getAsFile());break}});
 
+/* ── 피부 꾸미기(사용자 2026-12-11 '모델만들기에서 이 기능도 넣어줘. 얼굴피부텍스쳐 꾸미기로. 필요한 프롬프트를 제공'):
+   AI 로 만든 정면 얼굴 사진을 3D 얼굴에 영사기처럼 비춰 피부 그림으로 굳힘(블렌더, 저장소 실사3D/얼굴피부_입히기.py).
+   이 화면은 ① 사진 주문 글(프롬프트) 만들기 ② 사진이 쓸 만한지 검사 ③ Claude 에게 보내는 법 ── */
+const SKO={나이:[["20대 초반","in her early 20s"],["20대 중반","in her mid-20s"],["30대","in her early 30s"],["40대","in her mid-40s"]],
+  피부톤:[["밝은 피부","fair light skin tone"],["보통 피부","natural medium-light skin tone"],["따뜻한 피부","warm golden skin tone"],["구릿빛","tanned bronze skin tone"]],
+  피부결:[["매끈하게","smooth clear skin with fine realistic pores"],["주근깨 조금","realistic pores, a few subtle freckles on the nose and cheeks"],["주근깨 많이","realistic pores, many natural freckles across nose and cheeks"],["점 하나","realistic pores and one small beauty mark on the cheek"]],
+  화장:[["민낯","no makeup at all, bare natural lips"],["자연스럽게","very light natural makeup, soft natural lip color"],["또렷한 입술","light base makeup with a soft rose lip color"],["볼 홍조","light makeup with natural rosy blush on the cheeks"]]};
+let SKV={나이:1,피부톤:1,피부결:1,화장:1};
+function skinPrompt(){const g=k=>SKO[k][SKV[k]][1];
+  return "Ultra-realistic studio passport-style photograph of a fictional young East Asian (Korean) woman "+g("나이")+", an original person who does not resemble any celebrity.\n"
+  +"Perfectly frontal view, head straight and level, looking directly into the camera, symmetrical pose, no head tilt or rotation.\n"
+  +"Neutral relaxed expression, mouth gently closed, lips together, eyes fully open.\n"
+  +"All hair pulled back tightly into a bun behind the head, forehead, hairline, both ears, jawline and neck completely visible, no strands of hair on the face.\n"
+  +g("피부톤")+", "+g("피부결")+", natural subtle redness, "+g("화장")+", no heavy foundation, no beauty filter, no retouching.\n"
+  +"Flat, even, shadowless lighting: large soft frontal light plus fill light from both sides, no harsh shadows, no shadow under nose or chin, no strong specular shine, no rim light.\n"
+  +"No glasses, no earrings, no jewelry, no hat, no hand near the face.\n"
+  +"Plain neutral light grey seamless background. Shoulders and upper neck visible, face centered and filling about 60% of the frame height.\n"
+  +"Shot on 85mm lens at f/8, everything in sharp focus, high resolution, square 1:1, 2048x2048."}
+const SKNEG="smile, open mouth, teeth, head turned, tilted head, profile, three-quarter view, hair on face, bangs, fringe, glasses, earrings, heavy makeup, beauty filter, airbrushed skin, plastic skin, harsh shadows, dramatic lighting, rim light, colored lighting, blur, bokeh, low resolution, watermark, text";
+let skinChk=null;
+async function copyFrom(id,out){const el=$(id); try{await navigator.clipboard.writeText(el.value);$(out).textContent="복사했습니다."}catch(e){el.focus();el.select();$(out).textContent="자동 복사가 막혔습니다. 글이 선택됐으니 직접 복사해 주세요."}}
+function buildSkin(box){
+  const num=($("pick")||{}).value||"";
+  box.innerHTML='<div id="skin"><h2>얼굴 피부를 사진으로 꾸미기</h2><p class="note">AI 로 만든 정면 얼굴 사진을 3D 얼굴에 영사기처럼 비춘 뒤 피부 그림으로 굳힙니다. 모공·주근깨·입술 색이 사진처럼 들어가 훨씬 사람 같아집니다. 사진의 눈썹은 지우고 3D 눈썹(눈썹 탭)을 그대로 씁니다. 실제 인물(연예인 등) 사진은 쓰지 않습니다.</p>'
+   +'<h2>① 사진 주문 글 만들기</h2><p class="note">원하는 것을 고르면 아래 글이 바뀝니다. 글을 복사해 이미지 AI(제미나이·챗GPT 등)에 붙여 넣으세요.</p><div id="skopt"></div>'
+   +'<textarea id="skp" readonly aria-label="사진 주문 글" style="min-height:190px"></textarea><div class="btns"><button id="skpc">주문 글 복사</button><span id="skpm" class="note" style="margin:0;align-self:center"></span></div>'
+   +'<p class="note"><b>피해야 할 것</b> (제외 칸이 있는 AI 라면 넣으세요)</p><textarea id="skn" readonly aria-label="제외할 것" style="min-height:70px"></textarea><div class="btns"><button id="sknc">제외 글 복사</button><span id="sknm" class="note" style="margin:0;align-self:center"></span></div>'
+   +'<h2>② 사진 검사</h2><p class="note">받은 사진을 고르면 정면인지·입을 다물었는지·얼굴 크기가 알맞은지 봅니다(사진은 이 기기 안에서만 씀).</p><div class="btns"><label class="file" for="skf">사진 고르기</label><input type="file" id="skf" accept="image/*" hidden></div><p id="skmsg" class="note" aria-live="polite"></p><div id="skres"></div>'
+   +'<h2>③ 3D 모델에 입히기</h2><p class="note">검사를 통과한 사진을 Claude 대화에 올리고 <b>"'+esc(M.name)+'에 피부 입혀"</b>(또는 "'+esc(num)+'번 피부 입혀")라고 하세요. Claude 가 사진을 얼굴에 비춰 굽고, 전·후 비교 그림을 먼저 보여 드린 뒤 좋다고 하면 모델·시트·이 편집기 자료를 새로 만들어 메인에 올립니다.</p>'
+   +'<p class="note">좋은 사진: 양쪽 귀가 똑같이 보이는 완전한 정면, 코·턱 밑 그림자 없음, 입 다묾, 얼굴 위 머리카락 없음.</p></div>';
+  const o=$("skopt");
+  for(const k in SKO){const d=document.createElement("div"); d.innerHTML='<p class="note" style="margin:6px 0 0"><b>'+k+'</b></p><div class="chips"></div>'; const c=d.querySelector(".chips");
+    SKO[k].forEach(([nm],i)=>{const b=document.createElement("button");b.type="button";b.textContent=nm;b.setAttribute("aria-pressed",SKV[k]===i);b.onclick=()=>{SKV[k]=i;for(const x of c.children) x.setAttribute("aria-pressed",x===b);$("skp").value=skinPrompt()};c.appendChild(b)}); o.appendChild(d)}
+  $("skp").value=skinPrompt(); $("skn").value=SKNEG;
+  $("skpc").onclick=()=>copyFrom("skp","skpm"); $("sknc").onclick=()=>copyFrom("skn","sknm");
+  $("skf").onchange=e=>{const f=e.target.files[0]; if(f) checkSkin(f)};
+  if(skinChk) showSkin(skinChk)}
+async function checkSkin(file){const msg=t=>{const e=$("skmsg"); if(e) e.textContent=t};
+  try{ await getFL(msg); msg("사진에서 얼굴 점을 찾는 중…");
+    const img=new Image(); img.src=URL.createObjectURL(file); await img.decode();
+    const k=Math.min(1,1024/Math.max(img.naturalWidth,img.naturalHeight)),cv=document.createElement("canvas"); cv.width=Math.round(img.naturalWidth*k); cv.height=Math.round(img.naturalHeight*k);
+    cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height); URL.revokeObjectURL(img.src);
+    const bf=bestFace(FL.detect(cv),cv.width,cv.height); if(!bf){skinChk=null;msg("사진에서 얼굴을 찾지 못했습니다.");$("skres").textContent="";return}
+    const P=bf.P, d=(a,b)=>Math.hypot(P[a].x-P[b].x,P[a].y-P[b].y);
+    const yaw=Math.abs(d(1,234)-d(1,454))/(d(234,454)||1), roll=Math.abs(Math.atan2(P[263].y-P[33].y,P[263].x-P[33].x)*180/Math.PI);
+    const mouth=d(13,14)/(d(61,291)||1), eyeL=d(159,145)/(d(33,133)||1), eyeR=d(386,374)/(d(362,263)||1), size=d(10,152)/cv.height, big=Math.min(img.naturalWidth,img.naturalHeight);
+    const R=[["정면(얼굴 좌우가 같음)",yaw<0.08,"좌우 차이 "+Math.round(yaw*100)+"% (8% 아래면 좋음)"],["고개 기울지 않음",roll<3,Math.round(roll*10)/10+"°"],
+      ["입 다묾",mouth<0.08,mouth<0.08?"다묾":"벌어짐"],["두 눈 뜸",eyeL>0.18&&eyeR>0.18,"눈 뜬 정도 "+Math.round(Math.min(eyeL,eyeR)*100)+"%"],
+      ["얼굴 크기 알맞음",size>0.35&&size<0.8,"이마~턱이 사진 높이의 "+Math.round(size*100)+"% (35~80%)"],["사진 크기",big>=900,big+"px (900 넘으면 좋음, 2048 권장)"]];
+    skinChk={cv,P,R}; showSkin(skinChk); msg(R.every(r=>r[1])?"좋습니다. 이 사진을 Claude 대화에 올리세요.":"걸린 항목이 있습니다. 가능하면 사진을 다시 만들어 주세요(그래도 써 볼 수는 있음).")
+  }catch(e){msg("얼굴 점 찾기 도구를 쓸 수 없습니다("+(e&&e.message||e)+"). 사진을 Claude 대화에 바로 올려도 됩니다.")}}
+function showSkin(C){const box=$("skres"); if(!box) return; box.textContent="";
+  const c=document.createElement("canvas"),Wd=Math.min(320,$("list").clientWidth-8),k=Wd/C.cv.width; c.width=Wd; c.height=Math.round(C.cv.height*k); c.className="phc";
+  const g=c.getContext("2d"); g.drawImage(C.cv,0,0,c.width,c.height); g.strokeStyle="#ff3b6b"; g.lineWidth=1.5; g.beginPath();
+  OVAL.forEach((i,j)=>{const p=C.P[i]; j?g.lineTo(p.x*k,p.y*k):g.moveTo(p.x*k,p.y*k)}); g.closePath(); g.stroke(); box.appendChild(c);
+  const t=document.createElement("table"); t.className="ft"; t.innerHTML='<thead><tr><th>검사</th><th>결과</th><th>값</th></tr></thead><tbody>'+C.R.map(r=>'<tr><td>'+esc(r[0])+'</td><td>'+(r[1]?"통과":"다시 보기")+'</td><td>'+esc(r[2])+'</td></tr>').join("")+'</tbody>'; box.appendChild(t)}
+
 /* ── '갱신' 버튼(사용자 2026-12-11 '모델을 저장시 갱신버튼 추가, 클릭시 수정내용을 선택한모델에 적용하고 메인에 푸쉬'):
    바꾼 값을 짧은 꼴(슬라이더id=값)로 옆 Claude 대화에 보냄 → Claude 가 실사3D/모델갱신.py 로 그 모델에 넣고 main 에 올림 ── */
 let ROOM=null; try{ window.claude&&window.claude.use("room").then(r=>{ROOM=r; if(sec==="저장") buildList()},()=>{}) }catch(e){}
@@ -607,6 +727,7 @@ function compactText(){ const p=[]; const sl=M.sliders.filter(changed).map(s=>s.
   if(ST.hair) p.push("머리="+ST.hair);
   if(ST.hair||ST.c1!==ST0.c1||ST.c2!==ST0.c2||ST.ratio!==ST0.ratio) p.push("머리색="+ST.c1+","+ST.c2+","+(Math.round(ST.ratio*100)/100));
   if(ST.clothes.length) p.push("옷="+ST.clothes.join("+"));
+  if(browChanged()) p.push("눈썹="+(browText(ST.brow)||"크기=0"));
   return p.length?"모델값("+M.name+"): "+p.join(" | "):""}
 function sendUpdate(){ const msg=t=>{const e=$("updMsg"); if(e) e.textContent=t}, t=compactText(), key=($("pick")||{}).value;
   if(!t){msg("바꾼 것이 없습니다.");return}
