@@ -25,6 +25,7 @@ from bl_ext.user_default.mpfb.entities.objectproperties import HumanObjectProper
 bpy.ops.wm.open_mainfile(filepath=src)
 b = next(o for o in bpy.data.objects if o.type == "MESH" and o.name.endswith(".body"))
 N = len(b.data.vertices)
+for _a in [o for o in bpy.data.objects if o.type == "ARMATURE"]: _a.data.pose_position = "REST"   # 자세(팔 내림 등)를 빼고 처음 모양으로 — 1번은 위팔이 돌아가 있어 소매가 팔에서 떨어져 보였음(사용자 2026-12-11)
 
 def mixkeys():
     kb = b.data.shape_keys.key_blocks; P = np.empty(N * 3, np.float32); kb["Basis"].data.foreach_get("co", P); P = P.reshape(N, 3).astype(np.float64)
