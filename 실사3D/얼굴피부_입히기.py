@@ -37,7 +37,9 @@ run([MPV, "-I", "실사3D/얼굴피부/굽기.py", OUT, photo, base, skin] + (["
 Image.open(photo).convert("RGB").resize((768, 768)).save(f"{D}/여자모델{num}번_피부사진.jpg", quality=90)   # 어떤 사진으로 입혔는지 기록
 
 def strip(fs, h, dst):
-    ims = [Image.open(f).convert("RGB") for f in fs]; ims = [i.resize((int(i.width * h / i.height), h)) for i in ims]
+    def rgb(f):
+        i = Image.open(f).convert("RGBA"); w = Image.new("RGBA", i.size, (255, 255, 255, 255)); w.alpha_composite(i); return w.convert("RGB")   # 투명 배경 → 흰색(검게 나왔음)
+    ims = [rgb(f) for f in fs]; ims = [i.resize((int(i.width * h / i.height), h)) for i in ims]
     o = Image.new("RGB", (sum(i.width for i in ims), h)); x = 0
     for i in ims: o.paste(i, (x, 0)); x += i.width
     o.save(dst, quality=90)
