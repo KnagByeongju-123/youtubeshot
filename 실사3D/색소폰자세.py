@@ -58,22 +58,22 @@ for o in bpy.data.objects:
         LIP = sum(F_, V()) / len(F_); LIP.y = y0 - 0.006; o.evaluated_get(dg).to_mesh_clear(); break
 if LIP is None: LIP = W("head") + V((0, -0.085, -0.085)); print("앞니를 못 찾아 머리 뼈로 입 자리를 어림함")
 print(f"입 {tuple(round(v, 3) for v in LIP)}")
-# 입술 틈: 앞에서 얼굴 살(.body)로 광선을 쏴 입술 겉면보다 4mm 넘게 깊이 들어가는 곳 = 두 입술 사이 틈 → 그 가운데로 마우스피스를 물림
+# 입술 틈: 입 가운데 줄을 앞에서 얼굴 살(.body)로 쏴서 앞니보다 2cm 넘게 뒤까지 들어가는 곳(살에 안 닿음) = 벌어진 두 입술 사이 — 가장 앞(코끝)은 입술 겉면이 아님 → 그 가운데로 마우스피스를 물림
 #   (앞니 가운데로 맞추면 마우스피스가 아랫입술·턱 쪽에 꽂혀 보였음, 사용자 2026-12-11 '섹소폰 입구가 입과 위치가 어긋난듯')
 from mathutils.bvhtree import BVHTree as _BVH
 _bo = next((o for o in bpy.data.objects if o.type == "MESH" and o.name.endswith(".body")), None); SLIT = None
 if _bo is not None:
     _me = _bo.evaluated_get(dg).to_mesh(); _bv = _BVH.FromPolygons([tuple(_bo.matrix_world @ v.co) for v in _me.vertices], [tuple(p_.vertices) for p_ in _me.polygons]); _bo.evaluated_get(dg).to_mesh_clear()
-    hits = []
-    for dz in range(-25, 26):
-        for dx in range(-6, 7, 2):
-            loc = _bv.ray_cast(V((LIP.x + dx * 0.001, LIP.y - 0.2, LIP.z + dz * 0.001)), V((0, 1, 0)))[0]
-            hits.append((dx, dz, loc.y if loc else 9.0))
-    front = min(h[2] for h in hits if h[2] < 9 and abs(h[1]) <= 20)            # 입술 겉면(가장 앞)
-    deep = [h for h in hits if h[2] > front + 0.004 and abs(h[0]) <= 4 and abs(h[1]) <= 20]
-    if deep:
-        zc = sorted(h[1] for h in deep)[len(deep) // 2]
-        SLIT = V((LIP.x, front + 0.002, LIP.z + zc * 0.001)); print(f"입술 틈 {tuple(round(v, 3) for v in SLIT)} (앞니 가운데보다 {zc}mm, 입술 겉면 y {front:.3f}, 틈 칸 {len(deep)})")
+    hits = {}
+    for dz in range(-40, 16):                                                   # 가운데 줄(x = 입 가운데)만, 1mm 간격
+        loc = _bv.ray_cast(V((LIP.x, LIP.y - 0.2, LIP.z + dz * 0.001)), V((0, 1, 0)))[0]
+        hits[dz] = loc.y if loc else 9.0
+    if "--입보기" in a: print("  입 깊이(가운데 줄, 앞니 가운데 기준 mm: 깊이 mm):", " ".join(f"{k}:{(v - LIP.y) * 1000:.0f}" for k, v in hits.items()))
+    gap = [k for k, v in hits.items() if v > LIP.y + 0.02]                  # 광선이 입 속 깊이(앞니보다 2cm 넘게 뒤)까지 = 벌어진 입술 사이
+    if gap:
+        zc = (min(gap) + max(gap)) / 2
+        lipy = min(v for k, v in hits.items() if min(gap) - 8 <= k <= max(gap) + 8 and k not in gap)   # 틈 위아래 8mm 안 입술 겉면(코끝은 뺌)
+        SLIT = V((LIP.x, lipy + 0.003, LIP.z + zc * 0.001)); print(f"입술 틈 {tuple(round(v, 3) for v in SLIT)} (앞니 가운데보다 {zc:.0f}mm, 틈 높이 {max(gap) - min(gap) + 1}mm, 입술 겉면 y {lipy:.3f})")
     else: print("입술 틈을 못 찾음(입이 닫힘?) → 앞니 가운데로")
 
 # ── 색소폰 만들기(직접 만든 오리지널): 관은 가운데 줄을 따라 둥근 단면을 쓸어 만듦
