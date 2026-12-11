@@ -93,7 +93,7 @@ if opt("--피부그림", ""):                                                  #
         def _sw(nt):
             global _sn
             for n_ in nt.nodes:
-                if n_.type == "TEX_IMAGE" and n_.name == "DiffuseTexture": n_.image = _sk; _sn += 1
+                if n_.type == "TEX_IMAGE" and n_.image and (n_.name == "DiffuseTexture" or "_피부" in n_.image.name): n_.image = _sk; _sn += 1   # 피부실감이 묶음을 풀면 노드 이름이 바뀜 → 그림 이름으로도 찾음
                 elif n_.type == "GROUP" and n_.node_tree: _sw(n_.node_tree)
         for m_ in o_.data.materials:
             if m_ and m_.use_nodes: _sw(m_.node_tree)

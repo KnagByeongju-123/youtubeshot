@@ -411,6 +411,12 @@ def apply_all(glb, mats=None, strength=1.0, tone=1.0, blush=1.0):
     apply_skin(strength, mats=mats, tone=tone * TONE_K.get(model_key(glb), 1.0))
     if any(os.path.exists(os.path.splitext(glb)[0] + x) for x in (".립스틱.png", ".입술.png")): lip_matte(mats)
     bj = blush_json_path(glb)
+    if blush > 0 and not os.path.exists(bj) and os.path.exists(glb):      # 혈색 자리가 없으면 눈 자리에서 자동으로 만듦(사용자 2026-12-11 '핏기와 수정체 반사는 기본으로') — 새 서버·새 모델도 핏기가 빠지지 않게
+        import subprocess
+        _sc = os.path.join(os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else "실사3D", "혈색자리_눈기준.py")
+        if not os.path.exists(_sc): _sc = os.path.join("실사3D", "혈색자리_눈기준.py")
+        try: subprocess.run([sys.executable, "-I", _sc, glb], capture_output=True, timeout=600); print("  혈색 자리 새로 만듦:", os.path.basename(bj), os.path.exists(bj))
+        except Exception as e_: print("  혈색 자리 만들기 실패:", e_)
     if blush > 0 and os.path.exists(bj): apply_blush(blush * BLUSH_K.get(model_key(glb), 1.0), bj, mats=mats)
     elif blush > 0: print("  혈색 자리 없음(", os.path.basename(bj), ") — 피부결·피부톤만")
     if model_key(glb) in BROW_K: apply_brow(BROW_K[model_key(glb)], mats=mats)
