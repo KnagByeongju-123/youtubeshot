@@ -1,0 +1,1 @@
+{"name": "female_casualsuit01", "kind": "clothes", "tex": "female_casualsuit01.jpg", "arrays": {"pos": [0, 6591, "float32"], "fi": [26364, 8788, "uint32"], "fw": [61516, 8788, "float32"], "female_casualsuit01_pi": [96668, 2377, "uint32"], "female_casualsuit01_uv": [106176, 4754, "float32"], "female_casualsuit01_tri": [125192, 12708, "uint32"], "hide": [176024, 2624, "uint32"]}}

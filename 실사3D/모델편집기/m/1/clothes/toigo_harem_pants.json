@@ -1,0 +1,1 @@
+{"name": "toigo_harem_pants", "kind": "clothes", "tex": "toigo_harem_pants.jpg", "arrays": {"pos": [0, 16581, "float32"], "fi": [66324, 22108, "uint32"], "fw": [154756, 22108, "float32"], "toigo_harem_pants_pi": [243188, 5942, "uint32"], "toigo_harem_pants_uv": [266956, 11884, "float32"], "toigo_harem_pants_tri": [314492, 32736, "uint32"], "hide": [445436, 1190, "uint32"]}}

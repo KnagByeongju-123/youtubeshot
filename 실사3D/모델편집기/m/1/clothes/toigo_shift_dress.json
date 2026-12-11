@@ -1,0 +1,1 @@
+{"name": "toigo_shift_dress", "kind": "clothes", "tex": "toigo_shift_dress.jpg", "arrays": {"pos": [0, 20676, "float32"], "fi": [82704, 27568, "uint32"], "fw": [192976, 27568, "float32"], "toigo_shift_dress_pi": [303248, 7230, "uint32"], "toigo_shift_dress_uv": [332168, 14460, "float32"], "toigo_shift_dress_tri": [390008, 40704, "uint32"], "hide": [552824, 1379, "uint32"]}}

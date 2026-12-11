@@ -1,0 +1,1 @@
+{"name": "bob02", "kind": "hair", "tex": "bob02.png", "arrays": {"pos": [0, 4959, "float32"], "fi": [19836, 6612, "uint32"], "fw": [46284, 6612, "float32"], "bob02_pi": [72732, 1688, "uint32"], "bob02_uv": [79484, 3376, "float32"], "bob02_tri": [92988, 6744, "uint32"]}}

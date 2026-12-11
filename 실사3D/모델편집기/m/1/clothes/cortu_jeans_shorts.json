@@ -1,0 +1,1 @@
+{"name": "cortu_jeans_shorts", "kind": "clothes", "tex": "cortu_jeans_shorts.jpg", "arrays": {"pos": [0, 855, "float32"], "fi": [3420, 1140, "uint32"], "fw": [7980, 1140, "float32"], "cortu_jeans_shorts_pi": [12540, 290, "uint32"], "cortu_jeans_shorts_uv": [13700, 580, "float32"], "cortu_jeans_shorts_tri": [16020, 1500, "uint32"], "hide": [22020, 159, "uint32"]}}

@@ -1,0 +1,1 @@
+{"name": "braid01", "kind": "hair", "tex": "braid01.png", "arrays": {"pos": [0, 13479, "float32"], "fi": [53916, 17972, "uint32"], "fw": [125804, 17972, "float32"], "braid01_pi": [197692, 4663, "uint32"], "braid01_uv": [216344, 9326, "float32"], "braid01_tri": [253648, 16554, "uint32"]}}

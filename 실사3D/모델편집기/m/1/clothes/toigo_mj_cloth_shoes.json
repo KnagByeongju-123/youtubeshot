@@ -1,0 +1,1 @@
+{"name": "toigo_mj_cloth_shoes", "kind": "clothes", "tex": "toigo_mj_cloth_shoes.jpg", "arrays": {"pos": [0, 1668, "float32"], "fi": [6672, 2224, "uint32"], "fw": [15568, 2224, "float32"], "toigo_mj_cloth_shoes_pi": [24464, 804, "uint32"], "toigo_mj_cloth_shoes_uv": [27680, 1608, "float32"], "toigo_mj_cloth_shoes_tri": [34112, 3012, "uint32"], "hide": [46160, 1500, "uint32"]}}

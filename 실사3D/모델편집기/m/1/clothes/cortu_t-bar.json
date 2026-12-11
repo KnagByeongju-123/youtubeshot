@@ -1,0 +1,1 @@
+{"name": "cortu_t-bar", "kind": "clothes", "tex": "cortu_t-bar.jpg", "arrays": {"pos": [0, 1176, "float32"], "fi": [4704, 1568, "uint32"], "fw": [10976, 1568, "float32"], "cortu_t-bar_pi": [17248, 510, "uint32"], "cortu_t-bar_uv": [19288, 1020, "float32"], "cortu_t-bar_tri": [23368, 2112, "uint32"], "hide": [31816, 1734, "uint32"]}}

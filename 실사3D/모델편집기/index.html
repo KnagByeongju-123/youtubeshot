@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>모델 편집기</title>
+<meta name="claude:search" content="3D 사람 모델을 돌려 보며 얼굴형, 체형, 머리 모양과 머리색, 여자 옷을 슬라이더와 카드로 고르는 편집기입니다. 고른 값은 저장 탭에서 한 줄 글로 복사해 3D 모델에 적용합니다. 캐릭터 커스터마이징 화면과 비슷합니다.">
+<style>
+/* 모델 편집기(사용자 2026-12-11 '얼굴편집기를 업데이트하여 모델편집기 — 머리스타일·신체조건·의상'): 위 3D 무대, 아래 큰 탭(얼굴·체형·머리·의상·저장) + 부위 탭 + 슬라이더 */
+:root{
+  --bg:#eef0f2; --stage:#dfe3e7; --panel:#ffffff; --ink:#1c2227; --sub:#5d6870; --line:#d3d9de;
+  --accent:#b8375a; --accent-ink:#ffffff; --chip:#e6eaed;
+  --body:"Pretendard","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#14181b; --stage:#1d2226; --panel:#1a1f23; --ink:#e9edf0; --sub:#9aa5ad; --line:#2f373d;
+  --accent:#e56d8e; --accent-ink:#1a0b10; --chip:#262d32; color-scheme:dark; } }
+:root[data-theme="dark"]{
+  --bg:#14181b; --stage:#1d2226; --panel:#1a1f23; --ink:#e9edf0; --sub:#9aa5ad; --line:#2f373d;
+  --accent:#e56d8e; --accent-ink:#1a0b10; --chip:#262d32; color-scheme:dark; }
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.45;display:flex;flex-direction:column;overflow:hidden}
+button{font:inherit;color:inherit;background:var(--chip);border:1px solid var(--line);border-radius:8px;padding:7px 11px;cursor:pointer;white-space:nowrap}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button:disabled{opacity:.5}
+#stage{position:relative;flex:0 0 46%;min-height:240px;background:var(--stage);touch-action:none;overflow:hidden}
+#stage canvas{display:block;width:100%;height:100%}
+#msg[hidden]{display:none}
+#msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--sub);padding:16px;text-align:center}
+.bar{position:absolute;left:8px;right:8px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}
+.bar button,.bar select{pointer-events:auto;padding:5px 9px;font-size:13px;background:color-mix(in srgb,var(--panel) 85%,transparent)}
+.bar button[aria-pressed="true"]{background:var(--accent)}
+#top{top:8px} #bot{bottom:8px;justify-content:space-between}
+#pick{margin-left:auto;font:inherit;font-size:13px;color:var(--ink);border:1px solid var(--line);border-radius:8px;max-width:44%}
+#busy{position:absolute;right:10px;top:44px;font-size:12px;color:var(--sub);background:color-mix(in srgb,var(--panel) 85%,transparent);padding:3px 8px;border-radius:6px}
+#busy[hidden]{display:none}
+#panel{flex:1 1 0;min-height:0;display:flex;flex-direction:column;background:var(--panel);border-top:1px solid var(--line)}
+#sec{display:flex;gap:6px;overflow-x:auto;padding:8px 12px 4px;flex:0 0 auto}
+#sec button{font-weight:600}
+#tabs{display:flex;gap:6px;overflow-x:auto;padding:4px 12px 8px;border-bottom:1px solid var(--line);flex:0 0 auto}
+#tabs:empty{display:none}
+#tabs button{font-size:13px;padding:5px 9px}
+#list{flex:1 1 0;min-height:0;overflow-y:auto;padding:4px 14px 14px}
+.row{padding:9px 0;border-bottom:1px solid var(--line)}
+.row .t{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.row .t b{font-weight:600}
+.row .t output{font-variant-numeric:tabular-nums;color:var(--sub);font-size:13px}
+.row.ch .t b{color:var(--accent)} .row.ch .t b::after{content:" · 바꿈";font-weight:400;font-size:12px}
+.row .ends{display:flex;justify-content:space-between;font-size:12px;color:var(--sub)}
+.row .ends button{padding:0 6px;font-size:12px;border:0;background:none;color:var(--sub);text-decoration:underline}
+input[type=range]{width:100%;margin:6px 0 2px;accent-color:var(--accent);height:26px}
+.rng{touch-action:pan-y;padding:4px 0}
+@media (pointer:coarse){.rng input{pointer-events:none}}
+.row.drag{background:rgba(127,127,127,.12);border-radius:8px}
+#more{margin:12px 0;width:100%}
+.note{color:var(--sub);font-size:13px;margin:10px 0}
+#save textarea{width:100%;height:110px;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+h2{font-size:15px;margin:14px 0 4px}
+.file{display:inline-block;background:var(--accent);color:var(--accent-ink);border-radius:8px;padding:9px 14px;cursor:pointer}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin:8px 0}
+.pgrid button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px;white-space:normal;font-size:12px;line-height:1.25;text-align:center;word-break:break-all}
+.pgrid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;display:block;background:var(--chip)}
+.colors{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.colors label{display:flex;gap:6px;align-items:center;font-size:14px}
+.colors input[type=color]{width:44px;height:32px;border:1px solid var(--line);border-radius:6px;padding:0;background:none}
+.phc{display:block;max-width:100%;border-radius:8px;margin:6px 0}
+.ft{border-collapse:collapse;font-size:13px;width:100%;margin-top:6px}.ft td,.ft th{padding:3px 6px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}.ft td:first-child,.ft th:first-child{text-align:left}
+@media (min-width:820px){ body{flex-direction:row} #stage{flex:1 1 55%;height:100%} #panel{flex:0 0 420px;border-top:0;border-left:1px solid var(--line)} }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="cv"></canvas>
+  <div id="msg">모델을 불러오는 중…</div>
+  <div class="bar" id="top">
+    <button id="fFace" aria-pressed="true">얼굴</button><button id="fUpper" aria-pressed="false">상반신</button><button id="fFull" aria-pressed="false">전신</button>
+    <select id="pick" aria-label="모델 고르기"></select>
+  </div>
+  <div id="busy" hidden></div>
+  <div class="bar" id="bot">
+    <span style="display:flex;gap:6px"><button id="vFront">앞</button><button id="vHalf">반옆</button><button id="vSide">옆</button><button id="vBack">뒤</button></span>
+    <span style="display:flex;gap:6px"><button id="cmp">처음 모습(누르는 동안)</button><button id="undo">되돌리기</button><button id="reset">처음으로</button></span>
+  </div>
+</div>
+<div id="panel">
+  <div id="sec"></div>
+  <div id="tabs"></div>
+  <div id="list"></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+let D="",M,BIN,S={},V0={},MV={},MV0={},hist=[],sec="얼굴",tab="얼굴형 기준",showAll=false,comparing=false;
+let ST={hair:"",c1:"#e7c88d",c2:"#6a2c9c",ratio:0.4,clothes:[]}, ST0=null;   // 머리·색·옷 (처음 값은 ST0)
+let base,cur,nrm,T={},MA={},parts={},renderer,scene,camera,need=true,bodyTri=null,bodyPi=null;
+const view={yaw:0,pitch:0,dist:1,cx:0,cy:0,cz:0}; let FR={};
+function arrOf(meta,bin,n){const[a,c,t]=meta.arrays[n];const C={float32:Float32Array,uint16:Uint16Array,uint32:Uint32Array,int16:Int16Array}[t];return new C(bin,a,c)}
+function arr(n){return arrOf(M,BIN,n)}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+async function b64buf(url){const b=atob((await (await fetch(url)).text()).trim()),u=new Uint8Array(b.length); for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i); return u.buffer}
+function busy(t){const e=$("busy"); e.textContent=t||""; e.hidden=!t}
+const MKEY="model-";
+
+async function boot(){
+  try{
+    let list=[{key:"1",name:"여자모델1번"}]; try{list=await (await fetch("m/list.json")).json()}catch(e){}
+    let key=null; try{key=localStorage.getItem("model-pick")}catch(e){} if(!list.some(m=>m.key===key)) key=list[0].key;
+    const pk=$("pick"); for(const m of list){const o=document.createElement("option");o.value=m.key;o.textContent=m.name;pk.appendChild(o)} pk.value=key;
+    pk.onchange=()=>{try{localStorage.setItem("model-pick",pk.value)}catch(e){} location.reload()};
+    D="m/"+key+"/";
+    M=await (await fetch(D+"body.json")).json(); BIN=await b64buf(D+"body.b64.txt");
+  }catch(e){ $("msg").textContent="모델 자료(body.json · body.b64.txt)를 읽지 못했습니다."; return }
+  if(!window.THREE){ $("msg").textContent="3D 그리기 도구(three.js)를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요."; return }
+  for(const s of M.sliders){V0[s.id]=s.v0;S[s.id]=s.v0}
+  for(const m of M.macros){MV0[m.id]=m.v0;MV[m.id]=m.v0}
+  ST0=JSON.parse(JSON.stringify(ST));
+  try{const j=JSON.parse(localStorage.getItem(MKEY+M.name)||"null"); if(j){ for(const k in j.S||{}) if(k in S) S[k]=j.S[k]; for(const k in j.MV||{}) if(k in MV) MV[k]=j.MV[k]; if(j.ST) Object.assign(ST,j.ST)}}catch(e){}
+  for(const n in M.targets) T[n]={i:arr("t_"+n+"_i"),d:arr("t_"+n+"_d"),k:M.targets[n].scale/32767};
+  for(const m of M.macros) MA[m.id]={a:m.steps.map((_,j)=>arr("m_"+m.id+"_"+j)),k:m.scale/32767,steps:m.steps};
+  base=arr("body_pos"); cur=new Float32Array(base.length); nrm=new Float32Array(base.length);
+  init3d(); buildSec(); buildTabs(); buildList(); apply(); $("msg").hidden=true; loop();
+  if(ST.hair) loadHair(ST.hair); for(const c of ST.clothes) loadCloth(c);
+}
+
+const TL=new THREE.TextureLoader();
+function mkMesh(meta,bin,key,kind,pi,texUrl,follow){
+  const uv=arrOf(meta,bin,key+"_uv"),tri=arrOf(meta,bin,key+"_tri");
+  const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.BufferAttribute(new Float32Array(pi.length*3),3));
+  g.setAttribute("normal",new THREE.BufferAttribute(new Float32Array(pi.length*3),3)); g.setAttribute("uv",new THREE.BufferAttribute(uv,2)); g.setIndex(new THREE.BufferAttribute(tri,1));
+  const o={roughness:0.6,metalness:0}; let order=0;
+  if(texUrl){const tex=TL.load(texUrl,()=>{need=true}); tex.encoding=THREE.sRGBEncoding; tex.anisotropy=4; o.map=tex}
+  if(kind==="eye"){o.alphaTest=0.5;o.roughness=0.25}
+  if(kind==="brow"){o.transparent=true;o.depthWrite=false;o.color=new THREE.Color(0.34,0.27,0.23);o.polygonOffset=true;o.polygonOffsetFactor=-2;order=2}
+  if(kind==="lash"){o.transparent=true;o.depthWrite=false;o.side=THREE.DoubleSide;o.color=new THREE.Color(0.25,0.2,0.2);order=2}
+  if(kind==="hair"){o.alphaTest=0.35;o.side=THREE.DoubleSide;o.roughness=0.5}
+  if(kind==="cloth"){o.side=THREE.DoubleSide;o.roughness=0.75;o.polygonOffset=true;o.polygonOffsetFactor=-1}
+  const mat=new THREE.MeshStandardMaterial(o);
+  if(kind==="hair"){ // 머리색 두 가지: 그림의 밝기 × (가닥 줄마다 색1/색2)
+    mat.userData.u={c1:{value:new THREE.Color(ST.c1)},c2:{value:new THREE.Color(ST.c2)},ratio:{value:ST.ratio}};
+    mat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,mat.userData.u);
+      sh.fragmentShader="uniform vec3 c1;uniform vec3 c2;uniform float ratio;\n"+sh.fragmentShader.replace("#include <map_fragment>",
+        "vec4 texelColor=texture2D(map,vUv);texelColor=mapTexelToLinear(texelColor);float lum=dot(texelColor.rgb,vec3(0.299,0.587,0.114));"+
+        "float h=fract(sin(floor(vUv.x*130.0)*12.9898)*43758.5453);vec3 tc=mix(c1,c2,step(h,ratio));"+
+        "diffuseColor.rgb*=clamp(lum*1.25,0.0,1.1)*tc;diffuseColor.a*=texelColor.a;")};
+  }
+  const m=new THREE.Mesh(g,mat); m.renderOrder=order; m.frustumCulled=false; scene.add(m);
+  return {mesh:m,pi,tri,kind,...follow};
+}
+function init3d(){
+  renderer=new THREE.WebGLRenderer({canvas:$("cv"),antialias:true,alpha:true}); renderer.outputEncoding=THREE.sRGBEncoding;
+  renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+  scene=new THREE.Scene(); camera=new THREE.PerspectiveCamera(22,1,0.05,30);
+  scene.add(new THREE.HemisphereLight(0xffffff,0x9a8f88,0.72));
+  const k=new THREE.DirectionalLight(0xfff4ea,0.62); k.position.set(-1.2,1.4,2.5); camera.add(k);
+  const f=new THREE.DirectionalLight(0xdfe8ff,0.22); f.position.set(2,0.3,1.5); camera.add(f); scene.add(camera);
+  for(const p of M.parts){
+    const pi=arr(p.key+"_pi");
+    const fol=p.key==="body"?{}:{pos:arr(p.key+"_pos"),fi:arr(p.key+"_fi"),fw:arr(p.key+"_fw")};
+    parts[p.key]=mkMesh(M,BIN,p.key,p.kind,pi,p.tex?D+p.tex:null,fol);
+  }
+  bodyTri=parts.body.tri; bodyPi=parts.body.pi;
+  calcFrames(base); setFrame("face"); new ResizeObserver(()=>{need=true}).observe($("stage"));
+}
+function calcFrames(P){ // 지금 몸 크기로 보기 자리(키를 바꾸면 얼굴이 화면 밖으로 나갔음)
+  let y0=1e9,y1=-1e9; for(let i=1;i<P.length;i+=3){y0=Math.min(y0,P[i]);y1=Math.max(y1,P[i])} const s=(y1-y0)/1.7;
+  FR={face:{cy:y1-0.125*s,dist:1.05*s},upper:{cy:y1-0.36*s,dist:2.3*s},full:{cy:(y0+y1)/2,dist:5.6*s}}}
+let frameNow="face";
+function setFrame(f){frameNow=f; calcFrames(cur&&cur[1]?cur:base); Object.assign(view,FR[f]);view.cz=0.02;for(const[b,n] of [["fFace","face"],["fUpper","upper"],["fFull","full"]]) $(b).setAttribute("aria-pressed",n===f);need=true}
+
+function weights(vals){const w={}; for(const s of M.sliders){const v=vals[s.id]; if(!v) continue; for(const n of (v>0?s.pos:s.neg)) w[n]=(w[n]||0)+Math.abs(v)} return w}
+function macroAdd(id,v,sign){ // 체형값 v 의 모양(여러 값에서 실제로 바꿔 본 것을 구간마다 직선으로)
+  const A=MA[id],n=A.steps.length-1,x=Math.max(0,Math.min(1,v))*n,j=Math.min(n-1,Math.floor(x)),t=x-j,a=A.a[j],b=A.a[j+1],k=A.k*sign;
+  for(let i=0;i<cur.length;i++) cur[i]+=k*(a[i]*(1-t)+b[i]*t)}
+function apply(){
+  const vals=comparing?V0:S, mv=comparing?MV0:MV, w=weights(vals); cur.set(base);
+  for(const n in w){const t=T[n],a=w[n]*t.k,I=t.i,Dd=t.d; for(let j=0;j<I.length;j++){const o=I[j]*3,q=j*3; cur[o]+=a*Dd[q];cur[o+1]+=a*Dd[q+1];cur[o+2]+=a*Dd[q+2]}}
+  for(const m of M.macros) if(Math.abs(mv[m.id]-MV0[m.id])>1e-4){macroAdd(m.id,mv[m.id],1);macroAdd(m.id,MV0[m.id],-1)}
+  const H=parts.body,pi=H.pi,tri=bodyTri; nrm.fill(0);
+  for(let j=0;j<tri.length;j+=3){
+    const a=pi[tri[j]]*3,b=pi[tri[j+1]]*3,c=pi[tri[j+2]]*3;
+    const ux=cur[b]-cur[a],uy=cur[b+1]-cur[a+1],uz=cur[b+2]-cur[a+2],vx=cur[c]-cur[a],vy=cur[c+1]-cur[a+1],vz=cur[c+2]-cur[a+2];
+    const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+    nrm[a]+=nx;nrm[a+1]+=ny;nrm[a+2]+=nz;nrm[b]+=nx;nrm[b+1]+=ny;nrm[b+2]+=nz;nrm[c]+=nx;nrm[c+1]+=ny;nrm[c+2]+=nz;
+  }
+  for(let i=0;i<nrm.length;i+=3){const l=Math.hypot(nrm[i],nrm[i+1],nrm[i+2])||1;nrm[i]/=l;nrm[i+1]/=l;nrm[i+2]/=l}
+  const P=H.mesh.geometry.attributes.position,Nn=H.mesh.geometry.attributes.normal;
+  for(let j=0;j<pi.length;j++){const o=pi[j]*3,q=j*3;P.array[q]=cur[o];P.array[q+1]=cur[o+1];P.array[q+2]=cur[o+2];Nn.array[q]=nrm[o];Nn.array[q+1]=nrm[o+1];Nn.array[q+2]=nrm[o+2]}
+  P.needsUpdate=Nn.needsUpdate=true;
+  for(const k in parts){ if(k==="body") continue; follow(parts[k]) }
+  if(FR.face){calcFrames(cur); view.cy=FR[frameNow].cy}   // 키를 바꿔도 보던 곳(얼굴·상반신·전신)을 따라감
+  need=true;
+}
+function follow(p){ // 눈·눈썹·속눈썹·머리·옷: 가까운 몸 점 4개가 움직인 만큼 따라감
+  const A=p.mesh.geometry.attributes.position.array,fi=p.fi,fw=p.fw,pos=p.pos,pi=p.pi;
+  for(let j=0;j<pi.length;j++){const i=pi[j]; let x=0,y=0,z=0; for(let m=0;m<4;m++){const o=fi[i*4+m]*3,ww=fw[i*4+m]; x+=ww*(cur[o]-base[o]);y+=ww*(cur[o+1]-base[o+1]);z+=ww*(cur[o+2]-base[o+2])}
+    A[j*3]=pos[i*3]+x;A[j*3+1]=pos[i*3+1]+y;A[j*3+2]=pos[i*3+2]+z}
+  p.mesh.geometry.attributes.position.needsUpdate=true; p.mesh.geometry.computeVertexNormals();
+}
+function loop(){
+  requestAnimationFrame(loop); if(!need) return; need=false;
+  const st=$("stage"),w=st.clientWidth,h=st.clientHeight; if(!w||!h) return;
+  renderer.setSize(w,h,false); camera.aspect=w/h;
+  const d=view.dist*Math.max(1,0.8*h/w);
+  camera.position.set(view.cx+d*Math.sin(view.yaw)*Math.cos(view.pitch),view.cy+d*Math.sin(view.pitch),view.cz+d*Math.cos(view.yaw)*Math.cos(view.pitch));
+  camera.lookAt(view.cx,view.cy,view.cz); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+  renderer.render(scene,camera);
+}
+
+/* ── 머리·옷 불러오기(고를 때만 받음) ── */
+const cache={};
+async function loadAsset(kind,key){
+  const k=kind+"/"+key; if(cache[k]) return cache[k];
+  busy("불러오는 중… "+key);
+  const meta=await (await fetch(D+kind+"/"+key+".json")).json(), bin=await b64buf(D+kind+"/"+key+".b64.txt");
+  meta.pos=arrOf(meta,bin,"pos"); meta.fi=arrOf(meta,bin,"fi"); meta.fw=arrOf(meta,bin,"fw"); meta.pi=arrOf(meta,bin,key+"_pi");
+  meta.hide=meta.arrays.hide?arrOf(meta,bin,"hide"):null; meta.bin=bin; cache[k]=meta; busy(""); return meta}
+function dropPart(k){const p=parts[k]; if(!p) return; scene.remove(p.mesh); p.mesh.geometry.dispose(); p.mesh.material.dispose(); delete parts[k]}
+async function loadHair(key){
+  dropPart("hair"); if(!key){need=true;return}
+  try{const a=await loadAsset("hair",key); if(ST.hair!==key) return;
+    parts.hair=mkMesh(a,a.bin,key,"hair",a.pi,a.tex?D+"hair/"+a.tex:null,{pos:a.pos,fi:a.fi,fw:a.fw}); follow(parts.hair); need=true}
+  catch(e){busy("머리를 불러오지 못했습니다: "+key); setTimeout(()=>busy(""),2500)}}
+async function loadCloth(key){
+  try{const a=await loadAsset("clothes",key); if(!ST.clothes.includes(key)||parts["c:"+key]) return;
+    parts["c:"+key]=mkMesh(a,a.bin,key,"cloth",a.pi,a.tex?D+"clothes/"+a.tex:null,{pos:a.pos,fi:a.fi,fw:a.fw}); follow(parts["c:"+key]); updateHide(); need=true}
+  catch(e){busy("옷을 불러오지 못했습니다: "+key); setTimeout(()=>busy(""),2500)}}
+function updateHide(){ // 입은 옷이 가리는 몸 점이 든 삼각형을 숨김(몸이 옷을 뚫고 나오지 않게)
+  const hid=new Uint8Array(base.length/3); for(const c of ST.clothes){const a=cache["clothes/"+c]; if(a&&a.hide) for(const v of a.hide) hid[v]=1}
+  const out=[]; for(let j=0;j<bodyTri.length;j+=3){ if(hid[bodyPi[bodyTri[j]]]&&hid[bodyPi[bodyTri[j+1]]]&&hid[bodyPi[bodyTri[j+2]]]) continue; out.push(bodyTri[j],bodyTri[j+1],bodyTri[j+2])}
+  parts.body.mesh.geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(out),1)); need=true}
+function setHairColor(){const p=parts.hair; if(p){const u=p.mesh.material.userData.u; u.c1.value.set(ST.c1);u.c2.value.set(ST.c2);u.ratio.value=ST.ratio; need=true}}
+
+/* ── 보는 방향 ── */
+const ptr=new Map(); let pinch=0;
+$("cv").addEventListener("pointerdown",e=>{$("cv").setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);pinch=0});
+$("cv").addEventListener("pointermove",e=>{
+  if(!ptr.has(e.pointerId)) return; const p=ptr.get(e.pointerId),dx=e.clientX-p[0],dy=e.clientY-p[1]; ptr.set(e.pointerId,[e.clientX,e.clientY]);
+  if(ptr.size===1){view.yaw-=dx*0.008;view.pitch=Math.max(-1.2,Math.min(1.2,view.pitch+dy*0.006))}
+  else if(ptr.size===2){const a=[...ptr.values()],d=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]); if(pinch) view.dist=Math.max(0.35,Math.min(8,view.dist*pinch/d)); pinch=d}
+  need=true});
+for(const t of ["pointerup","pointercancel"]) $("cv").addEventListener(t,e=>{ptr.delete(e.pointerId);pinch=0});
+$("cv").addEventListener("wheel",e=>{e.preventDefault();view.dist=Math.max(0.35,Math.min(8,view.dist*(e.deltaY>0?1.08:0.93)));need=true},{passive:false});
+function setYaw(y){view.yaw=y;view.pitch=0;need=true}
+$("vFront").onclick=()=>setYaw(0); $("vHalf").onclick=()=>setYaw(0.65); $("vSide").onclick=()=>setYaw(Math.PI/2); $("vBack").onclick=()=>setYaw(Math.PI);
+$("fFace").onclick=()=>setFrame("face"); $("fUpper").onclick=()=>setFrame("upper"); $("fFull").onclick=()=>setFrame("full");
+const cmp=$("cmp"); function setCmp(v){if(comparing!==v){comparing=v;cmp.setAttribute("aria-pressed",v);apply()}}
+cmp.addEventListener("pointerdown",e=>{cmp.setPointerCapture(e.pointerId);setCmp(true)}); for(const t of ["pointerup","pointercancel"]) cmp.addEventListener(t,()=>setCmp(false));
+cmp.addEventListener("keydown",e=>{if(e.key===" "||e.key==="Enter") setCmp(true)}); cmp.addEventListener("keyup",()=>setCmp(false));
+function fmt(v){return (v>0?"+":"")+(Math.round(v*100)/100).toFixed(2)}
+
+/* ── 탭 ── */
+const FACEG=()=>M.groups.filter(g=>M.sliders.some(s=>s.group===g&&s.part==="얼굴"));
+const BODYG=()=>M.groups.filter(g=>M.sliders.some(s=>s.group===g&&s.part==="몸"));
+const SECTABS={"얼굴":()=>["얼굴형 기준",...FACEG(),"사진 맞추기"],"체형":()=>["전체 체형",...BODYG()],"머리":()=>[],"의상":()=>["전체","드레스","상의","하의","신발"],"저장":()=>["바꾼 것","저장"]};
+function buildSec(){const box=$("sec"); box.textContent="";
+  for(const s of Object.keys(SECTABS)){const b=document.createElement("button");b.textContent=s;b.setAttribute("aria-pressed",s===sec);b.onclick=()=>{sec=s;tab=SECTABS[s]()[0]||"";showAll=false;buildSec();buildTabs();buildList()};box.appendChild(b)}}
+function buildTabs(){const box=$("tabs"); box.textContent="";
+  for(const g of SECTABS[sec]()){const b=document.createElement("button");b.textContent=g;b.setAttribute("aria-pressed",g===tab);b.onclick=()=>{tab=g;showAll=false;buildTabs();buildList()};box.appendChild(b)}}
+function changed(s){return Math.abs(S[s.id]-V0[s.id])>0.004}
+function mchanged(m){return Math.abs(MV[m.id]-MV0[m.id])>0.004}
+function buildList(){
+  const box=$("list"); box.textContent=""; box.scrollTop=0;
+  if(sec==="저장"&&tab==="저장") return buildSave(box);
+  if(sec==="얼굴"&&tab==="사진 맞추기") return buildPhoto(box);
+  if(sec==="얼굴"&&tab==="얼굴형 기준") return buildPresets(box);
+  if(sec==="머리") return buildHair(box);
+  if(sec==="의상") return buildClothes(box);
+  if(sec==="체형"&&tab==="전체 체형") return buildMacros(box);
+  let L=M.sliders.filter(s=>tab==="바꾼 것"?changed(s):s.group===tab);
+  if(tab==="바꾼 것"){ const ms=M.macros.filter(mchanged); for(const m of ms) box.appendChild(macroRow(m));
+    if(!L.length&&!ms.length&&!ST.hair&&!ST.clothes.length){box.innerHTML='<p class="note">아직 바꾼 곳이 없습니다.</p>';return}
+    if(ST.hair||ST.clothes.length){const p=document.createElement("p");p.className="note";p.textContent=(ST.hair?"머리: "+ST.hair+"  ":"")+(ST.clothes.length?"옷: "+ST.clothes.join(", "):"");box.appendChild(p)}}
+  const rest=tab==="바꾼 것"?[]:L.filter(s=>!s.main&&!changed(s)&&!S[s.id]); if(!showAll&&rest.length) L=L.filter(s=>!rest.includes(s));
+  for(const s of L) box.appendChild(sliderRow(s));
+  if(rest.length){const b=document.createElement("button");b.id="more";b.textContent=showAll?"자주 쓰는 것만 보기":"더 보기 ("+rest.length+"개)";b.onclick=()=>{showAll=!showAll;buildList()};box.appendChild(b)}
+}
+function rowCore(id,label,lo0,loTxt,hiTxt,get,set,isCh,v0){
+  const r=document.createElement("div"); r.className="row"+(isCh()?" ch":"");
+  r.innerHTML='<div class="t"><b><label for="'+id+'">'+esc(label)+'</label></b><output>'+fmt(get())+'</output></div><div class="rng"><input type="range" id="'+id+'" min="'+lo0+'" max="1" step="0.01" value="'+get()+'"></div><div class="ends"><span>'+esc(loTxt)+'</span><button type="button">처음 값 '+fmt(v0)+'</button><span>'+esc(hiTxt)+'</span></div>';
+  const inp=r.querySelector("input"),out=r.querySelector("output"); let started=false;
+  const upd=v=>{set(v);out.textContent=fmt(get());r.classList.toggle("ch",isCh());apply()};
+  inp.addEventListener("input",()=>{if(!started){pushHist();started=true} upd(+inp.value)});
+  inp.addEventListener("change",()=>{started=false;remember()});
+  const rg=r.querySelector(".rng"); let tp=null;   // 손가락: 옆으로 8px 넘게 밀어야 움직임(스크롤하다 바뀌지 않게)
+  rg.addEventListener("pointerdown",e=>{if(e.pointerType==="mouse") return; tp={x:e.clientX,y:e.clientY,v:+inp.value,on:false,id:e.pointerId}});
+  rg.addEventListener("pointermove",e=>{if(!tp||e.pointerId!==tp.id) return; const dx=e.clientX-tp.x,dy=e.clientY-tp.y;
+    if(!tp.on){ if(Math.abs(dy)>8&&Math.abs(dy)>Math.abs(dx)){tp=null;return} if(Math.abs(dx)<8) return; tp.on=true; tp.x=e.clientX; try{rg.setPointerCapture(e.pointerId)}catch(_){} r.classList.add("drag"); pushHist()}
+    e.preventDefault(); const W=inp.getBoundingClientRect().width||1; const v=Math.max(lo0,Math.min(1,tp.v+(e.clientX-tp.x)/W*(1-lo0))); inp.value=Math.round(v*100)/100; upd(+inp.value)});
+  const tEnd=()=>{if(tp&&tp.on){r.classList.remove("drag");remember()} tp=null}; rg.addEventListener("pointerup",tEnd); rg.addEventListener("pointercancel",tEnd);
+  r.querySelector(".ends button").onclick=()=>{pushHist();inp.value=v0;upd(v0);remember()};
+  return r}
+function sliderRow(s){const lo=s.neg.length?-1:0; return rowCore("s-"+s.id,s.label,lo,s.lo||(lo?"−":"없음"),s.hi||(lo?"+":"많이"),()=>S[s.id],v=>{S[s.id]=v},()=>changed(s),V0[s.id])}
+function macroRow(m){return rowCore("m-"+m.id,m.label,0,m.lo||"0",m.hi||"1",()=>MV[m.id],v=>{MV[m.id]=v},()=>mchanged(m),MV0[m.id])}
+function buildMacros(box){
+  box.innerHTML='<p class="note">몸 전체의 체형입니다(MakeHuman 체형값). 키·몸무게처럼 크게 바꾸면 옷·머리도 따라 바뀝니다. 전신 보기로 확인하세요.</p>';
+  for(const m of M.macros) box.appendChild(macroRow(m))}
+function thumbGrid(box,items,kind,isOn,onPick){
+  const g=document.createElement("div"); g.className="pgrid";
+  for(const it of items){const b=document.createElement("button"); b.setAttribute("aria-pressed",isOn(it.key));
+    const im=document.createElement("img"); im.alt=""; im.loading="lazy"; if(it.thumb) im.src=D+kind+"/"+it.thumb;
+    const t=document.createElement("span"); t.textContent=it.key.replace(/_/g," "); b.append(im,t); b.onclick=()=>onPick(it.key); g.appendChild(b)}
+  box.appendChild(g)}
+let HLIST=null,CLIST=null;
+async function buildHair(box){
+  box.innerHTML='<h2>머리 색 (두 색 섞기)</h2><div class="colors"><label>색 1 <input type="color" id="c1" value="'+ST.c1+'"></label><label>색 2 <input type="color" id="c2" value="'+ST.c2+'"></label></div>'
+    +'<div class="row"><div class="t"><b><label for="rt">색 2 비율</label></b><output id="rto">'+Math.round(ST.ratio*100)+'%</output></div><input type="range" id="rt" min="0" max="1" step="0.01" value="'+ST.ratio+'"></div>'
+    +'<p class="note">3D 모델에 넣으면 머리를 한 올씩 바람에 날리는 가닥 머리로 바꾸고, 가닥마다 색 1·색 2를 이 비율로 섞어 칠합니다. 이 화면은 간단히 보여 줍니다.</p>'
+    +'<h2>머리 모양 (MakeHuman)</h2><div class="btns"><button id="nohair"'+(ST.hair?'':' aria-pressed="true"')+'>머리 없음(지금 머리 그대로)</button></div><div id="hgrid"><p class="note">불러오는 중…</p></div>';
+  $("c1").oninput=e=>{ST.c1=e.target.value;setHairColor();remember()}; $("c2").oninput=e=>{ST.c2=e.target.value;setHairColor();remember()};
+  $("rt").oninput=e=>{ST.ratio=+e.target.value;$("rto").textContent=Math.round(ST.ratio*100)+"%";setHairColor();remember()};
+  $("nohair").onclick=()=>{pushHist();ST.hair="";loadHair("");remember();buildList()};
+  if(!HLIST){try{HLIST=await (await fetch(D+"hair/list.json")).json()}catch(e){HLIST=[]}}
+  const hg=$("hgrid"); if(!hg) return; hg.textContent="";
+  thumbGrid(hg,HLIST,"hair",k=>ST.hair===k,k=>{pushHist();ST.hair=k;loadHair(k);remember();buildList()})}
+const CCAT={"드레스":/dress|kimono|suit/,"상의":/shirt|top|sweater|bodice|tank|tube/,"하의":/pants|shorts|skirt/,"신발":/boot|shoe|flat|t-bar|booties/};
+async function buildClothes(box){
+  box.innerHTML='<p class="note">눌러서 입고, 다시 누르면 벗습니다. 여러 벌을 함께 입을 수 있습니다(상의 + 하의 + 신발). 3D 모델에 넣으면 지금 옷을 벗고 고른 옷을 입힙니다.</p><div class="btns"><button id="noc">옷 고르기 비우기</button></div><div id="cgrid"><p class="note">불러오는 중…</p></div>';
+  $("noc").onclick=()=>{pushHist();for(const c of ST.clothes) dropPart("c:"+c); ST.clothes=[];updateHide();remember();buildList()};
+  if(!CLIST){try{CLIST=await (await fetch(D+"clothes/list.json")).json()}catch(e){CLIST=[]}}
+  const cg=$("cgrid"); if(!cg) return; cg.textContent="";
+  const items=tab==="전체"||!CCAT[tab]?CLIST:CLIST.filter(c=>CCAT[tab].test(c.key));
+  thumbGrid(cg,items,"clothes",k=>ST.clothes.includes(k),k=>{pushHist(); if(ST.clothes.includes(k)){ST.clothes=ST.clothes.filter(x=>x!==k);dropPart("c:"+k);updateHide()} else {ST.clothes.push(k);loadCloth(k)} remember();buildList()})}
+
+function refreshRows(){buildList()}
+function snap(){return JSON.stringify({S,MV,ST})}
+function pushHist(){hist.push(snap()); if(hist.length>60) hist.shift()}
+function restore(h){const j=JSON.parse(h); S=j.S;MV=j.MV; const oh=ST.hair,oc=ST.clothes; ST=j.ST;
+  if(ST.hair!==oh) loadHair(ST.hair); for(const c of oc) if(!ST.clothes.includes(c)) dropPart("c:"+c); for(const c of ST.clothes) if(!oc.includes(c)) loadCloth(c); updateHide(); setHairColor()}
+function remember(){try{localStorage.setItem(MKEY+M.name,JSON.stringify({S,MV,ST}))}catch(e){}}
+$("undo").onclick=()=>{const h=hist.pop(); if(!h) return; restore(h);apply();remember();refreshRows()};
+$("reset").onclick=()=>{pushHist();S=Object.assign({},V0);MV=Object.assign({},MV0);restore(JSON.stringify({S,MV,ST:JSON.parse(JSON.stringify(ST0))}));apply();remember();refreshRows()};
+
+/* ── 저장: 바꾼 값을 글로 → Claude 에게 붙여 넣으면 3D 모델에 그대로 들어감 ── */
+function shapeText(){const out=[]; for(const s of M.sliders){ if(!changed(s)) continue; const v=Math.round(S[s.id]*100)/100;
+    for(const n of s.neg) out.push(n+"="+(v<0?-v:0)); for(const n of s.pos) out.push(n+"="+(v>0?v:0))} return out.join(",")}
+function saveText(){const p=[]; const sh=shapeText(); if(sh) p.push("모양="+sh);
+  const mc=M.macros.filter(mchanged).map(m=>m.id+"="+(Math.round(MV[m.id]*100)/100)).join(","); if(mc) p.push("체형="+mc);
+  if(ST.hair) p.push("머리="+ST.hair);
+  if(ST.hair||ST.c1!==ST0.c1||ST.c2!==ST0.c2||ST.ratio!==ST0.ratio) p.push("머리색="+ST.c1+","+ST.c2+","+(Math.round(ST.ratio*100)/100));
+  if(ST.clothes.length) p.push("옷="+ST.clothes.join("+"));
+  return p.length?"모델값("+M.name+"): "+p.join(" | "):""}
+function buildSave(box){
+  const t=saveText();
+  box.innerHTML='<div id="save"><h2>3D 모델에 넣기</h2><p class="note">'+(t?'아래 글을 복사해 Claude 대화에 붙여 넣고 "이 모델값으로 '+esc(M.name)+' 고쳐줘"라고 하면 얼굴·체형·머리(한 올씩 가닥)·옷을 3D 모델에 넣고 시트를 새로 만듭니다.':'아직 바꾼 곳이 없어 넣을 글이 없습니다.')+'</p>'
+    +'<textarea id="outText" readonly aria-label="모델값 글"></textarea><div class="btns"><button id="copy"'+(t?'':' disabled')+'>글 복사</button><span id="copied" class="note" style="margin:0;align-self:center"></span></div>'
+    +'<h2>모델값 불러오기</h2><p class="note">전에 복사해 둔 글(모델값 또는 얼굴값)을 붙여 넣으면 그 모습으로 돌아갑니다.</p><textarea id="inText" aria-label="불러올 글"></textarea><div class="btns"><button id="load">불러오기</button><span id="loaded" class="note" style="margin:0;align-self:center"></span></div>'
+    +'<p class="note">이 화면은 모양만 정확합니다. 피부 결·머릿결·빛은 간단히 보여 주므로 마지막 느낌은 새로 찍은 시트에서 확인하세요. 얼굴·몸 슬라이더와 머리·옷은 MakeHuman 자료입니다.</p></div>';
+  $("outText").value=t;
+  $("copy").onclick=async()=>{const el=$("outText"); try{await navigator.clipboard.writeText(el.value);$("copied").textContent="복사했습니다."}catch(e){el.focus();el.select();$("copied").textContent="자동 복사가 막혔습니다. 글이 선택됐으니 직접 복사해 주세요."}};
+  $("load").onclick=()=>{let txt=$("inText").value.replace(/^[^:]*:/,""); pushHist(); let hit=0;
+    const segs=txt.includes("=")&&/(모양|체형|머리|옷)=/.test(txt)?txt.split("|"):["모양="+txt];
+    for(let sg of segs){sg=sg.trim(); const i=sg.indexOf("="); const k=sg.slice(0,i).trim(),v=sg.slice(i+1);
+      if(k==="모양"){const w={}; for(const it of v.split(",")){const m=it.trim().match(/^([a-z0-9-]+)\s*=\s*(-?[0-9.]+)$/i); if(m) w[m[1]]=+m[2]}
+        for(const s of M.sliders){const p=s.pos[0],q=s.neg[0]; if((p in w)||(q in w)){S[s.id]=Math.max(s.neg.length?-1:0,Math.min(1,(w[p]||0)-(w[q]||0)));hit++}}}
+      else if(k==="체형"){for(const it of v.split(",")){const m=it.trim().match(/^([a-z]+)\s*=\s*([0-9.]+)$/); if(m&&m[1] in MV){MV[m[1]]=+m[2];hit++}}}
+      else if(k==="머리"){ST.hair=v.trim();loadHair(ST.hair);hit++}
+      else if(k==="머리색"){const c=v.split(",");ST.c1=c[0].trim();ST.c2=(c[1]||ST.c2).trim();ST.ratio=+(c[2]||ST.ratio);setHairColor();hit++}
+      else if(k==="옷"){for(const c of ST.clothes) dropPart("c:"+c); ST.clothes=v.split("+").map(x=>x.trim()).filter(Boolean); for(const c of ST.clothes) loadCloth(c); hit++}}
+    apply();remember();$("loaded").textContent=hit+"군데를 불러왔습니다."; $("outText").value=saveText()};
+}
+
+/* ── 사진으로 눈·코·입 배치 맞추기 · 얼굴형 기준 12가지: 얼굴 편집기와 같음(얼굴 부분만 봄) ── */
+const MPURL="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+let FL=null,flLoading=null,photo=null,fitPow=0.8,rt=null,fitting=false,lastFit=null;
+const FIT=["eye-scale-decr-incr","eye-height2-decr-incr","eye-trans-in-out","eye-trans-down-up","eye-corner2-down-up","eye-corner1-down-up","nose-scale-horiz-decr-incr","nose-nostrils-width-decr-incr","nose-scale-vert-decr-incr","nose-trans-down-up","mouth-scale-horiz-decr-incr","mouth-trans-down-up","mouth-upperlip-volume-decr-incr","mouth-lowerlip-volume-decr-incr","chin-height-decr-incr","chin-width-decr-incr","chin-bones-decr-incr","head-scale-horiz-decr-incr","head-scale-vert-decr-incr","cheek-bones-decr-incr","eyebrows-trans-down-up",
+  "head-oval","head-round","head-square","head-invertedtriangular","head-diamond","head-triangular","head-rectangular","head-fat-decr-incr","chin-triangle","cheek-volume-decr-incr","chin-jaw-drop-decr-incr",
+  "eye-height1-decr-incr","eye-height3-decr-incr","eye-push1-in-out","eye-push2-in-out","eye-epicanthus-in-out","eyebrows-angle-down-up",
+  "mouth-angles-down-up","mouth-cupidsbow-decr-incr","mouth-cupidsbow-width-decr-incr","mouth-upperlip-width-decr-incr","mouth-lowerlip-width-decr-incr","mouth-upperlip-middle-down-up"];
+const SHAPE_W=[1.6,1.6,1.6,1,1,1.6,1,1.6,1.6,1,1,1,1.2,1,1,1,1,1,1,2,2,2,1.6,2,1.6,1.6];
+const FN=["눈 너비","눈 뜬 높이","눈꼬리","코 너비","눈~코 밑","입 너비","코 밑~입","윗입술","아랫입술","입~턱끝","광대 너비","턱 너비","눈썹 높이","귀 앞 너비","볼 아래 너비","턱 위 너비","턱 아래 너비","턱끝 옆 너비","턱끝 너비","윗눈꺼풀 곡선","아랫눈꺼풀 곡선","눈 꼭대기 자리","눈썹 기울기","입꼬리 높이","큐피드 활","윗입술 봉우리 사이"];
+async function b64bytes(url,gz){const t=await (await fetch(url)).text(),b=atob(t.trim()),u=new Uint8Array(b.length); for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);
+  return gz?new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()):u}
+function getFL(msg){ if(FL) return Promise.resolve(FL); if(flLoading) return flLoading;
+  flLoading=(async()=>{ msg("얼굴 점 찾기 도구를 불러오는 중… (처음 한 번, 9MB쯤)");
+    const [wasm,model,mod]=await Promise.all([b64bytes("mp/wasm.gz.b64.txt",true),b64bytes("mp/face_landmarker.b64.txt",false),import(MPURL+"/vision_bundle.mjs")]);
+    const of=window.fetch.bind(window);
+    window.fetch=(u,o)=>String(u&&u.url||u).includes("mp.invalid/")?Promise.resolve(new Response(wasm.slice(),{headers:{"Content-Type":"application/wasm"}})):of(u,o);
+    FL=await mod.FaceLandmarker.createFromOptions({wasmLoaderPath:MPURL+"/wasm/vision_wasm_internal.js",wasmBinaryPath:"https://mp.invalid/vision_wasm_internal.wasm"},
+      {baseOptions:{modelAssetBuffer:model,delegate:"CPU"},runningMode:"IMAGE",numFaces:1});
+    return FL})();
+  flLoading.catch(()=>{flLoading=null}); return flLoading}
+function feats(L){ let a=L[468],b=L[473]; if(a.x>b.x){const t=a;a=b;b=t}
+  const ang=Math.atan2(b.y-a.y,b.x-a.x),c=Math.cos(-ang),s=Math.sin(-ang),iod=Math.hypot(b.x-a.x,b.y-a.y);
+  const Q=i=>{const p=L[i];return {x:((p.x-a.x)*c-(p.y-a.y)*s)/iod,y:((p.x-a.x)*s+(p.y-a.y)*c)/iod}};
+  const d=(i,j)=>{const A=Q(i),B=Q(j);return Math.hypot(A.x-B.x,A.y-B.y)},y=i=>Q(i).y,mY=(y(13)+y(14))/2,ew=(d(33,133)+d(362,263))/2;
+  return [ew,(d(159,145)+d(386,374))/2,((y(133)-y(33))+(y(362)-y(263)))/2/ew,d(64,294),y(2),d(61,291),mY-y(2),y(13)-y(0),y(17)-y(14),y(152)-mY,d(234,454),d(172,397),-(y(105)+y(334))/2,
+    d(93,323),d(132,361),d(58,288),d(136,365),d(150,379),d(148,377),
+    ((y(33)+y(133))/2-y(159)+(y(362)+y(263))/2-y(386))/2/ew, (y(145)-(y(33)+y(133))/2+y(374)-(y(362)+y(263))/2)/2/ew,
+    (-(Q(159).x-(Q(33).x+Q(133).x)/2)+(Q(386).x-(Q(362).x+Q(263).x)/2))/2/ew, ((y(107)-y(70))+(y(336)-y(300)))/2,
+    (y(61)+y(291))/2-mY, y(0)-(y(37)+y(267))/2, d(37,267)/d(61,291)]}
+function capture(){ // 얼굴 앞모습을 512×512 로 (머리카락·옷은 잠깐 숨김)
+  const N=512; if(!rt){rt=new THREE.WebGLRenderTarget(N,N);rt.texture.encoding=THREE.sRGBEncoding}
+  const hidden=[]; for(const k in parts) if(k==="hair"||k.startsWith("c:")){parts[k].mesh.visible=false;hidden.push(k)}
+  const sa=camera.aspect,fc=FR.face.cy; camera.aspect=1; camera.position.set(0,fc-0.01,0.02+0.95); camera.lookAt(0,fc-0.01,0.02); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+  renderer.setRenderTarget(rt); renderer.setClearColor(0xcfcac6,1); renderer.clear(); renderer.render(scene,camera);
+  const buf=new Uint8Array(N*N*4); renderer.readRenderTargetPixels(rt,0,0,N,N,buf); renderer.setRenderTarget(null); renderer.setClearColor(0x000000,0);
+  for(const k of hidden) parts[k].mesh.visible=true; camera.aspect=sa; camera.updateProjectionMatrix(); need=true;
+  const im=new ImageData(N,N); for(let r=0;r<N;r++) im.data.set(buf.subarray((N-1-r)*N*4,(N-r)*N*4),r*N*4); return im}
+function measureModel(){apply(); const r=FL.detect(capture()); const L=r.faceLandmarks&&r.faceLandmarks[0]; return L?feats(L.map(p=>({x:p.x*512,y:p.y*512}))):null}
+function solve(A,b){const n=b.length; for(let i=0;i<n;i++){let p=i; for(let k=i+1;k<n;k++) if(Math.abs(A[k][i])>Math.abs(A[p][i])) p=k; [A[i],A[p]]=[A[p],A[i]];[b[i],b[p]]=[b[p],b[i]];
+    for(let k=i+1;k<n;k++){const f=A[k][i]/A[i][i]; for(let j=i;j<n;j++) A[k][j]-=f*A[i][j]; b[k]-=f*b[i]}}
+  const x=new Array(n).fill(0); for(let i=n-1;i>=0;i--){let s=b[i]; for(let j=i+1;j<n;j++) s-=A[i][j]*x[j]; x[i]=s/A[i][i]} return x}
+const tick=()=>new Promise(r=>setTimeout(r,0));
+async function runFit(msg,T0){
+  await getFL(msg); const sl=id=>M.sliders.find(s=>s.id===id), ids=FIT.filter(sl), S0=Object.assign({},S), Tt=T0||photo.f;
+  const f0=measureModel(); if(!f0){S=S0;apply();throw new Error("3D 얼굴에서 눈·코·입을 찾지 못했습니다.")}
+  const J=[]; for(let k=0;k<ids.length;k++){ msg("3D 얼굴이 슬라이더마다 어떻게 바뀌는지 재는 중… "+(k+1)+"/"+ids.length); await tick();
+    const id=ids[k],h=S0[id]+0.35<=1?0.35:-0.35; S=Object.assign({},S0); S[id]+=h; const f=measureModel(); J.push(f?f.map((v,i)=>(v-f0[i])/h):f0.map(()=>0))}
+  const m=Math.min(f0.length,Tt.length),w=f0.map((v,i)=>i<m?(SHAPE_W[i]||1)/Math.max(Math.abs(v),0.08):0),n=ids.length; let x=new Array(n).fill(0),cur_=f0;
+  const LAM=0.06, E=f=>Tt.reduce((s,t,i)=>i<m?s+((t-f[i])*w[i])**2:s,0)+LAM*x.reduce((s,v)=>s+v*v,0);
+  const put=xx=>{S=Object.assign({},S0); ids.forEach((id,j)=>{const lo=sl(id).neg.length?-1:0; xx[j]=Math.max(lo-S0[id],Math.min(1-S0[id],xx[j])); S[id]=S0[id]+xx[j]})};
+  let best=E(cur_);
+  for(let it=0;it<5;it++){ msg("사진 비율에 맞추는 중… "+(it+1)+"/5"); await tick();
+    const r=f0.map((_,i)=>i<m?(Tt[i]-cur_[i])*w[i]:0),A=[],bb=[];
+    for(let j=0;j<n;j++){A.push([]); let s=0; for(let i=0;i<m;i++) s+=J[j][i]*w[i]*r[i]; bb.push(s-LAM*x[j]);
+      for(let k=0;k<n;k++){let t=0; for(let i=0;i<m;i++) t+=J[j][i]*J[k][i]*w[i]*w[i]; A[j].push(t+(j===k?LAM:0))}}
+    const dx=solve(A,bb); let ok=false;
+    for(const a of [1,0.5,0.25]){ const xx=x.map((v,j)=>v+a*Math.max(-0.5,Math.min(0.5,dx[j]))); put(xx); const f=measureModel(); if(!f) continue;
+      const x0=x; x=xx; const e=E(f); if(e<best){best=e;cur_=f;ok=true;break} x=x0 }
+    if(!ok) break}
+  for(let pass=0;pass<2;pass++){ let moved=false;
+    for(let j=0;j<n;j++){ if(j%4===0){msg("세밀하게 다듬는 중… "+(pass*n+j+1)+"/"+(2*n)); await tick()}
+      for(const st of [0.15,-0.15]){ const xx=x.slice(); xx[j]+=st; put(xx); const f=measureModel(); if(!f) continue;
+        const x0=x; x=xx; const e=E(f); if(e<best){best=e;cur_=f;moved=true;break} x=x0 }}
+    if(!moved) break}
+  S=Object.assign({},S0); ids.forEach((id,j)=>S[id]=Math.round((S0[id]+fitPow*x[j])*100)/100);
+  const f1=measureModel()||cur_; hist.push(JSON.stringify({S:S0,MV,ST})); if(hist.length>60) hist.shift(); remember();
+  return {f0,f1,ch:ids.filter(id=>Math.abs(S[id]-S0[id])>0.004).map(id=>[sl(id),S0[id],S[id]])}}
+async function loadPhoto(file){
+  const msg=t=>{const e=$("phmsg"); if(e) e.textContent=t};
+  try{ await getFL(msg); msg("사진에서 얼굴 점을 찾는 중…");
+    const img=new Image(); img.src=URL.createObjectURL(file); await img.decode();
+    const k=Math.min(1,1024/Math.max(img.naturalWidth,img.naturalHeight)),cv=document.createElement("canvas"); cv.width=Math.round(img.naturalWidth*k); cv.height=Math.round(img.naturalHeight*k);
+    cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height); URL.revokeObjectURL(img.src);
+    const r=FL.detect(cv),L=r.faceLandmarks&&r.faceLandmarks[0]; if(!L){photo=null;msg("사진에서 얼굴을 찾지 못했습니다. 얼굴이 크고 또렷한 정면 사진으로 해 보세요.");return}
+    const P=L.map(p=>({x:p.x*cv.width,y:p.y*cv.height})), dl=Math.hypot(P[1].x-P[33].x,P[1].y-P[33].y), dr=Math.hypot(P[1].x-P[263].x,P[1].y-P[263].y);
+    photo={cv,P,f:feats(P),turn:Math.max(dl,dr)/Math.min(dl,dr)}; lastFit=null; buildList();
+    msg(photo.turn>1.3?"얼굴이 옆으로 돌아 있어 비율이 틀어질 수 있습니다. 정면 사진이면 더 정확합니다.":"얼굴을 찾았습니다. '배치 맞추기'를 누르세요.");
+  }catch(e){msg("얼굴 점 찾기 도구를 쓸 수 없습니다("+(e&&e.message||e)+"). 사진을 Claude 대화에 붙여 넣으면 대신 맞춰 드립니다.")}}
+function powHtml(){return '<h2>맞추는 세기</h2><div class="btns" id="pow">'+[[0.5,"반만"],[0.8,"보통"],[1,"끝까지"]].map(p=>'<button data-v="'+p[0]+'" aria-pressed="'+(p[0]===fitPow)+'">'+p[1]+' '+Math.round(p[0]*100)+'%</button>').join("")+'</div>'}
+function bindPow(){for(const b of $("pow").querySelectorAll("button")) b.onclick=()=>{fitPow=+b.dataset.v; for(const c of $("pow").querySelectorAll("button")) c.setAttribute("aria-pressed",c===b)}}
+function buildPhoto(box){
+  box.innerHTML='<div id="photo"><h2>사진으로 눈·코·입 배치 맞추기</h2><p class="note">정면을 보고 입을 다문 얼굴 사진을 고르면 눈·코·입·턱의 비율을 재서 얼굴 슬라이더를 그 비율에 가깝게 맞춥니다. 사진은 이 기기 안에서만 쓰입니다. 실제 인물(연예인 등)을 똑같이 만드는 데는 쓰지 않습니다.</p>'
+    +'<div class="btns"><label class="file" for="ph">사진 고르기</label><input type="file" id="ph" accept="image/*" hidden></div><div id="phbox"></div>'+powHtml()
+    +'<div class="btns"><button id="fit"'+(photo?'':' disabled')+'>배치 맞추기</button></div><p id="phmsg" class="note" aria-live="polite"></p><div id="phres"></div></div>';
+  $("ph").onchange=e=>{const f=e.target.files[0]; if(f) loadPhoto(f)}; bindPow();
+  if(photo){ const c=document.createElement("canvas"),Wd=Math.min(320,$("list").clientWidth-8),k=Wd/photo.cv.width; c.width=Wd; c.height=Math.round(photo.cv.height*k); c.className="phc";
+    const g=c.getContext("2d"); g.drawImage(photo.cv,0,0,c.width,c.height); g.fillStyle="#ff3b6b";
+    for(const i of [468,473,33,133,362,263,159,145,386,374,64,294,2,61,291,13,14,0,17,152,234,454,172,397,105,334]){const p=photo.P[i]; g.beginPath(); g.arc(p.x*k,p.y*k,2.2,0,7); g.fill()}
+    $("phbox").appendChild(c)}
+  if(lastFit) showFit(lastFit);
+  $("fit").onclick=async()=>{ if(fitting||!photo) return; fitting=true; $("fit").disabled=true; const msg=t=>{const e=$("phmsg"); if(e) e.textContent=t};
+    try{ lastFit=await runFit(msg); msg(lastFit.ch.length?"맞췄습니다. 슬라이더 "+lastFit.ch.length+"개를 바꿨습니다.":"이미 사진 비율과 비슷해서 바꿀 것이 거의 없습니다."); showFit(lastFit)}
+    catch(e){msg((e&&e.message)||"맞추지 못했습니다.")} fitting=false; if($("fit")) $("fit").disabled=false}}
+function showFit(R){ const box=$("phres"); if(!box) return;
+  const dv=(v,t)=>Math.abs(v-t)<1e-6?"맞음":(v>t?"+":"")+(Math.round((v-t)/Math.max(Math.abs(t),0.08)*100))+"%";
+  box.innerHTML='<table class="ft"><thead><tr><th>비율</th><th>맞추기 전</th><th>맞춘 뒤</th></tr></thead><tbody>'+FN.map((n,i)=>'<tr><td>'+n+'</td><td>'+dv(R.f0[i],photo.f[i])+'</td><td>'+dv(R.f1[i],photo.f[i])+'</td></tr>').join("")+'</tbody></table>'
+    +(R.ch.length?'<p class="note">바뀐 슬라이더: '+R.ch.map(c=>esc(c[0].label)+' '+fmt(c[1])+'→'+fmt(c[2])).join(", ")+'</p>':'')}
+let PRESETS=null,PFIT=null,presetSel=null,presetBusy=false;
+async function loadPresets(){ if(!PRESETS){try{PRESETS=await (await fetch("presets/list.json")).json()}catch(e){PRESETS=[]}} if(!PFIT){try{PFIT=await (await fetch(D+"presets.json")).json()}catch(e){PFIT={}}} }
+function buildPresets(box){
+  box.innerHTML='<div id="photo"><h2>얼굴형 기준 12가지</h2><p class="note">하나를 누르면 처음 얼굴에서 출발해 그 얼굴형의 비율에 맞춥니다. 마음에 안 들면 \'되돌리기\'를 누르세요.</p><div class="pgrid" id="pgrid"><p class="note">불러오는 중…</p></div>'
+    +powHtml()+'<p id="phmsg" class="note" aria-live="polite"></p><p class="note">기준 그림: 제미나이로 만든 얼굴형 그림(실제 인물 아님).</p></div>';
+  bindPow();
+  loadPresets().then(()=>{ const g=$("pgrid"); if(!g) return; g.textContent="";
+    if(!PRESETS.length){g.innerHTML='<p class="note">얼굴형 기준 자료를 읽지 못했습니다.</p>';return}
+    for(const P of PRESETS){ const b=document.createElement("button"); b.setAttribute("aria-pressed",P.key===presetSel);
+      const im=document.createElement("img"); im.src="presets/"+P.key+".jpg"; im.alt=""; const t=document.createElement("span"); t.textContent=P.name;
+      b.append(im,t); b.onclick=()=>applyPreset(P); g.appendChild(b)}})}
+async function applyPreset(P){ if(presetBusy||fitting) return; const msg=t=>{const e=$("phmsg"); if(e) e.textContent=t}, v=PFIT&&PFIT[P.key];
+  presetBusy=true; const prev=snap();
+  try{ if(v){ for(const s of M.sliders) if(s.part==="얼굴") S[s.id]=V0[s.id]; for(const id in v) if(id in S) S[id]=Math.round((V0[id]+fitPow*(v[id]-V0[id]))*100)/100; apply(); hist.push(prev); if(hist.length>60) hist.shift(); remember() }
+    else{ for(const s of M.sliders) if(s.part==="얼굴") S[s.id]=V0[s.id]; await runFit(msg,P.f); hist[hist.length-1]=prev }
+    presetSel=P.key; for(const b of $("pgrid").querySelectorAll("button")) b.setAttribute("aria-pressed",b.lastChild.textContent===P.name);
+    msg("'"+P.name+"' 기준을 넣었습니다 (세기 "+Math.round(fitPow*100)+"%).")}
+  catch(e){restore(prev);apply();msg((e&&e.message)||"넣지 못했습니다.")}
+  presetBusy=false}
+document.addEventListener("paste",e=>{ if(tab!=="사진 맞추기") return; for(const it of (e.clipboardData&&e.clipboardData.items)||[]) if(it.type.startsWith("image/")){loadPhoto(it.getAsFile());break}});
+boot();
+</script>
+</body>
+</html>

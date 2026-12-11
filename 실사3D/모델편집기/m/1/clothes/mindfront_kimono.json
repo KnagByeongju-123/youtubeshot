@@ -1,0 +1,1 @@
+{"name": "mindfront_kimono", "kind": "clothes", "tex": "mindfront_kimono.jpg", "arrays": {"pos": [0, 10638, "float32"], "fi": [42552, 14184, "uint32"], "fw": [99288, 14184, "float32"], "mindfront_kimono_pi": [156024, 4043, "uint32"], "mindfront_kimono_uv": [172196, 8086, "float32"], "mindfront_kimono_tri": [204540, 20766, "uint32"], "hide": [287604, 2645, "uint32"]}}

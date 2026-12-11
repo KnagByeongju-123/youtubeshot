@@ -1,0 +1,1 @@
+{"name": "afro01", "kind": "hair", "tex": "afro01.png", "arrays": {"pos": [0, 6588, "float32"], "fi": [26352, 8784, "uint32"], "fw": [61488, 8784, "float32"], "afro01_pi": [96624, 2196, "uint32"], "afro01_uv": [105408, 4392, "float32"], "afro01_tri": [122976, 6576, "uint32"]}}

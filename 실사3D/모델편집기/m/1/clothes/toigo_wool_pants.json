@@ -1,0 +1,1 @@
+{"name": "toigo_wool_pants", "kind": "clothes", "tex": "toigo_wool_pants.jpg", "arrays": {"pos": [0, 4116, "float32"], "fi": [16464, 5488, "uint32"], "fw": [38416, 5488, "float32"], "toigo_wool_pants_pi": [60368, 1540, "uint32"], "toigo_wool_pants_uv": [66528, 3080, "float32"], "toigo_wool_pants_tri": [78848, 8022, "uint32"]}}
