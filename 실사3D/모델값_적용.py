@@ -24,6 +24,13 @@ V = {}
 for part in body.split("|"):
     if "=" in part:
         k, v = part.split("=", 1); V[k.strip()] = v.strip()
+if "슬라이더" in V:                                                     # 짧은 꼴(편집기 '갱신' 버튼이 보냄, 4KB 한도): 슬라이더id=값 → MakeHuman target 이름 둘로 풀어 '모양'에 더함
+    SL = {x["id"]: x for x in json.load(open(f"실사3D/모델편집기/m/{src_num}/body.json", encoding="utf-8"))["sliders"]}; out = []
+    for kv in V.pop("슬라이더").split(","):
+        if "=" not in kv: continue
+        k, v = kv.split("="); x = SL[k.strip()]; v = float(v)
+        out += [f"{n}={(-v if v < 0 else 0):g}" for n in x["neg"]] + [f"{n}={(v if v > 0 else 0):g}" for n in x["pos"]]
+    V["모양"] = ",".join(([V["모양"]] if V.get("모양") else []) + out)
 SRC = f"models/glb/여자아나운서{src_num}.blend"; assert os.path.exists(SRC), SRC
 OUT = opt("--결과", f"output/모델값/{num}번"); os.makedirs(OUT, exist_ok=True)
 ENV = dict(os.environ, BLENDER_USER_RESOURCES=f"{ROOT}/models/blender_user")
@@ -80,7 +87,7 @@ run(BPY + ["실사3D/MPFB_촬영용.py", final, glb, "--표정키", "--이내림
 # ④ 시트
 if "--시트없음" not in a:
     run(BPY + ["실사3D/얼굴형_바꾸기.py", "--", final, f"{OUT}/_시트용.blend", "--시트", f"{OUT}/시트", f"여자모델{num}번"])
-open(f"{OUT}/모델값.txt", "w", encoding="utf-8").write(txt + "\n")
+open(f"{OUT}/모델값.txt", "w", encoding="utf-8").write(f"모델값({name}): " + " | ".join(f"{k}={v}" for k, v in V.items()) + "\n")   # 짧은 꼴도 풀어 적음
 if "--저장" in a:
     for f in (final, glb, npz):
         if os.path.exists(f): shutil.copy(f, "models/glb/" + os.path.basename(f)); print("덮어씀", "models/glb/" + os.path.basename(f))
