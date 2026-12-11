@@ -247,7 +247,7 @@ def bind_asset(c):
         fi[i] = [j for _, j, _ in nb]; fw[i] = w; c0[i] -= (w[:, None] * sdu[fi[i]]).sum(0)
     return c0, fi, fw
 FEMALE_SKIP = ("male", "hero_boots", "fedora", "polo", "worksuit", "mycenaean")
-def female(n): return ("female" in n) or not any(s in n for s in FEMALE_SKIP) and not n.startswith("shoes0")
+def female(n): return "--여자옷만" not in a or ("female" in n) or not any(s in n for s in FEMALE_SKIP) and not n.startswith("shoes0")   # 사용자 2026-12-11 '옷도 전부보이게' → 기본 70벌 전부
 if "--몸만" not in a:
     only_h = set(opt("--머리만").split(",")) if opt("--머리만") else None
     only_c = set(opt("--옷만").split(",")) if opt("--옷만") else None
