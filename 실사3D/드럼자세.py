@@ -140,7 +140,7 @@ HH = V((hx + 0.42, -0.34, ZS + float(opt("--하이햇높이", "0.10"))))
 cymbal("하이햇", HH, 0.178, V((0, 0, 1))); cymbal("하이햇아래", HH - V((0, 0, 0.012)), 0.178, V((0, 0, -1)))
 stand(V((HH.x, HH.y, 0)), HH - V((0, 0, 0.02)), 0.24); rod("하이햇봉", HH - V((0, 0, 0.02)), HH + V((0, 0, 0.06)), 0.004)
 # 크래시(16인치): 왼쪽 위, 라이드(20인치): 오른쪽 위
-CR = V((hx + 0.40, -0.70, ZS + 0.52)); RD = V((hx - 0.58, -0.58, ZS + 0.32))
+CR = V((hx + 0.42, -0.66, ZS + float(opt("--크래시높이", "0.40"))))   # 크래시: 가슴 높이(0.52 는 오른손이 얼굴 앞을 가로질렀음, 2026-12-11); RD = V((hx - 0.58, -0.58, ZS + 0.32))
 cymbal("크래시", CR, 0.203, V((-0.25, 0.35, 1))); stand(V((CR.x + 0.08, CR.y - 0.05, 0)), CR - V((0, 0, 0.03)), 0.26)
 cymbal("라이드", RD, 0.254, V((0.25, 0.30, 1))); stand(V((RD.x - 0.08, RD.y - 0.05, 0)), RD - V((0, 0, 0.03)), 0.28)
 # 페달: 큰북(오른발)·하이햇(왼발). 발판은 앞이 들림(--페달각)
@@ -345,9 +345,9 @@ if opt("--영상"):   # 리듬 영상(사용자 2026-12-10 '영상테스트해�
             if last:
                 EV += [(o + k * 0.5, "R", "라이드") for k in range(4)] + [(o + 1, "L", "작은북")]; KK += [o, o + 1.5]; fill(o, EV, KK, 2.0)
             elif mid:
-                e2, k2 = [], []; bar8(o, e2, k2, "라이드"); e2[0] = (o, "R", "크래시"); EV += e2; KK += k2
+                e2, k2 = [], []; bar8(o, e2, k2, "라이드"); EV += e2 + [(o, "L", "크래시")]; KK += k2   # 크래시(왼쪽)는 왼손 — 오른손으로 치면 팔이 얼굴 앞을 가림
             else: bar8(o, EV, KK)
-        EV += [(BARS * 4, "R", "크래시")]; KK += [BARS * 4]
+        EV += [(BARS * 4, "R", "라이드")]; KK += [BARS * 4]                 # 끝: 오른손 라이드(오른쪽) 세게 — 필인 끝 플로어탐 바로 옆
     else: raise SystemExit(f"리듬 이름을 모름: {RHY} (8비트·16비트·록필)")
     EV.sort(); END = max(e[0] for e in EV) + (2.0 if RHY == "록필" else 0)
     def hb(sd): return [f"{b}.{sd}" for b in ("upperarm01", "upperarm02", "lowerarm01", "lowerarm02", "wrist")] + [f"finger{f}-{j}.{sd}" for f in range(1, 6) for j in (1, 2, 3)]
@@ -355,7 +355,7 @@ if opt("--영상"):   # 리듬 영상(사용자 2026-12-10 '영상테스트해�
         upd()                                                         # 채 자리를 먼저 갱신(안 하면 앞 자세의 채가 저장돼 채 끝이 늘 치는 자리에 붙어 있었음, 2026-12-11)
         Mw = arm.matrix_world @ pb["wrist." + sd].matrix
         return {b: pb[b].matrix_basis.copy() for b in hb(sd)}, Mw.inverted() @ STICK[sd][0].matrix_world
-    UPH = {"하이햇": float(opt("--하이햇듦", "0.10")), "라이드": 0.10, "크래시": 0.18}   # 다 들었을 때 채 끝 높이(m), 나머지 북은 --드는높이
+    UPH = {"하이햇": float(opt("--하이햇듦", "0.10")), "라이드": 0.10, "크래시": 0.14}   # 다 들었을 때 채 끝 높이(m), 나머지 북은 --드는높이
     KEY, TPOS = {}, {}
     both = {t for t in {e[2] for e in EV} if {e[1] for e in EV if e[2] == t} == {"R", "L"}}   # 두 손이 같이 치는 북은 손마다 4cm 비켜 침
     for sd in ("R", "L"):
@@ -383,7 +383,7 @@ if opt("--영상"):   # 리듬 영상(사용자 2026-12-10 '영상테스트해�
         up_t, down_t = min(0.30, 0.32 * gap), min(0.26, 0.36 * gap); prep_t = max(0.0, min(0.55, gap - up_t - down_t))
         rest = 0.30 if gap >= 1 else 0.55; amp = min(1.0, gap / 0.5) ** 0.7
         if n and n[2] in ("하이햇", "라이드") and abs(n[0] % 1 - 0.5) < 1e-6: amp *= 0.8      # 엇박 앞은 조금 덜 듦
-        if n and n[2] == "크래시": amp = 1.0
+        if n and (n[2] == "크래시" or n is EV[-1]): amp = 1.0            # 크래시·마지막 치기는 크게
         if p: x = min(1.0, (tb - p[0]) / up_t); bounce = rest * amp * (1 - (1 - x) ** 2)
         else: bounce = rest * amp
         if not n: return (p[2], p[2], bounce, 0.0)
