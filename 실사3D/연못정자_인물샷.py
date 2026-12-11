@@ -3,7 +3,7 @@
    (사용자 2026-12-10 '연못 정자 무대로 옮겨서 찍어줘' — 부용정 연못 쪽 난간 마루, 바이올린, 산들바람 → '두번째 위치'(연못 건너 전경) · '첫번째 조명' = 조절 전 원래 새벽 조명(마루조명만 0.3배)이 기본값, 밝은 조명 A 는 배경목록.md 에)
    무대 파일을 열고(하늘·안개·조명 그대로) 자세.blend 의 인물·악기를 불러와 자리에 세움. 머리색·바람·피부 실감은 부용정샷.py 와 같음
    자리: 기본 = 부용정 연못 쪽 툇마루 가운데(실측 좌표 6.4,-11.5,3.34 를 무대 좌표로 옮김, 연못(+Y)을 봄). 카메라 좌표는 인물 기준(인물 앞 = -y, 발밑 = 0)
-   사용: .bpy_venv/bin/python -I 실사3D/연못정자_인물샷.py -- <자세.blend> <결과 앞이름> [--모델 여자아나운서1] [--자리 지붕 --지붕자리 0,-1.5 (정자 마루 자리에서 x,y m)] [--바람 0.06,0.015] [--머리흡수 0.85,2.4,0.45]
+   사용: .bpy_venv/bin/python -I 실사3D/연못정자_인물샷.py -- <자세.blend> <결과 앞이름> [--모델 여자아나운서1] [--자리 지붕 --지붕자리 0,-1.5 (정자 마루 자리에서 x,y m)] [--바람 0.06,0.015] [--뜬머리 물속|무중력 --물살 0.25,0 (앞→뒤, 옆) --뜬세기 1] [--머리흡수 0.85,2.4,0.45]
          [--카메라 "x,y,z,tx,ty,tz,lens;..."] [--얼굴빛 260 --얼굴빛자리 1.6,-3.2,2.3 --얼굴빛크기 1.6] [--빛배 "마루조명_부용정=0.3,물조명=0.35"] [--하늘배 1.0] [--물안개 0 --물안개높이 1.8 (0 이면 끔)] [--새벽안개 0] [--노을하늘 1 (0 이면 원래 하늘) --노을높이 0,0.07,0.15,0.30 --은하수 1.0 --은하빛 0] [--은하사진 2 (0 이면 손으로 만든 별) --은하중심 0.1,0.26 --은하기울기 25 --은하대비 1.6 --은하채도 1.2] [--노출 0] [--크기 960x540] [--샘플 32]"""
 import bpy, sys, os, math, numpy as np
 from mathutils import Vector as V, Matrix
@@ -40,6 +40,15 @@ if hair:
     if "Random Color" in h.inputs: h.inputs["Random Color"].default_value = 0.18
     hn.links.new(h.outputs[0], ho.inputs["Surface"]); hair.data.materials.clear(); hair.data.materials.append(hm)
     wx, wy = [float(v) for v in opt("--바람", "0.06,0.015").split(",")]
+    FLOAT = opt("--뜬머리", "")                                           # 물속·무중력에 뜬 머리(사용자 2026-12-11 '머리카락은 수중상태로 물살이 모델정면에서 뒤쪽으로 느리게 흘러가듯') — 바람 대신 긴머리.float_hair
+    if FLOAT:
+        wx = wy = 0.0; _hp = os.path.join(ROOT, "실사3D", "긴머리.py"); HM = {"__file__": _hp}; exec(open(_hp, encoding="utf-8").read(), HM)
+        _cf, _cb = [float(v) for v in opt("--물살", "0.25,0.0").split(",")]   # 앞→뒤 세기, 옆 세기(m) — 인물 기준(인물 앞 = 세상 +Y 이므로 앞→뒤 = -Y)
+        FCUR = M.to_3x3() @ V((_cb, _cf, 0.0)); FAMT = float(opt("--뜬세기", "1.0"))
+        def float_at(T):
+            bpy.context.view_layer.update(); k_ = 1 + 0.15 * math.sin(T * 0.35)          # 물살 세기가 아주 천천히 오르내림
+            HM["float_hair"](hair, t=T, mode=FLOAT, amt=FAMT, current=tuple(FCUR * k_))
+        float_at(0.0); print(f"뜬머리: {FLOAT} 물살 {tuple(round(x, 2) for x in FCUR)}")
     if abs(wx) + abs(wy) > 0:
         hc = hair.data; n = len(hc.curves); NP = len(hc.points) // n
         P = np.zeros(n * NP * 3, np.float32); hc.attributes["position"].data.foreach_get("vector", P); P = P.reshape(n, NP, 3).astype(np.float64)
@@ -191,6 +200,7 @@ if VID:
     FACE = V((0, 0, 1.45))
     def frame(T, fp):
         MOVE(T)
+        if hair and opt("--뜬머리", ""): float_at(T)
         if hair and "HW0" in globals():                                      # 산들바람: 바람 세기가 천천히 오르내리고 가닥마다 조금씩 늦게 흔들림
             gust = 1 + 0.28 * math.sin(T * 0.9) + 0.12 * math.sin(T * 2.3 + 1)
             sw = (1 + 0.3 * np.sin(T * 2.6 + HWph - HWL * 6))[:, :, None]
