@@ -27,6 +27,51 @@ CO = np.array([hair.matrix_world @ v.co for v in me.vertices]); NR = np.array([(
 uvl = me.uv_layers.active.data
 TRI = np.array([t.vertices[:] for t in me.loop_triangles]); TUV = np.array([[uvl[l].uv[:] for l in t.loops] for t in me.loop_triangles])
 ev.to_mesh_clear()
+# ── 머리 장식(꽃·조개 등): 그림이 색이 진한(채도 높은) 조각은 가닥으로 바꾸지 않고 그림 그대로 따로 남김 ──
+#    (elvs_island_princess_hair 의 분홍 꽃·주황 조개가 갈색 털 뭉치로 바뀌었음, 2026-12-11 여자모델2번 — 사용자 '네')
+_img = next((n.image for s in hair.material_slots if s.material and s.material.use_nodes for n in s.material.node_tree.nodes if n.type == "TEX_IMAGE" and n.image), None)
+if _img is not None and opt("--장식", "on") != "off" and len(TRI):
+    _w, _h = _img.size; _px = np.array(_img.pixels[:], np.float32).reshape(_h, _w, -1)
+    _uvm = np.mod(TUV.mean(1), 1.0); _c = _px[(_uvm[:, 1] * (_h - 1)).astype(int), (_uvm[:, 0] * (_w - 1)).astype(int)]
+    _mx, _mn = _c[:, :3].max(1), _c[:, :3].min(1); _sat = (_mx - _mn) / np.maximum(_mx, 1e-4)
+    _alpha = _c[:, 3] if _c.shape[1] > 3 else np.ones(len(_c))
+    _r, _g, _b = _c[:, 0], _c[:, 1], _c[:, 2]; _d = np.maximum(_mx - _mn, 1e-6)
+    _hue = np.where(_mx == _r, ((_g - _b) / _d) % 6, np.where(_mx == _g, (_b - _r) / _d + 2, (_r - _g) / _d + 4)) * 60
+    _op = _alpha > 0.5; _hm = np.degrees(np.angle(np.mean(np.exp(1j * np.radians(_hue[_op & (_sat > 0.15)]))))) % 360 if (_op & (_sat > 0.15)).any() else 0
+    _dh = np.abs((_hue - _hm + 180) % 360 - 180)                        # 머리 주된 색(갈색 등)과 색 차이 — 갈색 머리 전체를 장식으로 잡지 않게
+    _deco_t = (_sat > 0.45) & (_mx > 0.25) & _op & ((_dh > 35) | ((_sat[_op] > 0.45).mean() < 0.3))
+    _p0 = np.arange(len(CO))
+    def _f(x):
+        while _p0[x] != x: _p0[x] = _p0[_p0[x]]; x = _p0[x]
+        return x
+    for t in TRI:
+        r0 = _f(t[0])
+        for v in t[1:]:
+            r = _f(v)
+            if r != r0: _p0[r] = r0
+    _cp = np.array([_f(t[0]) for t in TRI]); DECO = np.zeros(len(TRI), bool)
+    for c in np.unique(_cp):
+        ti = np.where(_cp == c)[0]
+        if _deco_t[ti].mean() > 0.5: DECO[ti] = True                     # 조각 대부분이 진한 색 → 장식 조각 통째로
+    if DECO.any():
+        dt = np.where(DECO)[0]; used = np.unique(TRI[dt]); ix = {v: k for k, v in enumerate(used)}
+        dm = bpy.data.meshes.new("머리장식"); dm.from_pydata([tuple(CO[i]) for i in used], [], [tuple(ix[i] for i in TRI[k]) for k in dt]); dm.update()
+        ul = dm.uv_layers.new(name="UVMap")
+        for k, pg in enumerate(dm.polygons):
+            for j, li in enumerate(pg.loop_indices): ul.data[li].uv = tuple(TUV[dt[k]][j])
+        for pg in dm.polygons: pg.use_smooth = True
+        mat = bpy.data.materials.new("머리장식"); mat.use_nodes = True; nt = mat.node_tree; bs_ = nt.nodes["Principled BSDF"]
+        tx = nt.nodes.new("ShaderNodeTexImage"); tx.image = _img; nt.links.new(tx.outputs["Color"], bs_.inputs["Base Color"]); nt.links.new(tx.outputs["Alpha"], bs_.inputs["Alpha"])
+        bs_.inputs["Roughness"].default_value = 0.6
+        try: mat.surface_render_method = "DITHERED"
+        except Exception: pass
+        dm.materials.append(mat); do = bpy.data.objects.new("머리장식", dm); sc.collection.objects.link(do)
+        for k in hair.keys():                                            # MPFB 종류 표시(hair)를 옮겨 둠 → 머리를 바꾸면 같이 지워짐
+            if isinstance(hair[k], str): do[k] = hair[k]
+        _hbn = next(b for b in ("head", "Head") if b in arm.pose.bones)
+        do.parent = arm; do.parent_type = "BONE"; do.parent_bone = _hbn; bpy.context.view_layer.update(); do.matrix_world = mathutils.Matrix.Identity(4)
+        TRI, TUV = TRI[~DECO], TUV[~DECO]
+        print("머리 장식 조각을 따로 남김: 삼각형", len(dt))
 # 조각(이어진 덩어리)마다 따로: 앞머리와 뒷머리 UV 가 겹칠 수 있음
 par = np.arange(len(CO))
 def find(x):
@@ -160,7 +205,8 @@ _near = float(opt("--덮개거리", "0.012"))
 _ztop = max(v.z for v in _BV)
 def _covered(p_):                                                     # 가닥이 가까이 지나는 머리 살 — 단 앞이마(얼굴 쪽, 정수리 꼭대기에서 5.5cm 아래)는 빼기: 이마 속을 지나는 가닥 때문에 이마가 짙게 덮였음
     c = bw @ p_.center; nn = (bw.to_3x3() @ p_.normal).normalized()
-    if nn.y < -0.45 and c.z < _ztop - float(opt("--이마선", "0.055")): return False
+    if nn.y < -0.45 and c.z < _ztop - float(opt("--이마선", "0.055")):   # 이마·관자놀이 쪽: 살 밖(0.5mm 넘게)에 가닥 점이 3개 넘게 가까이 덮고 있을 때만 (관자놀이 위 틈에 살색이 비쳤음, 2026-12-11 2번)
+        return sum(1 for (q_, i_, d_) in _kd.find_range(c, _near) if (q_ - c).dot(nn) > 0.0005) >= 3
     return _kd.find(c)[2] < _near
 _cf = [p_.vertices[:] for p_ in bme.polygons if (bw @ p_.center).z > _hbz - 0.03 and _covered(p_)]
 bev.to_mesh_clear()
