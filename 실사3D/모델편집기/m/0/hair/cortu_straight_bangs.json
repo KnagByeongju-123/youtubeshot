@@ -1,0 +1,1 @@
+{"name": "cortu_straight_bangs", "kind": "hair", "tex": "cortu_straight_bangs.png", "arrays": {"pos": [0, 2544, "float32"], "fi": [10176, 3392, "uint32"], "fw": [23744, 3392, "float32"], "cortu_straight_bangs_pi": [37312, 848, "uint32"], "cortu_straight_bangs_uv": [40704, 1696, "float32"], "cortu_straight_bangs_tri": [47488, 3384, "uint32"]}}

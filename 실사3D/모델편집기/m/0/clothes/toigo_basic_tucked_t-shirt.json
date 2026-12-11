@@ -1,0 +1,1 @@
+{"name": "toigo_basic_tucked_t-shirt", "kind": "clothes", "tex": "toigo_basic_tucked_t-shirt.jpg", "arrays": {"pos": [0, 4173, "float32"], "fi": [16692, 5564, "uint32"], "fw": [38948, 5564, "float32"], "toigo_basic_tucked_t-shirt_pi": [61204, 1553, "uint32"], "toigo_basic_tucked_t-shirt_uv": [67416, 3106, "float32"], "toigo_basic_tucked_t-shirt_tri": [79840, 8100, "uint32"]}}

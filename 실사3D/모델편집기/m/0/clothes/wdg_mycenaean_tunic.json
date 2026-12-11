@@ -1,0 +1,1 @@
+{"name": "wdg_mycenaean_tunic", "kind": "clothes", "tex": "wdg_mycenaean_tunic.jpg", "arrays": {"pos": [0, 4113, "float32"], "fi": [16452, 5484, "uint32"], "fw": [38388, 5484, "float32"], "wdg_mycenaean_tunic_pi": [60324, 1471, "uint32"], "wdg_mycenaean_tunic_uv": [66208, 2942, "float32"], "wdg_mycenaean_tunic_tri": [77976, 7980, "uint32"], "hide": [109896, 2271, "uint32"]}}

@@ -1,0 +1,1 @@
+{"name": "toigo_ballet_flats", "kind": "clothes", "tex": "toigo_ballet_flats.jpg", "arrays": {"pos": [0, 13674, "float32"], "fi": [54696, 18232, "uint32"], "fw": [127624, 18232, "float32"], "toigo_ballet_flats_pi": [200552, 4942, "uint32"], "toigo_ballet_flats_uv": [220320, 9884, "float32"], "toigo_ballet_flats_tri": [259856, 26880, "uint32"], "hide": [367376, 1843, "uint32"]}}

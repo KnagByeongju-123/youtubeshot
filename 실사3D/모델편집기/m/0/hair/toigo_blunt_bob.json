@@ -1,0 +1,1 @@
+{"name": "toigo_blunt_bob", "kind": "hair", "tex": "toigo_blunt_bob.png", "arrays": {"pos": [0, 4530, "float32"], "fi": [18120, 6040, "uint32"], "fw": [42280, 6040, "float32"], "toigo_blunt_bob_pi": [66440, 1837, "uint32"], "toigo_blunt_bob_uv": [73788, 3674, "float32"], "toigo_blunt_bob_tri": [88484, 8574, "uint32"]}}

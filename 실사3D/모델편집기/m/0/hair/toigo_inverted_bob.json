@@ -1,0 +1,1 @@
+{"name": "toigo_inverted_bob", "kind": "hair", "tex": "toigo_inverted_bob.png", "arrays": {"pos": [0, 4527, "float32"], "fi": [18108, 6036, "uint32"], "fw": [42252, 6036, "float32"], "toigo_inverted_bob_pi": [66396, 1836, "uint32"], "toigo_inverted_bob_uv": [73740, 3672, "float32"], "toigo_inverted_bob_tri": [88428, 8568, "uint32"]}}

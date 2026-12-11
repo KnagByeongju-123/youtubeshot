@@ -1,0 +1,1 @@
+{"name": "long01", "kind": "hair", "tex": "long01.png", "arrays": {"pos": [0, 9717, "float32"], "fi": [38868, 12956, "uint32"], "fw": [90692, 12956, "float32"], "long01_pi": [142516, 3312, "uint32"], "long01_uv": [155764, 6624, "float32"], "long01_tri": [182260, 12324, "uint32"]}}

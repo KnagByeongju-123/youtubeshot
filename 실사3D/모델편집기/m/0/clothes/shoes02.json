@@ -1,0 +1,1 @@
+{"name": "shoes02", "kind": "clothes", "tex": "shoes02.jpg", "arrays": {"pos": [0, 4782, "float32"], "fi": [19128, 6376, "uint32"], "fw": [44632, 6376, "float32"], "shoes02_pi": [70136, 1738, "uint32"], "shoes02_uv": [77088, 3476, "float32"], "shoes02_tri": [90992, 9192, "uint32"], "hide": [127760, 2246, "uint32"]}}

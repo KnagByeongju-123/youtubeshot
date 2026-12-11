@@ -128,6 +128,7 @@ if opt("--피부그림"):                                              # 립스�
 if opt("--옷"):                                                   # --옷 <옷>+<신발>: 지금 옷·신발을 지우고 MPFB 옷(data/clothes)으로 갈아입힘 (사용자 2026-12-04 '옷은 드레스로')
     HAIRW = HAIRS + ("hair", "bun")
     KEEP = ("body", "high-poly", "eyebrow", "eyelash", "teeth", "tongue") + HAIRW
+    if newhair: KEEP = KEEP + (newhair.lower(),)                   # 방금 입힌 머리는 남김 — 'cortu_straight_bangs' 처럼 이름에 hair 가 없는 머리를 옷으로 알고 지웠음(2026-12-11)
     for o in [o for o in bpy.data.objects if o.type == "MESH" and not is_hair(o) and not any(k in o.name.lower() for k in KEEP)]:
         print("옷 지움:", o.name); bpy.data.objects.remove(o)
     for m in [m for m in b.modifiers if m.type == "MASK" and m.name.startswith("Delete.")]: b.modifiers.remove(m)

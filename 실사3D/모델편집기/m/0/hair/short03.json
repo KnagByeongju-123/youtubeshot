@@ -1,0 +1,1 @@
+{"name": "short03", "kind": "hair", "tex": "short03.png", "arrays": {"pos": [0, 3033, "float32"], "fi": [12132, 4044, "uint32"], "fw": [28308, 4044, "float32"], "short03_pi": [44484, 1034, "uint32"], "short03_uv": [48620, 2068, "float32"], "short03_tri": [56892, 5766, "uint32"]}}

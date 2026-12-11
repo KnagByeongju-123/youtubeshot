@@ -1,0 +1,1 @@
+{"name": "toigo_camisole_top", "kind": "clothes", "tex": "toigo_camisole_top.jpg", "arrays": {"pos": [0, 12672, "float32"], "fi": [50688, 16896, "uint32"], "fw": [118272, 16896, "float32"], "toigo_camisole_top_pi": [185856, 4488, "uint32"], "toigo_camisole_top_uv": [203808, 8976, "float32"], "toigo_camisole_top_tri": [239712, 24696, "uint32"], "hide": [338496, 791, "uint32"]}}

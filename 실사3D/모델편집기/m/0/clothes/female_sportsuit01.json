@@ -1,0 +1,1 @@
+{"name": "female_sportsuit01", "kind": "clothes", "tex": "female_sportsuit01.jpg", "arrays": {"pos": [0, 5391, "float32"], "fi": [21564, 7188, "uint32"], "fw": [50316, 7188, "float32"], "female_sportsuit01_pi": [79068, 1957, "uint32"], "female_sportsuit01_uv": [86896, 3914, "float32"], "female_sportsuit01_tri": [102552, 10308, "uint32"], "hide": [143784, 1806, "uint32"]}}

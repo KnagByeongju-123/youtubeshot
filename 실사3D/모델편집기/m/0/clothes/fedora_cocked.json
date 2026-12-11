@@ -1,0 +1,1 @@
+{"name": "fedora_cocked", "kind": "clothes", "tex": "fedora_cocked.jpg", "arrays": {"pos": [0, 1902, "float32"], "fi": [7608, 2536, "uint32"], "fw": [17752, 2536, "float32"], "fedora_cocked_pi": [27896, 696, "uint32"], "fedora_cocked_uv": [30680, 1392, "float32"], "fedora_cocked_tri": [36248, 3732, "uint32"]}}

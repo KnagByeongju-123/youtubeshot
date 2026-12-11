@@ -1,0 +1,1 @@
+{"name": "cortu_cargo_pants", "kind": "clothes", "tex": "cortu_cargo_pants.jpg", "arrays": {"pos": [0, 633, "float32"], "fi": [2532, 844, "uint32"], "fw": [5908, 844, "float32"], "cortu_cargo_pants_pi": [9284, 232, "uint32"], "cortu_cargo_pants_uv": [10212, 464, "float32"], "cortu_cargo_pants_tri": [12068, 1176, "uint32"]}}

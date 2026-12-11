@@ -1,0 +1,1 @@
+{"name": "toigo_fisherman_sweater", "kind": "clothes", "tex": "toigo_fisherman_sweater.jpg", "arrays": {"pos": [0, 6378, "float32"], "fi": [25512, 8504, "uint32"], "fw": [59528, 8504, "float32"], "toigo_fisherman_sweater_pi": [93544, 2386, "uint32"], "toigo_fisherman_sweater_uv": [103088, 4772, "float32"], "toigo_fisherman_sweater_tri": [122176, 12492, "uint32"]}}
