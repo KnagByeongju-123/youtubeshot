@@ -591,8 +591,11 @@ def fade_cap(objs, edge=0.014):
         kd.balance()
         at = me.attributes.get("가장자리") or me.attributes.new("가장자리", "FLOAT", "POINT")
         for i, c in enumerate(co): at.data[i].value = float(min(1.0, kd.find(c)[2] / edge))
+        _col = (0.035, 0.022, 0.016, 1)                                   # 원래 덮개 색(머리색에 맞춘 받침색)이 있으면 그대로 씀
+        try: _col = tuple(next(n for n in me.materials[0].node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value)
+        except Exception: pass
         m = bpy.data.materials.new("머리밑"); m.use_nodes = True; bs = m.node_tree.nodes["Principled BSDF"]
-        bs.inputs["Base Color"].default_value = (0.035, 0.022, 0.016, 1); bs.inputs["Roughness"].default_value = 1.0; bs.inputs["Specular IOR Level"].default_value = 0.0
+        bs.inputs["Base Color"].default_value = _col; bs.inputs["Roughness"].default_value = 1.0; bs.inputs["Specular IOR Level"].default_value = 0.0
         an = m.node_tree.nodes.new("ShaderNodeAttribute"); an.attribute_name = "가장자리"; m.node_tree.links.new(an.outputs["Fac"], bs.inputs["Alpha"])
         try: m.surface_render_method = "DITHERED"
         except Exception: pass

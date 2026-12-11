@@ -148,6 +148,31 @@ m = bpy.data.materials.new("머리밑"); m.use_nodes = True; bs = m.node_tree.no
 bs.inputs["Base Color"].default_value = tuple(json.loads(opt("--설정") or "{}").get("받침색", (0.035, 0.022, 0.016))) + (1,); bs.inputs["Roughness"].default_value = 1.0; bs.inputs["Specular IOR Level"].default_value = 0.0
 hair.data.materials.clear(); hair.data.materials.append(m)
 
+# ── 두피 덮개 보충: 가닥이 지나가는 머리 살(몸 면)을 짙은 뿌리 색 판으로 덮음 ──
+#    (껍데기가 두피에서 떠 있는 머리(elvs_hazel_hair 등)는 위 머리밑이 정수리에서 크게 지워져 가닥 사이로 살색이 비쳤음, 2026-12-11 여자모델1번)
+from mathutils.kdtree import KDTree
+_sp = out.reshape(-1, 3); _kd = KDTree(len(_sp))
+for i_, p_ in enumerate(_sp): _kd.insert(p_, i_)
+_kd.balance()
+bev = body.evaluated_get(dg); bme = bev.to_mesh(); bw = body.matrix_world
+_BV = [bw @ v.co for v in bme.vertices]; _BN = [(bw.to_3x3() @ v.normal).normalized() for v in bme.vertices]
+_near = float(opt("--덮개거리", "0.012"))
+_ztop = max(v.z for v in _BV)
+def _covered(p_):                                                     # 가닥이 가까이 지나는 머리 살 — 단 앞이마(얼굴 쪽, 정수리 꼭대기에서 5.5cm 아래)는 빼기: 이마 속을 지나는 가닥 때문에 이마가 짙게 덮였음
+    c = bw @ p_.center; nn = (bw.to_3x3() @ p_.normal).normalized()
+    if nn.y < -0.45 and c.z < _ztop - float(opt("--이마선", "0.055")): return False
+    return _kd.find(c)[2] < _near
+_cf = [p_.vertices[:] for p_ in bme.polygons if (bw @ p_.center).z > _hbz - 0.03 and _covered(p_)]
+bev.to_mesh_clear()
+if _cf:
+    _used = sorted({i for f in _cf for i in f}); _ix = {v: k for k, v in enumerate(_used)}
+    _cm = bpy.data.meshes.new("머리밑_보충"); _cm.from_pydata([tuple(_BV[i] + _BN[i] * 0.0006) for i in _used], [], [tuple(_ix[i] for i in f) for f in _cf]); _cm.update()
+    for pg in _cm.polygons: pg.use_smooth = True
+    _cm.materials.append(m); _co = bpy.data.objects.new("머리밑_보충", _cm); sc.collection.objects.link(_co)
+    _hb0 = next(b for b in ("head", "Head") if b in arm.pose.bones)
+    _co.parent = arm; _co.parent_type = "BONE"; _co.parent_bone = _hb0; bpy.context.view_layer.update(); _co.matrix_world = mathutils.Matrix.Identity(4)
+    print("두피 덮개 보충: 면", len(_cf))
+
 # ── 가닥 머리 곡선 ──
 cfg = {"멜라닌": 0.88, "붉은기": 0.5, "윤기": 0.2, "색편차": 0.18}
 if opt("--설정"): cfg.update(json.loads(opt("--설정")))
@@ -155,6 +180,7 @@ _hp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "긴머리.py"); 
 hc = bpy.data.hair_curves.new("LongHair"); hc.add_curves([NP] * N); hc.position_data.foreach_set("vector", out.reshape(-1).astype(np.float32))
 rad = hc.attributes.get("radius") or hc.attributes.new("radius", "FLOAT", "POINT")
 rad.data.foreach_set("value", (np.linspace(1.0, 0.3, NP)[None, :] * 0.00034 * rng.uniform(0.8, 1.2, (N, 1))).reshape(-1).astype(np.float32))
+if "머리밑_보충" in bpy.data.objects: _hs["fade_cap"]([bpy.data.objects["머리밑_보충"]])   # 덮개 가장자리를 흐리게(계단 모양 테두리가 안 보이게)
 HAIR = bpy.data.objects.new("LongHair", hc); sc.collection.objects.link(HAIR); hc.materials.append(_hs["_hair_mat"](cfg))
 hb = next(b for b in ("head", "Head") if b in arm.pose.bones)
 HAIR.parent = arm; HAIR.parent_type = "BONE"; HAIR.parent_bone = hb; bpy.context.view_layer.update(); HAIR.matrix_world = mathutils.Matrix.Identity(4); bpy.context.view_layer.update()
