@@ -46,7 +46,8 @@ if "머리색" in V:
     cfg = hair_col(c[0])
     if len(c) > 1 and float(c[2] if len(c) > 2 else 0.4) > 0:
         cfg["색2"] = hair_col(c[1]); cfg["색2비율"] = float(c[2] if len(c) > 2 else 0.4)
-    cfg["받침색"] = [round(x * 0.3, 4) for x in lin(c[0])]          # 두피 덮개 = 바탕색을 어둡게 (짙은 갈색이면 금발 사이로 갈색 얼룩이 보였음)
+    r2 = float(c[2]) if len(c) > 2 else 0.4; L1 = lin(c[0]); L2 = lin(c[1]) if len(c) > 1 else L1
+    cfg["받침색"] = [round(((1 - r2) * u + r2 * v) * 0.35, 4) for u, v in zip(L1, L2)]   # 두피 덮개 = 두 색을 비율대로 섞어 어둡게 (바탕색만 쓰니 흰 머리 88% 사이로 검은 얼룩이 보였음)
 
 # ① 모양·체형·옷·머리 껍데기
 step1 = f"{OUT}/1_모양.blend"; cmd = BPY + ["실사3D/얼굴형_바꾸기.py", "--", SRC, step1]
