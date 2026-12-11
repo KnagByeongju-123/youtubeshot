@@ -136,7 +136,7 @@ FT = V((hx - 0.46, -0.30, ZS - 0.02)); drum("플로어탐", FT, 0.203, 0.40, V((
 for k in range(3):
     t = 2 * math.pi * k / 3 + 0.3; d = V((math.cos(t), math.sin(t), 0)); rod("플로어탐다리", FT + d * 0.23 - V((0, 0, 0.15)), FT + d * 0.27 - V((0, 0, FT.z - 0.005)), 0.008)
 # 하이햇(14인치 두 장): 작은북 왼쪽, 왼발 페달
-HH = V((hx + 0.42, -0.34, ZS + float(opt("--하이햇높이", "0.17"))))
+HH = V((hx + 0.42, -0.34, ZS + float(opt("--하이햇높이", "0.10"))))
 cymbal("하이햇", HH, 0.178, V((0, 0, 1))); cymbal("하이햇아래", HH - V((0, 0, 0.012)), 0.178, V((0, 0, -1)))
 stand(V((HH.x, HH.y, 0)), HH - V((0, 0, 0.02)), 0.24); rod("하이햇봉", HH - V((0, 0, 0.02)), HH + V((0, 0, 0.06)), 0.004)
 # 크래시(16인치): 왼쪽 위, 라이드(20인치): 오른쪽 위
@@ -258,7 +258,7 @@ def pose_hand(sd, tip, up=0.0):
         cost += float(opt("--팔꿈치벌점", "150")) * (max(0.0, elb.y - sh.y - 0.04) + max(0.0, elb.z - (sh.z - 0.20)))
         return cost, (D, want, gp, e1, e2, e3, dyaw, pitch)
     best = None
-    for dyaw in (-60, -40, -20, 0, 20, 40, 60):
+    for dyaw in (-40, -20, 0, 20, 40):
         for pitch in (5, 20, 35):
             r_ = solve(dyaw, pitch - up * 300)
             if best is None or r_[0] < best[0]: best = r_
@@ -325,22 +325,29 @@ if opt("--영상"):   # 리듬 영상(사용자 2026-12-10 '영상테스트해�
     FPS = int(opt("--fps", "24")); sc.render.fps = FPS
     def hb(sd): return [f"{b}.{sd}" for b in ("upperarm01", "upperarm02", "lowerarm01", "lowerarm02", "wrist")] + [f"finger{f}-{j}.{sd}" for f in range(1, 6) for j in (1, 2, 3)]
     def grab(sd):
+        upd()                                                         # 채 자리를 먼저 갱신(안 하면 앞 자세의 채가 저장돼 채 끝이 늘 치는 자리에 붙어 있었음, 2026-12-11)
         Mw = arm.matrix_world @ pb["wrist." + sd].matrix
         return {b: pb[b].matrix_basis.copy() for b in hb(sd)}, Mw.inverted() @ STICK[sd][0].matrix_world
     KEY = {}
     for sd, nm_, hits in (("R", "하이햇", 0.55), ("L", "작은북", SNT)):
         t_ = hit(nm_, hits)
         pose_hand(sd, t_, 0.0); KEY[sd + "친"] = grab(sd)
-        pose_hand(sd, t_, float(opt("--하이햇높이", "0.17")) if sd == "R" else float(opt("--드는높이", "0.12"))); KEY[sd + "든"] = grab(sd)
+        pose_hand(sd, t_, float(opt("--하이햇높이", "0.10")) if sd == "R" else float(opt("--드는높이", "0.16"))); KEY[sd + "든"] = grab(sd)
     def mix(sd, w):
         A, SA = KEY[sd + "친"]; Bk, SB = KEY[sd + "든"]
-        wa, ww = w ** 1.4, w ** 0.7                                   # 손목이 먼저 꺾여 올라가고 팔은 뒤따름(채찍처럼) — 칠 때(0)·다 들었을 때(1)는 같음
+        wa, ww = w ** PW[0], w ** PW[1]                                   # 손목이 먼저 꺾여 올라가고 팔은 뒤따름(채찍처럼) — 칠 때(0)·다 들었을 때(1)는 같음
         for b in hb(sd):
             la, ra, _ = A[b].decompose(); lb, rb, _ = Bk[b].decompose(); w_ = wa if ("arm" in b) else ww
             pb[b].matrix_basis = Matrix.Translation(la.lerp(lb, w_)) @ ra.slerp(rb, w_).to_matrix().to_4x4()
         upd(); la, ra, _ = SA.decompose(); lb, rb, _ = SB.decompose()
         STICK[sd][0].matrix_world = arm.matrix_world @ pb["wrist." + sd].matrix @ (Matrix.Translation(la.lerp(lb, w)) @ ra.slerp(rb, w).to_matrix().to_4x4())
     def ease(x): x = max(0.0, min(1.0, x)); return x * x * (3 - 2 * x)
+    def tipz(sd): return (STICK[sd][0].matrix_world @ V((0, 0, (LF + LB) / 2))).z
+    for PW in ((1.0, 1.0), tuple(float(v) for v in opt("--손목먼저", "1.4,0.7").split(","))):      # 섞은 중간 자세에서 채 끝이 차례로 올라가는지 확인
+        for sd in ("R", "L"):
+            hs = []
+            for k in range(6): mix(sd, k / 5); upd(); hs.append(tipz(sd))
+            print(f"  섞기 확인 {sd} {PW}: " + " ".join(f"{h:.3f}" for h in hs), flush=True)
     # 박자표(박 단위, 0 = 첫 박): 오른손 하이햇 8분음표, 왼손 작은북 2·4박, 오른발 큰북 1·3·3&박
     RH = [k * 0.5 for k in range(BARS * 8)]; LH = [b * 4 + o for b in range(BARS) for o in (1, 3)]; KK = [b * 4 + o for b in range(BARS) for o in (0, 2, 2.5)]
     def hand_w(tb, hits, up_t, down_t, rest):
@@ -374,8 +381,9 @@ if opt("--영상"):   # 리듬 영상(사용자 2026-12-10 '영상테스트해�
     for f in range(f0, min(f1, NF - 1) + 1):
         t = f / FPS; tb = (t - LEAD) / BEAT
         acc = 1.0 if (tb % 1.0) > 0.5 or tb < 0 else 0.8                 # 하이햇: 크게(사용자 2026-12-11 '하이햇 손 움직임 크게'), 박 앞(다음이 정박)은 끝까지 들고 엇박 앞은 조금 덜
-        mix("R", acc * stroke(tb, RH, 0.55, 0.16, 0.14, 0.18))
-        mix("L", stroke(tb, LH, 0.30, 0.30, 0.55, 0.26))                  # 작은북: 치고 낮게 쉬다가 치기 직전에 크게 듦
+        wR, wL = acc * stroke(tb, RH, 0.55, 0.16, 0.14, 0.18), stroke(tb, LH, 0.30, 0.30, 0.55, 0.26)   # 작은북: 치고 낮게 쉬다가 치기 직전에 크게 듦
+        mix("R", wR); mix("L", wL); upd()
+        print(f"  {f:04d} 박 {tb:5.2f}  오른손 {wR:.2f} 왼손 {wL:.2f}  채 끝 높이 {(STICK['R'][0].matrix_world @ V((0, 0, (LF + LB) / 2))).z:.3f} {(STICK['L'][0].matrix_world @ V((0, 0, (LF + LB) / 2))).z:.3f}", flush=True)
         kw = kick_w(tb); ax = ((arm.matrix_world @ pb["foot.R"].matrix).to_3x3() @ V((1, 0, 0))).normalized()
         fb.matrix_basis = F0; upd(); M = fb.matrix.copy(); t0_ = M.translation.copy()
         M2 = (Aw.inverted() @ Quaternion(ax, math.radians(-14 * kw)).to_matrix() @ Aw @ M.to_3x3()).to_4x4(); M2.translation = t0_; fb.matrix = M2
