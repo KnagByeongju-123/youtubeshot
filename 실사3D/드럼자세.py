@@ -204,7 +204,8 @@ def curl(sd):
     upd()
 def grip_point(sd):
     """채가 지나는 곳 = 엄지 끝마디 뿌리와 검지 가운데 마디 사이(조금 손바닥 쪽)"""
-    return (W(f"finger1-3.{sd}") + W(f"finger2-2.{sd}")) / 2
+    fdir, palm = hand_frame(sd)                                     # 채는 손바닥 쪽으로 조금(손가락이 채를 감싸고 살을 뚫지 않게)
+    return (W(f"finger1-3.{sd}") + W(f"finger2-2.{sd}")) / 2 + palm * float(opt("--채손바닥", "0.012"))
 LF = float(opt("--채앞길이", "0.29")); LB = float(opt("--채뒤길이", "0.115"))   # 북채 41cm: 잡는 곳에서 앞 29cm·뒤 11.5cm
 STICK = {}
 def make_stick(sd):
@@ -231,9 +232,12 @@ def pose_hand(sd, tip, up=0.0):
     def solve(dyaw, pitch, nit=2):
         hz = Quaternion(V((0, 0, 1)), math.radians(dyaw)) @ hz0
         D = (hz * math.cos(math.radians(pitch)) + V((0, 0, -math.sin(math.radians(pitch))))).normalized()
-        DF = Quaternion(V((0, 0, 1)), s * yaw) @ D
-        if DF.dot(inward) > D.dot(inward): DF = Quaternion(V((0, 0, 1)), -s * yaw) @ D
-        DP = V((0, 0, -1)) * math.cos(pa) + inward * math.sin(pa); DP = (DP - DF * DP.dot(DF)).normalized()
+        DP0 = V((0, 0, -1)) * math.cos(pa) + inward * math.sin(pa); DP0 = (DP0 - D * DP0.dot(D)).normalized()   # 손바닥 방향(채에 수직)
+        DF = Quaternion(DP0, s * yaw) @ D                              # 손 방향 = 채를 손바닥 면 안에서 엄지 반대쪽으로 --채비틈
+        if DF.dot(inward) > D.dot(inward): DF = Quaternion(DP0, -s * yaw) @ D
+        tl = math.radians(float(opt("--채아래", "20")))                # 손가락은 채보다 손바닥 쪽으로 --채아래 숙임 → 채 뒤끝이 손목 위가 아니라 손바닥 아래(손날 쪽 살)로 빠짐(사용자 2026-12-11 '채가 손을 뚫고나옴')
+        DF = (DF * math.cos(tl) + DP0 * math.sin(tl)).normalized()
+        DP = (DP0 - DF * DP0.dot(DF)).normalized()
         want = tipw - D * LF; tgt = want + V((0, 0.07, 0.03))
         for it in range(nit):
             for b_ in HB: pb[b_].matrix_basis = REST[sd][b_]
@@ -320,7 +324,7 @@ if opt("--영상"):   # 리듬 영상(사용자 2026-12-10 '영상테스트해�
     for sd, nm_, hits in (("R", "하이햇", 0.55), ("L", "작은북", 0.3)):
         t_ = hit(nm_, hits)
         pose_hand(sd, t_, 0.0); KEY[sd + "친"] = grab(sd)
-        pose_hand(sd, t_, float(opt("--드는높이", "0.12"))); KEY[sd + "든"] = grab(sd)
+        pose_hand(sd, t_, float(opt("--하이햇높이", "0.17")) if sd == "R" else float(opt("--드는높이", "0.12"))); KEY[sd + "든"] = grab(sd)
     def mix(sd, w):
         A, SA = KEY[sd + "친"]; Bk, SB = KEY[sd + "든"]
         for b in hb(sd):
@@ -351,7 +355,8 @@ if opt("--영상"):   # 리듬 영상(사용자 2026-12-10 '영상테스트해�
     print(f"영상: {BPM:.0f}BPM {BARS}마디, {NF}프레임")
     for f in range(f0, min(f1, NF - 1) + 1):
         t = f / FPS; tb = (t - LEAD) / BEAT
-        mix("R", 0.45 * hand_w(tb, RH, 0.22, 0.22, 1.0))                 # 하이햇: 작게 빠르게
+        acc = 1.0 if (tb % 1.0) > 0.5 or tb < 0 else 0.8                 # 하이햇: 크게(사용자 2026-12-11 '하이햇 손 움직임 크게'), 박 앞(다음이 정박)은 끝까지 들고 엇박 앞은 조금 덜
+        mix("R", acc * hand_w(tb, RH, 0.2, 0.24, 1.0))
         mix("L", hand_w(tb, LH, 0.35, 0.35, 0.8))                         # 작은북: 크게(2·4박 사이엔 들고 있음)
         kw = kick_w(tb); ax = ((arm.matrix_world @ pb["foot.R"].matrix).to_3x3() @ V((1, 0, 0))).normalized()
         fb.matrix_basis = F0; upd(); M = fb.matrix.copy(); t0_ = M.translation.copy()
