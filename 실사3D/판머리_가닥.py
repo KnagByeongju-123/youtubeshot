@@ -49,8 +49,17 @@ CX = np.median(CO[:, 0]); TCX = CO[TRI].mean(1)[:, 0]
 def uvcells(ti):
     m = np.zeros((128, 128), bool); c = (TUV[ti].mean(1) * 127).astype(int).clip(0, 127); m[c[:, 1], c[:, 0]] = True; return m
 GROUPS = []
+# UV 가 0~1 밖(타일)으로 퍼진 머리(faydaen_hair_1: -2~3)는 격자 밖이라 가닥이 거의 안 생겼음(2026-12-11 2번) → 삼각형마다 타일을 찾아 0~1 로 옮기고 타일별로 따로
+TILE = np.floor(TUV.mean(1)).astype(int); TUV = TUV - TILE[:, None, :]
+SUB = []
 for c in comps:
-    ti = np.where(comp == c)[0]; L_, R_ = ti[TCX[ti] < CX], ti[TCX[ti] >= CX]
+    ti = np.where(comp == c)[0]; keys = {tuple(k) for k in TILE[ti]}
+    if len(keys) == 1: SUB.append((c, ti)); continue
+    for k in sorted(keys):
+        s = ti[(TILE[ti] == k).all(1)]
+        if len(s): SUB.append((str(c) + "t" + str(k[0]) + "," + str(k[1]), s))
+for c, ti in SUB:
+    L_, R_ = ti[TCX[ti] < CX], ti[TCX[ti] >= CX]
     if len(L_) > 50 and len(R_) > 50:
         mL, mR = uvcells(L_), uvcells(R_); ov = (mL & mR).sum() / max(1, min(mL.sum(), mR.sum()))
         if ov > 0.3: print("  조각", c, "좌우가 UV 를 같이 씀(겹침", round(ov, 2), ") → 좌우로 나눔"); GROUPS += [(c, L_), (str(c) + "R", R_)]; continue
