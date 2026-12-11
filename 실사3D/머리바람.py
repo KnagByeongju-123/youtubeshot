@@ -3,7 +3,10 @@
    → '기존 머리스타일을 제거하고 한올씩 바람에 날리게': 판 머리를 지우고 가닥 머리(긴머리.py)를 심어 blow() 로 날림
    사용(저장소 맨 위에서): BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/머리바람.py -- <원본.blend> <결과폴더> <이름>
       [--바람 0.13,0.10,0 (머리끝이 밀리는 m: +X 인물 왼쪽, +Y 뒤, 0,0,0 이면 바람 없음)] [--들림 0.30] [--펄럭 0.35] [--가닥 22000] [--부위 전체|왼쪽|오른쪽|뒤] [--가르마 0.018] [--뒤길이 0.285] [--옆길이 0.265] [--웨이브 0.012 (약한 펌)] [--볼륨 0.022] [--뷰 0,2,4]
-      [--머리선 0.030] [--설정 '{"멜라닌":0.8}'] [--저장 <결과.blend>] [--샘플 48]"""
+      [--머리선 0.030] [--설정 '{"멜라닌":0.8}'] [--저장 <결과.blend>] [--샘플 48]
+      사진 스타일(사용자 2026-12-11 '시스루 앞머리 + 레이어드 컷 사진 스타일로 1번 샘플'):
+      [--앞머리 0.45 (시스루 앞머리: 이마 앞 뿌리 중 이만큼만 앞으로 빗어 눈썹 높이에서 끝냄, 0 = 없음)] [--앞머리끝 0.0 (눈썹 기준 m, + 위)]
+      [--옆얼굴 0.5 (관자놀이 앞 뿌리 중 이만큼을 귀 앞으로 내려 볼·턱선을 감쌈)] [--층 0.04 (머리끝 길이 층 간격 m)] [--끝뻗침 0.0 (머리끝 바깥으로 뻗음 m)]"""
 import bpy, sys, os, math, numpy as np, mathutils
 a = sys.argv[sys.argv.index("--") + 1:]
 src, outdir, name = a[0], a[1], a[2]
@@ -83,8 +86,14 @@ PART = opt("--부위", "전체")                                        # 왼쪽
 fyr = (roots[:, 1] - cyh) / ryh
 keep = {"전체": np.ones(N, bool), "왼쪽": (sgn > 0) & (fyr < 0.55), "오른쪽": (sgn < 0) & (fyr < 0.55), "뒤": fyr >= 0.55}[PART]
 roots, sgn, fyr = roots[keep], sgn[keep], fyr[keep]; N = len(roots)
+BANG = float(opt("--앞머리", "0")); FRAME = float(opt("--옆얼굴", "0"))
+_dx = (roots[:, 0] - (hd[:, 0].min() + hd[:, 0].max()) / 2) / ((hd[:, 0].max() - hd[:, 0].min()) / 2)
+_u = rng.uniform(0, 1, N)
+bang = (fyr < -0.55) & (np.abs(_dx) < 0.55) & (_u < BANG)                 # 시스루 앞머리: 이마 앞 가운데 뿌리 일부만(숱이 적어 이마가 비침)
+frame = (fyr < -0.25) & (np.abs(_dx) >= 0.55) & (_u < FRAME) & ~bang       # 얼굴 감싸는 옆머리: 관자놀이 앞 뿌리
 ZB, ZS = zt_ - Hb * float(opt("--뒤길이", "0.285")), zt_ - Hb * float(opt("--옆길이", "0.265"))   # 머리끝 높이(정수리에서 키의 몇 %) — 기준 그림: 가슴 위
-zend = np.where(fyr > 0.3, ZB, ZS) + rng.normal(0, 0.022, N) + rng.choice([0, 0.03, 0.06], N, p=[0.6, 0.25, 0.15])   # 끝단 층(짧은 가닥 섞기)
+LAY = float(opt("--층", "0.03"))
+zend = np.where(fyr > 0.3, ZB, ZS) + rng.normal(0, 0.022, N) + rng.choice([0, 1, 2, 3], N, p=[0.45, 0.25, 0.18, 0.12]) * LAY   # 끝단 층(짧은 가닥 섞기, --층 = 층 간격)
 lay = rng.uniform(0.001, 0.004, N); layb = rng.uniform(0.003, 0.016, N)       # 두피 위 층 / 몸 위 층
 FV = float(opt("--앞볼륨", "0.016"))                                 # 앞머리 뿌리 띄움(사용자 2026-12-10 '앞머리가 너무 머리에 붙은것같음'): 이마 쪽 뿌리일수록 두피에서 떠서 넘어감
 PRESS = float(opt("--뒤누름", "0"))                                  # 0~1: 뒤통수 아래 볼륨을 줄여 머리에 붙임 (정수리 높이(뒤볼륨)는 그대로)
@@ -95,11 +104,15 @@ TUCK_Y = float(opt("--귀뒤자리", "0.30")); tuck = ((sgn > 0) & (TUCK in ("�
 SEG = 0.012; MAXS = 70; pts = np.zeros((N, MAXS, 3)); pts[:, 0] = roots; nlen = np.ones(N, int)
 ear_z = zt_ - 0.075 * Hb; brow_z = zt_ - 0.060 * Hb; chin_z = zt_ - 0.125 * Hb
 ez = ear_z + rng.uniform(-0.04, 0.02, N) - 0.045 * np.clip(fyr, 0, 1)                             # 가닥마다 두피에서 떨어지는 높이를 다르게(같은 높이에서 떨어져 층이 졌음)
+zend[bang] = brow_z + float(opt("--앞머리끝", "0")) + 0.004 + rng.normal(0, 0.005, int(bang.sum()))   # 앞머리는 눈썹 바로 위에서 끝(들쭉날쭉)
+zend[frame] = chin_z + rng.uniform(-0.07, 0.03, int(frame.sum()))                                   # 옆머리 층: 광대~턱~어깨 위
 for k in range(N):
     p = Vector(roots[k]); loc, nrm, _, _ = bvh.find_nearest(p)
     front = max(0.0, -fyr[k])                                         # 앞쪽 뿌리일수록 뒤로 더 넘김(얼굴로 안 떨어지게)
     d = Vector((sgn[k] * 0.9 * max(0.0, 1 - 1.6 * max(fyr[k], 0)), 0.35 + 0.5 * front + 0.6 * max(fyr[k], 0), -0.25))
     if tuck[k]: d = Vector((sgn[k] * 0.4, 1.0, -0.2))                  # 귀 뒤로 넘기는 쪽: 옆보다 뒤로 빗음
+    if bang[k]: d = Vector((0.35 * (1.0 if _dx[k] >= 0 else -1.0) * min(1.0, abs(_dx[k]) * 3), -1.0, -0.35))   # 앞머리: 앞으로 빗고 가운데서 살짝 갈라짐
+    if frame[k]: d = Vector((sgn[k] * 0.45, -0.35, -0.6))               # 옆머리: 귀 앞으로 내려옴
     d = (d - nrm * d.dot(nrm)).normalized()
     for j in range(1, MAXS):
         g = min(1.0, 0.10 + 0.045 * j)                                 # 갈수록 아래로
@@ -111,7 +124,10 @@ for k in range(N):
             dep = min(1.0, max(0.0, (zt_ - p.z) / (zt_ - ez[k])))            # 0 정수리 … 1 귀 높이
             bw_ = PRESS * float(np.clip((p.y - cyh) / ryh + 0.3, 0, 1))        # 뒷머리 누름(사용자 2026-12-10 '뒷머리부 살짝 떠있는부분 눌러서붙여줘'): 뒤쪽일수록 볼륨을 줄임
             off = lay[k] + VOL * vol[k] * dep ** 1.6 * (1 - bw_) + FV * front * min(1.0, j / 3.0) * (0.5 + 0.5 * vol[k]) + BV * float(np.clip((p.y - cyh) / ryh + 0.15, 0, 1)) * math.sin(math.pi * dep) * min(1.0, j / 3.0)                           # 정수리는 붙고 귀 쪽으로 갈수록 서서히 떠서 볼륨(귀 높이에서 뚝 떨어져 턱이 졌음)
-            if p.z > ez[k] - PRESS * 0.05 * float(np.clip((p.y - cyh) / ryh, 0, 1)) and sd < 0.04:   # 누르면 뒤쪽은 목덜미 쪽까지 두피를 따라 내려감
+            if bang[k] and j >= 2:                                         # 앞머리: 이마 곡면을 따라 옆으로 미끄러지지 않고 이마 앞으로 곧게 떨어짐(관자놀이까지 가로로 뻗었음)
+                d = (d * 0.3 + Vector((0, -0.12, -1)) * 0.7).normalized()
+                if sd < lay[k] + 0.002: p = loc + nrm * (lay[k] + 0.002)
+            elif p.z > ez[k] - PRESS * 0.05 * float(np.clip((p.y - cyh) / ryh, 0, 1)) and sd < 0.04:   # 누르면 뒤쪽은 목덜미 쪽까지 두피를 따라 내려감
                 p = loc + nrm * off; d = (d - nrm * d.dot(nrm)).normalized()
             else:
                 off = max(off * 0.6, layb[k]) if p.z > chin_z else layb[k]
@@ -120,7 +136,7 @@ for k in range(N):
         else: d = (d * 0.45 + Vector((0, 0, -1)) * 0.55).normalized()
         if p.y < cyh - 0.15 * ryh and brow_z > p.z > chin_z - 0.02 and abs(p.x - cxh) < rxh * 0.97:      # 얼굴 앞으로 흘러온 가닥은 볼 옆으로 비킴
             p.x = cxh + (1.0 if p.x >= cxh else -1.0) * rxh * 0.97
-        if p.z < brow_z and p.y < cyh - 0.30 * ryh: p.y = cyh - 0.30 * ryh      # 관자놀이 앞(얼굴 쪽)으로는 안 넘어옴 — 옆에서 보면 얼굴 앞에 실처럼 걸렸음
+        if p.z < brow_z and p.y < cyh - 0.30 * ryh and not (bang[k] or frame[k]): p.y = cyh - 0.30 * ryh      # 관자놀이 앞(얼굴 쪽)으로는 안 넘어옴 — 옆에서 보면 얼굴 앞에 실처럼 걸렸음 (앞머리·옆머리는 빼고)
         if tuck[k] and p.z < brow_z + 0.02 and p.y < cyh + TUCK_Y * ryh: p.y = cyh + TUCK_Y * ryh   # 귀 앞으로 내려오지 않고 귀 뒤로
         pts[k, j] = p; nlen[k] = j + 1
         if p.z < zend[k]: break
@@ -134,6 +150,12 @@ for k in range(N):                                                    # 다듬�
         p = Vector(out[k, j]); loc, nrm, _, dist = bvh.find_nearest(p, 0.05)
         if loc is not None and (p - loc).dot(nrm) < lay[k]: out[k, j] = loc + nrm * (lay[k] + (0.5 * VOL * vol[k] * min(1.0, max(0.0, (zt_ - p.z) / (zt_ - ear_z))) ** 1.6 if p.z > ear_z else 0.0))
 wt = np.linspace(0, 1, NP)[None, :, None] ** 1.5; out += rng.normal(0, float(opt("--잔털", "0.004")), (N, 1, 3)) * wt      # 끝으로 갈수록 가닥마다 살짝 흩어짐
+FLICK = float(opt("--끝뻗침", "0"))                                    # 머리끝을 바깥(머리 가운데 축에서 먼 쪽)으로 살짝 뻗침 — 앞머리는 빼고
+if FLICK > 0:
+    tt_ = np.clip((np.linspace(0, 1, NP) - 0.78) / 0.22, 0, 1)[None, :] ** 2
+    rd = out[:, -1, :2] - np.array([cxh, cyh]); rd /= np.linalg.norm(rd, axis=1, keepdims=True) + 1e-9
+    fl = FLICK * rng.uniform(0.4, 1.0, (N, 1)) * (~bang)[:, None] * (out[:, -1, 2] < chin_z)[:, None]
+    out[..., 0] += rd[:, None, 0] * fl * tt_; out[..., 1] += rd[:, None, 1] * fl * tt_; out[..., 2] += 0.4 * fl * tt_
 WAVE = float(opt("--웨이브", "0"))                                    # 약한 펌(사용자 2026-12-10 '머리는 약한 펌'): 귀 아래부터 끝으로 갈수록 굵은 물결, 이웃 가닥은 같은 결로(다발)
 if WAVE > 0:
     cell = np.floor(out[:, 0, 0] / 0.02).astype(int) * 131 + np.floor(out[:, 0, 1] / 0.02).astype(int) * 17 + np.floor(out[:, 0, 2] / 0.02).astype(int)
@@ -144,13 +166,18 @@ if WAVE > 0:
     rdir = out[:, 0, :2] - np.array([cxh, cyh]); rdir /= np.linalg.norm(rdir, axis=1, keepdims=True) + 1e-9; tdir = np.stack([-rdir[:, 1], rdir[:, 0]], 1)
     out[..., 0] += amp * (np.sin(ang) * tdir[:, None, 0] + 0.5 * np.cos(ang) * rdir[:, None, 0])
     out[..., 1] += amp * (np.sin(ang) * tdir[:, None, 1] + 0.5 * np.cos(ang) * rdir[:, None, 1])
+_neck = ((out[..., 2] < chin_z - 0.01) & (np.abs(out[..., 0] - cxh) < 0.05) & (out[..., 1] < cyh - 0.1 * ryh)).any(1)   # 목 앞을 지나가는 가닥은 뺌
+if _neck.any():
+    out, bang, frame = out[~_neck], bang[~_neck], frame[~_neck]; N = len(out); print("목 앞 가닥 뺌", int(_neck.sum()))
 hc = bpy.data.hair_curves.new("LongHair"); hc.add_curves([NP] * N); hc.position_data.foreach_set("vector", out.reshape(-1).astype(np.float32))
 rad = hc.attributes.get("radius") or hc.attributes.new("radius", "FLOAT", "POINT")
 rad.data.foreach_set("value", (np.linspace(1.0, 0.3, NP)[None, :] * 0.00034 * rng.uniform(0.8, 1.2, (N, 1))).reshape(-1).astype(np.float32))
+_kind = hc.attributes.new("종류", "INT", "CURVE"); _kind.data.foreach_set("value", (bang.astype(int) + 2 * frame.astype(int)).astype(np.int32))   # 0 보통·1 앞머리·2 옆머리
 HAIR = bpy.data.objects.new("LongHair", hc); sc.collection.objects.link(HAIR); hc.materials.append(_hs["_hair_mat"](cfg))
+print("얼굴기준", {"cxh": round(cxh, 4), "rxh": round(rxh, 4), "cyh": round(cyh, 4), "ryh": round(ryh, 4), "brow_z": round(brow_z, 4), "chin_z": round(chin_z, 4), "ear_z": round(ear_z, 4)})
 HAIR.parent = arm; HAIR.parent_type = "BONE"; HAIR.parent_bone = "head"; bpy.context.view_layer.update(); HAIR.matrix_world = mathutils.Matrix.Identity(4); bpy.context.view_layer.update()
 _hs["HAIR_BASE"][HAIR.name] = (out.copy(), rng.uniform(0, 6.28, N), HAIR.matrix_world.inverted().copy())
-print("가닥", N, "부위", PART, "가르마 x", round(PX, 3))
+print("가닥", N, "부위", PART, "가르마 x", round(PX, 3), "앞머리", int(bang.sum()), "옆머리", int(frame.sum()))
 col.hide_render = True; col.hide_viewport = True
 wv = [float(x) for x in opt("--바람", "0.03,0.09,0").split(",")]      # 머리끝이 밀리는 양(m): +X = 인물 왼쪽, +Y = 뒤
 if any(wv): _hs["blow"](HAIR, Vector(wv), t=float(opt("--시각", "0.3")), lift=float(opt("--들림", "0.15")), flutter=float(opt("--펄럭", "0.35")))
