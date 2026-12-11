@@ -5,6 +5,7 @@
    ④ 편집기 자료 m/N 몸 새로 + 얼굴형 기준값(presets.json) — 다음에 편집기에서 불러오면 지금 모습
    ⑤ 확인 그림 output/모델값/N번/확인.jpg (Claude 가 열어 봄) ⑥ 커밋 → 작업 브랜치·main 푸시
    편집기 아티팩트에 m/N 파일 7개를 올리는 것은 Claude 가 Artifact 도구로 (스크립트가 마지막에 목록을 적어 줌)
+   아직 없는 번호(편집기 목록에서 '0번 기본'으로 보이는 칸)는 글이 '모델값(여자모델5번·0번바탕): …' → 0번에서 만들고 목록 칸도 만든 모델로 바꿈
    사용(저장소 맨 위에서): .supertonic_venv/bin/python -X utf8 실사3D/모델갱신.py "<모델값 글>" [--번호 N] [--푸시안함]"""
 import sys, os, re, json, subprocess, shutil, time
 from PIL import Image
@@ -33,6 +34,15 @@ strip([f"{OUT}/시트/{NM}_얼굴{i}.png" for i in range(2)], 900, f"{D}/{NM}_�
 shutil.copy(OUT + "/모델값.txt", f"{D}/{NM}.모델값.txt")
 # ④
 run(BPY + ["실사3D/모델편집기_자료.py", "--", G + ".blend", f"실사3D/모델편집기/m/{num}", "--이름", NM, "--몸만"])
+# ④-2 편집기 목록: 그 번호 칸을 만든 모델로(0번 바탕 표시를 지우고) + 입은 옷·머리(outfit) — 글에 없으면 예전 칸 값 그대로(사용자 2026-12-11 '기존에 있는 모델은 의상까지 나오게')
+LJ = "실사3D/모델편집기/m/list.json"; L = json.load(open(LJ, encoding="utf-8")); ent = next((e for e in L if e["key"] == num), None)
+if ent is None: ent = {"key": num}; L.append(ent); L.sort(key=lambda e: int(e["key"]))
+of = dict(ent.get("outfit") or {}); V_ = {k.strip(): v.strip() for k, v in (p_.split("=", 1) for p_ in txt.split(":", 1)[1].split("|") if "=" in p_)}
+if V_.get("머리"): of["hair"] = V_["머리"]
+if V_.get("머리색"): c_ = V_["머리색"].split(","); of.update(c1=c_[0], c2=c_[1], ratio=float(c_[2]))
+if V_.get("옷"): of["clothes"] = V_["옷"].split("+")
+ent.update(name=NM, lib="1", outfit=of); ent.pop("base", None)
+json.dump(L, open(LJ, "w", encoding="utf-8"), ensure_ascii=False)
 port = "8768"; srv = subprocess.Popen([sys.executable, "-m", "http.server", port], cwd="실사3D/모델편집기", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 try:
     time.sleep(1); npm = subprocess.run(["npm", "root", "-g"], capture_output=True, text=True).stdout.strip()
@@ -44,7 +54,7 @@ strip([f"{OUT}/확인_{i}.png" for i in range(3)], 500, OUT + "/확인.jpg"); pr
 # ⑥
 if "--푸시안함" not in a:
     br = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True, text=True).stdout.strip()
-    files = [G + e for e in (".blend", ".glb", ".가닥머리.npz")] + [f"실사3D/모델편집기/m/{num}/{f}" for f in os.listdir(f"실사3D/모델편집기/m/{num}") if "." in f] + [f"{D}/{NM}_시트.jpg", f"{D}/{NM}_얼굴.jpg", f"{D}/{NM}.모델값.txt"]
+    files = [G + e for e in (".blend", ".glb", ".가닥머리.npz")] + [f"실사3D/모델편집기/m/{num}/{f}" for f in os.listdir(f"실사3D/모델편집기/m/{num}") if "." in f] + [f"{D}/{NM}_시트.jpg", f"{D}/{NM}_얼굴.jpg", f"{D}/{NM}.모델값.txt", "실사3D/모델편집기/m/list.json"]
     subprocess.run(["git", "add", "-f"] + files, check=True)
     msg = f"{NM} 갱신(모델 편집기 값)\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: {os.environ.get('CLAUDE_SESSION_URL', 'https://claude.ai/code')}"
     if subprocess.run(["git", "diff", "--cached", "--quiet"]).returncode: subprocess.run(["git", "commit", "-q", "-m", msg], check=True)
@@ -59,5 +69,5 @@ if "--푸시안함" not in a:
     ok = subprocess.run(["git", "merge", "-q", "--no-edit", br]).returncode == 0 and push("_갱신main:main")
     subprocess.run(["git", "checkout", "-q", br]); subprocess.run(["git", "branch", "-q", "-D", "_갱신main"])
     print("메인 푸시", "됨" if ok else "실패 — 손으로 확인")
-print("편집기 아티팩트에 올릴 파일:", " ".join(f"m/{num}/{f}" for f in ("body.json", "body.b64.txt", "body.jpg", "brow.png", "eye.png", "lash.png", "presets.json")))
+print("편집기 아티팩트에 올릴 파일:", " ".join([f"m/{num}/{f}" for f in ("body.json", "body.b64.txt", "body.jpg", "brow.png", "eye.png", "lash.png", "presets.json")] + ["m/list.json"]))
 print("끝", NM)

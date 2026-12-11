@@ -6,7 +6,9 @@
      hair/<이름>.json·.b64.txt·.png  머리 35가지 — 이 몸에 맞춰 입힌 모양(가까운 몸 점 4개를 따라감)·그림, list.json, 미리보기(MakeHuman thumb)
      clothes/<이름>…                  여자 옷 — 같은 방식 + 그 옷이 가리는 몸 점(MPFB 'Delete' 무리, 몸 뚫고 나옴 막기)
    사용(저장소 맨 위에서): BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/모델편집기_자료.py -- <인물.blend> 실사3D/모델편집기/m/<번호> [--이름 여자모델1번]
-        [--머리만 bob02,long01] [--옷만 …] [--몸만] (일부만 다시 뽑기)"""
+        [--머리만 bob02,long01] [--옷만 …] [--몸만] (일부만 다시 뽑기)
+        [--기준몸 실사3D/모델편집기/m/1/ref] 머리·옷을 기준 몸에 맞춰 뽑음(편집기 m/1 에 넣을 때)
+        [--보조점 <파일이름>] 보조 점(helpers) 자리만 뽑고 끝(편집기가 올린 .mhclo 를 직접 입힐 때 씀)"""
 import bpy, sys, os, glob, gzip, json, base64, shutil, numpy as np, mathutils, addon_utils
 from PIL import Image
 a = sys.argv[sys.argv.index("--") + 1:]
@@ -213,6 +215,23 @@ else:
     for i, p in enumerate(P[used]): kd.insert(p, i)
     kd.balance(); sdu = sd[used]
 
+# ── 기준 몸(m/1/ref)으로 옮기기: 편집기의 머리·옷은 기준 몸에 맞춰 둔 모양이라, 지금 blend 몸과 다르면 그 차이만큼 옮김 ──
+REFD = None
+if opt("--기준몸"):
+    _rm = json.load(open(opt("--기준몸") + ".json", encoding="utf-8")); _rb = base64.b64decode(open(opt("--기준몸") + ".b64.txt").read())
+    _o, _n, _t = _rm["arrays"]["body_pos"]; REF = np.frombuffer(_rb, _t, _n, _o).reshape(-1, 3).astype(np.float64)
+    REFD = REF - tw(base[used]).astype(np.float64); print("기준 몸과 차이(m) 최대", round(float(np.abs(REFD).max()), 4))
+def to_ref(c0w, fi, fw): return c0w if REFD is None else (c0w + (fw[:, :, None] * REFD[fi]).sum(1)).astype(np.float32)
+if opt("--보조점"):   # 사용자 2026-12-11 '의상이나 머리스타일은 오프라인파일 업로드가능하게': 편집기가 올린 MakeHuman 옷(.mhclo)을 직접 입히려면 보조 점(helpers, 몸 뒤 숨은 점) 자리가 필요
+    hel = np.array([i for i in range(N) if i not in gmap]); hb = base[hel]
+    fi = np.zeros((len(hel), 4), np.uint32); fw = np.zeros((len(hel), 4), np.float32)
+    for j, p in enumerate(hb):
+        nb = kd.find_n(P[hel[j]], 4); w = np.array([1 / (d + 1e-4) for _, _, d in nb]); w /= w.sum(); fi[j] = [i for _, i, _ in nb]; fw[j] = w
+    hp = to_ref(tw(hb), fi, fw); pk = Pack(); pk.put("hpos", hp.astype(np.float32))
+    json.dump({"first": int(hel[0]), "count": int(len(hel)), "contiguous": bool((np.diff(hel) == 1).all()), "nbody": int(len(used)), "arrays": pk.arrays},
+              open(opt("--보조점") + ".json", "w", encoding="utf-8")); pk.save(opt("--보조점") + ".b64.txt")
+    print("보조 점", len(hel), "첫 번호", hel[0], "이어짐", bool((np.diff(hel) == 1).all()), "→", opt("--보조점")); sys.exit(0)
+
 # ── 머리·옷: 하나씩 입혀 맞춘 모양을 뽑고 지움 ──
 def is_asset(o, typ): return any(isinstance(o[k], str) and o[k].lower() == typ for k in o.keys())
 for o in [o for o in bpy.data.objects if (o.type == "MESH" and (is_asset(o, "hair") or is_asset(o, "clothes"))) or o.type == "CURVES" or o.name.startswith("머리밑")]:
@@ -231,7 +250,7 @@ def export_asset(kind, name, path, only):
     ev = o.evaluated_get(dg); me = ev.to_mesh(); cw = np.array([o.matrix_world @ v.co for v in me.vertices]); ev.to_mesh_clear()
     if len(cw) != len(o.data.vertices): cw = np.array([o.matrix_world @ v.co for v in o.data.vertices])
     c0, fi, fw = (lambda r: r)(bind_asset(cw))
-    pk = Pack(); pk.put("pos", tw(c0)); pk.put("fi", fi); pk.put("fw", fw)
+    pk = Pack(); pk.put("pos", to_ref(tw(c0), fi, fw)); pk.put("fi", fi); pk.put("fw", fw)
     fn, npi, ntri = mesh_geo(o, pk, name, list(o.data.polygons), list(range(len(o.data.vertices))), 1024 if kind == "hair" else 768, kind == "hair", d)
     hide = []
     for m in [m for m in b.modifiers if m.type == "MASK" and m.name not in mods0]:      # 옷이 가리는 몸 점(뚫고 나옴 막기)
