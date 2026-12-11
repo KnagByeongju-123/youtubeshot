@@ -1,0 +1,1 @@
+{"name": "elvs_daisy_hair", "kind": "hair", "tex": "elvs_daisy_hair.png", "arrays": {"pos": [0, 14820, "float32"], "fi": [59280, 19760, "uint32"], "fw": [138320, 19760, "float32"], "elvs_daisy_hair_pi": [217360, 4940, "uint32"], "elvs_daisy_hair_uv": [237120, 9880, "float32"], "elvs_daisy_hair_tri": [276640, 19917, "uint32"]}}
