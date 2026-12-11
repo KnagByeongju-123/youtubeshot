@@ -123,7 +123,7 @@ KR, KY = 0.28, float(opt("--큰북앞", "-0.62"))
 drum("큰북", V((hx - 0.04, KY, KR)), KR, 0.40, V((0, 1, 0)), 10, front=HEADB)
 for sx in (1, -1): rod("큰북발", V((hx - 0.04 + sx * 0.22, KY - 0.05, 0.10)), V((hx - 0.04 + sx * 0.34, KY + 0.05, 0.005)), 0.007)
 # 작은북(14인치): 두 무릎 사이 조금 왼쪽, 연주자 쪽으로 살짝 기울임
-SN = V((hx + 0.13, -0.33, ZS)); drum("작은북", SN, 0.178, 0.14, V((0, 0.10, 1)), 10)
+SN = V((hx + 0.13, float(opt("--작은북앞", "-0.38")), ZS)); drum("작은북", SN, 0.178, 0.14, V((0, 0.10, 1)), 10)
 stand(V((SN.x, SN.y - 0.02, 0)), SN - V((0, 0, 0.15)), 0.20)
 for sx in (1, -1): rod("작은북받침팔", SN - V((0, 0, 0.15)), SN + V((sx * 0.16, 0.04 * sx, -0.10)), 0.006)
 # 탐 2개(12·13인치): 큰북 위, 연주자 쪽으로 기울임
@@ -136,7 +136,7 @@ FT = V((hx - 0.46, -0.30, ZS - 0.02)); drum("플로어탐", FT, 0.203, 0.40, V((
 for k in range(3):
     t = 2 * math.pi * k / 3 + 0.3; d = V((math.cos(t), math.sin(t), 0)); rod("플로어탐다리", FT + d * 0.23 - V((0, 0, 0.15)), FT + d * 0.27 - V((0, 0, FT.z - 0.005)), 0.008)
 # 하이햇(14인치 두 장): 작은북 왼쪽, 왼발 페달
-HH = V((hx + 0.42, -0.34, ZS + float(opt("--하이햇높이", "0.17"))))
+HH = V((hx + 0.42, -0.34, ZS + float(opt("--하이햇높이", "0.10"))))
 cymbal("하이햇", HH, 0.178, V((0, 0, 1))); cymbal("하이햇아래", HH - V((0, 0, 0.012)), 0.178, V((0, 0, -1)))
 stand(V((HH.x, HH.y, 0)), HH - V((0, 0, 0.02)), 0.24); rod("하이햇봉", HH - V((0, 0, 0.02)), HH + V((0, 0, 0.06)), 0.004)
 # 크래시(16인치): 왼쪽 위, 라이드(20인치): 오른쪽 위
@@ -200,11 +200,12 @@ def curl(sd):
         for j, th in ((1, b), (2, m_), (3, m_ * 0.6)):
             n = f"finger{f}-{j}.{sd}"; p_ = pb[n]; p_.rotation_mode = "QUATERNION"; p_.rotation_quaternion = Quaternion((1, 0, 0), math.radians(th))
     for j, (ax, th) in enumerate((((0, 0, 1), -10), ((1, 0, 0), 15), ((1, 0, 0), 20)), 1):   # 엄지는 채 옆을 따라 펴짐
-        p_ = pb[f"finger1-{j}.{sd}"]; p_.rotation_mode = "QUATERNION"; p_.rotation_quaternion = Quaternion(ax, math.radians(th))
+        p_ = pb[f"finger1-{j}.{sd}"]; p_.rotation_mode = "QUATERNION"; p_.rotation_quaternion = Quaternion(ax, math.radians(th * ((1 if sd == "L" else -1) if ax[2] else 1)))   # 옆으로 도는 각은 좌우 거울
     upd()
 def grip_point(sd):
     """채가 지나는 곳 = 엄지 끝마디 뿌리와 검지 가운데 마디 사이(조금 손바닥 쪽)"""
-    return (W(f"finger1-3.{sd}") + W(f"finger2-2.{sd}")) / 2
+    fdir, palm = hand_frame(sd)                                     # 채는 손바닥 쪽으로 조금(손가락이 채를 감싸고 살을 뚫지 않게)
+    return (W(f"finger1-3.{sd}") + W(f"finger2-2.{sd}")) / 2 + palm * float(opt("--채손바닥", "0.016"))
 LF = float(opt("--채앞길이", "0.29")); LB = float(opt("--채뒤길이", "0.115"))   # 북채 41cm: 잡는 곳에서 앞 29cm·뒤 11.5cm
 STICK = {}
 def make_stick(sd):
@@ -216,7 +217,7 @@ def place_stick(sd, gp, tip):
     o, t = STICK[sd]; d = (tip - gp).normalized(); L = LF + LB
     o.rotation_mode = "QUATERNION"; o.rotation_quaternion = V((0, 0, 1)).rotation_difference(d)
     o.location = gp + d * (LF - LB) / 2; t.location = V((0, 0, L / 2))
-REST = {}
+REST = {}; GRIPDIR = {}
 def pose_hand(sd, tip, up=0.0):
     """채 끝을 tip(치는 자리) 에. 채 방향 후보(위에서 본 방향 ± · 내려가는 각)마다 손을 맞춰 보고 손목이 가장 덜 꺾이는 것을 고름
        손 방향 = 채를 엄지 반대쪽으로 --채비틈 돌린 것(채는 엄지·검지 사이에서 손바닥을 비스듬히 지남), 손바닥은 아래에서 안쪽으로 --손바닥안쪽"""
@@ -225,15 +226,22 @@ def pose_hand(sd, tip, up=0.0):
     HB = CH + [f"finger{f}-{j}.{sd}" for f in range(1, 6) for j in (1, 2, 3)]
     for b_ in HB: pb[b_].rotation_mode = "QUATERNION"
     if sd not in REST: REST[sd] = {b_: pb[b_].matrix_basis.copy() for b_ in HB}
+    if sd not in GRIPDIR:                                             # 채가 손 안에서 지나는 길을 한 번 잼: 엄지·검지 사이(A) → 손바닥 아래를 비스듬히 지나 손날 쪽 손목 앞(B)
+        for b_ in HB: pb[b_].matrix_basis = REST[sd][b_]
+        curl(sd); f_, p_ = hand_frame(sd); s_ = f_.cross(p_); A_ = grip_point(sd); w_ = W("wrist." + sd)
+        sg = 1 if (W(f"finger5-1.{sd}") - W(f"finger2-1.{sd}")).dot(s_) > 0 else -1
+        B_ = w_ + s_ * sg * float(opt("--채뒤새끼쪽", "0.020")) + p_ * float(opt("--채뒤손바닥", "0.036")) + f_ * 0.010
+        d_ = (A_ - B_).normalized(); l1 = V((d_.dot(f_), d_.dot(p_), d_.dot(s_))); l2 = V((0, 1, 0)) - l1 * l1[1]; l2.normalize(); GRIPDIR[sd] = (l1, l2, l1.cross(l2))
+        print(f"  {nm} 채 길: 손 방향에서 옆으로 {math.degrees(math.atan2(abs(l1[2]), l1[0])):.0f}°, 손바닥 쪽으로 {math.degrees(math.asin(-l1[1])):.0f}°")
     sh = W(f"upperarm01.{sd}"); tipw = tip + V((0, 0, up))
     hz0 = (tip - sh); hz0.z = 0; hz0.normalize()
-    inward = V((-s, 0, 0)); yaw = math.radians(float(opt("--채비틈", "25"))); pa = math.radians(float(opt("--손바닥안쪽", "35")))
+    inward = V((-s, 0, 0)); pa = math.radians(float(opt("--손바닥안쪽", "35")))
     def solve(dyaw, pitch, nit=2):
         hz = Quaternion(V((0, 0, 1)), math.radians(dyaw)) @ hz0
         D = (hz * math.cos(math.radians(pitch)) + V((0, 0, -math.sin(math.radians(pitch))))).normalized()
-        DF = Quaternion(V((0, 0, 1)), s * yaw) @ D
-        if DF.dot(inward) > D.dot(inward): DF = Quaternion(V((0, 0, 1)), -s * yaw) @ D
-        DP = V((0, 0, -1)) * math.cos(pa) + inward * math.sin(pa); DP = (DP - DF * DP.dot(DF)).normalized()
+        DP0 = V((0, 0, -1)) * math.cos(pa) + inward * math.sin(pa); DP0 = (DP0 - D * DP0.dot(D)).normalized()   # 손바닥 방향(채에 수직)
+        l1, l2, l3 = GRIPDIR[sd]; e3_ = D.cross(DP0)                   # 손 안에서 채가 지나는 방향(잰 것)이 D 와 겹치게 손을 돌림
+        DF = (D * l1[0] + DP0 * l2[0] + e3_ * l3[0]).normalized(); DP = D * l1[1] + DP0 * l2[1] + e3_ * l3[1]; DP = (DP - DF * DP.dot(DF)).normalized()
         want = tipw - D * LF; tgt = want + V((0, 0.07, 0.03))
         for it in range(nit):
             for b_ in HB: pb[b_].matrix_basis = REST[sd][b_]
@@ -245,7 +253,9 @@ def pose_hand(sd, tip, up=0.0):
             e1, e2, e3 = orient(sd, DF, DP); curl(sd)
             gp = grip_point(sd); tgt = tgt + (want - gp)
         err = (want - gp).length
+        elb = W(f"lowerarm01.{sd}")                                    # 팔꿈치가 어깨보다 뒤로·위로 빠지면 벌점(사용자 2026-12-11 '팔동작이 자연스럽게' — 팔은 몸 옆에 편하게)
         cost = e3 + 0.5 * e2 + 1000 * err + 0.3 * abs(pitch - (float(opt("--채각", "15")) - up * 250))   # 든 모습은 채 끝이 위로
+        cost += float(opt("--팔꿈치벌점", "150")) * (max(0.0, elb.y - sh.y - 0.04) + max(0.0, elb.z - (sh.z - 0.20)))
         return cost, (D, want, gp, e1, e2, e3, dyaw, pitch)
     best = None
     for dyaw in (-40, -20, 0, 20, 40):
@@ -265,11 +275,12 @@ def hit(nm, toward=0.35):
     """북·심벌 위 치는 자리: 가운데에서 연주자 쪽으로 반지름의 toward 만큼"""
     c, n, r = TARGET[nm]; to_me = V((0, 0.0, 0)) - c; to_me = (to_me - n * to_me.dot(n)).normalized()
     return c + to_me * r * toward + n * 0.006
+SNT = float(opt("--작은북자리", "0.0"))      # 작은북은 가운데를 침(몸 쪽으로 당기면 팔꿈치가 뒤로 빠지거나 손목이 꺾임)
 POSES = {"기본": ("하이햇", "작은북"), "탐": ("탐2", "탐1"), "심벌": ("라이드", "크래시"), "플로어": ("플로어탐", "작은북"), "작은북": ("작은북", "작은북")}
 def pose(p):
     up = 0.15 if p.endswith("^") else 0.0; R_, L_ = POSES[p.rstrip("^")]
     print(f"치기 {p}: 오른손 {R_} · 왼손 {L_}" + (" (채 듦)" if up else ""))
-    tR, tL = hit(R_, 0.55 if R_ in ("하이햇", "라이드", "크래시") else 0.3), hit(L_, 0.3)
+    tR, tL = hit(R_, 0.55 if R_ in ("하이햇", "라이드", "크래시") else 0.3), hit(L_, SNT if L_ == "작은북" else 0.3)
     if R_ == L_: tR += V((-0.05, 0, 0)); tL += V((0.05, 0, 0))
     pose_hand("L", tL, up); pose_hand("R", tR + V((0, 0, 0.0)), up)
 SEQ = opt("--치기", "기본,탐,심벌,플로어").split(",")
@@ -314,21 +325,29 @@ if opt("--영상"):   # 리듬 영상(사용자 2026-12-10 '영상테스트해�
     FPS = int(opt("--fps", "24")); sc.render.fps = FPS
     def hb(sd): return [f"{b}.{sd}" for b in ("upperarm01", "upperarm02", "lowerarm01", "lowerarm02", "wrist")] + [f"finger{f}-{j}.{sd}" for f in range(1, 6) for j in (1, 2, 3)]
     def grab(sd):
+        upd()                                                         # 채 자리를 먼저 갱신(안 하면 앞 자세의 채가 저장돼 채 끝이 늘 치는 자리에 붙어 있었음, 2026-12-11)
         Mw = arm.matrix_world @ pb["wrist." + sd].matrix
         return {b: pb[b].matrix_basis.copy() for b in hb(sd)}, Mw.inverted() @ STICK[sd][0].matrix_world
     KEY = {}
-    for sd, nm_, hits in (("R", "하이햇", 0.55), ("L", "작은북", 0.3)):
+    for sd, nm_, hits in (("R", "하이햇", 0.55), ("L", "작은북", SNT)):
         t_ = hit(nm_, hits)
         pose_hand(sd, t_, 0.0); KEY[sd + "친"] = grab(sd)
-        pose_hand(sd, t_, float(opt("--드는높이", "0.12"))); KEY[sd + "든"] = grab(sd)
+        pose_hand(sd, t_, float(opt("--하이햇높이", "0.10")) if sd == "R" else float(opt("--드는높이", "0.16"))); KEY[sd + "든"] = grab(sd)
     def mix(sd, w):
         A, SA = KEY[sd + "친"]; Bk, SB = KEY[sd + "든"]
+        wa, ww = w ** PW[0], w ** PW[1]                                   # 손목이 먼저 꺾여 올라가고 팔은 뒤따름(채찍처럼) — 칠 때(0)·다 들었을 때(1)는 같음
         for b in hb(sd):
-            la, ra, _ = A[b].decompose(); lb, rb, _ = Bk[b].decompose()
-            pb[b].matrix_basis = Matrix.Translation(la.lerp(lb, w)) @ ra.slerp(rb, w).to_matrix().to_4x4()
+            la, ra, _ = A[b].decompose(); lb, rb, _ = Bk[b].decompose(); w_ = wa if ("arm" in b) else ww
+            pb[b].matrix_basis = Matrix.Translation(la.lerp(lb, w_)) @ ra.slerp(rb, w_).to_matrix().to_4x4()
         upd(); la, ra, _ = SA.decompose(); lb, rb, _ = SB.decompose()
         STICK[sd][0].matrix_world = arm.matrix_world @ pb["wrist." + sd].matrix @ (Matrix.Translation(la.lerp(lb, w)) @ ra.slerp(rb, w).to_matrix().to_4x4())
     def ease(x): x = max(0.0, min(1.0, x)); return x * x * (3 - 2 * x)
+    def tipz(sd): return (STICK[sd][0].matrix_world @ V((0, 0, (LF + LB) / 2))).z
+    for PW in ((1.0, 1.0), tuple(float(v) for v in opt("--손목먼저", "1.4,0.7").split(","))):      # 섞은 중간 자세에서 채 끝이 차례로 올라가는지 확인
+        for sd in ("R", "L"):
+            hs = []
+            for k in range(6): mix(sd, k / 5); upd(); hs.append(tipz(sd))
+            print(f"  섞기 확인 {sd} {PW}: " + " ".join(f"{h:.3f}" for h in hs), flush=True)
     # 박자표(박 단위, 0 = 첫 박): 오른손 하이햇 8분음표, 왼손 작은북 2·4박, 오른발 큰북 1·3·3&박
     RH = [k * 0.5 for k in range(BARS * 8)]; LH = [b * 4 + o for b in range(BARS) for o in (1, 3)]; KK = [b * 4 + o for b in range(BARS) for o in (0, 2, 2.5)]
     def hand_w(tb, hits, up_t, down_t, rest):
@@ -338,6 +357,16 @@ if opt("--영상"):   # 리듬 영상(사용자 2026-12-10 '영상테스트해�
         n = nxt[0]; p_ = prv[-1] if prv else None
         if p_ is None: return min(rest, ease((n - tb) / down_t))
         return min(ease((tb - p_) / up_t), ease((n - tb) / down_t))
+    def stroke(tb, hits, rest, up_t, prep_t, down_t):
+        """치고 → 튕겨 rest 높이로(빠르게 시작해 잦아듦) → 다음 치기 prep_t 전부터 끝까지 듦 → down_t 동안 점점 빨라지며 내려침(닿는 순간이 가장 빠름)"""
+        nxt = [h for h in hits if h > tb + 1e-6]; prv = [h for h in hits if h <= tb + 1e-6]
+        if prv: x = min(1.0, (tb - prv[-1]) / up_t); wa_ = rest * (1 - (1 - x) ** 2)
+        else: wa_ = rest
+        if not nxt: return wa_
+        d = nxt[0] - tb
+        if d >= down_t + prep_t: return wa_
+        if d >= down_t: return wa_ + (1 - wa_) * ease((down_t + prep_t - d) / prep_t)
+        return min(1 - (1 - d / down_t) ** 2, 1.0) if not prv or tb - prv[-1] > up_t * 0.5 else max(wa_, 0.0)
     fb = pb["foot.R"]; F0 = fb.matrix_basis.copy(); HD = {b: pb[b].matrix_basis.copy() for b in ("neck01", "head") if b in pb}
     PL = bpy.data.objects.get("큰북페달발판"); PL0 = PL.matrix_world.copy() if PL else None
     def kick_w(tb):
@@ -351,8 +380,10 @@ if opt("--영상"):   # 리듬 영상(사용자 2026-12-10 '영상테스트해�
     print(f"영상: {BPM:.0f}BPM {BARS}마디, {NF}프레임")
     for f in range(f0, min(f1, NF - 1) + 1):
         t = f / FPS; tb = (t - LEAD) / BEAT
-        mix("R", 0.45 * hand_w(tb, RH, 0.22, 0.22, 1.0))                 # 하이햇: 작게 빠르게
-        mix("L", hand_w(tb, LH, 0.35, 0.35, 0.8))                         # 작은북: 크게(2·4박 사이엔 들고 있음)
+        acc = 1.0 if (tb % 1.0) > 0.5 or tb < 0 else 0.8                 # 하이햇: 크게(사용자 2026-12-11 '하이햇 손 움직임 크게'), 박 앞(다음이 정박)은 끝까지 들고 엇박 앞은 조금 덜
+        wR, wL = acc * stroke(tb, RH, 0.55, 0.16, 0.14, 0.18), stroke(tb, LH, 0.30, 0.30, 0.55, 0.26)   # 작은북: 치고 낮게 쉬다가 치기 직전에 크게 듦
+        mix("R", wR); mix("L", wL); upd()
+        print(f"  {f:04d} 박 {tb:5.2f}  오른손 {wR:.2f} 왼손 {wL:.2f}  채 끝 높이 {(STICK['R'][0].matrix_world @ V((0, 0, (LF + LB) / 2))).z:.3f} {(STICK['L'][0].matrix_world @ V((0, 0, (LF + LB) / 2))).z:.3f}", flush=True)
         kw = kick_w(tb); ax = ((arm.matrix_world @ pb["foot.R"].matrix).to_3x3() @ V((1, 0, 0))).normalized()
         fb.matrix_basis = F0; upd(); M = fb.matrix.copy(); t0_ = M.translation.copy()
         M2 = (Aw.inverted() @ Quaternion(ax, math.radians(-14 * kw)).to_matrix() @ Aw @ M.to_3x3()).to_4x4(); M2.translation = t0_; fb.matrix = M2
@@ -360,8 +391,13 @@ if opt("--영상"):   # 리듬 영상(사용자 2026-12-10 '영상테스트해�
         bob = 2.5 * math.exp(-((tb % 1.0) if tb > 0 else 1) / 0.25)      # 박마다 고개 살짝 끄덕
         for b, m_ in HD.items(): pb[b].matrix_basis = m_ @ Quaternion((1, 0, 0), math.radians(bob)).to_matrix().to_4x4()
         upd()
-        u = f / max(1, NF - 1); u = u * u * (3 - 2 * u); cam.location = camA.lerp(camB, u)
-        cam.rotation_euler = (lookc - cam.location).to_track_quat("-Z", "Y").to_euler()
+        CUT2 = (LEAD + max(1, BARS // 2) * 4 * BEAT) if opt("--컷", "1") == "2" else 1e9   # 컷 2개(사용자 2026-12-10): 앞 절반 = 앞 비스듬 다가가기, 뒤 절반 = 연주자 왼쪽 옆 허리 높이 옆 이동
+        if t < CUT2:
+            T1 = min(CUT2, NF / FPS); u = t / T1; u = u * u * (3 - 2 * u); cam.location = camA.lerp(camB, u); lk = lookc; cam.data.lens = float(opt("--렌즈", "35"))
+        else:
+            u = (t - CUT2) / max(0.1, NF / FPS - CUT2); u = u * u * (3 - 2 * u)
+            cam.location = V((2.05, -0.95, ZS + 0.35)).lerp(V((2.0, -0.35, ZS + 0.30)), u); lk = V((0.05, -0.30, ZS - 0.02)); cam.data.lens = float(opt("--렌즈2", "32"))
+        cam.rotation_euler = (lk - cam.location).to_track_quat("-Z", "Y").to_euler()
         sc.render.filepath = f"{fdir}/{f:04d}.png"; bpy.ops.render.render(write_still=True)
 if opt("--저장"): bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(opt("--저장")))
 print("끝")
