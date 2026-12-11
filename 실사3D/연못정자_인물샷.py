@@ -39,6 +39,14 @@ if hair:
     h.inputs["Roughness"].default_value = float(opt("--머리거칠기", "0.25")); h.inputs["Radial Roughness"].default_value = 0.35; h.inputs["IOR"].default_value = float(opt("--머리반사", "1.55")) if "IOR" in h.inputs else 0; h.inputs["Coat"].default_value = 0 if "Coat" in h.inputs else 0
     if "Random Color" in h.inputs: h.inputs["Random Color"].default_value = 0.18
     hn.links.new(h.outputs[0], ho.inputs["Surface"]); hair.data.materials.clear(); hair.data.materials.append(hm)
+    if opt("--머리밑색", ""):                                             # 두피 덮개(머리밑·머리밑_보충) 색을 가닥 색에 맞춤 — 가닥 색을 --머리흡수 로 바꾸면 덮개만 원래 색(2번은 파랑)으로 남아 정수리에 비침
+        _mc = [float(v) for v in opt("--머리밑색", "").split(",")]
+        for o_ in bpy.data.objects:
+            if o_.type == "MESH" and o_.name.startswith("머리밑"):
+                for m_ in o_.data.materials:
+                    for b_ in [x for x in m_.node_tree.nodes if x.type == "BSDF_PRINCIPLED"]:
+                        for l_ in list(b_.inputs["Base Color"].links): m_.node_tree.links.remove(l_)
+                        b_.inputs["Base Color"].default_value = (*_mc, 1)
     wx, wy = [float(v) for v in opt("--바람", "0.06,0.015").split(",")]
     FLOAT = opt("--뜬머리", "")                                           # 물속·무중력에 뜬 머리(사용자 2026-12-11 '머리카락은 수중상태로 물살이 모델정면에서 뒤쪽으로 느리게 흘러가듯') — 바람 대신 긴머리.float_hair
     if FLOAT:
@@ -197,7 +205,13 @@ if VID:
                 x = min(1.0, max(0.0, (T - s0) / max(1e-6, c["끝"] - s0))); k = 0.5 * x + 0.5 * ease(x)   # 컷 안에서 멈추지 않고 계속 움직임
                 L_ = c.get("렌즈", [35, 35]); return path(c["위치"], k), path(c["보기"], k), L_[0] + (L_[-1] - L_[0]) * k, c.get("조리개", 4.0)
             s0 = c["끝"]
-    FACE = V((0, 0, 1.45))
+    FACE = V((0, 0, float(opt("--초점높이", "1.55"))))                       # 눈 높이(예전 1.45 = 턱이라 눈이 살짝 흐렸음)
+    _arm = next((o for o in chars if o.type == "ARMATURE"), None)          # 키 맞춤(사용자 2026-12-11 '버스트샷 얼굴이 엉망'): 컷은 머리 높이 1.51m 모델(예전 1번)에 맞춰 짬 → 키 큰 모델(2번 1.64m)은 카메라가 얼굴 밑에서 올려다봄
+    if _arm and "head" in _arm.pose.bones and opt("--키맞춤", "1") != "0":
+        _hz = (M.inverted() @ (_arm.matrix_world @ _arm.pose.bones["head"].head)).z; _dz = _hz - 1.51
+        for c in CUTS:
+            for k_ in ("위치", "보기"): c[k_] = [[p_[0], p_[1], p_[2] + _dz] for p_ in c[k_]]
+        FACE.z += _dz; print(f"키 맞춤: 머리 높이 {_hz:.2f}m → 컷 높이 {_dz:+.2f}m")
     def frame(T, fp):
         MOVE(T)
         if hair and opt("--뜬머리", ""): float_at(T)

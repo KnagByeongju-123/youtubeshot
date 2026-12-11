@@ -11,6 +11,10 @@ import importlib.util as _iu0; _s0 = _iu0.spec_from_file_location("인물열기"
 for o in list(bpy.data.objects):
     if o.type in ("CAMERA", "LIGHT"): bpy.data.objects.remove(o)
 arm = next(o for o in bpy.data.objects if o.type == "ARMATURE"); pb = arm.pose.bones; MW = arm.matrix_world
+# 몸 크기 맞춤(사용자 2026-12-11 '기존 8,10번 모델과 같은 방법으로' · '왼손도 방향이 틀림'): 악기 자리·활·손 목표는 목 높이 1.41m 몸(7·8·10번)에 맞춘 m 값이라
+#   키 큰 모델(편집기 2번 = 목 1.53m, 팔·손이 9% 큼)은 손가락이 지판을 넘어 솟고 팔꿈치가 접힘 → 자세를 잡는 동안 사람을 기준 크기로 줄였다가, 끝에 사람·악기·활·목표를 함께 되돌림(악기도 그 비율로 커짐)
+_k = opt("--악기배율", "자동"); KB = max(0.85, min(1.2, (MW @ pb["neck01"].head).z / 1.406)) if _k == "자동" else float(_k)
+PRE = set(bpy.data.objects); S0 = arm.scale.copy(); arm.scale = S0 / KB; bpy.context.view_layer.update(); MW = arm.matrix_world; print("몸 크기 배율", round(KB, 3))
 def bp(n, tail=False): return MW @ (pb[n].tail if tail else pb[n].head)
 neck = bp("neck01"); head = bp("head"); shL = bp("upperarm01.L"); shR = bp("upperarm01.R")
 print("목", neck[:], "머리", head[:], "왼어깨", shL[:], "오른어깨", shR[:])
@@ -33,8 +37,10 @@ for o in parts:
     for p in o.data.polygons: p.use_smooth = "string" not in mn
     if "string" not in mn: sd = o.modifiers.new("부드럽게", "SUBSURF"); sd.levels = sd.render_levels = 2
 S = 0.59 / 67.6; ZB, ZT = -34.1, 33.5                                   # 로컬 아래 끝·위 끝
-d = V((0.80, -0.58, -0.10)).normalized()                                 # 아래 끝 → 머리(scroll): 왼쪽 앞, 살짝 아래
-n = V((-0.35, -0.10, 0.93)); n = (n - d * n.dot(d)).normalized()         # 앞판이 보는 쪽: 위, 연주자 오른쪽으로 기움
+# 바이올린 각도(사용자 2026-12-11 '바이올린 각도를 조절하면 자세 잡기 쉬울 건데'): --악기옆각 = 정면(-y)에서 왼쪽으로 몇 도(기본 54, 작을수록 앞으로 뻗음), --악기내림 = 머리(scroll)가 아래로 몇 도(기본 6, 음수 = 위로 듦), --악기굴림 = 앞판이 연주자 오른쪽으로 기운 도(기본 17.6)
+_ya, _dn, _ro = (math.radians(float(opt(k_, d_))) for k_, d_ in (("--악기옆각", "54.1"), ("--악기내림", "5.8"), ("--악기굴림", "17.6")))
+d = V((math.sin(_ya) * math.cos(_dn), -math.cos(_ya) * math.cos(_dn), -math.sin(_dn))).normalized()   # 아래 끝 → 머리(scroll): 왼쪽 앞, 살짝 아래 (기본 = 예전 0.80,-0.58,-0.10)
+_up = V((0, 0, 1)); _up = (_up - d * _up.dot(d)).normalized(); n = (Quaternion(d, _ro) @ _up).normalized()   # 앞판이 보는 쪽: 위, 연주자 오른쪽으로 기움 (기본 = 예전 -0.35,-0.10,0.93)
 x = (-n).cross(d).normalized()                                            # 로컬 X = Y×Z, 로컬 Y = -n
 R = Matrix((x, -n, d)).transposed()
 bottom = neck + V((0.035, -0.075, -0.005))                                 # 아래 끝(턱받침 쪽): 목 왼쪽 앞, 쇄골 위
@@ -62,11 +68,11 @@ handL = vp(0.50, -0.055, 0.0)
 B = arm.data.bones; Br = B["wrist.R"].matrix_local.to_3x3(); Bi = Br.inverted()
 i1, p1, w0 = B["finger2-1.R"].head_local, B["finger5-1.R"].head_local, B["wrist.R"].head_local
 h_r = (Br @ V((0, 1, 0))).normalized(); k_r = (p1 - i1); k_r = (k_r - h_r * k_r.dot(h_r)).normalized(); pn_r = h_r.cross(k_r)
-g_r = (i1 + p1) / 2 + h_r * float(opt("--쥠앞", "0.035")) + pn_r * float(opt("--쥠깊이", "0.022"))            # 쉬는 자세에서 활대가 지나갈 자리
+g_r = (i1 + p1) / 2 + h_r * float(opt("--쥠앞", "0.035")) * KB + pn_r * float(opt("--쥠깊이", "0.022")) * KB            # 쉬는 자세에서 활대가 지나갈 자리
 kW = bdir; hW = d * 0.85 - n * 0.30; hW = (hW - kW * hW.dot(kW)).normalized(); pnW = hW.cross(kW)
 Ml = Matrix((Bi @ k_r, Bi @ h_r, Bi @ pn_r)).transposed(); Mw = Matrix((kW, hW, pnW)).transposed(); Eb = Mw @ Ml.inverted()
 grip = frog + n * 0.018 - bdir * 0.01
-handR = grip - Eb @ (Bi @ (g_r - w0))
+handR = grip - Eb @ (Bi @ (g_r - w0)) * MW.to_scale()[0]
 er = bpy.data.objects.new("오른손방향", None); er.matrix_world = Matrix.Translation(handR) @ Eb.to_4x4(); sc.collection.objects.link(er)
 cr = pb["wrist.R"].constraints.new("COPY_ROTATION"); cr.target = er; cr.target_space = "WORLD"; cr.owner_space = "WORLD"
 ik("L", handL - d * 0.02, shL + V((0.02, -0.30, -0.60))); ik("R", handR, shR + V(tuple(float(v) for v in opt("--오른팔꿈치", "-0.70,0.05,0.05").split(","))))   # 오른 팔꿈치 방향: 옆으로 벌림(사용자 2026-12-09 '오른팔 너무 오므리지 않게', 예전 -0.35,-0.10,-0.35 는 팔이 몸에 붙음 — 2026-12-10 GLB 작업 때 실수로 되돌아갔던 것 다시 살림)
@@ -83,6 +89,9 @@ for sd_ in "LR":
             if bn in pb: rot(bn, (1, 0, 0), CURL[sd_] * (0.5 if f == 1 else 1))
 bpy.context.view_layer.update()
 print("왼손목", (MW @ pb["wrist.L"].head)[:], "목표", handL[:]); print("오른손목", (MW @ pb["wrist.R"].head)[:], "목표", handR[:])
+if abs(KB - 1) > 1e-4:                                                    # 크기 되돌림: 사람은 원래 크기, 새로 만든 것(악기·활·목표점)은 원점 기준으로 같이 키움
+    for o in [o for o in bpy.data.objects if o not in PRE and o.parent is None]: o.matrix_world = Matrix.Scale(KB, 4) @ o.matrix_world
+    arm.scale = S0; bpy.context.view_layer.update(); MW = arm.matrix_world
 # ── 샷
 w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True; bg = w.node_tree.nodes["Background"]; bg.inputs[0].default_value = (1, 1, 1, 1); bg.inputs[1].default_value = 0.5
 sc.render.film_transparent = False

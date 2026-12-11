@@ -472,7 +472,7 @@ def setup(sc, opt):
         if tb < 0.22: blink = math.sin(math.pi * tb / 0.22)
         close = max(EYE * 0.75 * ln, blink * EYE)
         for b in ("orbicularis03.L", "orbicularis03.R"):
-            if b in pb: rot(b, Quaternion((1, 0, 0), math.radians(float(opt("--눈꺼풀각", "28"))) * close))
+            if b in pb: rot(b, Quaternion((1, 0, 0), math.radians(float(opt("--눈꺼풀각", "-28"))) * close))
         if FACE: set_face(t, ln)
         if RBF: set_face_rb(t, ln, close)
         bpy.context.view_layer.update()
