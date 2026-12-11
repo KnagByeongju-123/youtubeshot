@@ -86,6 +86,19 @@ for o_ in bpy.data.objects:
     if o_.type == "LIGHT":
         for k_, v_ in LMUL.items():
             if o_.name.startswith(k_): o_.data.energy *= float(v_)
+if opt("--옷색", ""):                                                      # 옷 색 바꾸기(사용자 2026-12-11 '옷 색상 머리색상도 밤하늘 대비 좀 잘 보이게'): r,g,b[,금속성] — 이름에 --옷이름(기본 dress)이 든 옷
+    _oc = [float(v) for v in opt("--옷색", "").split(",")]; _on = 0
+    for o_ in bpy.data.objects:
+        if o_.type != "MESH" or opt("--옷이름", "dress") not in o_.name.lower(): continue
+        for m_ in o_.data.materials:
+            if not m_ or not m_.use_nodes: continue
+            for b_ in [x for x in m_.node_tree.nodes if x.type == "BSDF_PRINCIPLED"]:
+                for l_ in list(b_.inputs["Base Color"].links): m_.node_tree.links.remove(l_)
+                b_.inputs["Base Color"].default_value = (*_oc[:3], 1); b_.inputs["Roughness"].default_value = float(opt("--옷광택", "0.35"))
+                if len(_oc) > 3: b_.inputs["Metallic"].default_value = _oc[3]
+                if "Sheen Weight" in b_.inputs: b_.inputs["Sheen Weight"].default_value = 0.5
+                _on += 1
+    print("옷색 바꾼 재질", _on)
 if hair and opt("--머리빛빼기", "마루조명") != "없음":                    # 마루조명이 머리에 띠 모양으로 반사돼 클로즈업에서 깜빡임(사용자 2026-12-10 '여기부분 깜빡거림') → 그 조명만 머리카락에 안 닿게(라이트 링킹)
     _hc = bpy.data.collections.new("머리빼기"); _hc.objects.link(hair)
     for _co in _hc.collection_objects: _co.light_linking.link_state = "EXCLUDE"
