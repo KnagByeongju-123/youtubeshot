@@ -453,6 +453,7 @@ if opt("--영상"):   # 리듬 영상(사용자 2026-12-10 '영상테스트해�
             u = (t - CUT2) / max(0.1, NF / FPS - CUT2); u = u * u * (3 - 2 * u)
             cam.location = V((2.05, -0.95, ZS + 0.35)).lerp(V((2.0, -0.35, ZS + 0.30)), u); lk = V((0.05, -0.30, ZS - 0.02)); cam.data.lens = float(opt("--렌즈2", "32"))
         cam.rotation_euler = (lk - cam.location).to_track_quat("-Z", "Y").to_euler()
+        if "--이어서" in a and os.path.exists(f"{fdir}/{f:04d}.png"): continue   # 서버가 다시 켜져 멈췄을 때: 이미 그린 장면은 건너뜀
         if "--그림없이" not in a: sc.render.filepath = f"{fdir}/{f:04d}.png"; bpy.ops.render.render(write_still=True)
 if opt("--저장"): bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(opt("--저장")))
 print("끝")
