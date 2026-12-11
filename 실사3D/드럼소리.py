@@ -68,8 +68,11 @@ if REAL:
     for k, tb in enumerate(J["하이햇"]): add2(S["하이햇"][k % 4], tb, 1.0 if k % 2 == 0 else 0.75)   # 박 위가 조금 셈, 네 벌을 돌려 씀
     for k, tb in enumerate(J["작은북"]): add2(S["작은북"][k % 2], tb, 1.0)
     for k, tb in enumerate(J["큰북"]): add2(S["큰북"][k % 2], tb, 1.6)
-    for nm_ in ("탐1", "탐2", "크래시", "라이드"):
-        for tb in J.get(nm_, []): add2(S[nm_][0], tb, 1.0)
+    x_ = S["탐2"][0]; k_ = 1.3                                          # 플로어탐 = 낮은 탐 녹음을 1.3배 느리게(소리가 낮고 길어짐)
+    S["플로어탐"] = [np.stack([np.interp(np.arange(int(len(x_) * k_)) / k_, np.arange(len(x_)), x_[:, c]) for c in (0, 1)], 1)]
+    GAIN = {"탐1": 1.0, "탐2": 1.0, "플로어탐": 1.1, "크래시": 0.9, "라이드": 0.55}
+    for nm_ in GAIN:
+        for k, tb in enumerate(J.get(nm_, [])): add2(S[nm_][0], tb, GAIN[nm_] * (1.0 if k % 2 == 0 else 0.85))
 else:
     for k, tb in enumerate(J["하이햇"]): add(hihat(), tb, 1.0 if k % 2 == 0 else 0.7)
     for tb in J["작은북"]: add(snare(), tb)
