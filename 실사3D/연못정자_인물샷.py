@@ -86,6 +86,18 @@ for o_ in bpy.data.objects:
     if o_.type == "LIGHT":
         for k_, v_ in LMUL.items():
             if o_.name.startswith(k_): o_.data.energy *= float(v_)
+if opt("--피부그림", ""):                                                  # 립스틱 칠한 피부 그림으로 바꿈(사용자 2026-12-11 '립스틱 선홍색 얇게' — 실사3D/립스틱.py 로 칠함)
+    _sk = bpy.data.images.load(os.path.abspath(opt("--피부그림", ""))); _sn = 0
+    for o_ in bpy.data.objects:
+        if o_.type != "MESH" or not o_.name.endswith(".body"): continue
+        def _sw(nt):
+            global _sn
+            for n_ in nt.nodes:
+                if n_.type == "TEX_IMAGE" and n_.name == "DiffuseTexture": n_.image = _sk; _sn += 1
+                elif n_.type == "GROUP" and n_.node_tree: _sw(n_.node_tree)
+        for m_ in o_.data.materials:
+            if m_ and m_.use_nodes: _sw(m_.node_tree)
+    print("피부 그림 바꿈", _sn)
 if opt("--옷색", ""):                                                      # 옷 색 바꾸기(사용자 2026-12-11 '옷 색상 머리색상도 밤하늘 대비 좀 잘 보이게'): r,g,b[,금속성] — 이름에 --옷이름(기본 dress)이 든 옷
     _oc = [float(v) for v in opt("--옷색", "").split(",")]; _on = 0
     for o_ in bpy.data.objects:
