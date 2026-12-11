@@ -235,6 +235,18 @@ if VID:
             np.savetxt(f"{outp}_가닥.txt", idx, fmt="%d"); print(f"상자 안 가닥 {len(idx)}올 → {outp}_가닥.txt", flush=True)
         cam.data.dof.focus_distance = (M @ FACE - M @ loc).length
         sc.render.filepath = fp; bpy.ops.render.render(write_still=True); print(f"장 T={T:.2f}초 렌즈 {ln:.0f}", flush=True)
+    if opt("--손재기", ""):                                              # 왼손 방향을 시간마다 잼(그림 없이) — 손이 뒤집히는 순간 찾기
+        a_ = _arm; pb_ = a_.pose.bones; MW_ = a_.matrix_world; prev = None
+        vio = next((o for o in sc.objects if o.type == "MESH" and "바이올린" in o.name and o.parent is None), None) or next((o for o in sc.objects if "바이올린" in o.name), None)
+        for i in range(0, int(float(opt("--초", "42")) * 24), int(opt("--손재기", "6"))):
+            T = i / 24; MOVE(T); bpy.context.view_layer.update()
+            w = MW_ @ pb_["wrist.L"].head; k2 = MW_ @ pb_["finger2-1.L"].head; k5 = MW_ @ pb_["finger5-1.L"].head
+            n = (k2 - w).cross(k5 - k2).normalized()                         # 손바닥 쪽 방향(손등 반대)
+            R = vio.matrix_world.to_3x3().inverted() if vio else Matrix.Identity(3); nl = (R @ n).normalized()
+            tw = math.degrees(pb_["lowerarm02.L"].rotation_quaternion.to_swing_twist("Y")[1]) if pb_["lowerarm02.L"].rotation_mode == "QUATERNION" else 0
+            jump = math.degrees(nl.angle(prev)) if prev is not None else 0; prev = nl
+            print(f"손 T={T:6.2f} 손바닥(바이올린 기준) {nl.x:+.2f},{nl.y:+.2f},{nl.z:+.2f}  위로{n.z:+.2f}  아래팔비틀기 {tw:+5.0f}°  변화 {jump:4.0f}°", flush=True)
+        print("끝"); sys.exit(0)
     if opt("--시험", ""):
         for x in opt("--시험", "").split(","): frame(float(x), f"{outp}_시험_{float(x):05.2f}.png")
     else:
