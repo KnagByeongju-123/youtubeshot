@@ -60,6 +60,7 @@ input[type=range]{width:100%;margin:6px 0 2px;accent-color:var(--accent);height:
 .btns{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
 h2{font-size:15px;margin:14px 0 4px}
 .file{display:inline-block;background:var(--accent);color:var(--accent-ink);border-radius:8px;padding:9px 14px;cursor:pointer}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}
 .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin:8px 0}
 .pgrid button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px;white-space:normal;font-size:12px;line-height:1.25;text-align:center;word-break:break-all}
 .pgrid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;display:block;background:var(--chip)}
@@ -191,6 +192,7 @@ function apply(){
   for(let j=0;j<pi.length;j++){const o=pi[j]*3,q=j*3;P.array[q]=cur[o];P.array[q+1]=cur[o+1];P.array[q+2]=cur[o+2];Nn.array[q]=nrm[o];Nn.array[q+1]=nrm[o+1];Nn.array[q+2]=nrm[o+2]}
   P.needsUpdate=Nn.needsUpdate=true;
   for(const k in parts){ if(k==="body") continue; follow(parts[k]) }
+  {const e=document.getElementById("cmNow"); if(e) e.textContent=Math.round(bodyCm())+" cm"}
   if(FR.face){calcFrames(cur); view.cy=FR[frameNow].cy}   // 키를 바꿔도 보던 곳(얼굴·상반신·전신)을 따라감
   need=true;
 }
@@ -282,6 +284,7 @@ function buildList(){
     if(!L.length&&!ms.length&&!ST.hair&&!ST.clothes.length){box.innerHTML='<p class="note">아직 바꾼 곳이 없습니다.</p>';return}
     if(ST.hair||ST.clothes.length){const p=document.createElement("p");p.className="note";p.textContent=(ST.hair?"머리: "+ST.hair+"  ":"")+(ST.clothes.length?"옷: "+ST.clothes.join(", "):"");box.appendChild(p)}}
   const rest=tab==="바꾼 것"?[]:L.filter(s=>!s.main&&!changed(s)&&!S[s.id]); if(!showAll&&rest.length) L=L.filter(s=>!rest.includes(s));
+  if(tab==="눈"){ box.appendChild(eyeShapeBox()); box.appendChild(eyeAngleRow()); }
   for(const s of L) box.appendChild(sliderRow(s));
   if(rest.length){const b=document.createElement("button");b.id="more";b.textContent=showAll?"자주 쓰는 것만 보기":"더 보기 ("+rest.length+"개)";b.onclick=()=>{showAll=!showAll;buildList()};box.appendChild(b)}
 }
@@ -301,9 +304,45 @@ function rowCore(id,label,lo0,loTxt,hiTxt,get,set,isCh,v0){
   r.querySelector(".ends button").onclick=()=>{pushHist();inp.value=v0;upd(v0);remember()};
   return r}
 function sliderRow(s){const lo=s.neg.length?-1:0; return rowCore("s-"+s.id,s.label,lo,s.lo||(lo?"−":"없음"),s.hi||(lo?"+":"많이"),()=>S[s.id],v=>{S[s.id]=v},()=>changed(s),V0[s.id])}
+// 눈 각도(사용자 2026-12-11 '눈 각도 조절도 추가'): 눈꼬리(바깥)와 눈 앞머리(안쪽)를 반대로 움직여 눈 전체를 기울임 — + = 바깥 올림·안쪽 내림(올라간 눈), − = 처진 눈
+const EA_O="eye-corner2-down-up", EA_I="eye-corner1-down-up";
+function eyeAngle(src){return ((src[EA_O]||0)-(src[EA_I]||0))/2}
+function eyeAngleRow(){const c=v=>Math.max(-1,Math.min(1,v));
+  return rowCore("s-eye-angle","눈 각도(기울기)",-1,"처진 눈","올라간 눈",()=>Math.round(eyeAngle(S)*100)/100,
+    v=>{const d=v-eyeAngle(S); S[EA_O]=c(S[EA_O]+d); S[EA_I]=c(S[EA_I]-d)},()=>Math.abs(eyeAngle(S)-eyeAngle(V0))>0.004,Math.round(eyeAngle(V0)*100)/100)}
+// 눈매 기본형(사용자 2026-12-11 '눈매도 기본형 추가'): 눈 모양 슬라이더만 정해 둔 값으로(눈 높이·사이는 그대로)
+const EK=["eye-corner1-down-up","eye-corner2-down-up","eye-height1-decr-incr","eye-height2-decr-incr","eye-height3-decr-incr","eye-epicanthus-in-out","eye-eyefold-down-up","eye-scale-decr-incr"];
+const EYES=[["처음 눈",null],
+ ["아몬드형",{"eye-corner1-down-up":-0.1,"eye-corner2-down-up":0.25,"eye-height1-decr-incr":-0.2,"eye-height2-decr-incr":0.1,"eye-height3-decr-incr":-0.3,"eye-epicanthus-in-out":0.2}],
+ ["둥근 눈",{"eye-height1-decr-incr":0.2,"eye-height2-decr-incr":0.6,"eye-height3-decr-incr":0.2,"eye-scale-decr-incr":0.15}],
+ ["올라간 눈(고양이)",{"eye-corner1-down-up":-0.35,"eye-corner2-down-up":0.6,"eye-height1-decr-incr":-0.1,"eye-height3-decr-incr":-0.4}],
+ ["처진 눈(강아지)",{"eye-corner1-down-up":0.2,"eye-corner2-down-up":-0.6,"eye-height2-decr-incr":0.1,"eye-height3-decr-incr":0.1}],
+ ["가는 눈(외꺼풀)",{"eye-corner2-down-up":0.15,"eye-height1-decr-incr":-0.6,"eye-height2-decr-incr":-0.5,"eye-height3-decr-incr":-0.6,"eye-epicanthus-in-out":-0.4,"eye-eyefold-down-up":-0.5}],
+ ["큰 눈(쌍꺼풀)",{"eye-height2-decr-incr":0.4,"eye-epicanthus-in-out":0.3,"eye-eyefold-down-up":0.4,"eye-scale-decr-incr":0.3}],
+ ["사슴 눈",{"eye-corner2-down-up":-0.25,"eye-height2-decr-incr":0.5,"eye-height3-decr-incr":0.2,"eye-scale-decr-incr":0.2}],
+ ["봉황눈(날카롭게)",{"eye-corner2-down-up":0.45,"eye-height1-decr-incr":-0.3,"eye-height2-decr-incr":-0.3,"eye-height3-decr-incr":-0.5,"eye-epicanthus-in-out":-0.2}]];
+function eyeShapeBox(){
+  const d=document.createElement("div");
+  d.innerHTML='<h2>눈매 기본형</h2><p class="note">누르면 눈 모양만 바뀝니다(눈 높이·눈 사이는 그대로). 그다음 아래 줄로 다듬으세요.</p><div class="chips"></div>';
+  const c=d.querySelector(".chips");
+  for(const [nm,v] of EYES){const b=document.createElement("button");b.type="button";b.textContent=nm;
+    b.onclick=()=>{pushHist(); for(const k of EK) if(k in S) S[k]=v?(v[k]||0):V0[k]; apply(); buildList(); remember()}; c.appendChild(b)}
+  return d}
 function macroRow(m){return rowCore("m-"+m.id,m.label,0,m.lo||"0",m.hi||"1",()=>MV[m.id],v=>{MV[m.id]=v},()=>mchanged(m),MV0[m.id])}
+// 체형 기본형·인종·키(사용자 2026-12-11 '체형도 기본형추가. 동양인, 서양인, 키도추가')
+const BODY=[["처음 몸",null],["마른 체형",{weight:0.15,muscle:0.35}],["슬림(모델형)",{weight:0.3,muscle:0.45,proportions:1}],["보통 체형",{weight:0.5,muscle:0.5,proportions:0.5}],
+  ["글래머",{weight:0.5,muscle:0.45,cupsize:0.8,firmness:0.75,proportions:0.9}],["근육질",{weight:0.55,muscle:0.9}],["통통한 체형",{weight:0.8,muscle:0.4}]];
+const RACE=[["동양인",{caucasian:0,african:0}],["서양인",{caucasian:1,african:0}],["동서양 혼혈",{caucasian:0.5,african:0}],["아프리카계",{caucasian:0,african:1}]];
+const CM=[150,155,160,165,170,175,180]; let cmTarget=null;   // 고른 키 — 인종·체형을 바꿔도 이 키로 다시 맞춤(서양인으로 바꾸면 키가 12cm 커졌음)
+function bodyCm(){let lo=1e9,hi=-1e9; for(let i=1;i<cur.length;i+=3){const y=cur[i]; if(y<lo)lo=y; if(y>hi)hi=y} return (hi-lo)*100}
+function setHeightCm(t){let a=0,b=1; for(let k=0;k<14;k++){const m=(a+b)/2; MV.height=m; apply(); if(bodyCm()<t) a=m; else b=m} MV.height=Math.round((a+b)/2*1000)/1000; apply()}
+function chips(box,title,note,items,on){const d=document.createElement("div"); d.innerHTML='<h2>'+title+'</h2>'+(note?'<p class="note">'+note+'</p>':'')+'<div class="chips"></div>';
+  const c=d.querySelector(".chips"); for(const [nm,v] of items){const b=document.createElement("button");b.type="button";b.textContent=nm;b.onclick=()=>{pushHist();on(v);apply();buildList();remember()};c.appendChild(b)} box.appendChild(d)}
 function buildMacros(box){
   box.innerHTML='<p class="note">몸 전체의 체형입니다(MakeHuman 체형값). 키·몸무게처럼 크게 바꾸면 옷·머리도 따라 바뀝니다. 전신 보기로 확인하세요.</p>';
+  chips(box,"체형 기본형","몸무게·근육·몸 비율·가슴만 바뀝니다(키·인종은 그대로).",BODY,v=>{for(const k of ["weight","muscle","proportions","cupsize","firmness"]) if(k in MV) MV[k]=v?(k in v?v[k]:MV0[k]):MV0[k]; if(cmTarget){apply();setHeightCm(cmTarget)}});
+  chips(box,"인종","얼굴·몸의 생김새가 그 인종 쪽으로 바뀝니다(사이 값은 아래 '서양인 섞기'·'아프리카인 섞기' 줄로).",RACE,v=>{for(const k in v) if(k in MV) MV[k]=v[k]; if(cmTarget){apply();setHeightCm(cmTarget)}});
+  chips(box,"키",'지금 키 <b id="cmNow">'+Math.round(bodyCm())+' cm</b> (맨발, 머리 꼭대기까지)',CM.map(c=>[c+" cm",c]),c=>{cmTarget=c;setHeightCm(c)});
   for(const m of M.macros) box.appendChild(macroRow(m))}
 function thumbGrid(box,items,kind,isOn,onPick){
   const g=document.createElement("div"); g.className="pgrid";
