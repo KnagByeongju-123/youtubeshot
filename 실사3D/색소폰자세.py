@@ -5,8 +5,9 @@
          손가락 끝을 키에(오르간 press 와 같은 방식: 세 마디 함께 굽힘 + 뿌리 옆 돌림), 엄지는 뒤 받침(왼손)·고리(오른손), 끝이 어긋난 만큼 손을 옮겨 다시
    좌표: 인물 앞 = -Y, 인물 왼쪽 = +X, 바닥 z=0
    사용: BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/색소폰자세.py -- <인물.blend|.glb> <결과폴더> <이름>
-         [--운지 솔(왼손 3개만)|도(왼손 2번째만)|레(양손 모두)|없음] [--방향 앞,왼옆,오른옆,비스듬] [--방향없음] [--손확대] [--샘플 32] [--저장 결과.blend]"""
-import bpy, sys, os, math
+         [--운지 솔(왼손 3개만)|도(왼손 2번째만)|레(양손 모두)|없음] [--방향 앞,왼옆,오른옆,비스듬] [--방향없음] [--손확대] [--샘플 32] [--저장 결과.blend]
+         영상: --영상 [--빠르기 90] [--크기 640x360] [--이어서] → <이름>_프레임/0000.png… + <이름>_박자.json (소리는 색소폰소리.py)"""
+import bpy, sys, os, math, json
 from mathutils import Vector as V, Matrix, Quaternion
 a = sys.argv[sys.argv.index("--") + 1:]
 src, outdir, name = a[0], a[1], a[2]
@@ -35,6 +36,11 @@ if zmin < 8:
         if o.parent is None and o.type in ("ARMATURE", "EMPTY", "MESH"): o.location.z -= zmin
     upd()
 
+# ── 가닥 머리(<인물>.가닥머리.npz·.긴머리.json 이 있는 모델, 예: 여자모델2번): 쉼 자세에서 심고 머리뼈에 붙임 → 고개를 숙이면 함께
+if "--긴머리끔" not in a:
+    _hp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "긴머리.py"); _hs = {"__file__": _hp}; exec(open(_hp, encoding="utf-8").read(), _hs)
+    _hs["add_long_hair"](os.path.abspath(src), [o for o in bpy.data.objects if o.type == "MESH"], arm)
+    upd()
 # ── ① 몸: 고개 살짝 숙임, 턱 조금 벌림(마우스피스를 묾)
 for bn, k in (("neck01", 0.5), ("head", 0.5)):
     if bn in pb: rot(bn, (1, 0, 0), float(opt("--고개숙임", "8")) * k)
@@ -243,6 +249,20 @@ def pose_hand(sd):
           " · ".join(f"{f}번 {e * 1000:.0f}mm" for f, e in errs.items()))
 pose_hand("L"); pose_hand("R")
 
+# ── 영상용: 운지마다 손가락(검지·중지·약지) 자세를 미리 풀어 둠(팔은 그대로, 손가락만 바뀜)
+UNJI = {"시": {"L1"}, "라": {"L1", "L2"}, "솔": {"L1", "L2", "L3"}, "파": {"L1", "L2", "L3", "R1"}, "미": {"L1", "L2", "L3", "R1", "R2"},
+        "레": {"L1", "L2", "L3", "R1", "R2", "R3"}, "도": {"L2"}, "쉼": set()}
+FB = [f"finger{f}-{j}.{sd}" for sd in "LR" for f in (2, 3, 4) for j in (1, 2, 3)]
+FPOSE = {}
+if "--영상" in a:
+    for un, keys in UNJI.items():
+        FING = keys; worst = 0
+        for sd in "LR":
+            T = targets(sd)
+            for f in (2, 3, 4): worst = max(worst, press(sd, f, T[f]))
+        upd(); FPOSE[un] = {b_: pb[b_].rotation_quaternion.copy() for b_ in FB}
+        print(f"  운지 {un}: 손가락 끝 최대 오차 {worst * 1000:.0f}mm")
+
 # ── 확인 샷: 검은 배경, 짙은 바닥
 w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True; bg = w.node_tree.nodes["Background"]; bg.inputs[0].default_value = (0, 0, 0, 1); bg.inputs[1].default_value = 0.0
 bpy.ops.mesh.primitive_plane_add(size=20); fl = bpy.context.object; fl.name = "바닥"; fl.data.materials.append(mat("바닥", (0.05, 0.05, 0.055), 0.7))
@@ -266,6 +286,47 @@ def sheet(shots, size, outname):
     oi = bpy.data.images.new("모음", Wd * len(files), Hd); oi.pixels = out.ravel(); oi.filepath_raw = os.path.abspath(f"{outdir}/{name}_{outname}.png"); oi.file_format = "PNG"; oi.save()
 VIEWS = {"앞": ((0, -4.2, 1.25), 45), "왼옆": ((4.2, -0.4, 1.2), 45), "오른옆": ((-4.2, -0.4, 1.2), 45), "비스듬": ((-2.6, -3.3, 1.5), 45), "뒤": ((0, 4.2, 1.3), 45)}
 look = V((0, -0.15, 0.95))
+if "--영상" in a:
+    # 곡(직접 지은 짧은 가락, 4/4 박자 4마디, 적힌 음 = 알토 색소폰 운지 이름): (박, 길이, 음)
+    SONG = [(0, 1, "솔"), (1, 1, "라"), (2, 1.5, "시"), (3.5, 0.5, "라"), (4, 1, "솔"), (5, 1, "미"), (6, 2, "레"),
+            (8, 1, "미"), (9, 1, "솔"), (10, 1, "라"), (11, 1, "시"), (12, 1, "도"), (13, 1, "시"), (14, 2, "솔")]
+    BPM = float(opt("--빠르기", "90")); LEAD = 1.0; TAIL = 1.5; FPS = 24; SPB_ = 60 / BPM
+    TOT = LEAD + 16 + TAIL; NF = int(TOT * SPB_ * FPS)
+    json.dump({"빠르기": BPM, "앞": LEAD, "음": [[LEAD + b, d, n] for b, d, n in SONG]}, open(f"{outdir}/{name}_박자.json", "w"), ensure_ascii=False)
+    # 색소폰을 가슴(spine05)에 붙임 → 상체가 흔들려도 입·손·악기가 함께 움직임
+    upd(); SAX.parent = arm; SAX.parent_type = "BONE"; SAX.parent_bone = "spine05"; upd(); SAX.matrix_world = Matrix.Identity(4); upd()
+    PO = {k_: bpy.data.objects["진주" + k_] for k_ in PEARLS}; PL0 = {k_: o.location.copy() for k_, o in PO.items()}
+    SPB = [b for b in ("spine02", "spine03") if b in pb]; SP0 = {b: pb[b].matrix_basis.copy() for b in SPB}
+    def unji_at(tb):                                                     # tb 박에 쥐고 있는 운지, 다음 운지, 바뀌는 정도(음 시작 0.06초 전부터 바꿈)
+        cur, nxt, nt = "쉼", "쉼", None
+        for b, d, n in SONG:
+            if LEAD + b <= tb: cur = n
+            elif nt is None: nxt, nt = n, LEAD + b
+        if tb > LEAD + 16: cur = "쉼"
+        if nt is None and tb <= LEAD + 16: nxt, nt = "쉼", LEAD + 16 + 0.25
+        if nt is None: return cur, cur, 0
+        k = (tb - (nt - 0.06 / SPB_)) / (0.06 / SPB_); k = max(0, min(1, k)); return cur, nxt, k * k * (3 - 2 * k)
+    hc = V((-0.05, -0.12, 1.22)); sc.render.resolution_x, sc.render.resolution_y = (int(v) for v in opt("--크기", "640x360").split("x")); sc.render.fps = FPS
+    fdir = os.path.abspath(f"{outdir}/{name}_프레임"); os.makedirs(fdir, exist_ok=True)
+    for fi in range(NF):
+        f = f"{fdir}/{fi:04d}.png"
+        if "--이어서" in a and os.path.exists(f): continue
+        t = fi / FPS; tb = t / SPB_; cur, nxt, k = unji_at(tb)
+        for b_ in FB: pb[b_].rotation_quaternion = FPOSE[cur][b_].slerp(FPOSE[nxt][b_], k)
+        keys_down = UNJI[cur] if k < 0.5 else UNJI[nxt]
+        for k_, o in PO.items(): o.location = PL0[k_] - KEYPOS[k_][1] * (0.003 if k_ in keys_down else 0)
+        # 상체: 두 마디에 한 번 옆으로 흔들림, 가락이 오를 때(마디 3~4) 조금 뒤로 젖힘, 숨 쉬는 박(앞·끝)엔 살짝 숙임
+        for b in SPB: pb[b].matrix_basis = SP0[b]
+        upd(); side = 1.6 * math.sin(2 * math.pi * (tb - LEAD) / 8); fwd = 1.2 * math.sin(2 * math.pi * (tb - LEAD) / 16 + 0.6) + 0.6 * math.sin(2 * math.pi * tb / 2)
+        for b in SPB:
+            rot_world(b, Quaternion(V((0, 1, 0)), math.radians(side) / len(SPB)) @ Quaternion(V((1, 0, 0)), math.radians(fwd) / len(SPB)))
+        upd()
+        u = fi / max(1, NF - 1); ang = math.radians(-12 + 20 * u); dist = 2.25 - 0.2 * u   # 천천히 오른쪽에서 왼쪽으로 돌며 조금 다가감(허리 위까지만)
+        cam.location = hc + V((math.sin(ang) * dist, -math.cos(ang) * dist, 0.10)); cam.data.lens = 50
+        cam.rotation_euler = (hc + V((0, 0, -0.06)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+        sc.render.filepath = f; bpy.ops.render.render(write_still=True)
+        print(f" 장면 {fi + 1}/{NF} 박 {tb:.2f} 운지 {cur}→{nxt} {k:.2f}", flush=True)
+    print("끝"); sys.exit(0)
 if "--방향없음" not in a:
     sheet([(t, VIEWS[t][0], look, VIEWS[t][1]) for t in opt("--방향", "앞,왼옆,오른옆,비스듬").split(",")], (480, 720), "방향")
 if "--상체" in a or "--방향없음" not in a:                                 # 허리 위 상체(영상에서 가장 가까운 거리, 사용자 2026-12-09 규칙)
