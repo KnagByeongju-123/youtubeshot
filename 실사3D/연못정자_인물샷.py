@@ -3,7 +3,7 @@
    (사용자 2026-12-10 '연못 정자 무대로 옮겨서 찍어줘' — 부용정 연못 쪽 난간 마루, 바이올린, 산들바람 → '두번째 위치'(연못 건너 전경) · '첫번째 조명' = 조절 전 원래 새벽 조명(마루조명만 0.3배)이 기본값, 밝은 조명 A 는 배경목록.md 에)
    무대 파일을 열고(하늘·안개·조명 그대로) 자세.blend 의 인물·악기를 불러와 자리에 세움. 머리색·바람·피부 실감은 부용정샷.py 와 같음
    자리: 기본 = 부용정 연못 쪽 툇마루 가운데(실측 좌표 6.4,-11.5,3.34 를 무대 좌표로 옮김, 연못(+Y)을 봄). 카메라 좌표는 인물 기준(인물 앞 = -y, 발밑 = 0)
-   사용: .bpy_venv/bin/python -I 실사3D/연못정자_인물샷.py -- <자세.blend> <결과 앞이름> [--모델 여자아나운서1] [--바람 0.06,0.015] [--머리흡수 0.85,2.4,0.45]
+   사용: .bpy_venv/bin/python -I 실사3D/연못정자_인물샷.py -- <자세.blend> <결과 앞이름> [--모델 여자아나운서1] [--자리 지붕 --지붕자리 0,-1.5 (정자 마루 자리에서 x,y m)] [--바람 0.06,0.015] [--머리흡수 0.85,2.4,0.45]
          [--카메라 "x,y,z,tx,ty,tz,lens;..."] [--얼굴빛 260 --얼굴빛자리 1.6,-3.2,2.3 --얼굴빛크기 1.6] [--빛배 "마루조명_부용정=0.3,물조명=0.35"] [--하늘배 1.0] [--물안개 0 --물안개높이 1.8 (0 이면 끔)] [--새벽안개 0] [--노을하늘 1 (0 이면 원래 하늘) --노을높이 0,0.07,0.15,0.30 --은하수 1.0 --은하빛 0] [--은하사진 2 (0 이면 손으로 만든 별) --은하중심 0.1,0.26 --은하기울기 25 --은하대비 1.6 --은하채도 1.2] [--노출 0] [--크기 960x540] [--샘플 32]"""
 import bpy, sys, os, math, numpy as np
 from mathutils import Vector as V, Matrix
@@ -19,6 +19,10 @@ bb = [bld.matrix_world @ V(c) for c in bld.bound_box]; mn = V([min(b[i] for b in
 T = V((mx.x, mn.y, mn.z)); spot = V((T.x - 6.4, T.y + 11.5, T.z + 3.34))                      # 실측 모델을 180° 돌려 놓은 무대 → (x,y) 뒤집힘
 bpy.context.view_layer.update(); hit = sc.ray_cast(bpy.context.evaluated_depsgraph_get(), spot + V((0, 0, 0.9)), V((0, 0, -1)))
 if hit[0]: spot.z = hit[1].z
+if opt("--자리", "마루") == "지붕":                                     # 부용정 지붕 위(사용자 2026-12-11 '지붕위'): 연못 쪽으로 튀어나온 앞 지붕의 용마루(앞뒤로 뻗은 꼭대기 줄)에 세움 — 정자 그물에만 위에서 빛을 쏴 높이를 잼(물안개 상자는 건너뜀)
+    _dx, _dy = (float(v) for v in opt("--지붕자리", "0,-1.5").split(",")); _Mi = bld.matrix_world.inverted()
+    _h = bld.ray_cast(_Mi @ V((spot.x + _dx, spot.y + _dy, mx.z + 3)), (_Mi.to_3x3() @ V((0, 0, -1))).normalized())
+    if _h[0]: spot = V((spot.x + _dx, spot.y + _dy, (bld.matrix_world @ _h[1]).z + float(opt("--지붕발", "0.02"))))
 print("부용정", bld.name, "범위", [round(v, 1) for v in mn], [round(v, 1) for v in mx], "→ 마루 자리", [round(v, 2) for v in spot])
 with bpy.data.libraries.load(pose, link=False) as (_s, _d): _d.objects = list(_s.objects)
 par = bpy.data.objects.new("인물자리", None); sc.collection.objects.link(par); chars = []
