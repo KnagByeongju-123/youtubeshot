@@ -29,6 +29,18 @@ def _hair_mat(cfg):
         if k_ in h.inputs: h.inputs[k_].default_value = v_
     if "Random Roughness" in h.inputs: h.inputs["Random Roughness"].default_value = cfg.get("결편차", 0.2)
     if "Random Color" in h.inputs: h.inputs["Random Color"].default_value = cfg.get("색편차", 0.12)
+    # 두 번째 색 섞기(사용자 2026-12-11 '머리색은 금발과 보라색 섞인 것으로'): cfg "색2" = {"색":[r,g,b]} 또는 {"멜라닌":..,"붉은기":..}, "색2비율" = 그 색 가닥의 몫(0~1)
+    #   가닥마다(Curves Info Random) 한 색을 골라 칠함 — 한 올씩 섞여 보임
+    if "색2" in cfg:
+        c2 = cfg["색2"]; h2 = nt.nodes.new("ShaderNodeBsdfHairPrincipled")
+        if "model" in h2.bl_rna.properties and "HUANG" in h2.bl_rna.properties["model"].enum_items.keys(): h2.model = "HUANG"
+        if "색" in c2: h2.parametrization = "COLOR"; h2.inputs["Color"].default_value = list(c2["색"]) + [1.0]
+        else: h2.parametrization = "MELANIN"; h2.inputs["Melanin"].default_value = c2.get("멜라닌", 0.3); h2.inputs["Melanin Redness"].default_value = c2.get("붉은기", 0.5)
+        for k_ in ("Roughness", "Radial Roughness", "Reflection", "Secondary Reflection", "Random Roughness"):
+            if k_ in h.inputs and k_ in h2.inputs: h2.inputs[k_].default_value = h.inputs[k_].default_value
+        ci = nt.nodes.new("ShaderNodeHairInfo"); mt = nt.nodes.new("ShaderNodeMath"); mt.operation = "LESS_THAN"; mt.inputs[1].default_value = float(cfg.get("색2비율", 0.35))
+        mx = nt.nodes.new("ShaderNodeMixShader"); nt.links.new(ci.outputs["Random"], mt.inputs[0]); nt.links.new(mt.outputs[0], mx.inputs[0])
+        nt.links.new(h.outputs[0], mx.inputs[1]); nt.links.new(h2.outputs[0], mx.inputs[2]); nt.links.new(mx.outputs[0], out.inputs["Surface"]); return m
     nt.links.new(h.outputs[0], out.inputs["Surface"]); return m
 
 
