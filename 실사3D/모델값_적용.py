@@ -6,7 +6,7 @@
      ② 머리를 바꿨거나 머리색을 바꿨으면 판머리_가닥.py: 그 머리 모양을 따라 한 올씩 가닥 머리 + 두 색 섞기(색 1 = 바탕, 색 2 = 그 비율의 가닥)
         (머리색만 바꾸고 머리 이름이 없으면 지금 머리를 다시 만들 수 없어 → 가닥 npz 의 색만 바꿈)
      ③ MPFB_촬영용.py --표정키 --이내림 0.003 → GLB, ④ 시트(앞·옆·옆·뒤 + 얼굴 2장)
-   사용(저장소 맨 위에서): .supertonic_venv/bin/python -X utf8 실사3D/모델값_적용.py "<모델값 글>" [--결과 <폴더>] [--저장] [--시트없음]
+   사용(저장소 맨 위에서): .supertonic_venv/bin/python -X utf8 실사3D/모델값_적용.py "<모델값 글>" [--결과 <폴더>] [--저장] [--시트없음] [--번호 N(다른 번호로 저장)]
      기본은 시험: output/모델값/<번호>번/ 에 결과(blend·glb·npz·시트)만 만듦
      --저장: models/glb/여자아나운서<번호>.blend·.glb·.가닥머리.npz 에 덮어씀(예전 것은 깃 기록에)"""
 import sys, os, re, json, subprocess, shutil, numpy as np
@@ -19,11 +19,12 @@ os.chdir(ROOT)
 m = re.match(r"모델값\((.+?)\)\s*:\s*(.*)", txt, re.S); assert m, "모델값(이름): … 모양이 아님"
 name, body = m.group(1).strip(), m.group(2)
 num = re.search(r"(\d+)", name).group(1)
+src_num, num = num, opt("--번호", num)                                  # --번호 N: 편집기 모델(글 속 번호)의 값을 다른 번호로 저장(사용자 2026-12-11 '모델 2번으로 덮어쓰기')
 V = {}
 for part in body.split("|"):
     if "=" in part:
         k, v = part.split("=", 1); V[k.strip()] = v.strip()
-SRC = f"models/glb/여자아나운서{num}.blend"; assert os.path.exists(SRC), SRC
+SRC = f"models/glb/여자아나운서{src_num}.blend"; assert os.path.exists(SRC), SRC
 OUT = opt("--결과", f"output/모델값/{num}번"); os.makedirs(OUT, exist_ok=True)
 ENV = dict(os.environ, BLENDER_USER_RESOURCES=f"{ROOT}/models/blender_user")
 BPY = [".bpy_venv/bin/python", "-I"]
@@ -59,7 +60,7 @@ if V.get("옷"): cmd += ["--옷", V["옷"]]
 if V.get("머리"): cmd += ["--머리", V["머리"]]
 run(cmd)
 final = f"{OUT}/여자아나운서{num}.blend"; npz = f"{OUT}/여자아나운서{num}.가닥머리.npz"
-old_npz = SRC[:-6] + ".가닥머리.npz"
+old_npz = SRC[:-6] + ".가닥머리.npz"   # 원본(편집기 모델)의 가닥
 # ② 가닥 머리
 if V.get("머리"):
     c_ = dict(cfg or {"멜라닌": 0.66, "붉은기": 0.45})
@@ -78,7 +79,7 @@ glb = final[:-6] + ".glb"
 run(BPY + ["실사3D/MPFB_촬영용.py", final, glb, "--표정키", "--이내림", "0.003"])
 # ④ 시트
 if "--시트없음" not in a:
-    run(BPY + ["실사3D/얼굴형_바꾸기.py", "--", final, f"{OUT}/_시트용.blend", "--시트", f"{OUT}/시트", name])
+    run(BPY + ["실사3D/얼굴형_바꾸기.py", "--", final, f"{OUT}/_시트용.blend", "--시트", f"{OUT}/시트", f"여자모델{num}번"])
 open(f"{OUT}/모델값.txt", "w", encoding="utf-8").write(txt + "\n")
 if "--저장" in a:
     for f in (final, glb, npz):
