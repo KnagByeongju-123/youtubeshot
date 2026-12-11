@@ -102,8 +102,8 @@ def cyl(nm, c, ax, r, h, m, segs=24):
 def bez(p0, p1, p2, p3, n):
     return [p0 * (1 - t) ** 3 + p1 * 3 * (1 - t) ** 2 * t + p2 * 3 * (1 - t) * t * t + p3 * t ** 3 for t in (k / (n - 1) for k in range(n))]
 # 몸통 방향: 아래 끝이 연주자 오른쪽(-X)·앞(-Y)으로
-DOWN = V((-math.tan(math.radians(float(opt("--옆기울임", "25")))), -math.tan(math.radians(float(opt("--앞기울임", "12")))), -1)).normalized(); UP = -DOWN
-FR = V((float(opt("--앞돌림", "0.45")), -1, 0)); FR = (FR - UP * FR.dot(UP)).normalized()   # 색소폰 앞(키·나팔이 보는 쪽): 앞·연주자 왼쪽으로 조금
+DOWN = V((-math.tan(math.radians(float(opt("--옆기울임", "8")))), -math.tan(math.radians(float(opt("--앞기울임", "12")))), -1)).normalized(); UP = -DOWN
+FR = V((float(opt("--앞돌림", "0.2")), -1, 0)); FR = (FR - UP * FR.dot(UP)).normalized()   # 색소폰 앞(키·나팔이 보는 쪽): 앞·연주자 왼쪽으로 조금
 LFT = UP.cross(FR).normalized() * -1                                    # 관에 수직, 연주자 왼쪽(+X) 쪽
 if LFT.x < 0: LFT = -LFT
 MP = V((0, math.cos(math.radians(float(opt("--물림각", "35")))), math.sin(math.radians(float(opt("--물림각", "35")))))).normalized()   # 마우스피스 끝이 가리키는 쪽: 뒤(입 쪽)·위
