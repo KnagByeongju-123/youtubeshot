@@ -123,7 +123,7 @@ KR, KY = 0.28, float(opt("--큰북앞", "-0.62"))
 drum("큰북", V((hx - 0.04, KY, KR)), KR, 0.40, V((0, 1, 0)), 10, front=HEADB)
 for sx in (1, -1): rod("큰북발", V((hx - 0.04 + sx * 0.22, KY - 0.05, 0.10)), V((hx - 0.04 + sx * 0.34, KY + 0.05, 0.005)), 0.007)
 # 작은북(14인치): 두 무릎 사이 조금 왼쪽, 연주자 쪽으로 살짝 기울임
-SN = V((hx + 0.13, -0.33, ZS)); drum("작은북", SN, 0.178, 0.14, V((0, 0.10, 1)), 10)
+SN = V((hx + 0.13, float(opt("--작은북앞", "-0.38")), ZS)); drum("작은북", SN, 0.178, 0.14, V((0, 0.10, 1)), 10)
 stand(V((SN.x, SN.y - 0.02, 0)), SN - V((0, 0, 0.15)), 0.20)
 for sx in (1, -1): rod("작은북받침팔", SN - V((0, 0, 0.15)), SN + V((sx * 0.16, 0.04 * sx, -0.10)), 0.006)
 # 탐 2개(12·13인치): 큰북 위, 연주자 쪽으로 기울임
@@ -253,10 +253,12 @@ def pose_hand(sd, tip, up=0.0):
             e1, e2, e3 = orient(sd, DF, DP); curl(sd)
             gp = grip_point(sd); tgt = tgt + (want - gp)
         err = (want - gp).length
+        elb = W(f"lowerarm01.{sd}")                                    # 팔꿈치가 어깨보다 뒤로·위로 빠지면 벌점(사용자 2026-12-11 '팔동작이 자연스럽게' — 팔은 몸 옆에 편하게)
         cost = e3 + 0.5 * e2 + 1000 * err + 0.3 * abs(pitch - (float(opt("--채각", "15")) - up * 250))   # 든 모습은 채 끝이 위로
+        cost += float(opt("--팔꿈치벌점", "150")) * (max(0.0, elb.y - sh.y - 0.04) + max(0.0, elb.z - (sh.z - 0.20)))
         return cost, (D, want, gp, e1, e2, e3, dyaw, pitch)
     best = None
-    for dyaw in (-40, -20, 0, 20, 40):
+    for dyaw in (-60, -40, -20, 0, 20, 40, 60):
         for pitch in (5, 20, 35):
             r_ = solve(dyaw, pitch - up * 300)
             if best is None or r_[0] < best[0]: best = r_
@@ -273,11 +275,12 @@ def hit(nm, toward=0.35):
     """북·심벌 위 치는 자리: 가운데에서 연주자 쪽으로 반지름의 toward 만큼"""
     c, n, r = TARGET[nm]; to_me = V((0, 0.0, 0)) - c; to_me = (to_me - n * to_me.dot(n)).normalized()
     return c + to_me * r * toward + n * 0.006
+SNT = float(opt("--작은북자리", "0.0"))      # 작은북은 가운데를 침(몸 쪽으로 당기면 팔꿈치가 뒤로 빠지거나 손목이 꺾임)
 POSES = {"기본": ("하이햇", "작은북"), "탐": ("탐2", "탐1"), "심벌": ("라이드", "크래시"), "플로어": ("플로어탐", "작은북"), "작은북": ("작은북", "작은북")}
 def pose(p):
     up = 0.15 if p.endswith("^") else 0.0; R_, L_ = POSES[p.rstrip("^")]
     print(f"치기 {p}: 오른손 {R_} · 왼손 {L_}" + (" (채 듦)" if up else ""))
-    tR, tL = hit(R_, 0.55 if R_ in ("하이햇", "라이드", "크래시") else 0.3), hit(L_, 0.3)
+    tR, tL = hit(R_, 0.55 if R_ in ("하이햇", "라이드", "크래시") else 0.3), hit(L_, SNT if L_ == "작은북" else 0.3)
     if R_ == L_: tR += V((-0.05, 0, 0)); tL += V((0.05, 0, 0))
     pose_hand("L", tL, up); pose_hand("R", tR + V((0, 0, 0.0)), up)
 SEQ = opt("--치기", "기본,탐,심벌,플로어").split(",")
@@ -325,15 +328,16 @@ if opt("--영상"):   # 리듬 영상(사용자 2026-12-10 '영상테스트해�
         Mw = arm.matrix_world @ pb["wrist." + sd].matrix
         return {b: pb[b].matrix_basis.copy() for b in hb(sd)}, Mw.inverted() @ STICK[sd][0].matrix_world
     KEY = {}
-    for sd, nm_, hits in (("R", "하이햇", 0.55), ("L", "작은북", 0.3)):
+    for sd, nm_, hits in (("R", "하이햇", 0.55), ("L", "작은북", SNT)):
         t_ = hit(nm_, hits)
         pose_hand(sd, t_, 0.0); KEY[sd + "친"] = grab(sd)
         pose_hand(sd, t_, float(opt("--하이햇높이", "0.17")) if sd == "R" else float(opt("--드는높이", "0.12"))); KEY[sd + "든"] = grab(sd)
     def mix(sd, w):
         A, SA = KEY[sd + "친"]; Bk, SB = KEY[sd + "든"]
+        wa, ww = w ** 1.4, w ** 0.7                                   # 손목이 먼저 꺾여 올라가고 팔은 뒤따름(채찍처럼) — 칠 때(0)·다 들었을 때(1)는 같음
         for b in hb(sd):
-            la, ra, _ = A[b].decompose(); lb, rb, _ = Bk[b].decompose()
-            pb[b].matrix_basis = Matrix.Translation(la.lerp(lb, w)) @ ra.slerp(rb, w).to_matrix().to_4x4()
+            la, ra, _ = A[b].decompose(); lb, rb, _ = Bk[b].decompose(); w_ = wa if ("arm" in b) else ww
+            pb[b].matrix_basis = Matrix.Translation(la.lerp(lb, w_)) @ ra.slerp(rb, w_).to_matrix().to_4x4()
         upd(); la, ra, _ = SA.decompose(); lb, rb, _ = SB.decompose()
         STICK[sd][0].matrix_world = arm.matrix_world @ pb["wrist." + sd].matrix @ (Matrix.Translation(la.lerp(lb, w)) @ ra.slerp(rb, w).to_matrix().to_4x4())
     def ease(x): x = max(0.0, min(1.0, x)); return x * x * (3 - 2 * x)
@@ -346,6 +350,16 @@ if opt("--영상"):   # 리듬 영상(사용자 2026-12-10 '영상테스트해�
         n = nxt[0]; p_ = prv[-1] if prv else None
         if p_ is None: return min(rest, ease((n - tb) / down_t))
         return min(ease((tb - p_) / up_t), ease((n - tb) / down_t))
+    def stroke(tb, hits, rest, up_t, prep_t, down_t):
+        """치고 → 튕겨 rest 높이로(빠르게 시작해 잦아듦) → 다음 치기 prep_t 전부터 끝까지 듦 → down_t 동안 점점 빨라지며 내려침(닿는 순간이 가장 빠름)"""
+        nxt = [h for h in hits if h > tb + 1e-6]; prv = [h for h in hits if h <= tb + 1e-6]
+        if prv: x = min(1.0, (tb - prv[-1]) / up_t); wa_ = rest * (1 - (1 - x) ** 2)
+        else: wa_ = rest
+        if not nxt: return wa_
+        d = nxt[0] - tb
+        if d >= down_t + prep_t: return wa_
+        if d >= down_t: return wa_ + (1 - wa_) * ease((down_t + prep_t - d) / prep_t)
+        return min(1 - (1 - d / down_t) ** 2, 1.0) if not prv or tb - prv[-1] > up_t * 0.5 else max(wa_, 0.0)
     fb = pb["foot.R"]; F0 = fb.matrix_basis.copy(); HD = {b: pb[b].matrix_basis.copy() for b in ("neck01", "head") if b in pb}
     PL = bpy.data.objects.get("큰북페달발판"); PL0 = PL.matrix_world.copy() if PL else None
     def kick_w(tb):
@@ -360,8 +374,8 @@ if opt("--영상"):   # 리듬 영상(사용자 2026-12-10 '영상테스트해�
     for f in range(f0, min(f1, NF - 1) + 1):
         t = f / FPS; tb = (t - LEAD) / BEAT
         acc = 1.0 if (tb % 1.0) > 0.5 or tb < 0 else 0.8                 # 하이햇: 크게(사용자 2026-12-11 '하이햇 손 움직임 크게'), 박 앞(다음이 정박)은 끝까지 들고 엇박 앞은 조금 덜
-        mix("R", acc * hand_w(tb, RH, 0.2, 0.24, 1.0))
-        mix("L", hand_w(tb, LH, 0.35, 0.35, 0.8))                         # 작은북: 크게(2·4박 사이엔 들고 있음)
+        mix("R", acc * stroke(tb, RH, 0.55, 0.16, 0.14, 0.18))
+        mix("L", stroke(tb, LH, 0.30, 0.30, 0.55, 0.26))                  # 작은북: 치고 낮게 쉬다가 치기 직전에 크게 듦
         kw = kick_w(tb); ax = ((arm.matrix_world @ pb["foot.R"].matrix).to_3x3() @ V((1, 0, 0))).normalized()
         fb.matrix_basis = F0; upd(); M = fb.matrix.copy(); t0_ = M.translation.copy()
         M2 = (Aw.inverted() @ Quaternion(ax, math.radians(-14 * kw)).to_matrix() @ Aw @ M.to_3x3()).to_4x4(); M2.translation = t0_; fb.matrix = M2
