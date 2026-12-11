@@ -97,7 +97,7 @@ const $=id=>document.getElementById(id);
 let D="",M,BIN,S={},V0={},MV={},MV0={},hist=[],sec="얼굴",tab="얼굴형 기준",showAll=false,comparing=false;
 let ST={hair:"",c1:"#e7c88d",c2:"#6a2c9c",ratio:0.4,clothes:[]}, ST0=null;   // 머리·색·옷 (처음 값은 ST0)
 let base,cur,nrm,T={},MA={},parts={},renderer,scene,camera,need=true,bodyTri=null,bodyPi=null;
-const view={yaw:0,pitch:0,dist:1,cx:0,cy:0,cz:0}; let FR={};
+const view={yaw:0,pitch:0,dist:1,cx:0,cy:0,cz:0,ox:0,oy:0,oz:0}; let FR={};   // ox·oy·oz = 두 손가락으로 옮긴 만큼
 function arrOf(meta,bin,n){const[a,c,t]=meta.arrays[n];const C={float32:Float32Array,uint16:Uint16Array,uint32:Uint32Array,int16:Int16Array}[t];return new C(bin,a,c)}
 function arr(n){return arrOf(M,BIN,n)}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
@@ -169,7 +169,7 @@ function calcFrames(P){ // 지금 몸 크기로 보기 자리(키를 바꾸면 �
   let y0=1e9,y1=-1e9; for(let i=1;i<P.length;i+=3){y0=Math.min(y0,P[i]);y1=Math.max(y1,P[i])} const s=(y1-y0)/1.7;
   FR={face:{cy:y1-0.125*s,dist:1.05*s},upper:{cy:y1-0.36*s,dist:2.3*s},full:{cy:(y0+y1)/2,dist:5.6*s}}}
 let frameNow="face";
-function setFrame(f){frameNow=f; calcFrames(cur&&cur[1]?cur:base); Object.assign(view,FR[f]);view.cz=0.02;for(const[b,n] of [["fFace","face"],["fUpper","upper"],["fFull","full"]]) $(b).setAttribute("aria-pressed",n===f);need=true}
+function setFrame(f){frameNow=f; calcFrames(cur&&cur[1]?cur:base); Object.assign(view,FR[f]);view.cz=0.02;view.ox=view.oy=view.oz=0;for(const[b,n] of [["fFace","face"],["fUpper","upper"],["fFull","full"]]) $(b).setAttribute("aria-pressed",n===f);need=true}
 
 function weights(vals){const w={}; for(const s of M.sliders){const v=vals[s.id]; if(!v) continue; for(const n of (v>0?s.pos:s.neg)) w[n]=(w[n]||0)+Math.abs(v)} return w}
 function macroAdd(id,v,sign){ // 체형값 v 의 모양(여러 값에서 실제로 바꿔 본 것을 구간마다 직선으로)
@@ -205,8 +205,9 @@ function loop(){
   const st=$("stage"),w=st.clientWidth,h=st.clientHeight; if(!w||!h) return;
   renderer.setSize(w,h,false); camera.aspect=w/h;
   const d=view.dist*Math.max(1,0.8*h/w);
-  camera.position.set(view.cx+d*Math.sin(view.yaw)*Math.cos(view.pitch),view.cy+d*Math.sin(view.pitch),view.cz+d*Math.cos(view.yaw)*Math.cos(view.pitch));
-  camera.lookAt(view.cx,view.cy,view.cz); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+  const tx=view.cx+view.ox,ty=view.cy+view.oy,tz=view.cz+view.oz; camDist=d;
+  camera.position.set(tx+d*Math.sin(view.yaw)*Math.cos(view.pitch),ty+d*Math.sin(view.pitch),tz+d*Math.cos(view.yaw)*Math.cos(view.pitch));
+  camera.lookAt(tx,ty,tz); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   renderer.render(scene,camera);
 }
 
@@ -235,14 +236,20 @@ function updateHide(){ // 입은 옷이 가리는 몸 점이 든 삼각형을 �
 function setHairColor(){const p=parts.hair; if(p){const u=p.mesh.material.userData.u; u.c1.value.set(ST.c1);u.c2.value.set(ST.c2);u.ratio.value=ST.ratio; need=true}}
 
 /* ── 보는 방향 ── */
-const ptr=new Map(); let pinch=0;
-$("cv").addEventListener("pointerdown",e=>{$("cv").setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);pinch=0});
+const ptr=new Map(); let pinch=0, mid=null, panBtn=false, camDist=1;
+function pan(dx,dy){   // 화면에서 끈 만큼 모델을 옮김(카메라가 보는 곳을 반대로)
+  const h=$("stage").clientHeight||1, s=2*camDist*Math.tan(camera.fov*Math.PI/360)/h, cy=Math.cos(view.yaw), sy=Math.sin(view.yaw), cp=Math.cos(view.pitch), sp=Math.sin(view.pitch);
+  view.ox+=-cy*dx*s - sp*sy*dy*s; view.oy+=cp*dy*s; view.oz+=sy*dx*s - sp*cy*dy*s; need=true}
+$("cv").addEventListener("contextmenu",e=>e.preventDefault());
+$("cv").addEventListener("pointerdown",e=>{$("cv").setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);pinch=0;mid=null;panBtn=e.pointerType==="mouse"&&(e.button===2||e.button===1||e.shiftKey)});
 $("cv").addEventListener("pointermove",e=>{
   if(!ptr.has(e.pointerId)) return; const p=ptr.get(e.pointerId),dx=e.clientX-p[0],dy=e.clientY-p[1]; ptr.set(e.pointerId,[e.clientX,e.clientY]);
-  if(ptr.size===1){view.yaw-=dx*0.008;view.pitch=Math.max(-1.2,Math.min(1.2,view.pitch+dy*0.006))}
-  else if(ptr.size===2){const a=[...ptr.values()],d=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]); if(pinch) view.dist=Math.max(0.35,Math.min(8,view.dist*pinch/d)); pinch=d}
+  if(ptr.size===1&&panBtn){pan(dx,dy)}
+  else if(ptr.size===1){view.yaw-=dx*0.008;view.pitch=Math.max(-1.2,Math.min(1.2,view.pitch+dy*0.006))}
+  else if(ptr.size===2){const a=[...ptr.values()],d=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]); if(pinch) view.dist=Math.max(0.35,Math.min(8,view.dist*pinch/d)); pinch=d;
+    const m=[(a[0][0]+a[1][0])/2,(a[0][1]+a[1][1])/2]; if(mid) pan(m[0]-mid[0],m[1]-mid[1]); mid=m}
   need=true});
-for(const t of ["pointerup","pointercancel"]) $("cv").addEventListener(t,e=>{ptr.delete(e.pointerId);pinch=0});
+for(const t of ["pointerup","pointercancel"]) $("cv").addEventListener(t,e=>{ptr.delete(e.pointerId);pinch=0;mid=null});
 $("cv").addEventListener("wheel",e=>{e.preventDefault();view.dist=Math.max(0.35,Math.min(8,view.dist*(e.deltaY>0?1.08:0.93)));need=true},{passive:false});
 function setYaw(y){view.yaw=y;view.pitch=0;need=true}
 $("vFront").onclick=()=>setYaw(0); $("vHalf").onclick=()=>setYaw(0.65); $("vSide").onclick=()=>setYaw(Math.PI/2); $("vBack").onclick=()=>setYaw(Math.PI);
