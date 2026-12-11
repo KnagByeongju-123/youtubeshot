@@ -1,6 +1,7 @@
 """모델 편집기에서 '저장' 탭의 모델값 글 한 줄을 실제 3D 인물(.blend·GLB·가닥 머리·시트)에 넣음
    (사용자 2026-12-11 '얼굴편집기를 업데이트하여 모델편집기를 만들고 머리스타일 및 신체조건 의상도 포함')
    글 모양: 모델값(여자모델1번): 모양=k=v,... | 체형=weight=0.8,... | 머리=bob02 | 머리색=#e7c88d,#6a2c9c,0.4 | 옷=a+b
+            아직 없는 번호: 모델값(여자모델5번·0번바탕): … → 0번 blend 를 바탕으로 5번을 만듦
    하는 일(차례로):
      ① 얼굴형_바꾸기.py  --모양(얼굴·몸 부위) --체형(MakeHuman 체형값, 뼈대도 다시 맞춤) --옷 --머리(MakeHuman 머리 껍데기)
      ② 머리를 바꿨거나 머리색을 바꿨으면 판머리_가닥.py: 그 머리 모양을 따라 한 올씩 가닥 머리 + 두 색 섞기(색 1 = 바탕, 색 2 = 그 비율의 가닥)
@@ -19,11 +20,20 @@ os.chdir(ROOT)
 m = re.match(r"모델값\((.+?)\)\s*:\s*(.*)", txt, re.S); assert m, "모델값(이름): … 모양이 아님"
 name, body = m.group(1).strip(), m.group(2)
 num = re.search(r"(\d+)", name).group(1)
-src_num, num = num, opt("--번호", num)                                  # --번호 N: 편집기 모델(글 속 번호)의 값을 다른 번호로 저장(사용자 2026-12-11 '모델 2번으로 덮어쓰기')
+_bm = re.search(r"(\d+)번\s*바탕", name)                                 # '여자모델5번·0번바탕' = 아직 없는 5번을 0번(기본)에서 만듦(사용자 2026-12-11 '만들지않은 모델은 0번(기본)으로')
+if _bm: num = opt("--번호", num); src_num = _bm.group(1)
+else: src_num, num = num, opt("--번호", num)                            # --번호 N: 편집기 모델(글 속 번호)의 값을 다른 번호로 저장(사용자 2026-12-11 '모델 2번으로 덮어쓰기')
 V = {}
 for part in body.split("|"):
     if "=" in part:
         k, v = part.split("=", 1); V[k.strip()] = v.strip()
+if "슬라이더" in V:                                                     # 짧은 꼴(편집기 '갱신' 버튼이 보냄, 4KB 한도): 슬라이더id=값 → MakeHuman target 이름 둘로 풀어 '모양'에 더함
+    SL = {x["id"]: x for x in json.load(open(f"실사3D/모델편집기/m/{src_num}/body.json", encoding="utf-8"))["sliders"]}; out = []
+    for kv in V.pop("슬라이더").split(","):
+        if "=" not in kv: continue
+        k, v = kv.split("="); x = SL[k.strip()]; v = float(v)
+        out += [f"{n}={(-v if v < 0 else 0):g}" for n in x["neg"]] + [f"{n}={(v if v > 0 else 0):g}" for n in x["pos"]]
+    V["모양"] = ",".join(([V["모양"]] if V.get("모양") else []) + out)
 SRC = f"models/glb/여자아나운서{src_num}.blend"; assert os.path.exists(SRC), SRC
 OUT = opt("--결과", f"output/모델값/{num}번"); os.makedirs(OUT, exist_ok=True)
 ENV = dict(os.environ, BLENDER_USER_RESOURCES=f"{ROOT}/models/blender_user")
@@ -58,6 +68,8 @@ if V.get("모양"): cmd += ["--모양", V["모양"]]
 if V.get("체형"): cmd += ["--체형", V["체형"]]
 if V.get("옷"): cmd += ["--옷", V["옷"]]
 if V.get("머리"): cmd += ["--머리", V["머리"]]
+if "눈썹" in V: cmd += ["--눈썹", V["눈썹"] or "크기=0"]              # 눈썹 크기·모양·색·진하기(편집기 '눈썹', 빈 값 = 처음 눈썹으로)
+if V.get("피부"): cmd += ["--피부그림", V["피부"]]                    # 얼굴 사진을 입힌 피부 그림(얼굴피부_입히기.py 가 만듦)
 run(cmd)
 final = f"{OUT}/여자아나운서{num}.blend"; npz = f"{OUT}/여자아나운서{num}.가닥머리.npz"
 old_npz = SRC[:-6] + ".가닥머리.npz"   # 원본(편집기 모델)의 가닥
@@ -80,7 +92,7 @@ run(BPY + ["실사3D/MPFB_촬영용.py", final, glb, "--표정키", "--이내림
 # ④ 시트
 if "--시트없음" not in a:
     run(BPY + ["실사3D/얼굴형_바꾸기.py", "--", final, f"{OUT}/_시트용.blend", "--시트", f"{OUT}/시트", f"여자모델{num}번"])
-open(f"{OUT}/모델값.txt", "w", encoding="utf-8").write(txt + "\n")
+open(f"{OUT}/모델값.txt", "w", encoding="utf-8").write(f"모델값({name}): " + " | ".join(f"{k}={v}" for k, v in V.items()) + "\n")   # 짧은 꼴도 풀어 적음
 if "--저장" in a:
     for f in (final, glb, npz):
         if os.path.exists(f): shutil.copy(f, "models/glb/" + os.path.basename(f)); print("덮어씀", "models/glb/" + os.path.basename(f))

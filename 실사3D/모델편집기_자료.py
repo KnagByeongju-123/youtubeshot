@@ -6,7 +6,9 @@
      hair/<이름>.json·.b64.txt·.png  머리 35가지 — 이 몸에 맞춰 입힌 모양(가까운 몸 점 4개를 따라감)·그림, list.json, 미리보기(MakeHuman thumb)
      clothes/<이름>…                  여자 옷 — 같은 방식 + 그 옷이 가리는 몸 점(MPFB 'Delete' 무리, 몸 뚫고 나옴 막기)
    사용(저장소 맨 위에서): BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/모델편집기_자료.py -- <인물.blend> 실사3D/모델편집기/m/<번호> [--이름 여자모델1번]
-        [--머리만 bob02,long01] [--옷만 …] [--몸만] (일부만 다시 뽑기)"""
+        [--머리만 bob02,long01] [--옷만 …] [--몸만] (일부만 다시 뽑기)
+        [--기준몸 실사3D/모델편집기/m/1/ref] 머리·옷을 기준 몸에 맞춰 뽑음(편집기 m/1 에 넣을 때)
+        [--보조점 <파일이름>] 보조 점(helpers) 자리만 뽑고 끝(편집기가 올린 .mhclo 를 직접 입힐 때 씀)"""
 import bpy, sys, os, glob, gzip, json, base64, shutil, numpy as np, mathutils, addon_utils
 from PIL import Image
 a = sys.argv[sys.argv.index("--") + 1:]
@@ -185,11 +187,18 @@ if "--머리만" not in a and "--옷만" not in a:
             nb = kd.find_n(c[i], 4); w = np.array([1 / (d + 1e-4) for _, _, d in nb]); w /= w.sum()
             fi[i] = [j for _, j, _ in nb]; fw[i] = w; c0[i] -= (w[:, None] * sdu[fi[i]]).sum(0)
         return c0, fi, fw
+    browval = ""
     for o in bpy.data.objects:
         if o.type != "MESH" or o is b: continue
         nm = o.name.lower(); kind = "eye" if "high-poly" in nm or "low-poly" in nm else "brow" if "eyebrow" in nm else "lash" if "eyelash" in nm else None
         if not kind: continue
-        c0, fi, fw = bind(o, None); pk.put(kind + "_pos", tw(c0)); pk.put(kind + "_fi", fi); pk.put(kind + "_fw", fw)
+        cw_ = None
+        if kind == "brow":                                            # 눈썹: 모델에 넣은 크기·모양(눈썹변형)을 빼고 처음 눈썹을 내보냄 — 편집기가 '눈썹값'으로 다시 바꿔 보여 줌(두 번 바뀌지 않게)
+            at_ = o.data.attributes.get("눈썹변형"); co_ = np.array([v.co[:] for v in o.data.vertices])
+            if at_:
+                dd_ = np.zeros(len(co_) * 3, np.float32); at_.data.foreach_get("vector", dd_); co_ = co_ - dd_.reshape(-1, 3)
+            cw_ = np.array([o.matrix_world @ mathutils.Vector(c) for c in co_]); browval = o.get("눈썹값", "")
+        c0, fi, fw = bind(o, cw_); pk.put(kind + "_pos", tw(c0)); pk.put(kind + "_fi", fi); pk.put(kind + "_fw", fw)
         fn, _, _ = mesh_geo(o, pk, kind, list(o.data.polygons), list(range(len(o.data.vertices))), 512, True, out); parts.append({"key": kind, "tex": fn, "kind": kind})
     tmeta = {}
     for n, (idx, d, _) in targets.items():
@@ -198,13 +207,30 @@ if "--머리만" not in a and "--옷만" not in a:
     for k, arrs in mpk.items():
         for j, ar in enumerate(arrs): pk.put("m_" + k + "_" + str(j), ar)
     meta = {"name": opt("--이름", os.path.splitext(os.path.basename(src))[0]), "source": os.path.basename(src), "nbody": int(len(used)), "parts": parts, "arrays": pk.arrays,
-            "sliders": sliders, "targets": tmeta, "groups": [g for _, g in FGROUPS] + [g for _, g in BG], "macros": macros, "units": "m, y 위, 얼굴 +z"}
+            "sliders": sliders, "targets": tmeta, "groups": [g for _, g in FGROUPS] + [g for _, g in BG], "macros": macros, "brow": browval, "units": "m, y 위, 얼굴 +z"}
     json.dump(meta, open(os.path.join(out, "body.json"), "w", encoding="utf-8"), ensure_ascii=False); pk.save(os.path.join(out, "body.b64.txt"))
     print("몸 자료", len(pk.bin) // 1024, "KB, 슬라이더", len(sliders), "(얼굴", sum(s["part"] == "얼굴" for s in sliders), "몸", sum(s["part"] == "몸" for s in sliders), "), 체형값", len(macros))
 else:
     kd = mathutils.kdtree.KDTree(len(used))
     for i, p in enumerate(P[used]): kd.insert(p, i)
     kd.balance(); sdu = sd[used]
+
+# ── 기준 몸(m/1/ref)으로 옮기기: 편집기의 머리·옷은 기준 몸에 맞춰 둔 모양이라, 지금 blend 몸과 다르면 그 차이만큼 옮김 ──
+REFD = None
+if opt("--기준몸"):
+    _rm = json.load(open(opt("--기준몸") + ".json", encoding="utf-8")); _rb = base64.b64decode(open(opt("--기준몸") + ".b64.txt").read())
+    _o, _n, _t = _rm["arrays"]["body_pos"]; REF = np.frombuffer(_rb, _t, _n, _o).reshape(-1, 3).astype(np.float64)
+    REFD = REF - tw(base[used]).astype(np.float64); print("기준 몸과 차이(m) 최대", round(float(np.abs(REFD).max()), 4))
+def to_ref(c0w, fi, fw): return c0w if REFD is None else (c0w + (fw[:, :, None] * REFD[fi]).sum(1)).astype(np.float32)
+if opt("--보조점"):   # 사용자 2026-12-11 '의상이나 머리스타일은 오프라인파일 업로드가능하게': 편집기가 올린 MakeHuman 옷(.mhclo)을 직접 입히려면 보조 점(helpers, 몸 뒤 숨은 점) 자리가 필요
+    hel = np.array([i for i in range(N) if i not in gmap]); hb = base[hel]
+    fi = np.zeros((len(hel), 4), np.uint32); fw = np.zeros((len(hel), 4), np.float32)
+    for j, p in enumerate(hb):
+        nb = kd.find_n(P[hel[j]], 4); w = np.array([1 / (d + 1e-4) for _, _, d in nb]); w /= w.sum(); fi[j] = [i for _, i, _ in nb]; fw[j] = w
+    hp = to_ref(tw(hb), fi, fw); pk = Pack(); pk.put("hpos", hp.astype(np.float32))
+    json.dump({"first": int(hel[0]), "count": int(len(hel)), "contiguous": bool((np.diff(hel) == 1).all()), "nbody": int(len(used)), "arrays": pk.arrays},
+              open(opt("--보조점") + ".json", "w", encoding="utf-8")); pk.save(opt("--보조점") + ".b64.txt")
+    print("보조 점", len(hel), "첫 번호", hel[0], "이어짐", bool((np.diff(hel) == 1).all()), "→", opt("--보조점")); sys.exit(0)
 
 # ── 머리·옷: 하나씩 입혀 맞춘 모양을 뽑고 지움 ──
 def is_asset(o, typ): return any(isinstance(o[k], str) and o[k].lower() == typ for k in o.keys())
@@ -224,7 +250,7 @@ def export_asset(kind, name, path, only):
     ev = o.evaluated_get(dg); me = ev.to_mesh(); cw = np.array([o.matrix_world @ v.co for v in me.vertices]); ev.to_mesh_clear()
     if len(cw) != len(o.data.vertices): cw = np.array([o.matrix_world @ v.co for v in o.data.vertices])
     c0, fi, fw = (lambda r: r)(bind_asset(cw))
-    pk = Pack(); pk.put("pos", tw(c0)); pk.put("fi", fi); pk.put("fw", fw)
+    pk = Pack(); pk.put("pos", to_ref(tw(c0), fi, fw)); pk.put("fi", fi); pk.put("fw", fw)
     fn, npi, ntri = mesh_geo(o, pk, name, list(o.data.polygons), list(range(len(o.data.vertices))), 1024 if kind == "hair" else 768, kind == "hair", d)
     hide = []
     for m in [m for m in b.modifiers if m.type == "MASK" and m.name not in mods0]:      # 옷이 가리는 몸 점(뚫고 나옴 막기)
@@ -248,7 +274,10 @@ def bind_asset(c):
         fi[i] = [j for _, j, _ in nb]; fw[i] = w; c0[i] -= (w[:, None] * sdu[fi[i]]).sum(0)
     return c0, fi, fw
 FEMALE_SKIP = ("male", "hero_boots", "fedora", "polo", "worksuit", "mycenaean")
-def female(n): return "--여자옷만" not in a or ("female" in n) or not any(s in n for s in FEMALE_SKIP) and not n.startswith("shoes0")   # 사용자 2026-12-11 '옷도 전부보이게' → 기본 70벌 전부
+MALE_ONLY = ("male_casualsuit", "male_elegantsuit", "male_worksuit", "male_polo", "male_boots", "t-shirt_male", "boots_male")
+def female(n):   # 사용자 2026-12-11 '옷도 전부보이게' → 기본 전부, 단 남자 옷 12벌은 뺌(사용자 2026-12-11 '네': 편집기 파일 수 512개 한도 — 새 머리 자리)
+    if "female" not in n and any(s in n for s in MALE_ONLY): return False
+    return "--여자옷만" not in a or ("female" in n) or not any(s in n for s in FEMALE_SKIP) and not n.startswith("shoes0")
 if "--몸만" not in a:
     only_h = set(opt("--머리만").split(",")) if opt("--머리만") else None
     only_c = set(opt("--옷만").split(",")) if opt("--옷만") else None

@@ -1,1 +1,0 @@
-{"name": "male_elegantsuit01", "kind": "clothes", "tex": "male_elegantsuit01.jpg", "arrays": {"pos": [0, 22839, "float32"], "fi": [91356, 30452, "uint32"], "fw": [213164, 30452, "float32"], "male_elegantsuit01_pi": [334972, 8250, "uint32"], "male_elegantsuit01_uv": [367972, 16500, "float32"], "male_elegantsuit01_tri": [433972, 44868, "uint32"], "hide": [613444, 3310, "uint32"]}}

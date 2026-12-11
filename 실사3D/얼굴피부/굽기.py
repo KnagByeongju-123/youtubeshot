@@ -1,0 +1,82 @@
+"""얼굴피부_입히기 ③ : 사진을 모델 얼굴에 비춰(눈·코·입 점을 맞춰 늘림) 피부 그림(UV)에 굽기
+   사진의 그림자·빛은 빼고 바탕 피부 그림의 큰 밝기 흐름을 씀, 남은 립스틱은 사진 입술 색으로, 사진 눈썹은 지움(3D 눈썹을 씀, --사진눈썹 이면 남김)
+   사용: .mp_venv/bin/python -I 실사3D/얼굴피부/굽기.py <폴더(model_front.png·mesh.npz·lm)> <사진> <바탕 피부.png> <결과.png> [--사진눈썹]"""
+import sys, numpy as np, cv2
+from scipy.spatial import Delaunay
+D, PHOTO, BASE, OUT = sys.argv[1:5]; KEEPBROW = "--사진눈썹" in sys.argv
+m=np.load(D+"/mesh.npz"); CO,NR,TRI,TUV=m["CO"],m["NR"],m["TRI"],m["TUV"]; c=m["c"]; SC=float(m["scale"]); W=int(m["W"])
+Pm=np.load(D+"/model_front.png.lm.npy")[:,:2]; Pp=np.load(PHOTO+".lm.npy")[:,:2]
+photo=cv2.imread(PHOTO); base=cv2.imread(BASE).astype(np.float32)/255; T=base.shape[0]
+if not KEEPBROW:   # 사진 눈썹 지우기: 눈썹 점 둘레를 넓혀 둘레 피부로 메움
+    BL=[70,63,105,66,107,55,65,52,53,46]; BR=[300,293,334,296,336,285,295,282,283,276]; bm=np.zeros(photo.shape[:2],np.uint8); iod=np.linalg.norm(Pp[468]-Pp[473])
+    for B in (BL,BR): cv2.fillPoly(bm,[cv2.convexHull(Pp[B].astype(np.int32))],255)
+    k=max(3,int(iod*0.09))|1; bm=cv2.dilate(bm,np.ones((k,k),np.uint8))
+    photo=cv2.inpaint(photo,bm,int(iod*0.06)+3,cv2.INPAINT_TELEA); print("사진 눈썹 지움")
+photo=photo.astype(np.float32)/255
+OVAL=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109]
+LEYE=[33,7,163,144,145,153,154,155,133,173,157,158,159,160,161,246]; REYE=[362,382,381,380,374,373,390,249,263,466,388,387,386,385,384,398]
+def proj(p): return np.stack([((p[:,0]-c[0])/SC+0.5)*W,(0.5-(p[:,2]-c[2])/SC)*W],1)
+# 모델 화면 → 사진 화면: 점 삼각형마다 따로 늘림(piecewise affine), 밖은 닮음 변환
+tri=Delaunay(Pm); A,_=cv2.estimateAffinePartial2D(Pm.astype(np.float32),Pp.astype(np.float32))
+def warp(q):
+    s=tri.find_simplex(q); out=q@A[:,:2].T+A[:,2]; ok=s>=0
+    if ok.any():
+        Tm=tri.transform[s[ok]]; b=np.einsum('nij,nj->ni',Tm[:,:2],q[ok]-Tm[:,2]); bc=np.c_[b,1-b.sum(1)]
+        out[ok]=np.einsum('ni,nij->nj',bc,Pp[tri.simplices[s[ok]]])
+    return out
+# 화면 가리개: 얼굴 윤곽 안(가장자리 부드럽게) − 눈 구멍
+mk=np.zeros((W,W),np.uint8); cv2.fillPoly(mk,[Pm[OVAL].astype(np.int32)],255)
+dist=cv2.distanceTransform(mk,cv2.DIST_L2,5); fw=W*0.045
+ym=np.clip((dist-6)/fw,0,1); 
+eye=np.zeros((W,W),np.uint8)
+for E in (LEYE,REYE): cv2.fillPoly(eye,[Pm[E].astype(np.int32)],255)
+eye=cv2.dilate(eye,np.ones((9,9),np.uint8)); eye=cv2.GaussianBlur(eye.astype(np.float32)/255,(0,0),4)
+SMASK=ym*(1-eye)
+# 피부 그림 칸 칠하기
+col=np.zeros((T,T,3),np.float32); wt=np.zeros((T,T),np.float32)
+pv=proj(CO); front=-NR[:,1]
+sel=[i for i in range(len(TRI)) if (front[TRI[i]]>0.15).any() and all(0<=pv[j,0]<W and 0<=pv[j,1]<W for j in TRI[i]) and SMASK[int(pv[TRI[i]][:,1].mean()),int(pv[TRI[i]][:,0].mean())]>0]
+print("얼굴 삼각형",len(sel))
+for i in sel:
+    uv=TUV[i]*(T-1); uv[:,1]=(T-1)-uv[:,1]
+    x0,y0=np.floor(uv.min(0)).astype(int); x1,y1=np.ceil(uv.max(0)).astype(int)
+    xs,ys=np.meshgrid(np.arange(x0,x1+1),np.arange(y0,y1+1)); P=np.stack([xs.ravel(),ys.ravel()],1).astype(np.float64)
+    a,b,cc=uv; v0,v1=b-a,cc-a; d=v0[0]*v1[1]-v1[0]*v0[1]
+    if abs(d)<1e-9: continue
+    w1=((P[:,0]-a[0])*v1[1]-v1[0]*(P[:,1]-a[1]))/d; w2=(v0[0]*(P[:,1]-a[1])-(P[:,0]-a[0])*v0[1])/d; w0=1-w1-w2
+    ok=(w0>=-0.01)&(w1>=-0.01)&(w2>=-0.01)
+    if not ok.any(): continue
+    B=np.c_[w0,w1,w2][ok]; P=P[ok].astype(int)
+    p3=B@CO[TRI[i]]; n3=B@NR[TRI[i]]; f=-n3[:,1]/np.linalg.norm(n3,axis=1)
+    q=proj(p3); qi=np.clip(q.round().astype(int),0,W-1)
+    w=SMASK[qi[:,1],qi[:,0]]*np.clip((f-0.30)/0.35,0,1)
+    w=w*((P[:,0]>0.62*T)&(P[:,1]>0.15*T)&(P[:,1]<0.75*T))
+    src=warp(q).astype(np.float32)
+    c3=cv2.remap(photo,src[:,0].reshape(-1,1),src[:,1].reshape(-1,1),cv2.INTER_LINEAR).reshape(-1,3)
+    col[P[:,1],P[:,0]]=c3; wt[P[:,1],P[:,0]]=np.maximum(wt[P[:,1],P[:,0]],w)
+# 빛·색 맞추기: 사진의 큰 밝기 흐름(그림자)을 지우고 피부 그림의 큰 흐름으로 바꿈 (Lab, 가리개 안에서만 흐리기)
+M=(wt>0).astype(np.float32); sig=28
+def mblur(x): 
+    num=cv2.GaussianBlur(x*M[...,None] if x.ndim==3 else x*M,(0,0),sig); den=cv2.GaussianBlur(M,(0,0),sig)+1e-6
+    return num/(den[...,None] if x.ndim==3 else den)
+Lp=cv2.cvtColor(col,cv2.COLOR_BGR2Lab); Lb=cv2.cvtColor(base,cv2.COLOR_BGR2Lab)
+lo_p=mblur(Lp); lo_b=mblur(Lb)
+K=1.0   # 1 = 큰 흐름은 전부 피부 그림 것
+new=Lp+(lo_b-lo_p)*K
+res=cv2.cvtColor(new.astype(np.float32),cv2.COLOR_Lab2BGR)
+out=base*(1-wt[...,None])+res*wt[...,None]
+# 남은 립스틱(얼굴 섬 안, 빨간 칸)은 사진 입술 색으로 — 밝기 결은 원래 그림 것
+LIP=1.0
+if LIP>0:
+    lb=cv2.cvtColor(base,cv2.COLOR_BGR2Lab); red=np.clip((lb[...,1]-28)/12,0,1)
+    isl=np.zeros_like(red); isl[int(0.15*T):int(0.75*T),int(0.62*T):]=1; red*=isl
+    lo=cv2.cvtColor(out.astype(np.float32),cv2.COLOR_BGR2Lab)
+    pl=(red>0.9)&(wt>0.85)
+    tgt=np.median(lo[pl],0) if pl.sum()>50 else np.array([60,30,15],np.float32)
+    srcm=np.median(lb[red>0.9],0)
+    fix=lb.copy(); fix[...,0]=lb[...,0]-srcm[0]+tgt[0]; fix[...,1]=tgt[1]; fix[...,2]=tgt[2]
+    fixb=cv2.cvtColor(fix,cv2.COLOR_Lab2BGR); r=(red*(1-wt)*LIP)[...,None]
+    out=out*(1-r)+fixb*r
+    print("립스틱 칸",int((red>0.5).sum()),"사진 입술색 Lab",tgt.round(1))
+cv2.imwrite(OUT,np.clip(out*255,0,255).astype(np.uint8))
+print("저장",OUT, "칠한 칸",int((wt>0).sum()))

@@ -1,0 +1,1 @@
+{"name": "elvs_hazel_hair", "kind": "hair", "tex": "elvs_hazel_hair.png", "arrays": {"pos": [0, 10482, "float32"], "fi": [41928, 13976, "uint32"], "fw": [97832, 13976, "float32"], "elvs_hazel_hair_pi": [153736, 3503, "uint32"], "elvs_hazel_hair_uv": [167748, 7006, "float32"], "elvs_hazel_hair_tri": [195772, 12543, "uint32"]}}

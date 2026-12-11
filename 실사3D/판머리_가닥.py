@@ -27,6 +27,51 @@ CO = np.array([hair.matrix_world @ v.co for v in me.vertices]); NR = np.array([(
 uvl = me.uv_layers.active.data
 TRI = np.array([t.vertices[:] for t in me.loop_triangles]); TUV = np.array([[uvl[l].uv[:] for l in t.loops] for t in me.loop_triangles])
 ev.to_mesh_clear()
+# ── 머리 장식(꽃·조개 등): 그림이 색이 진한(채도 높은) 조각은 가닥으로 바꾸지 않고 그림 그대로 따로 남김 ──
+#    (elvs_island_princess_hair 의 분홍 꽃·주황 조개가 갈색 털 뭉치로 바뀌었음, 2026-12-11 여자모델2번 — 사용자 '네')
+_img = next((n.image for s in hair.material_slots if s.material and s.material.use_nodes for n in s.material.node_tree.nodes if n.type == "TEX_IMAGE" and n.image), None)
+if _img is not None and opt("--장식", "on") != "off" and len(TRI):
+    _w, _h = _img.size; _px = np.array(_img.pixels[:], np.float32).reshape(_h, _w, -1)
+    _uvm = np.mod(TUV.mean(1), 1.0); _c = _px[(_uvm[:, 1] * (_h - 1)).astype(int), (_uvm[:, 0] * (_w - 1)).astype(int)]
+    _mx, _mn = _c[:, :3].max(1), _c[:, :3].min(1); _sat = (_mx - _mn) / np.maximum(_mx, 1e-4)
+    _alpha = _c[:, 3] if _c.shape[1] > 3 else np.ones(len(_c))
+    _r, _g, _b = _c[:, 0], _c[:, 1], _c[:, 2]; _d = np.maximum(_mx - _mn, 1e-6)
+    _hue = np.where(_mx == _r, ((_g - _b) / _d) % 6, np.where(_mx == _g, (_b - _r) / _d + 2, (_r - _g) / _d + 4)) * 60
+    _op = _alpha > 0.5; _hm = np.degrees(np.angle(np.mean(np.exp(1j * np.radians(_hue[_op & (_sat > 0.15)]))))) % 360 if (_op & (_sat > 0.15)).any() else 0
+    _dh = np.abs((_hue - _hm + 180) % 360 - 180)                        # 머리 주된 색(갈색 등)과 색 차이 — 갈색 머리 전체를 장식으로 잡지 않게
+    _deco_t = (_sat > 0.45) & (_mx > 0.25) & _op & ((_dh > 35) | ((_sat[_op] > 0.45).mean() < 0.3))
+    _p0 = np.arange(len(CO))
+    def _f(x):
+        while _p0[x] != x: _p0[x] = _p0[_p0[x]]; x = _p0[x]
+        return x
+    for t in TRI:
+        r0 = _f(t[0])
+        for v in t[1:]:
+            r = _f(v)
+            if r != r0: _p0[r] = r0
+    _cp = np.array([_f(t[0]) for t in TRI]); DECO = np.zeros(len(TRI), bool)
+    for c in np.unique(_cp):
+        ti = np.where(_cp == c)[0]
+        if _deco_t[ti].mean() > 0.5: DECO[ti] = True                     # 조각 대부분이 진한 색 → 장식 조각 통째로
+    if DECO.any():
+        dt = np.where(DECO)[0]; used = np.unique(TRI[dt]); ix = {v: k for k, v in enumerate(used)}
+        dm = bpy.data.meshes.new("머리장식"); dm.from_pydata([tuple(CO[i]) for i in used], [], [tuple(ix[i] for i in TRI[k]) for k in dt]); dm.update()
+        ul = dm.uv_layers.new(name="UVMap")
+        for k, pg in enumerate(dm.polygons):
+            for j, li in enumerate(pg.loop_indices): ul.data[li].uv = tuple(TUV[dt[k]][j])
+        for pg in dm.polygons: pg.use_smooth = True
+        mat = bpy.data.materials.new("머리장식"); mat.use_nodes = True; nt = mat.node_tree; bs_ = nt.nodes["Principled BSDF"]
+        tx = nt.nodes.new("ShaderNodeTexImage"); tx.image = _img; nt.links.new(tx.outputs["Color"], bs_.inputs["Base Color"]); nt.links.new(tx.outputs["Alpha"], bs_.inputs["Alpha"])
+        bs_.inputs["Roughness"].default_value = 0.6
+        try: mat.surface_render_method = "DITHERED"
+        except Exception: pass
+        dm.materials.append(mat); do = bpy.data.objects.new("머리장식", dm); sc.collection.objects.link(do)
+        for k in hair.keys():                                            # MPFB 종류 표시(hair)를 옮겨 둠 → 머리를 바꾸면 같이 지워짐
+            if isinstance(hair[k], str): do[k] = hair[k]
+        _hbn = next(b for b in ("head", "Head") if b in arm.pose.bones)
+        do.parent = arm; do.parent_type = "BONE"; do.parent_bone = _hbn; bpy.context.view_layer.update(); do.matrix_world = mathutils.Matrix.Identity(4)
+        TRI, TUV = TRI[~DECO], TUV[~DECO]
+        print("머리 장식 조각을 따로 남김: 삼각형", len(dt))
 # 조각(이어진 덩어리)마다 따로: 앞머리와 뒷머리 UV 가 겹칠 수 있음
 par = np.arange(len(CO))
 def find(x):
@@ -44,8 +89,27 @@ R = 768                                                                # UV 격�
 NS, NP, TH = int(opt("--가닥", "24000")), int(opt("--점", "36")), float(opt("--두께", "0.007"))
 strands = []; areas = []
 G = []
+# 좌우가 같은 UV 를 같이 쓰는 머리(toigo_blunt_bob 등)는 격자에 한쪽만 남아 가닥이 반쪽만 생겼음(2026-12-11 2번) → 겹치면 좌우로 나눔
+CX = np.median(CO[:, 0]); TCX = CO[TRI].mean(1)[:, 0]
+def uvcells(ti):
+    m = np.zeros((128, 128), bool); c = (TUV[ti].mean(1) * 127).astype(int).clip(0, 127); m[c[:, 1], c[:, 0]] = True; return m
+GROUPS = []
+# UV 가 0~1 밖(타일)으로 퍼진 머리(faydaen_hair_1: -2~3)는 격자 밖이라 가닥이 거의 안 생겼음(2026-12-11 2번) → 삼각형마다 타일을 찾아 0~1 로 옮기고 타일별로 따로
+TILE = np.floor(TUV.mean(1)).astype(int); TUV = TUV - TILE[:, None, :]
+SUB = []
 for c in comps:
-    ti = np.where(comp == c)[0]
+    ti = np.where(comp == c)[0]; keys = {tuple(k) for k in TILE[ti]}
+    if len(keys) == 1: SUB.append((c, ti)); continue
+    for k in sorted(keys):
+        s = ti[(TILE[ti] == k).all(1)]
+        if len(s): SUB.append((str(c) + "t" + str(k[0]) + "," + str(k[1]), s))
+for c, ti in SUB:
+    L_, R_ = ti[TCX[ti] < CX], ti[TCX[ti] >= CX]
+    if len(L_) > 50 and len(R_) > 50:
+        mL, mR = uvcells(L_), uvcells(R_); ov = (mL & mR).sum() / max(1, min(mL.sum(), mR.sum()))
+        if ov > 0.3: print("  조각", c, "좌우가 UV 를 같이 씀(겹침", round(ov, 2), ") → 좌우로 나눔"); GROUPS += [(c, L_), (str(c) + "R", R_)]; continue
+    GROUPS.append((c, ti))
+for c, ti in GROUPS:
     grid = -np.ones((R, R), np.int32)
     for k in ti:                                                       # 삼각형마다 UV 칸 칠하기
         uv = TUV[k] * (R - 1); x0, y0 = np.floor(uv.min(0)).astype(int); x1, y1 = np.ceil(uv.max(0)).astype(int)
@@ -129,6 +193,32 @@ m = bpy.data.materials.new("머리밑"); m.use_nodes = True; bs = m.node_tree.no
 bs.inputs["Base Color"].default_value = tuple(json.loads(opt("--설정") or "{}").get("받침색", (0.035, 0.022, 0.016))) + (1,); bs.inputs["Roughness"].default_value = 1.0; bs.inputs["Specular IOR Level"].default_value = 0.0
 hair.data.materials.clear(); hair.data.materials.append(m)
 
+# ── 두피 덮개 보충: 가닥이 지나가는 머리 살(몸 면)을 짙은 뿌리 색 판으로 덮음 ──
+#    (껍데기가 두피에서 떠 있는 머리(elvs_hazel_hair 등)는 위 머리밑이 정수리에서 크게 지워져 가닥 사이로 살색이 비쳤음, 2026-12-11 여자모델1번)
+from mathutils.kdtree import KDTree
+_sp = out.reshape(-1, 3); _kd = KDTree(len(_sp))
+for i_, p_ in enumerate(_sp): _kd.insert(p_, i_)
+_kd.balance()
+bev = body.evaluated_get(dg); bme = bev.to_mesh(); bw = body.matrix_world
+_BV = [bw @ v.co for v in bme.vertices]; _BN = [(bw.to_3x3() @ v.normal).normalized() for v in bme.vertices]
+_near = float(opt("--덮개거리", "0.012"))
+_ztop = max(v.z for v in _BV)
+def _covered(p_):                                                     # 가닥이 가까이 지나는 머리 살 — 단 앞이마(얼굴 쪽, 정수리 꼭대기에서 5.5cm 아래)는 빼기: 이마 속을 지나는 가닥 때문에 이마가 짙게 덮였음
+    c = bw @ p_.center; nn = (bw.to_3x3() @ p_.normal).normalized()
+    if nn.y < -0.45 and c.z < _ztop - float(opt("--이마선", "0.055")):   # 이마·관자놀이 쪽: 살 밖(0.5mm 넘게)에 가닥 점이 3개 넘게 가까이 덮고 있을 때만 (관자놀이 위 틈에 살색이 비쳤음, 2026-12-11 2번)
+        return sum(1 for (q_, i_, d_) in _kd.find_range(c, _near) if (q_ - c).dot(nn) > 0.0005) >= 3
+    return _kd.find(c)[2] < _near
+_cf = [p_.vertices[:] for p_ in bme.polygons if (bw @ p_.center).z > _hbz - 0.03 and _covered(p_)]
+bev.to_mesh_clear()
+if _cf:
+    _used = sorted({i for f in _cf for i in f}); _ix = {v: k for k, v in enumerate(_used)}
+    _cm = bpy.data.meshes.new("머리밑_보충"); _cm.from_pydata([tuple(_BV[i] + _BN[i] * 0.0006) for i in _used], [], [tuple(_ix[i] for i in f) for f in _cf]); _cm.update()
+    for pg in _cm.polygons: pg.use_smooth = True
+    _cm.materials.append(m); _co = bpy.data.objects.new("머리밑_보충", _cm); sc.collection.objects.link(_co)
+    _hb0 = next(b for b in ("head", "Head") if b in arm.pose.bones)
+    _co.parent = arm; _co.parent_type = "BONE"; _co.parent_bone = _hb0; bpy.context.view_layer.update(); _co.matrix_world = mathutils.Matrix.Identity(4)
+    print("두피 덮개 보충: 면", len(_cf))
+
 # ── 가닥 머리 곡선 ──
 cfg = {"멜라닌": 0.88, "붉은기": 0.5, "윤기": 0.2, "색편차": 0.18}
 if opt("--설정"): cfg.update(json.loads(opt("--설정")))
@@ -136,6 +226,7 @@ _hp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "긴머리.py"); 
 hc = bpy.data.hair_curves.new("LongHair"); hc.add_curves([NP] * N); hc.position_data.foreach_set("vector", out.reshape(-1).astype(np.float32))
 rad = hc.attributes.get("radius") or hc.attributes.new("radius", "FLOAT", "POINT")
 rad.data.foreach_set("value", (np.linspace(1.0, 0.3, NP)[None, :] * 0.00034 * rng.uniform(0.8, 1.2, (N, 1))).reshape(-1).astype(np.float32))
+if "머리밑_보충" in bpy.data.objects: _hs["fade_cap"]([bpy.data.objects["머리밑_보충"]])   # 덮개 가장자리를 흐리게(계단 모양 테두리가 안 보이게)
 HAIR = bpy.data.objects.new("LongHair", hc); sc.collection.objects.link(HAIR); hc.materials.append(_hs["_hair_mat"](cfg))
 hb = next(b for b in ("head", "Head") if b in arm.pose.bones)
 HAIR.parent = arm; HAIR.parent_type = "BONE"; HAIR.parent_bone = hb; bpy.context.view_layer.update(); HAIR.matrix_world = mathutils.Matrix.Identity(4); bpy.context.view_layer.update()
