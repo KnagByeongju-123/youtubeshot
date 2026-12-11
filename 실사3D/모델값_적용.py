@@ -33,12 +33,20 @@ def run(cmd):
 def lin(h):                                                    # '#e7c88d' → 선형 RGB (블렌더 색)
     c = [int(h.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4)]
     return [round(x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4, 4) for x in c]
+import colorsys
+def hair_col(h):
+    """자연 머리색(금발·갈색·검정·적갈색)은 멜라닌으로 — '색' 그대로 넣으면 금발이 회색으로 보였음(시험 2026-12-11), 보라·파랑 같은 색은 색 그대로"""
+    r, g, b = [int(h.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4)]; hu, sa, va = colorsys.rgb_to_hsv(r, g, b)
+    if sa < 0.12 or (10 / 360 <= hu <= 50 / 360 and sa < 0.8):
+        return {"멜라닌": round(min(1, max(0, 1.15 - 1.05 * va)), 3), "붉은기": round(min(1, max(0, (r - b) / max(r, 1e-3))), 3)}
+    return {"색": lin(h)}
 cfg = None
 if "머리색" in V:
     c = [x.strip() for x in V["머리색"].split(",")]
-    cfg = {"색": lin(c[0])}
+    cfg = hair_col(c[0])
     if len(c) > 1 and float(c[2] if len(c) > 2 else 0.4) > 0:
-        cfg["색2"] = {"색": lin(c[1])}; cfg["색2비율"] = float(c[2] if len(c) > 2 else 0.4)
+        cfg["색2"] = hair_col(c[1]); cfg["색2비율"] = float(c[2] if len(c) > 2 else 0.4)
+    cfg["받침색"] = [round(x * 0.3, 4) for x in lin(c[0])]          # 두피 덮개 = 바탕색을 어둡게 (짙은 갈색이면 금발 사이로 갈색 얼룩이 보였음)
 
 # ① 모양·체형·옷·머리 껍데기
 step1 = f"{OUT}/1_모양.blend"; cmd = BPY + ["실사3D/얼굴형_바꾸기.py", "--", SRC, step1]
@@ -59,7 +67,7 @@ else:
         d = dict(np.load(old_npz, allow_pickle=True))
         if cfg:                                                # 머리색만 바뀜 → npz 설정의 색만 바꿈 (블렌드 속 LongHair 재질은 촬영 도구가 npz 로 다시 만듦)
             c0 = json.loads(str(d["cfg"])) if "cfg" in d else {}
-            for k in ("색", "색2", "색2비율", "흡수", "멜라닌", "붉은기"): c0.pop(k, None)
+            for k in ("색", "색2", "색2비율", "흡수", "멜라닌", "붉은기", "받침색"): c0.pop(k, None)
             c0.update(cfg); d["cfg"] = np.array(json.dumps(c0, ensure_ascii=False))
         np.savez_compressed(npz, **d)
 # ③ GLB

@@ -126,7 +126,7 @@ bm.to_mesh(hair.data); bm.free(); print("머리밑: 두피에서", GAP, "m 넘�
 hair.name = "머리밑"; hair.data.name = "머리밑"
 sol = hair.modifiers.new("안으로", "DISPLACE"); sol.strength = -0.002; sol.mid_level = 0.0
 m = bpy.data.materials.new("머리밑"); m.use_nodes = True; bs = m.node_tree.nodes["Principled BSDF"]
-bs.inputs["Base Color"].default_value = (0.035, 0.022, 0.016, 1); bs.inputs["Roughness"].default_value = 1.0; bs.inputs["Specular IOR Level"].default_value = 0.0
+bs.inputs["Base Color"].default_value = tuple(json.loads(opt("--설정") or "{}").get("받침색", (0.035, 0.022, 0.016))) + (1,); bs.inputs["Roughness"].default_value = 1.0; bs.inputs["Specular IOR Level"].default_value = 0.0
 hair.data.materials.clear(); hair.data.materials.append(m)
 
 # ── 가닥 머리 곡선 ──
