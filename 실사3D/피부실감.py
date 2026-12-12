@@ -427,7 +427,7 @@ def apply_all(glb, mats=None, strength=1.0, tone=1.0, blush=1.0):
         if not os.path.exists(_sc): _sc = os.path.join("실사3D", "혈색자리_눈기준.py")
         try: subprocess.run([sys.executable, "-I", _sc, glb], capture_output=True, timeout=600); print("  혈색 자리 새로 만듦:", os.path.basename(bj), os.path.exists(bj))
         except Exception as e_: print("  혈색 자리 만들기 실패:", e_)
-    if blush > 0 and os.path.exists(bj): apply_blush(blush * BLUSH_K.get(model_key(glb), 1.0), bj, mats=mats)
+    if blush > 0 and os.path.exists(bj): apply_blush(blush * BLUSH_K.get(model_key(glb), 1.0), bj, mats=mats); print(f"  혈색: {blush * BLUSH_K.get(model_key(glb), 1.0):.2f} ({os.path.basename(bj)})", flush=True)
     elif blush > 0: print("  혈색 자리 없음(", os.path.basename(bj), ") — 피부결·피부톤만")
     if model_key(glb) in BROW_K: apply_brow(BROW_K[model_key(glb)], mats=mats)
 

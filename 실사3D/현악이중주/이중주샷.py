@@ -3,7 +3,7 @@
    A: 첼로자세.py --곡 촛불춤_첼로.json --저장 첼로_촛불춤.blend (키프레임) → 장마다 그 시각의 프레임, B: 바이올린합주/자세8.blend + 바이올린_움직임.py(촛불춤_활.json)
    빛 = 사진에 맞춤: 왼쪽 창 햇살(따뜻, 뒤 왼쪽 위) + 앞 채움 + 뒤 오른쪽 테두리 + 촛불
    의상(사용자 2026-12-09 '의상은 무대와 어울리게'): --의상A 와인벨벳 --의상B 검정벨벳 (의상.py 의 이름)
-   사용: .bpy_venv/bin/python -I 실사3D/현악이중주/이중주샷.py -- --누구 A --폴더 <폴더> --시작장 0 --끝장 99 [--장 60,250] [--샘플 40] [--카메라 <다른 무대 카메라.py>] [--그림자판 1.2x6]"""
+   사용: .bpy_venv/bin/python -I 실사3D/현악이중주/이중주샷.py -- --누구 A --폴더 <폴더> --시작장 0 --끝장 99 [--장 60,250] [--샘플 40] [--카메라 <다른 무대 카메라.py>] [--그림자판 1.2x6] [--핏기 1.5] [--피부결 1.0] [--악기실감]"""
 import bpy, sys, os, math
 import numpy as np
 from mathutils import Vector as V, Matrix
@@ -22,7 +22,22 @@ for o in list(bpy.data.objects):
 if P["악기"] == "바이올린":
     vp = "실사3D/바이올린재질.py"; VM = {"__file__": vp}; exec(open(vp, encoding="utf-8").read(), VM); VM["apply"](sc)
 ns = {}; exec(open("실사3D/피부실감.py", encoding="utf-8").read().split("# ---- " + "시험 촬영")[0], ns)
-ns["apply_all"]("models/glb/" + P["모델"] + ".glb", mats={m for o in sc.objects if o.type == "MESH" and o.name.startswith("버스킹.") for m in o.data.materials if m}, blush=1.5)
+ns["apply_all"]("models/glb/" + P["모델"] + ".glb", mats={m for o in sc.objects if o.type == "MESH" and o.name.startswith("버스킹.") for m in o.data.materials if m}, blush=float(opt("--핏기", "1.5")), strength=float(opt("--피부결", "1.0")))
+if "--악기실감" in a:                                                     # 주황 플라스틱 같던 바이올린 → 짙은 니스칠 나무(연못정자_인물샷.py 와 같음, 사용자 2026-12-12 골목 영상)
+    for m_ in bpy.data.materials:
+        if not m_.use_nodes: continue
+        if m_.name.startswith("바이올린_나무_실사"):                       # 바이올린재질.py 의 가문비·단풍 결은 두고 색만 짙은 적갈색으로(밝은 주황 → 오래된 니스)
+            for n_ in m_.node_tree.nodes:
+                if n_.type == "VALTORGB":
+                    for e_ in n_.color_ramp.elements: c_ = e_.color; e_.color = (c_[0] * 0.55, c_[1] * 0.42, c_[2] * 0.4, 1)
+            continue
+        if not m_.name.startswith("바이올린나무"): continue
+        for n_ in m_.node_tree.nodes:
+            if n_.type == "VALTORGB": n_.color_ramp.elements[0].color = (0.07, 0.018, 0.008, 1); n_.color_ramp.elements[1].color = (0.24, 0.065, 0.02, 1)
+            if n_.type == "BSDF_PRINCIPLED":
+                n_.inputs["Roughness"].default_value = 0.3
+                if "Coat Weight" in n_.inputs: n_.inputs["Coat Weight"].default_value = 0.6; n_.inputs["Coat Roughness"].default_value = 0.06
+    print("악기 실감: 짙은 니스칠 나무", flush=True)
 BK = bpy.data.materials.new("검은플랫"); BK.use_nodes = True; _b = BK.node_tree.nodes["Principled BSDF"]
 _b.inputs["Base Color"].default_value = (0.010, 0.009, 0.010, 1); _b.inputs["Roughness"].default_value = 0.8; _b.inputs["Specular IOR Level"].default_value = 0.1
 for o in sc.objects:
