@@ -678,6 +678,9 @@ function anaTargets(){ const P=ana.P,Y=i=>P[i].y,crown=ana.crown,chin=Y(152),H=c
   if(ana.useSkull){const y=crown+0.38*H,cx=P[10].x,w=anaScan(cx,y,-1,0,4*H)+anaScan(cx,y,1,0,4*H); if(w>0.3*H) T.skull=w/H}
   for(const [k,lv] of [["jaw1",0.82],["jaw2",0.92]]){const w=ovalWidth(P,crown+lv*H); if(w) T[k]=w/H}
   if(ana.side.length===2) T.depth=Math.abs(ana.side[0].x-ana.side[1].x)/H;
+  // 세로 격자선(사용자 2026-12-12 '세로격자선도 추가'): 얼굴 가운데(두 눈 안쪽 끝 사이)에서 좌우로 떨어진 거리 ÷ 정수리~턱 — 양쪽 평균
+  const cx=(P[133].x+P[362].x)/2,hw=(a,b)=>(Math.abs(P[a].x-cx)+Math.abs(P[b].x-cx))/2/H;
+  ana.cxp=cx; ana.V={eyeIn:hw(133,362),eyeOut:hw(33,263),nose:hw(64,294),mouth:hw(61,291),cheek:hw(234,454)};
   ana.H=H; ana.T=T; return T}
 function modelMeas(){ apply(); return measCur()}
 function measCur(){ const n=cur.length/3, meanY=k=>{if(!parts[k]) return NaN; const a=parts[k].mesh.geometry.attributes.position.array;let s=0;for(let i=1;i<a.length;i+=3)s+=a[i];return s/(a.length/3)};
@@ -701,7 +704,12 @@ function drawGrid(){ const c=$("grid"); if(!c) return; const st=$("stage"),w=st.
   if(!(gridOn&&ana&&ana.T&&cur)) return; let m; try{m=measCur()}catch(e){return}
   const H=m._top-m._chin, sy=y=>{const v=new THREE.Vector3(0,y,m._z).project(camera); return (1-v.y)/2*h*dp};
   const ln=(y,col,dash)=>{g.strokeStyle=col;g.setLineDash(dash?[6*dp,5*dp]:[]);g.lineWidth=1.4*dp;g.beginPath();g.moveTo(0,y);g.lineTo(c.width,y);g.stroke()};
-  ln(sy(m._top),"#e0245e"); ln(sy(m._chin),"#e0245e"); for(const k of ["brow","eye","tip","sub","mouth"]) if(k in ana.T) ln(sy(m._top-ana.T[k]*H),"#2f7de1",true); g.setLineDash([])}
+  ln(sy(m._top),"#e0245e"); ln(sy(m._chin),"#e0245e"); for(const k of ["brow","eye","tip","sub","mouth"]) if(k in ana.T) ln(sy(m._top-ana.T[k]*H),"#2f7de1",true);
+  if(ana.V&&Math.abs(Math.sin(view.yaw))<0.2){   // 세로선은 앞모습에서만(옆으로 돌리면 의미 없음): 빨강 = 가운데·얼굴 옆선, 초록 점선 = 눈 안쪽·바깥 끝, 콧방울, 입꼬리
+    const yc=(m._top+m._chin)/2, sx=x=>{const v=new THREE.Vector3(x,yc,m._z).project(camera); return (v.x+1)/2*w*dp};
+    const vl=(x,col,dash)=>{g.strokeStyle=col;g.setLineDash(dash?[6*dp,5*dp]:[]);g.lineWidth=1.4*dp;g.beginPath();g.moveTo(x,0);g.lineTo(x,c.height);g.stroke()};
+    vl(sx(0),"#e0245e"); for(const [key,v] of Object.entries(ana.V)) for(const sg of [-1,1]) vl(sx(sg*v*H),key==="cheek"?"#e0245e":"#1aa36f",key!=="cheek")}
+  g.setLineDash([])}
 async function anaRun(msg){ const T=ana.T,keys=Object.keys(T); if(ana.shape&&ana.f){ await runFit(msg,ana.f) }
   const ids=ANA_IDS.filter(id=>id in S),S0=Object.assign({},S),f0=modelMeas(); let x=ids.map(()=>0),cf=f0;
   const put=xx=>{S=Object.assign({},S0); ids.forEach((id,j)=>{xx[j]=Math.max(-1-S0[id],Math.min(1-S0[id],xx[j])); S[id]=S0[id]+xx[j]})};
@@ -733,7 +741,9 @@ function anaDraw(){ const box=$("anbox"); if(!box||!ana) return; box.textContent
   const Wd=Math.max(200,Math.min(560,$("list").clientWidth-8)),k=Wd/ana.cv.width,c=document.createElement("canvas"); c.width=Wd; c.height=Math.round(ana.cv.height*k); c.className="phc"; c.style.cursor=anaMode?"crosshair":"default";
   const g=c.getContext("2d"); g.drawImage(ana.cv,0,0,c.width,c.height); const P=ana.P,H=ana.H,cr=ana.crown;
   const ln=(y,col,dash)=>{g.strokeStyle=col;g.setLineDash(dash?[5,4]:[]);g.lineWidth=1.2;g.beginPath();g.moveTo(0,y*k);g.lineTo(c.width,y*k);g.stroke()};
-  ln(cr,"#e0245e"); ln(P[152].y,"#e0245e"); for(const key of ["brow","eye","tip","sub","mouth"]) ln(cr+ana.T[key]*H,"#2f7de1",true); g.setLineDash([]);
+  ln(cr,"#e0245e"); ln(P[152].y,"#e0245e"); for(const key of ["brow","eye","tip","sub","mouth"]) ln(cr+ana.T[key]*H,"#2f7de1",true);
+  const vl=(x,col,dash)=>{g.strokeStyle=col;g.setLineDash(dash?[5,4]:[]);g.lineWidth=1.2;g.beginPath();g.moveTo(x*k,0);g.lineTo(x*k,c.height);g.stroke()};
+  vl(ana.cxp,"#e0245e"); for(const [key,v] of Object.entries(ana.V)) for(const sg of [-1,1]) vl(ana.cxp+sg*v*H,key==="cheek"?"#e0245e":"#1aa36f",key!=="cheek"); g.setLineDash([]);
   g.fillStyle="#ffcc00"; for(const s of ana.side){g.beginPath();g.arc(s.x*k,s.y*k,4,0,7);g.fill()}
   c.onclick=e=>{ if(!anaMode) return; const x=e.offsetX/k,y=e.offsetY/k;
     if(anaMode==="crown"){ana.crown=y; anaMode=""} else { ana.side.push({x,y}); if(ana.side.length>2) ana.side=ana.side.slice(-2); if(ana.side.length===2) anaMode="" }
@@ -753,7 +763,7 @@ function buildAnalyze(box){
   { const v0=+(ST0.brow["높이"]||0);   // 눈과 눈썹 간격(사용자 2026-12-12 '눈과눈썹간격도 조절되게') = 눈썹 털 높이(±6mm, '눈썹' 탭의 높이와 같은 값) — MakeHuman 눈썹 높이는 움직임이 아주 작아(3번은 이미 끝값) 털을 옮김. 위 3D 격자의 눈썹 선에 맞춰 손으로
     $("anGap").appendChild(rowCore("an-gap","눈과 눈썹 간격(눈썹 털)",-1,"좁게","넓게",()=>+(ST.brow["높이"]||0),v=>{ST.brow["높이"]=v},()=>Math.abs((ST.brow["높이"]||0)-v0)>0.004,v0)) }
   // 눈·코·입도 격자선에 손으로 맞추기(사용자 2026-12-12 '눈썹외에 눈,코,입도 격자선에 맞출수있도록 슬라이더') — MakeHuman 슬라이더(얼굴 탭의 같은 슬라이더와 같은 값)
-  for(const [id,lab,lo,hi] of [["eye-trans-down-up","눈 높이","내림","올림"],["nose-trans-down-up","코 높이(코 전체)","내림","올림"],["nose-scale-vert-decr-incr","코 길이(코끝·코 밑)","짧게","길게"],["mouth-trans-down-up","입 높이","내림","올림"]]){
+  for(const [id,lab,lo,hi] of [["eye-trans-down-up","눈 높이","내림","올림"],["nose-trans-down-up","코 높이(코 전체)","내림","올림"],["nose-scale-vert-decr-incr","코 길이(코끝·코 밑)","짧게","길게"],["mouth-trans-down-up","입 높이","내림","올림"],["eye-trans-in-out","눈 사이 간격","좁게","넓게"],["nose-scale-horiz-decr-incr","코 너비","좁게","넓게"],["mouth-scale-horiz-decr-incr","입 너비","좁게","넓게"],["head-scale-horiz-decr-incr","얼굴 너비","좁게","넓게"]]){
     const gs=M.sliders.find(x=>x.id===id); if(gs) $("anGap").appendChild(rowCore("an-"+id,lab,gs.neg.length?-1:0,lo,hi,()=>S[id],v=>{S[id]=v},()=>changed(gs),V0[id]))}
   if(ana){ $("anCrown").onclick=()=>{anaMode=anaMode==="crown"?"":"crown"; buildList()}; $("anSide").onclick=()=>{anaMode=anaMode==="side"?"":"side"; if(anaMode) ana.side=[]; buildList()};
     $("anSkull").onchange=e=>{ana.useSkull=e.target.checked; anaTargets(); buildList()}; $("anShape").onchange=e=>{ana.shape=e.target.checked} }
