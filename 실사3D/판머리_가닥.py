@@ -203,7 +203,7 @@ if (~_keep).any(): print("이마에 홀로 붙은 가닥", int((~_keep).sum()), 
 
 # ── 모자 속으로: 모자(머리 꼭대기를 덮는 옷 — 정수리보다 높이 솟고 머리 둘레에만 있는 것)를 쓰면 모자 밖으로 나온 가닥 점을 모자 아래로 눌러 넣음 ──
 #    (가닥 머리는 MakeHuman 의 '모자 쓰면 머리 숨김'이 안 먹어 앞머리 뭉치가 탐험모 띠 위로 올라왔음, 2026-12-12 여자모델3번 drednicolson_pith_helmet — 사용자 '네')
-#    가닥 점에서 위로 쏜 광선이 모자에 닿으면 모자 아래(그대로), 위로는 안 닿고 아래로 닿으면 모자 위로 삐져나온 것 → 맞은 곳보다 5mm 아래로
+#    가닥 점에서 위로 쏜 광선이 모자에 닿으면 모자 아래(그대로), 위로는 안 닿고 아래로 닿으면 모자 위로 삐져나온 것 → 맞은 곳보다 1.5cm 아래로(--모자여유)
 _hats = []
 for o_ in bpy.data.objects:
     if o_.type != "MESH" or o_ is hair or o_ is body or any(x in o_.name.lower() for x in ("eye", "teeth", "tongue", "brow", "lash")) or o_.name in ("머리밑",): continue
@@ -221,7 +221,7 @@ if _hats and opt("--모자", "on") != "off":
             p_ = mathutils.Vector(out[k, j])
             if p_.z < _hz0 - 0.002 or _hbvh.ray_cast(p_, _up)[0] is not None: continue
             hit = _hbvh.ray_cast(p_, _dn)[0]
-            if hit is not None: out[k, j, 2] = hit.z - 0.005; _moved += 1
+            if hit is not None: out[k, j, 2] = hit.z - float(opt("--모자여유", "0.015")); _moved += 1   # 5mm 는 앉은 자세(모자가 뼈 따라 살짝 움직임)에서 1~2mm 위로 다시 나왔음
     print("모자", [o_.name for o_ in _hats], "— 모자 밖으로 나온 가닥 점", _moved, "개를 모자 아래로")
 
 # ── 두피 덮개 보충: 가닥이 지나가는 머리 살(몸 면)을 짙은 뿌리 색 판으로 덮음 ──

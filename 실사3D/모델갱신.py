@@ -22,6 +22,7 @@ run([".supertonic_venv/bin/python", "-X", "utf8", "실사3D/모델값_적용.py"
 if re.search(r"(^|\|)\s*머리\s*=", txt.split(":", 1)[1]):
     run(BPY + ["실사3D/가닥보충.py", "--", G + ".blend", G + ".가닥머리.npz", OUT + "/_보충.blend", OUT + "/_보충.npz", "--더", "6000"])
     shutil.move(OUT + "/_보충.blend", G + ".blend"); shutil.move(OUT + "/_보충.npz", G + ".가닥머리.npz")
+    run(BPY + ["실사3D/모자머리_정리.py", "--", G + ".blend", G + ".가닥머리.npz"])   # 보충 가닥이 모자 밖으로 나오지 않게 (2026-12-12 3번 탐험모)
 # ③
 run(BPY + ["실사3D/얼굴형_바꾸기.py", "--", G + ".blend", OUT + "/_시트용.blend", "--시트", OUT + "/시트", NM])
 def strip(fs, h, dst):
