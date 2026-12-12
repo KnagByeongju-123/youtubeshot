@@ -41,6 +41,15 @@ if [ "$1" = "재질" ] || [ "$1" = "개인용" ]; then
     unzip -oq $f -d $DATA
   done
 fi
+# 서버 자료 전부(사용자 2026-12-12 '서버의 모든걸 적용가능하게'): files2 의 asset_packs 75묶음(약 3.6GB) → 편집기 추가 자료
+#   bash 실사3D/준비.sh 전부  → 받은 뒤 python3 실사3D/편집기_추가자료.py (풀기·모양·재질·편집기 묶음 만들기)
+if [ "$1" = "전부" ]; then
+  for p in $(curl -s -A $UA https://files2.makehumancommunity.org/asset_packs/ | grep -o 'href="[a-z_0-9]*/"' | sed 's/href="//;s/\/"//'); do
+    for z in $(curl -s -A $UA https://files2.makehumancommunity.org/asset_packs/$p/ | grep -o 'href="[^"]*\.zip"' | sed 's/href="//;s/"//'); do
+      f=$D/$z; [ -f $f ] || [ -f $D/mat/$z ] || curl -s -A $UA -L -o $f https://files2.makehumancommunity.org/asset_packs/$p/$z
+    done
+  done
+fi
 # 커뮤니티 모양(target) 손마디·코·귀·볼·팔 CC0 (사용자 2026-12-12) → 모델 편집기 '추가 모양' 슬라이더
 python3 실사3D/커뮤니티모양_설치.py > /dev/null
 echo "준비 끝: $DATA"

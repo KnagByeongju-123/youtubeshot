@@ -99,8 +99,8 @@ h2{font-size:15px;margin:14px 0 4px}
 "use strict";
 const $=id=>document.getElementById(id);
 let D="",M,BIN,S={},V0={},MV={},MV0={},hist=[],sec="얼굴",tab="얼굴형 기준",showAll=false,comparing=false;
-let ST={hair:"",c1:"#e7c88d",c2:"#6a2c9c",ratio:0.4,clothes:[],brow:{},mat:{}}, ST0=null;   // 머리·색·옷 (처음 값은 ST0)
-let BASEK=null,OUTFIT=null,SLOTKEY=null,LIB,REFBASE,base,cur,nrm,T={},MA={},parts={},renderer,scene,camera,need=true,bodyTri=null,bodyPi=null;
+let ST={hair:"",c1:"#e7c88d",c2:"#6a2c9c",ratio:0.4,clothes:[],brow:{},mat:{},pose:""}, ST0=null;   // 머리·색·옷 (처음 값은 ST0)
+let XL={items:[],poses:[],bundles:{}}, XB={}; let BASEK=null,OUTFIT=null,SLOTKEY=null,LIB,REFBASE,base,cur,nrm,T={},MA={},parts={},renderer,scene,camera,need=true,bodyTri=null,bodyPi=null;
 const view={yaw:0,pitch:0,dist:1,cx:0,cy:0,cz:0,ox:0,oy:0,oz:0}; let FR={};   // ox·oy·oz = 두 손가락으로 옮긴 만큼
 function arrOf(meta,bin,n){const[a,c,t]=meta.arrays[n];const C={float32:Float32Array,uint16:Uint16Array,uint32:Uint32Array,int16:Int16Array}[t];return new C(bin,a,c)}
 function arr(n){return arrOf(M,BIN,n)}
@@ -119,6 +119,7 @@ async function boot(){
     // 0~10번 칸(사용자 2026-12-11 '여자모델 0~10번을 보유… 만들지 않은 모델은 0번(기본)으로, 수정시 업데이트' · '기존 모델은 의상까지 나오게'):
     //   아직 없는 번호 = base 모델(0번) 자료·옷으로 보이고, 저장 글은 '모델값(여자모델N번·0번바탕)' → Claude 가 0번에서 N번을 만듦. 있는 모델은 outfit(입은 옷·머리·머리색)으로 시작
     const bent=BASEK?list.find(m=>m.key===BASEK):null; OUTFIT=(ent&&ent.outfit)||(bent&&bent.outfit)||null; SLOTKEY=key;
+    try{XL=await (await fetch("xlib/list.json")).json()}catch(e){} XL.items=XL.items||[]; XL.poses=XL.poses||[]; XL.bundles=XL.bundles||{};
     M=await (await fetch(D+"body.json")).json(); BIN=await b64buf(D+"body.b64.txt");
     // 머리·옷이 맞춰진 기준 몸: LIB 에 ref.json 이 있으면 그것, 다른 모델의 자료를 빌리면 그 모델의 몸 (모든 MakeHuman 몸은 점 순서가 같음)
     for(const nm of ["ref","body"]){ if(nm==="body"&&LIB===D) break;
@@ -231,7 +232,13 @@ async function loadAsset(kind,key){
   const k=kind+"/"+key; if(cache[k]) return cache[k];
   await loadUser(); if(USER[kind][key]){busy("내 파일 입히는 중… "+key); try{cache[k]=await fitUser(USER[kind][key])}finally{busy("")} return cache[k]}
   busy("불러오는 중… "+key);
-  const meta=await (await fetch(LIB+kind+"/"+key+".json")).json(), bin=await b64buf(LIB+kind+"/"+key+".b64.txt");
+  const xi=XL.items.find(x=>x.kind===kind&&x.key===key); let meta,bin;
+  if(xi){ // 서버 자료 묶음(아티팩트 자료 창고, 저장소 실사3D/편집기_추가자료.py): PAK({이름:{meta,b64,tex}}) — 한 묶음에 여러 개
+    const u=XL.bundles[xi.b]; if(!u){busy("");throw new Error("묶음 주소 없음")}
+    if(!XB[u]) XB[u]=fetch(u).then(r=>r.text()).then(t=>JSON.parse(t.slice(4,-1))).catch(e=>{delete XB[u];throw e});
+    busy("불러오는 중… "+key+" (묶음 받는 중)"); const R=(await XB[u])[key]; meta=JSON.parse(JSON.stringify(R.meta));
+    const bs=atob(R.b64),u8=new Uint8Array(bs.length); for(let i=0;i<bs.length;i++)u8[i]=bs.charCodeAt(i); bin=u8.buffer; if(R.tex) meta.texUrl=R.tex }
+  else{ meta=await (await fetch(LIB+kind+"/"+key+".json")).json(); bin=await b64buf(LIB+kind+"/"+key+".b64.txt") }
   meta.pos=arrOf(meta,bin,"pos"); meta.fi=arrOf(meta,bin,"fi"); meta.fw=arrOf(meta,bin,"fw"); meta.pi=arrOf(meta,bin,key+"_pi");
   meta.hide=meta.arrays.hide?arrOf(meta,bin,"hide"):null; meta.bin=bin; cache[k]=meta; busy(""); return meta}
 function dropPart(k){const p=parts[k]; if(!p) return; scene.remove(p.mesh); p.mesh.geometry.dispose(); p.mesh.material.dispose(); delete parts[k]}
@@ -247,7 +254,8 @@ async function loadCloth(key){
 function updateHide(){ // 입은 옷이 가리는 몸 점이 든 삼각형을 숨김(몸이 옷을 뚫고 나오지 않게)
   const hid=new Uint8Array(base.length/3); for(const c of ST.clothes){const a=cache["clothes/"+c]; if(a&&a.hide) for(const v of a.hide) hid[v]=1}
   const out=[]; for(let j=0;j<bodyTri.length;j+=3){ if(hid[bodyPi[bodyTri[j]]]&&hid[bodyPi[bodyTri[j+1]]]&&hid[bodyPi[bodyTri[j+2]]]) continue; out.push(bodyTri[j],bodyTri[j+1],bodyTri[j+2])}
-  parts.body.mesh.geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(out),1)); need=true}
+  parts.body.mesh.geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(out),1));
+  if(parts.brow) parts.brow.mesh.visible=!ST.clothes.some(k=>catOf(k)==="눈썹 모양"); if(parts.lash) parts.lash.mesh.visible=!ST.clothes.some(k=>catOf(k)==="속눈썹 모양"); need=true}
 function setHairColor(){const p=parts.hair; if(p){const u=p.mesh.material.userData.u; u.c1.value.set(ST.c1);u.c2.value.set(ST.c2);u.ratio.value=ST.ratio; need=true}}
 
 /* ── 보는 방향 ── */
@@ -277,7 +285,7 @@ function fmt(v){return (v>0?"+":"")+(Math.round(v*100)/100).toFixed(2)}
 /* ── 탭 ── */
 const FACEG=()=>M.groups.filter(g=>M.sliders.some(s=>s.group===g&&s.part==="얼굴"));
 const BODYG=()=>M.groups.filter(g=>M.sliders.some(s=>s.group===g&&s.part==="몸"));
-const SECTABS={"얼굴":()=>["얼굴형 기준",...FACEG(),"사진 맞추기","인물 분석","피부 꾸미기","재질(피부·눈)"],"체형":()=>["전체 체형",...BODYG()],"머리":()=>[],"의상":()=>["전체","드레스","상의","하의","신발"],"저장":()=>["바꾼 것","저장"]};
+const SECTABS={"얼굴":()=>["얼굴형 기준",...FACEG(),"사진 맞추기","인물 분석","피부 꾸미기","재질(피부·눈)"],"체형":()=>["전체 체형",...BODYG()],"머리":()=>[],"의상":()=>["전체",...CTABS.filter(c=>c==="드레스"||c==="상의"||c==="하의"||c==="신발"||XL.items.some(x=>x.kind==="clothes"&&x.cat===c))],"포즈":()=>[],"저장":()=>["바꾼 것","저장"]};
 function buildSec(){const box=$("sec"); box.textContent="";
   for(const s of Object.keys(SECTABS)){const b=document.createElement("button");b.textContent=s;b.setAttribute("aria-pressed",s===sec);b.onclick=()=>{sec=s;tab=SECTABS[s]()[0]||"";showAll=false;buildSec();buildTabs();buildList()};box.appendChild(b)}}
 function buildTabs(){const box=$("tabs"); box.textContent="";
@@ -294,6 +302,7 @@ function buildList(){ need=true;
   if(sec==="얼굴"&&tab==="얼굴형 기준") return buildPresets(box);
   if(sec==="머리") return buildHair(box);
   if(sec==="의상") return buildClothes(box);
+  if(sec==="포즈") return buildPoses(box);
   if(sec==="체형"&&tab==="전체 체형") return buildMacros(box);
   let L=M.sliders.filter(s=>tab==="바꾼 것"?changed(s):s.group===tab);
   if(tab==="바꾼 것"){ const ms=M.macros.filter(mchanged); for(const m of ms) box.appendChild(macroRow(m));
@@ -365,7 +374,7 @@ function thumbGrid(box,items,kind,isOn,onPick){
   const g=document.createElement("div"); g.className="pgrid";
   for(const it of items){const b=document.createElement("button"); b.setAttribute("aria-pressed",isOn(it.key));
     const im=document.createElement("img"); im.alt=""; im.loading="lazy"; if(it.thumbUrl) im.src=it.thumbUrl; else if(it.thumb) im.src=LIB+kind+"/"+it.thumb;
-    const t=document.createElement("span"); t.textContent=(it.user?"[내 파일] ":"")+it.key.replace(/_/g," "); b.append(im,t); b.onclick=()=>onPick(it.key); g.appendChild(b)}
+    const t=document.createElement("span"); t.textContent=(it.user?"[내 파일] ":"")+it.key.replace(/_/g," ")+(it.lic==="CC-BY"?" ·BY":""); b.append(im,t); b.onclick=()=>onPick(it.key); g.appendChild(b)}
   box.appendChild(g)}
 
 /* ── 내 파일 올리기(사용자 2026-12-11 '의상이나 머리스타일은 오프라인파일 업로드가능하게, 한 종류에 파일이 여러 개'):
@@ -452,14 +461,17 @@ async function buildHair(box){
   $("nohair").onclick=()=>{pushHist();ST.hair="";loadHair("");remember();buildList()};
   if(!HLIST){try{HLIST=await (await fetch(LIB+"hair/list.json")).json()}catch(e){HLIST=[]}} await loadUser();
   const hg=$("hgrid"); if(!hg) return; hg.textContent=""; box.insertBefore(userBox("hair"),box.firstChild);
-  thumbGrid(hg,userItems("hair").concat(HLIST),"hair",k=>ST.hair===k,k=>{pushHist();ST.hair=k;loadHair(k);remember();buildList()})}
+  thumbGrid(hg,userItems("hair").concat(HLIST,XL.items.filter(x=>x.kind==="hair")),"hair",k=>ST.hair===k,k=>{pushHist();ST.hair=k;loadHair(k);remember();buildList()})}
+const CTABS=["드레스","상의","하의","신발","한 벌·정장","속옷","모자","안경","장갑","장신구","가면","소품·장비","몸 부위(뿔·꼬리·날개)","눈썹 모양","속눈썹 모양","만화","기타"];
+function catOf(k){const x=XL.items.find(i=>i.key===k); if(x) return x.cat; for(const c in CCAT) if(CCAT[c].test(k)) return c; return ""}
 const CCAT={"드레스":/dress|kimono|suit/,"상의":/shirt|top|sweater|bodice|tank|tube/,"하의":/pants|shorts|skirt/,"신발":/boot|shoe|flat|t-bar|booties/};
 async function buildClothes(box){
   box.innerHTML='<p class="note">눌러서 입고, 다시 누르면 벗습니다. 여러 벌을 함께 입을 수 있습니다(상의 + 하의 + 신발). 3D 모델에 넣으면 지금 옷을 벗고 고른 옷을 입힙니다.</p><div class="btns"><button id="noc">옷 고르기 비우기</button></div><div id="cgrid"><p class="note">불러오는 중…</p></div>';
   $("noc").onclick=()=>{pushHist();for(const c of ST.clothes) dropPart("c:"+c); ST.clothes=[];updateHide();remember();buildList()};
   if(!CLIST){try{CLIST=await (await fetch(LIB+"clothes/list.json")).json()}catch(e){CLIST=[]}} await loadUser();
   const cg=$("cgrid"); if(!cg) return; cg.textContent=""; box.insertBefore(userBox("clothes"),box.firstChild);
-  const ALL=userItems("clothes").concat(CLIST), items=tab==="전체"||!CCAT[tab]?ALL:ALL.filter(c=>c.user||CCAT[tab].test(c.key));
+  const XC=XL.items.filter(x=>x.kind==="clothes"), ALL=userItems("clothes").concat(CLIST,XC), items=tab==="전체"?ALL:ALL.filter(c=>c.user||(c.cat?c.cat===tab:(CCAT[tab]&&CCAT[tab].test(c.key))));
+  if(XC.length){const n=document.createElement("p"); n.className="note"; n.textContent="MakeHuman 서버 자료 전부(남자 옷·모자·안경·장신구 등 포함). 이름 끝 ·BY = CC-BY(만든 사람 표시, 개인 소장용). 처음 누를 때 묶음을 받느라 몇 초 걸립니다."; box.insertBefore(n,cg)}
   thumbGrid(cg,items,"clothes",k=>ST.clothes.includes(k),k=>{pushHist(); if(ST.clothes.includes(k)){ST.clothes=ST.clothes.filter(x=>x!==k);dropPart("c:"+k);updateHide()} else {ST.clothes.push(k);loadCloth(k)} remember();buildList()})}
 
 function refreshRows(){buildList()}
@@ -558,18 +570,25 @@ async function buildMat(box){
       const t=document.createElement("span"); t.textContent=it.label; t.title=it.key; b.append(im,t);
       b.onclick=()=>{pushHist(); if(it.key) ST.mat[k]=it.key; else delete ST.mat[k]; applyMat(); remember(); buildList()}; gr.appendChild(b) }
     g.appendChild(gr) } }
+
+/* ── 포즈(MakeHuman 서버 포즈 묶음 poses01~05 + 시스템): 편집기 화면엔 안 보이고 3D 모델(시트)에만 들어감 ── */
+function buildPoses(box){
+  box.innerHTML='<h2>포즈 ('+XL.poses.length+')</h2><p class="note">고르면 저장 글에 \'포즈=…\'가 들어가 3D 모델이 그 자세로 섭니다(시트·사진용). 이 편집기 화면은 자세를 바꿔 보여 주지 못합니다. 영상 촬영 때는 영상 도구가 따로 움직이므로 보통은 비워 두세요.</p><div class="btns"><button id="nopose"'+(ST.pose?'':' aria-pressed="true"')+'>포즈 없음(기본 자세)</button></div><div id="pgr"></div>';
+  $("nopose").onclick=()=>{pushHist();ST.pose="";remember();buildList()};
+  thumbGrid($("pgr"),XL.poses,"pose",k=>ST.pose===k,k=>{pushHist();ST.pose=k;remember();buildList()})}
 /* ── 저장: 바꾼 값을 글로 → Claude 에게 붙여 넣으면 3D 모델에 그대로 들어감 ── */
 function shapeText(){const out=[]; for(const s of M.sliders){ if(!changed(s)) continue; const v=Math.round(S[s.id]*100)/100;
     for(const n of s.neg) out.push(n+"="+(v<0?-v:0)); for(const n of s.pos) out.push(n+"="+(v>0?v:0))} return out.join(",")}
 function saveText(){const p=[]; const sh=shapeText(); if(sh) p.push("모양="+sh);
   const mc=M.macros.filter(mchanged).map(m=>m.id+"="+(Math.round(MV[m.id]*100)/100)).join(","); if(mc) p.push("체형="+mc);
-  const ch=p.length||(ST.hair!==ST0.hair)||ST.c1!==ST0.c1||ST.c2!==ST0.c2||ST.ratio!==ST0.ratio||ST.clothes.join("+")!==ST0.clothes.join("+")||browChanged()||matChanged();
+  const ch=p.length||(ST.hair!==ST0.hair)||ST.c1!==ST0.c1||ST.c2!==ST0.c2||ST.ratio!==ST0.ratio||ST.clothes.join("+")!==ST0.clothes.join("+")||browChanged()||matChanged()||!!ST.pose;
   // 무엇이든 바꿨으면 머리·머리색·옷은 바뀌지 않았어도 늘 함께 적음(사용자 2026-12-11 '글복사에 고친것도 나와야 붙여넣기 쉬움' — 머리 이름이 있어야 머리색도 가닥에 제대로 들어감)
   if(ch&&ST.hair) p.push("머리="+ST.hair);
   if(ch) p.push("머리색="+ST.c1+","+ST.c2+","+(Math.round(ST.ratio*100)/100));
   if(ch&&ST.clothes.length) p.push("옷="+ST.clothes.join("+"));
   if(browChanged()) p.push("눈썹="+(browText(ST.brow)||"크기=0"));
   if(matText()) p.push("재질="+matText());
+  if(ST.pose) p.push("포즈="+ST.pose);
   return p.length?"모델값("+M.name+"): "+p.join(" | "):""}
 function buildSave(box){
   const t=saveText();
@@ -865,13 +884,14 @@ function showSkin(C){const box=$("skres"); if(!box) return; box.textContent="";
 let ROOM=null; try{ window.claude&&window.claude.use("room").then(r=>{ROOM=r; if(sec==="저장") buildList()},()=>{}) }catch(e){}
 function compactText(){ const p=[]; const sl=M.sliders.filter(changed).map(s=>s.id+"="+(Math.round(S[s.id]*100)/100)).join(","); if(sl) p.push("슬라이더="+sl);
   const mc=M.macros.filter(mchanged).map(m=>m.id+"="+(Math.round(MV[m.id]*100)/100)).join(","); if(mc) p.push("체형="+mc);
-  const ch=p.length||(ST.hair!==ST0.hair)||ST.c1!==ST0.c1||ST.c2!==ST0.c2||ST.ratio!==ST0.ratio||ST.clothes.join("+")!==ST0.clothes.join("+")||browChanged()||matChanged();
+  const ch=p.length||(ST.hair!==ST0.hair)||ST.c1!==ST0.c1||ST.c2!==ST0.c2||ST.ratio!==ST0.ratio||ST.clothes.join("+")!==ST0.clothes.join("+")||browChanged()||matChanged()||!!ST.pose;
   // 무엇이든 바꿨으면 머리·머리색·옷은 바뀌지 않았어도 늘 함께 적음(사용자 2026-12-11 '글복사에 고친것도 나와야 붙여넣기 쉬움' — 머리 이름이 있어야 머리색도 가닥에 제대로 들어감)
   if(ch&&ST.hair) p.push("머리="+ST.hair);
   if(ch) p.push("머리색="+ST.c1+","+ST.c2+","+(Math.round(ST.ratio*100)/100));
   if(ch&&ST.clothes.length) p.push("옷="+ST.clothes.join("+"));
   if(browChanged()) p.push("눈썹="+(browText(ST.brow)||"크기=0"));
   if(matText()) p.push("재질="+matText());
+  if(ST.pose) p.push("포즈="+ST.pose);
   return p.length?"모델값("+M.name+"): "+p.join(" | "):""}
 function sendUpdate(){ const msg=t=>{const e=$("updMsg"); if(e) e.textContent=t}, t=compactText(), key=($("pick")||{}).value;
   if(!t){msg("바꾼 것이 없습니다.");return}

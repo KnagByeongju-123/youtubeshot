@@ -209,8 +209,14 @@ if opt("--옷"):                                                   # --옷 <옷>
     for o in [o for o in bpy.data.objects if o.type == "MESH" and not is_hair(o) and not any(k in o.name.lower() for k in KEEP)]:
         print("옷 지움:", o.name); bpy.data.objects.remove(o)
     for m in [m for m in b.modifiers if m.type == "MASK" and m.name.startswith("Delete.")]: b.modifiers.remove(m)
-    for c_ in opt("--옷").split("+"):
-        HumanService.add_mhclo_asset(f"{DATA}/clothes/{c_}/{c_}.mhclo", b, asset_type="Clothes", subdiv_levels=1, material_type="MAKESKIN"); print("옷 입힘:", c_)
+    for c_ in opt("--옷").split("+"):                               # 옷 이름으로 clothes·eyebrows·eyelashes 폴더에서 찾음 (서버 자료 전부, 사용자 2026-12-12)
+        p_ = next((f"{DATA}/{d_}/{c_}/{c_}.mhclo" for d_ in ("clothes", "eyebrows", "eyelashes") if os.path.exists(f"{DATA}/{d_}/{c_}/{c_}.mhclo")), None)
+        if not p_: print("옷 없음(건너뜀):", c_); continue
+        t_ = "Eyebrows" if "/eyebrows/" in p_ else "Eyelashes" if "/eyelashes/" in p_ else "Clothes"
+        if t_ != "Clothes":                                          # 눈썹·속눈썹 모양을 바꾸면 원래 것을 지움
+            for o in [o for o in bpy.data.objects if o.type == "MESH" and t_[:-1].lower() in o.name.lower() and c_.lower() not in o.name.lower()]:
+                print("원래", t_, "지움:", o.name); bpy.data.objects.remove(o)
+        HumanService.add_mhclo_asset(p_, b, asset_type=t_, subdiv_levels=0 if t_ != "Clothes" else 1, material_type="MAKESKIN"); print("옷 입힘:", c_, t_)
     for it in (opt("--옷색") or "").split(";"):                     # --옷색 "dress=0.5,0.1,0.15;flats=0.02,0.02,0.02" (옷 그림에 곱하는 색)
         if "=" in it:
             k_, v_ = it.split("=")
@@ -220,6 +226,18 @@ for it in (opt("--옷재질") or "").split(";"):                      # 옷 재�
     if "=" in it:
         k_, v_ = [x.strip() for x in it.split("=", 1)]
         swap_mat(MESHES(lambda n: k_.lower() in n), find_mhmat("clothes", v_) if glob.glob(f"{DATA}/clothes/**/{v_}.mhmat", recursive=True) else find_mhmat("", v_), "옷(" + k_ + ")")
+if opt("--포즈"):                                                 # MakeHuman 포즈(.bvh/.mhpose, 서버 묶음 poses01~05) — 시트·사진용 자세 (사용자 2026-12-12)
+    rig_ = next((o for o in bpy.data.objects if o.type == "ARMATURE"), None)
+    f_ = sorted(glob.glob(f"{DATA}/poses/**/{opt('--포즈')}.bvh", recursive=True) + glob.glob(f"{DATA}/poses/**/{opt('--포즈')}.mhpose", recursive=True))
+    if rig_ and f_:
+        if f_[0].endswith(".bvh"):
+            from bl_ext.user_default.mpfb.services.animationservice import AnimationService
+            AnimationService.import_bvh_file_as_pose(rig_, f_[0])
+        else:
+            from bl_ext.user_default.mpfb.services.rigservice import RigService
+            import json as _j; RigService.set_pose_from_dict(rig_, _j.load(open(f_[0], encoding="utf-8")))
+        print("포즈:", os.path.basename(f_[0]))
+    else: print("포즈 못 넣음:", opt("--포즈"), "뼈대" if not rig_ else "파일 없음")
 if opt("--허리자름"):                                            # --허리자름 <윗옷>,<아래옷>[,여유m]: 윗옷에 가려지는 아래옷 허리를 잘라 냄 (티셔츠 밖으로 바지가 얼룩처럼 비쳐 나옴)
     import bmesh
     v_ = opt("--허리자름").split(","); top_ = next(o for o in bpy.data.objects if o.type == "MESH" and v_[0] in o.name); low_ = next(o for o in bpy.data.objects if o.type == "MESH" and v_[1] in o.name)

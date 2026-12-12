@@ -287,6 +287,11 @@ MALE_ONLY = ("male_casualsuit", "male_elegantsuit", "male_worksuit", "male_polo"
 def female(n):   # 사용자 2026-12-11 '옷도 전부보이게' → 기본 전부, 단 남자 옷 12벌은 뺌(사용자 2026-12-11 '네': 편집기 파일 수 512개 한도 — 새 머리 자리)
     if "female" not in n and any(s in n for s in MALE_ONLY): return False
     return "--여자옷만" not in a or ("female" in n) or not any(s in n for s in FEMALE_SKIP) and not n.startswith("shoes0")
+if opt("--목록"):   # [[kind, 이름, mhclo 경로], …] 만 뽑음 (편집기_추가자료.py — 서버의 MakeHuman 자료 전부, 사용자 2026-12-12 '서버의 모든걸 적용가능하게')
+    for kind_, n_, p_ in json.load(open(opt("--목록"), encoding="utf-8")):
+        try: export_asset(kind_, n_, p_, None)
+        except Exception as e: print("  못 뽑음", n_, e)
+    sys.exit(0)
 if "--몸만" not in a:
     only_h = set(opt("--머리만").split(",")) if opt("--머리만") else None
     only_c = set(opt("--옷만").split(",")) if opt("--옷만") else None
