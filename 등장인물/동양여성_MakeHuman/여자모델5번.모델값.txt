@@ -1,1 +1,1 @@
-모델값(여자모델5번): 피부=등장인물/동양여성_MakeHuman/피부/여자모델5번_피부.png
+모델값(여자모델5번): 모양=head-scale-vert-decr=0,head-scale-vert-incr=0.21,head-scale-depth-decr=0.06,head-scale-depth-incr=0,nose-scale-depth-decr=0,nose-scale-depth-incr=0.66,nose-scale-vert-decr=0,nose-scale-vert-incr=0.01 | 머리=elvs_braided_rows | 머리색=#1e140e,#4a2e1c,0.25 | 옷=toigo_keyhole_neck_dress+toigo_flats
