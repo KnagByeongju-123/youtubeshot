@@ -1,1 +1,1 @@
-모델값(여자모델11번): 피부=등장인물/동양여성_MakeHuman/피부/여자모델11번_피부.png
+모델값(여자모델11번): 체형=weight=0.5,proportions=0.9,cupsize=0.8,firmness=0.75 | 머리=littleright_bobcut_hair | 머리색=#1e140e,#4a2e1c,0.74 | 옷=elvs_pencil_skirt+toigo_stiletto_booties+elvs_male_boho_top1
