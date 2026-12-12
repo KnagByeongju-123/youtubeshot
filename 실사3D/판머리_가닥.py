@@ -201,6 +201,29 @@ def _brow_zone(p_):
 _keep = np.array([not all(_brow_zone(out[k, j]) for j in (0, NP // 2, NP - 1)) for k in range(N)])
 if (~_keep).any(): print("이마에 홀로 붙은 가닥", int((~_keep).sum()), "개를 지움"); out = out[_keep]; N = len(out)
 
+# ── 모자 속으로: 모자(머리 꼭대기를 덮는 옷 — 정수리보다 높이 솟고 머리 둘레에만 있는 것)를 쓰면 모자 밖으로 나온 가닥 점을 모자 아래로 눌러 넣음 ──
+#    (가닥 머리는 MakeHuman 의 '모자 쓰면 머리 숨김'이 안 먹어 앞머리 뭉치가 탐험모 띠 위로 올라왔음, 2026-12-12 여자모델3번 drednicolson_pith_helmet — 사용자 '네')
+#    가닥 점에서 위로 쏜 광선이 모자에 닿으면 모자 아래(그대로), 위로는 안 닿고 아래로 닿으면 모자 위로 삐져나온 것 → 맞은 곳보다 5mm 아래로
+_hats = []
+for o_ in bpy.data.objects:
+    if o_.type != "MESH" or o_ is hair or o_ is body or any(x in o_.name.lower() for x in ("eye", "teeth", "tongue", "brow", "lash")) or o_.name in ("머리밑",): continue
+    _ws = [o_.matrix_world @ mathutils.Vector(c_) for c_ in o_.bound_box]
+    if max(w.z for w in _ws) > _zt + 0.005 and min(w.z for w in _ws) > _zt - 0.35: _hats.append(o_)
+if _hats and opt("--모자", "on") != "off":
+    _hv, _hf = [], []
+    for o_ in _hats:
+        _e = o_.evaluated_get(dg); _m = _e.to_mesh(); _b = len(_hv)
+        _hv += [o_.matrix_world @ v.co for v in _m.vertices]; _hf += [tuple(_b + i for i in p_.vertices) for p_ in _m.polygons]; _e.to_mesh_clear()
+    _hbvh = BVHTree.FromPolygons(_hv, _hf); _up, _dn = mathutils.Vector((0, 0, 1)), mathutils.Vector((0, 0, -1)); _moved = 0
+    _hz0 = min(v.z for v in _hv)
+    for k in range(N):
+        for j in range(NP):
+            p_ = mathutils.Vector(out[k, j])
+            if p_.z < _hz0 - 0.002 or _hbvh.ray_cast(p_, _up)[0] is not None: continue
+            hit = _hbvh.ray_cast(p_, _dn)[0]
+            if hit is not None: out[k, j, 2] = hit.z - 0.005; _moved += 1
+    print("모자", [o_.name for o_ in _hats], "— 모자 밖으로 나온 가닥 점", _moved, "개를 모자 아래로")
+
 # ── 두피 덮개 보충: 가닥이 지나가는 머리 살(몸 면)을 짙은 뿌리 색 판으로 덮음 ──
 #    (껍데기가 두피에서 떠 있는 머리(elvs_hazel_hair 등)는 위 머리밑이 정수리에서 크게 지워져 가닥 사이로 살색이 비쳤음, 2026-12-11 여자모델1번)
 from mathutils.kdtree import KDTree
