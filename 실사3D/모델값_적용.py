@@ -93,6 +93,8 @@ else:
             for k in ("색", "색2", "색2비율", "흡수", "멜라닌", "붉은기", "받침색"): c0.pop(k, None)
             c0.update(cfg); d["cfg"] = np.array(json.dumps(c0, ensure_ascii=False))
         np.savez_compressed(npz, **d)
+# ②-2 옷 겹침 정리: 살·하의가 상의를 뚫고 나온 곳 — 상의를 밀어내고 덮인 살·하의를 감춤 (사용자 2026-12-12 11번)
+run(BPY + ["실사3D/옷겹침_정리.py", "--", final])
 # ③ GLB
 glb = final[:-6] + ".glb"
 run(BPY + ["실사3D/MPFB_촬영용.py", final, glb, "--표정키", "--이내림", "0.003"])

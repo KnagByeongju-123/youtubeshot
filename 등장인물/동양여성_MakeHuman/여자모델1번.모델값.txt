@@ -1,1 +1,1 @@
-모델값(여자모델1번): 머리=elvs_hazel_hair | 머리색=#212121,#8511a8,0.17 | 옷=punkduck_winter_coat+toigo_ankle_boots_female
+모델값(여자모델1번): 머리=elvs_hazel_hair | 머리색=#000000,#8511a8,0.02 | 옷=punkduck_winter_coat+toigo_ankle_boots_female
