@@ -4,7 +4,7 @@
 # 결과: <결과폴더>/f_0001.png … → ffmpeg 로 헤엄.mp4
 import sys, os, math, random, argparse
 import bpy, mathutils
-from mathutils import Vector, Matrix
+from mathutils import Vector, Matrix, Quaternion
 
 ap = argparse.ArgumentParser()
 ap.add_argument("obj"); ap.add_argument("tex"); ap.add_argument("out")
@@ -13,6 +13,8 @@ ap.add_argument("--샘플", type=int, default=24); ap.add_argument("--물결", d
 ap.add_argument("--돌림", type=float, default=-90, help="TripoSR 은 사진 정면이 +X → -90 이면 옆모습 사진의 머리가 -X")
 ap.add_argument("--머리", default="-x", help="돌린 뒤 머리가 있는 쪽")
 ap.add_argument("--마디", type=int, default=10); ap.add_argument("--빠르기", type=float, default=0.45, help="꼬리 젓기 (초당 번)")
+ap.add_argument("--지느러미", type=float, default=18, help="가슴지느러미 젓는 크기(도), 0 이면 안 움직임")
+ap.add_argument("--지느러미확인", default="", help="지느러미로 찾은 곳을 빨갛게 칠한 그림 경로(확인용, 그리고 끝)")
 ap.add_argument("--시작장", type=int, default=0); ap.add_argument("--끝장", type=int, default=0)
 a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
 FPS = 24; NF = int(a.초 * FPS); W, H = map(int, a.크기.split("x"))
@@ -42,6 +44,41 @@ t = nt.nodes.new("ShaderNodeTexImage"); t.image = bpy.data.images.load(os.path.a
 nt.links.new(t.outputs[0], b.inputs["Base Color"])
 body.data.materials.clear(); body.data.materials.append(m)
 
+# 가슴지느러미 찾기: 앞쪽 12~58% 구간에서 몸통 굵기(그 자리 중간값)보다 1.22배 넘게 바깥으로 나온 곳 (등 위쪽은 뺌)
+NB = 40
+def bin_of(x): return max(0, min(NB - 1, int((x + L / 2) / L * NB)))
+rr = [math.hypot(v.co.y, v.co.z - zc) for v in vs]
+by = [[] for _ in range(NB)]
+for v, r in zip(vs, rr): by[bin_of(v.co.x)].append(r)
+rad = [sorted(b)[len(b) // 2] if len(b) > 20 else 1.0 for b in by]
+finw = {}      # 점 번호 → (쪽 -1|+1, 무게)
+for v, r in zip(vs, rr):
+    u = (v.co.x + L / 2) / L; rb = rad[bin_of(v.co.x)]; ratio = r / max(rb, 1e-3)
+    if 0.12 < u < 0.58 and v.co.z < zc + 0.25 * rb and ratio > 1.08:
+        w = min(1.0, (ratio - 1.08) / 0.22)
+        finw[v.index] = (1 if v.co.y > 0 else -1, w)
+fins = {}
+for side in (-1, 1):
+    ids = [i for i, (sd, w) in finw.items() if sd == side]
+    if len(ids) < 50: continue
+    root_ids = [i for i in ids if finw[i][1] < 0.35] or ids
+    root = sum((vs[i].co for i in root_ids), Vector()) / len(root_ids)
+    tip = max((vs[i].co for i in ids if finw[i][1] >= 1.0), key=lambda c: (c - root).length, default=None)
+    if tip is None or (tip - root).length < 0.2: continue
+    fins[side] = (root.copy(), tip.copy())
+    # 뿌리→끝 선에서 먼 점(턱·배 주름이 잘못 잡힌 것)은 뺌
+    d = tip - root; ln = d.length; d.normalize()
+    for i in ids:
+        c = vs[i].co - root; t_ = c.dot(d); off = (c - d * t_).length
+        if t_ < -0.12 * ln or t_ > 1.1 * ln or off > 0.3 * ln: finw.pop(i)
+print("가슴지느러미:", {("오른" if k > 0 else "왼"): len([1 for sd, w in finw.values() if sd == k]) for k in fins})
+if a.지느러미확인:
+    ca = body.data.color_attributes.new("확인", "FLOAT_COLOR", "POINT")
+    for v in vs:
+        sd_w = finw.get(v.index); w = sd_w[1] if sd_w and sd_w[0] in fins else 0
+        ca.data[v.index].color = (0.6 + 0.4 * w, 0.6 - 0.5 * w, 0.6 - 0.5 * w, 1)
+    vc = nt.nodes.new("ShaderNodeVertexColor"); vc.layer_name = "확인"; nt.links.new(vc.outputs[0], b.inputs["Base Color"])
+
 # 척추: 머리(-L/2) → 꼬리(+L/2) 를 마디로 나눈 뼈 사슬
 N = a.마디
 arm = bpy.data.armatures.new("척추"); rig = bpy.data.objects.new("척추", arm); sc.collection.objects.link(rig)
@@ -52,25 +89,43 @@ for i in range(N):
     e = arm.edit_bones.new(f"b{i}"); e.head = (xs[i], 0, zc); e.tail = (xs[i + 1], 0, zc); e.roll = 0
     if prev: e.parent = prev; e.use_connect = True
     prev = e
+seg = L / N
+for side, (root, tip) in fins.items():
+    e = arm.edit_bones.new(f"fin{side:+d}"); e.head = root; e.tail = tip
+    e.parent = arm.edit_bones[f"b{max(0, min(N - 1, int((root.x + L / 2) / seg)))}"]
 bpy.ops.object.mode_set(mode="OBJECT")
 # 무게: 점의 x 위치로 가까운 두 마디에 나눔 (가슴지느러미도 몸통 마디를 따라감)
 groups = [body.vertex_groups.new(name=f"b{i}") for i in range(N)]
-seg = L / N
 for v in vs:
     f = (v.co.x + L / 2) / seg - 0.5          # 마디 가운데 기준
     i0 = max(0, min(N - 1, math.floor(f))); i1 = min(N - 1, i0 + 1); w1 = min(1, max(0, f - i0))
-    groups[i0].add([v.index], 1 - w1, "REPLACE")
-    if i1 != i0: groups[i1].add([v.index], w1, "ADD")
+    sd_w = finw.get(v.index); wf = sd_w[1] if sd_w and sd_w[0] in fins and a.지느러미 > 0 else 0
+    groups[i0].add([v.index], (1 - w1) * (1 - wf), "REPLACE")
+    if i1 != i0: groups[i1].add([v.index], w1 * (1 - wf), "ADD")
+    if wf > 0:
+        g = body.vertex_groups.get(f"fin{sd_w[0]:+d}") or body.vertex_groups.new(name=f"fin{sd_w[0]:+d}")
+        g.add([v.index], wf, "REPLACE")
 mod = body.modifiers.new("뼈", "ARMATURE"); mod.object = rig
 body.parent = rig
 
 # 헤엄: 머리 쪽은 살짝, 꼬리로 갈수록 크게, 물결이 꼬리 쪽으로 흘러감
 sc.frame_start, sc.frame_end, sc.render.fps = 1, NF, FPS
 axis = 0 if a.물결 == "위아래" else 2          # 뼈의 X 축 = 위아래로 굽힘, Z 축 = 옆으로
-for pb in rig.pose.bones: pb.rotation_mode = "XYZ"
+spine = [rig.pose.bones[f"b{i}"] for i in range(N)]
+for pb in spine: pb.rotation_mode = "XYZ"
+finpb = {sd: rig.pose.bones[f"fin{sd:+d}"] for sd in fins}
+for sd, pb in finpb.items(): pb.rotation_mode = "QUATERNION"
+def world_axis_in_bone(pb, ax):   # 세상 축을 그 뼈의 쉬는 자세 축으로
+    return (pb.bone.matrix_local.to_3x3().inverted() @ Vector(ax)).normalized()
 for fr in range(1, NF + 1):
     tt = (fr - 1) / FPS
-    for i, pb in enumerate(rig.pose.bones):
+    for sd, pb in finpb.items():
+        ph = 2 * math.pi * a.빠르기 * 0.7 * tt
+        flap = math.radians(a.지느러미) * math.sin(ph) * sd          # 양쪽이 함께 위로·아래로
+        sweep = math.radians(a.지느러미 * 0.4) * math.sin(ph - 1.2)   # 앞뒤로 살짝(노 젓듯)
+        q = Quaternion(world_axis_in_bone(pb, (1, 0, 0)), flap) @ Quaternion(world_axis_in_bone(pb, (0, 0, 1)), sweep * sd)
+        pb.rotation_quaternion = q; pb.keyframe_insert("rotation_quaternion", frame=fr)
+    for i, pb in enumerate(spine):
         u = i / (N - 1)
         amp = math.radians(1.2 + 9 * u ** 2)
         ang = amp * math.sin(2 * math.pi * a.빠르기 * tt - 1.3 * i * (6 / N))
@@ -135,6 +190,8 @@ for ob in (rig, cam, tgt):
 sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = a.샘플; sc.cycles.use_denoising = True
 sc.render.resolution_x, sc.render.resolution_y = W, H; sc.view_settings.view_transform = "AgX"
 sc.render.image_settings.file_format = "PNG"
+if a.지느러미확인:
+    sc.frame_set(1); sc.render.filepath = os.path.abspath(a.지느러미확인); bpy.ops.render.render(write_still=True); print("확인:", a.지느러미확인); sys.exit(0)
 os.makedirs(a.out, exist_ok=True)
 sc.render.filepath = os.path.join(os.path.abspath(a.out), "f_")
 if a.시작장: sc.frame_start = a.시작장
