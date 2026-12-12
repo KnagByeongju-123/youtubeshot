@@ -1,1 +1,1 @@
-모델값(여자모델2번): 체형=height=0.93 | 머리=elvs_hazel_hair | 머리색=#2e2e2e,#4865c7,0.01 | 옷=toigo_keyhole_neck_dress+toigo_ballet_flats
+모델값(여자모델2번): 머리=elvs_double_mh_braid | 머리색=#2e2e2e,#4865c7,0.01
