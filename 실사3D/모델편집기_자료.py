@@ -12,6 +12,16 @@
 import bpy, sys, os, glob, gzip, json, base64, shutil, numpy as np, mathutils, addon_utils
 from PIL import Image
 a = sys.argv[sys.argv.index("--") + 1:]
+
+def _split_b64(path, lim=14_000_000):
+    """아티팩트 한 파일 16MB 제한 — 길면 body.b64.txt + body.b64.2.txt 로 나눔(편집기가 이어 붙임)."""
+    t = open(path).read().strip(); p2 = path[:-4] + ".2.txt"
+    if len(t) <= lim:
+        if os.path.exists(p2): os.remove(p2)
+        return
+    cut = lim - lim % 4
+    open(path, "w").write(t[:cut]); open(p2, "w").write(t[cut:])
+
 def opt(k, d=None): return a[a.index(k) + 1] if k in a else d
 src, out = a[0], a[1]
 os.makedirs(out, exist_ok=True)
@@ -59,6 +69,7 @@ def diffuse_img(o):
             im = [i for i in walk(m.node_tree) if not any(w in i.name.lower() for w in ("norm", "sss", "spec", "_새색", "bump", "rough"))]
             if im: return im[0]
     return None
+CROP = {}
 def mesh_geo(o, pk, key, polys, vmap, texmax, alpha, outdir):
     """(점, UV) 쌍으로 나눠 삼각형으로 + 그림(쓰는 UV 범위만 잘라 줄임)"""
     uvl = o.data.uv_layers.active.data if o.data.uv_layers.active else None; pairs = {}; pi = []; uv = []; tri = []
@@ -69,11 +80,12 @@ def mesh_geo(o, pk, key, polys, vmap, texmax, alpha, outdir):
             if k not in pairs: pairs[k] = len(pi); pi.append(v); uv.append((u[0], u[1]))
             ids.append(pairs[k])
         for j in range(1, len(ids) - 1): tri += [ids[0], ids[j], ids[j + 1]]
-    uv = np.array(uv, np.float32); img = diffuse_img(o); fn = None
+    uv = np.array(uv, np.float32); img = diffuse_img(o); fn = None; CROP[key] = None
     if img is not None and img.size[0] > 0:
         A = imgarr(img); H, W = A.shape[:2]
         u0, v0 = np.floor(uv.min(0) * [W, H] - 2).clip(0); u1, v1 = np.minimum(np.ceil(uv.max(0) * [W, H] + 2), [W, H])
         if u1 > u0 and v1 > v0:
+            CROP[key] = [round(float(x), 6) for x in (u0 / W, v0 / H, u1 / W, v1 / H)]   # 자른 범위(0~1) — 편집기가 다른 재질 그림(통째)을 입힐 때 씀
             crop = A[int(H - v1):int(H - v0), int(u0):int(u1)]; uv = (uv * [W, H] - [u0, v0]) / [u1 - u0, v1 - v0]
             im = Image.fromarray(crop if alpha else crop[:, :, :3]); sc_ = texmax / max(im.size)
             if sc_ < 1: im = im.resize((max(1, round(im.size[0] * sc_)), max(1, round(im.size[1] * sc_))), Image.LANCZOS)
@@ -141,6 +153,13 @@ for g, glabel in [(g, l) for g, l in FGROUPS] + BG:
         v0 = (val(pos[0]) if pos else 0) - (val(neg[0]) if neg else 0)
         sliders.append({"id": nm, "group": glabel, "part": "얼굴" if g in dict(FGROUPS) or g == "asym" else "몸", "label": lab0, "lo": lo, "hi": hi, "main": main,
                         "neg": neg, "pos": pos, "v0": round(v0, 3), "mhm": g})
+# 커뮤니티 모양(커뮤니티모양_설치.py 로 넣은 손마디·코·귀·볼 target, 사용자 2026-12-12) → '얼굴 추가 모양'·'몸 추가 모양' 슬라이더(0~1)
+_CL = os.path.join(HERE, "커뮤니티모양.json"); XG = []
+if os.path.exists(_CL):
+    for n, c in json.load(open(_CL, encoding="utf-8")).items():
+        if n not in tfile: continue
+        gl = c["part"] + " 추가 모양"; XG += [gl] if gl not in XG else []
+        sliders.append({"id": n, "group": gl, "part": c["part"], "label": c["label"], "lo": "", "hi": "", "main": True, "neg": [], "pos": [use(n)], "v0": round(val(n), 3), "mhm": "community"})
 # 슬라이더를 모두 0 으로 한 바탕 = 지금 모양 − Σ 값×움직임
 sd = np.zeros((N, 3))
 for n in targets:
@@ -175,7 +194,7 @@ if "--머리만" not in a and "--옷만" not in a:
     P2 = mixkeys(); print("체형값 되돌림 확인(m)", round(float(np.abs(P2 - P).max()), 6))
 
     pk = Pack(); pk.put("body_pos", tw(base[used]))
-    fn, npi, ntri = mesh_geo(b, pk, "body", polys, gmap, 2048, False, out); parts = [{"key": "body", "tex": fn, "kind": "skin"}]
+    fn, npi, ntri = mesh_geo(b, pk, "body", polys, gmap, 2048, False, out); parts = [{"key": "body", "tex": fn, "kind": "skin", "crop": CROP["body"]}]
     print("몸 꼭짓점", len(used), "나눈 뒤", npi, "삼각형", ntri)
     kd = mathutils.kdtree.KDTree(len(used))
     for i, p in enumerate(P[used]): kd.insert(p, i)
@@ -199,7 +218,7 @@ if "--머리만" not in a and "--옷만" not in a:
                 dd_ = np.zeros(len(co_) * 3, np.float32); at_.data.foreach_get("vector", dd_); co_ = co_ - dd_.reshape(-1, 3)
             cw_ = np.array([o.matrix_world @ mathutils.Vector(c) for c in co_]); browval = o.get("눈썹값", "")
         c0, fi, fw = bind(o, cw_); pk.put(kind + "_pos", tw(c0)); pk.put(kind + "_fi", fi); pk.put(kind + "_fw", fw)
-        fn, _, _ = mesh_geo(o, pk, kind, list(o.data.polygons), list(range(len(o.data.vertices))), 512, True, out); parts.append({"key": kind, "tex": fn, "kind": kind})
+        fn, _, _ = mesh_geo(o, pk, kind, list(o.data.polygons), list(range(len(o.data.vertices))), 512, True, out); parts.append({"key": kind, "tex": fn, "kind": kind, "crop": CROP[kind]})
     tmeta = {}
     for n, (idx, d, _) in targets.items():
         scl = float(np.abs(d).max()) if len(d) else 1.0
@@ -207,8 +226,8 @@ if "--머리만" not in a and "--옷만" not in a:
     for k, arrs in mpk.items():
         for j, ar in enumerate(arrs): pk.put("m_" + k + "_" + str(j), ar)
     meta = {"name": opt("--이름", os.path.splitext(os.path.basename(src))[0]), "source": os.path.basename(src), "nbody": int(len(used)), "parts": parts, "arrays": pk.arrays,
-            "sliders": sliders, "targets": tmeta, "groups": [g for _, g in FGROUPS] + [g for _, g in BG], "macros": macros, "brow": browval, "units": "m, y 위, 얼굴 +z"}
-    json.dump(meta, open(os.path.join(out, "body.json"), "w", encoding="utf-8"), ensure_ascii=False); pk.save(os.path.join(out, "body.b64.txt"))
+            "sliders": sliders, "targets": tmeta, "groups": [g for _, g in FGROUPS] + [g for _, g in BG] + sorted(XG), "macros": macros, "brow": browval, "units": "m, y 위, 얼굴 +z"}
+    json.dump(meta, open(os.path.join(out, "body.json"), "w", encoding="utf-8"), ensure_ascii=False); pk.save(os.path.join(out, "body.b64.txt")); _split_b64(os.path.join(out, "body.b64.txt"))
     print("몸 자료", len(pk.bin) // 1024, "KB, 슬라이더", len(sliders), "(얼굴", sum(s["part"] == "얼굴" for s in sliders), "몸", sum(s["part"] == "몸" for s in sliders), "), 체형값", len(macros))
 else:
     kd = mathutils.kdtree.KDTree(len(used))
@@ -278,6 +297,11 @@ MALE_ONLY = ("male_casualsuit", "male_elegantsuit", "male_worksuit", "male_polo"
 def female(n):   # 사용자 2026-12-11 '옷도 전부보이게' → 기본 전부, 단 남자 옷 12벌은 뺌(사용자 2026-12-11 '네': 편집기 파일 수 512개 한도 — 새 머리 자리)
     if "female" not in n and any(s in n for s in MALE_ONLY): return False
     return "--여자옷만" not in a or ("female" in n) or not any(s in n for s in FEMALE_SKIP) and not n.startswith("shoes0")
+if opt("--목록"):   # [[kind, 이름, mhclo 경로], …] 만 뽑음 (편집기_추가자료.py — 서버의 MakeHuman 자료 전부, 사용자 2026-12-12 '서버의 모든걸 적용가능하게')
+    for kind_, n_, p_ in json.load(open(opt("--목록"), encoding="utf-8")):
+        try: export_asset(kind_, n_, p_, None)
+        except Exception as e: print("  못 뽑음", n_, e)
+    sys.exit(0)
 if "--몸만" not in a:
     only_h = set(opt("--머리만").split(",")) if opt("--머리만") else None
     only_c = set(opt("--옷만").split(",")) if opt("--옷만") else None
