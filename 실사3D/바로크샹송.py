@@ -549,10 +549,51 @@ if opt("--곡", "고엽풍") == "연잎굿거리":
             ("G", _P("B5:2 A5:L F#5:S A5:1")), ("D", _P("A5:L B5:S A5:L F#5:S E5:1 F#5:1")), ("Em", _P("E5:L F#5:S A5:L B5:S A5:2")), ("F#m", _P("F#5:L E5:S D5:L E5:S F#5:2")),
             ("Bm", _P("F#5:S A5:S B5:S A5:S F#5:S E5:S F#5:1 B5:1")), ("A", _P("A5:S F#5:S E5:S D5:S E5:S F#5:S A5:2")), ("G", _P("B5:S A5:S F#5:S A5:S B5:S A5:S F#5:1 E5:1")), ("F#m", _P("F#5:L E5:S D5:L B4:S D5:1 E5:1")),
             ("Bm", _P("F#5:2 A5:L F#5:S E5:1")), ("Em", _P("E5:L F#5:S E5:L D5:S B4:2")), ("Bm", [("B4", 3, ""), ("r", 1, "")])]
+# ── 골목세비야나 (사용자 2026-12-12 '스페인 댄스곡으로' — 스페인 골목 무대, 새로 지은 가락): 가단조 3/4 빠르기 160, 안달루시아 내림 화음(Am-G-F-E),
+#    전주 2마디(기타 혼자) · 가(8) · 가'(16분음표 꾸밈, 8) · 나(다장조로 밝게, 8) · 가''(빠른 달리기, 8) · 끝(2) = 36마디 약 41초. 기타·캐스터네츠·손뼉은 실사3D/스페인춤반주.py
+if opt("--곡", "고엽풍") == "골목세비야나":
+    BEATS = 3; STYLE = "고엽풍"; BPM = float(opt("--빠르기", "160")); Q = 60 / BPM
+    _T = """Am|r:3
+E|r:3
+Am|A4:0.5 C5:0.5 E5:1 A5:1
+G|G5:0.5 F5:0.5 E5:0.5 D5:0.5 B4:1
+F|C5:0.5 D5:0.5 F5:1 A5:1
+E|G#5:1.5 F5:0.5 E5:1
+Am|A5:0.5 G#5:0.5 A5:0.5 B5:0.5 C6:1
+G|B5:0.5 A5:0.5 G5:0.5 F5:0.5 D5:1
+F|F5:0.5 E5:0.5 D5:0.5 C5:0.5 B4:0.5 A4:0.5
+E|G#4:1 B4:1 E5:1
+Am|E5:0.25 F5:0.25 E5:0.5 A5:1 C6:1
+G|B5:0.5 A5:0.25 G5:0.25 F5:0.5 E5:0.5 D5:1
+F|C5:0.5 F5:0.5 A5:0.5 C6:0.5 A5:1
+E|G#5:0.25 A5:0.25 G#5:0.25 F5:0.25 E5:2
+Dm|D5:0.5 F5:0.5 A5:1 F5:1
+Am|E5:0.5 A5:0.5 C6:1 B5:1
+E|B5:0.5 A5:0.5 G#5:0.5 F5:0.5 E5:0.5 D5:0.5
+Am|C5:1 A4:2
+C|G5:1 E5:0.5 G5:0.5 C6:1
+G7|B5:1 G5:0.5 F5:0.5 D5:1
+G7|F5:0.5 G5:0.5 A5:0.5 G5:0.5 F5:0.5 D5:0.5
+C|E5:1.5 D5:0.5 C5:1
+F|A5:1 C6:0.5 A5:0.5 F5:1
+C|G5:1 E5:0.5 G5:0.5 C6:1
+Dm|D6:0.5 C6:0.5 A5:0.5 F5:0.5 D5:1
+E|E5:0.25 F5:0.25 G#5:0.25 A5:0.25 B5:1 E5:1
+Am|A5:0.25 B5:0.25 C6:0.25 B5:0.25 A5:0.25 G#5:0.25 A5:0.5 E5:1
+G|G5:0.25 A5:0.25 B5:0.25 A5:0.25 G5:0.25 F5:0.25 G5:0.5 D5:1
+F|F5:0.25 G5:0.25 A5:0.25 G5:0.25 F5:0.25 E5:0.25 F5:0.5 C5:1
+E|E5:0.25 F5:0.25 G#5:0.25 F5:0.25 E5:0.25 D5:0.25 E5:1.5
+Am|C6:0.5 B5:0.5 A5:0.5 G#5:0.5 A5:1
+G|B5:0.5 A5:0.5 G5:0.5 F5:0.5 G5:1
+F|A5:0.5 G5:0.5 F5:0.5 E5:0.5 F5:1
+E|G#5:1 B5:1 E6:1
+Am|A5:1 E5:0.5 C5:0.5 A4:1
+Am|A4:2 r:1"""
+    SONG = [(c_, _P(n_)) for c_, n_ in (l_.split("|") for l_ in _T.splitlines())]
 if "CELLO" in globals():
     assert len(CELLO) == len(SONG), (len(CELLO), len(SONG))
     for _b in CELLO: assert abs(sum(x[1] for x in _b) - BEATS) < 1e-6, _b
-if opt("--곡", "고엽풍") in ("개선2", "개선3", "촛불왈츠", "즐거운무도회", "샹들리에", "붉은막", "금빛왈츠", "숲길", "햇살왈츠", "돌기둥기도", "촛불춤", "은하수왈츠", "고요한밤하늘", "별빛산책", "은하질주", "별빛타령", "연꽃굿거리", "햇살세마치", "그리움세마치", "물결자진모리", "연잎굿거리") or opt("--곡", "고엽풍") in ARI:
+if opt("--곡", "고엽풍") in ("개선2", "개선3", "촛불왈츠", "즐거운무도회", "샹들리에", "붉은막", "금빛왈츠", "숲길", "햇살왈츠", "돌기둥기도", "촛불춤", "은하수왈츠", "고요한밤하늘", "별빛산책", "은하질주", "별빛타령", "연꽃굿거리", "햇살세마치", "그리움세마치", "물결자진모리", "연잎굿거리", "골목세비야나") or opt("--곡", "고엽풍") in ARI:
     for _b in SONG: assert abs(sum(x[1] for x in _b[1]) - (BEATS if _b[1] else 0)) < 1e-6, _b
 QUAL = {"": (0, 4, 7), "m": (0, 3, 7), "7": (0, 4, 7, 10), "m7": (0, 3, 7, 10), "maj7": (0, 4, 7, 11), "m7b5": (0, 3, 6, 10)}
 def chord(c):
@@ -784,7 +825,7 @@ if LU < 0:
     y = y * np.minimum(gain, 1)[:, None]; y = np.clip(y, -pk, pk)
     print("소리 크기: %.1f LUFS (목표 %.0f), 최고 %.2f" % (_pl.Meter(SR).integrated_loudness(y), LU, np.abs(y).max()))
 sf.write(out, y.astype(np.float32), SR)
-json.dump({"빠르기": BPM, "마디초": round(BAR, 4), "박자": BEATS, "마디수": len(SONG), "활": BOWS}, open(out.rsplit(".", 1)[0] + "_활.json", "w", encoding="utf-8"), ensure_ascii=False, indent=0)
+json.dump({"빠르기": BPM, "마디초": round(BAR, 4), "박자": BEATS, "마디수": len(SONG), "코드": [c_ for c_, _ in SONG], "활": BOWS}, open(out.rsplit(".", 1)[0] + "_활.json", "w", encoding="utf-8"), ensure_ascii=False, indent=0)
 if DUET: json.dump({"빠르기": BPM, "마디초": round(BAR, 4), "박자": BEATS, "마디수": len(SONG), "활": BOWS2}, open(out.rsplit(".", 1)[0] + "_활2.json", "w", encoding="utf-8"), ensure_ascii=False, indent=0)
 if CELLOD: json.dump({"빠르기": BPM, "마디초": round(BAR, 4), "박자": BEATS, "마디수": len(SONG), "활": BOWSC}, open(out.rsplit(".", 1)[0] + "_첼로.json", "w", encoding="utf-8"), ensure_ascii=False, indent=0)
 print(f"끝: {out} {len(y) / SR:.1f}초, 마디 {len(SONG)}, 활 바뀜 {len(BOWS)}")
