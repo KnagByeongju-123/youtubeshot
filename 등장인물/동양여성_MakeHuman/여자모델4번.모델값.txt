@@ -1,1 +1,1 @@
-모델값(여자모델4번): 피부=등장인물/동양여성_MakeHuman/피부/여자모델4번_피부.png
+모델값(여자모델4번): 모양=nose-trans-down=0.3,mouth-trans-up=0.1,mouth-upperlip-volume-incr=0.3,nose-scale-vert-incr=0.7
