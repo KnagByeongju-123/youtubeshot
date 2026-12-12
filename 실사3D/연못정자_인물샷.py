@@ -211,7 +211,7 @@ fl = bpy.data.objects.new("얼굴빛", bpy.data.lights.new("얼굴빛", "AREA"))
 def place(o, loc, tgt): o.matrix_world = Matrix.Translation(M @ V(loc)) @ ((M @ V(tgt)) - (M @ V(loc))).to_track_quat("-Z", "Y").to_matrix().to_4x4()
 place(fl, [float(v) for v in opt("--얼굴빛자리", "1.6,-3.2,2.3").split(",")], (0, 0, 1.3)); fl.data.size = float(opt("--얼굴빛크기", "1.6"))
 cam = bpy.data.objects.new("인물카메라", bpy.data.cameras.new("인물카메라")); sc.collection.objects.link(cam); sc.camera = cam; cam.data.dof.use_dof = True; cam.data.dof.aperture_fstop = 4.0; cam.data.clip_end = 2000
-if opt("--손크기", ""):                                                    # 손 작고 가늘게(사용자 2026-12-12 '손은 좀 줄였으면 좋겠어. 가늘게'): --손크기 전체,굵기 (예 0.9,0.85)
+if opt("--손크기", ""):                                                    # 손 작고 가늘게: --손크기 전체,굵기 (별빛산책 영상만 0.8,0.75 — 기본은 쓰지 않음, 사용자 2026-12-12 "손가락은 기본사이즈로 다음부터")
     _hs, _hw = (float(v) for v in (opt("--손크기", "") + ",0.85").split(",")[:2]); _ha = next((o for o in chars if o.type == "ARMATURE"), None)
     if _ha:
         for _sd in ("L", "R"):
