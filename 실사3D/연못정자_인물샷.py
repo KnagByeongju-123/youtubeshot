@@ -36,6 +36,25 @@ for o in _d.objects:
     sc.collection.objects.link(o); chars.append(o)
     if o.parent is None: o.parent = par
 par.rotation_euler = (0, 0, math.pi); par.location = spot; bpy.context.view_layer.update(); M = par.matrix_world.copy()
+if "--걸터앉기" in a:                                                   # 난간에 걸터앉기(사용자 2026-12-12 '난간에 걸터앉는게 낫겠어'): 연못 쪽 난간 윗대에 엉덩이를 얹고 다리는 난간 밖 연못 위로 내려뜨림
+    #   허벅지 = 앞(연못 쪽)으로 거의 수평, 정강이 = 아래로. 골반 체중 옮김(--온몸)은 끔(발이 땅에 없음), 허리·상체 물결은 그대로. 카메라 기준 M 은 마루 자리 그대로
+    if "--온몸" not in a: a += ["--온몸", "0"]
+    _ar = next(o for o in chars if o.type == "ARMATURE"); _pb = _ar.pose.bones; _R3 = M.to_3x3()
+    def _aim(nm, d):
+        bpy.context.view_layer.update(); b_ = _pb[nm]; W3 = _ar.matrix_world.to_3x3()
+        cur = (W3 @ (b_.tail - b_.head)).normalized(); q_ = cur.rotation_difference((_R3 @ V(d)).normalized())
+        m_ = b_.matrix.copy(); R_ = W3.inverted() @ q_.to_matrix() @ W3; b_.matrix = Matrix.Translation(m_.translation) @ (R_ @ m_.to_3x3()).to_4x4()
+    _th, _sh = (float(v) for v in opt("--앉기다리", "0.08,0.15").split(","))   # 허벅지 아래로 기울기, 정강이 뒤로(난간 쪽) 기울기
+    for sd, sg in (("L", 1), ("R", -1)):
+        _aim(f"upperleg01.{sd}", (sg * 0.10, -1, -_th)); _aim(f"upperleg02.{sd}", (sg * 0.10, -1, -_th))
+        _aim(f"lowerleg01.{sd}", (sg * 0.03, _sh, -1)); _aim(f"lowerleg02.{sd}", (sg * 0.03, _sh, -1))
+    bpy.context.view_layer.update()
+    _hip = M.inverted() @ (_ar.matrix_world @ ((_pb["upperleg01.L"].head + _pb["upperleg01.R"].head) / 2))
+    _ry, _rz = (float(v) for v in opt("--난간자리", "0.40,0.38").split(","))   # 마루 자리에서 난간 윗대까지 (연못 쪽 m, 높이 m) — 부용정 실측
+    _bt = float(opt("--엉덩이두께", "0.10"))                                # 엉덩관절 ~ 앉는 면
+    _d = V((0, -_ry - _hip.y + float(opt("--앉기앞", "0.02")), _rz + _bt - _hip.z))   # M 좌표(앞 = -y)로 사람을 옮김
+    par.location = par.location + _R3 @ _d; bpy.context.view_layer.update()
+    print(f"걸터앉기: 엉덩관절 {_hip.z:.2f}m → 난간 위 {_rz + _bt:.2f}m, 앞으로 {-_d.y:.2f}m")
 hair = bpy.data.objects.get("LongHair")
 if hair:
     hm = bpy.data.materials.new("보라머리"); hm.use_nodes = True; hn = hm.node_tree; hn.nodes.clear(); ho = hn.nodes.new("ShaderNodeOutputMaterial"); h = hn.nodes.new("ShaderNodeBsdfHairPrincipled")
