@@ -73,7 +73,7 @@ if hair:
     h.parametrization = "ABSORPTION"; h.inputs["Absorption Coefficient"].default_value = [float(v) for v in opt("--머리흡수", "0.85,2.4,0.45").split(",")]
     h.inputs["Roughness"].default_value = float(opt("--머리거칠기", "0.25")); h.inputs["Radial Roughness"].default_value = 0.35; h.inputs["IOR"].default_value = float(opt("--머리반사", "1.55")) if "IOR" in h.inputs else 0; h.inputs["Coat"].default_value = 0 if "Coat" in h.inputs else 0
     if "Random Color" in h.inputs: h.inputs["Random Color"].default_value = 0.18
-    hn.links.new(h.outputs[0], ho.inputs["Surface"]); hair.data.materials.clear(); hair.data.materials.append(hm)
+    if "--머리원래" not in a: hn.links.new(h.outputs[0], ho.inputs["Surface"]); hair.data.materials.clear(); hair.data.materials.append(hm)   # --머리원래: 모델 편집기에서 정한 머리색 그대로(7번 검정 등)
     if opt("--머리밑색", ""):                                             # 두피 덮개(머리밑·머리밑_보충) 색을 가닥 색에 맞춤 — 가닥 색을 --머리흡수 로 바꾸면 덮개만 원래 색(2번은 파랑)으로 남아 정수리에 비침
         _mc = [float(v) for v in opt("--머리밑색", "").split(",")]
         for o_ in bpy.data.objects:
