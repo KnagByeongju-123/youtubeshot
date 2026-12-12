@@ -1,0 +1,261 @@
+{
+ "elvs_bulbous_nose_1": {
+  "label": "둥근 주먹코",
+  "part": "얼굴",
+  "cat": "nose",
+  "license": "CC0",
+  "author": "Elvaerwyn"
+ },
+ "elvs_chipmunk_cheeks_high_1": {
+  "label": "볼 통통(위)",
+  "part": "얼굴",
+  "cat": "cheek",
+  "license": "CC0",
+  "author": "Elvaerwyn"
+ },
+ "elvs_chipmunk_cheeks_low_1": {
+  "label": "볼 통통(아래)",
+  "part": "얼굴",
+  "cat": "cheek",
+  "license": "CC0",
+  "author": "Elvaerwyn"
+ },
+ "elvs_ear_flap_bottom_out": {
+  "label": "귓바퀴 아래 벌어짐",
+  "part": "얼굴",
+  "cat": "ears",
+  "license": "CC0",
+  "author": "Elvaerwyn"
+ },
+ "elvs_flap_ears_1": {
+  "label": "벌어진 귀 1",
+  "part": "얼굴",
+  "cat": "ears",
+  "license": "CC0",
+  "author": "Elvaerwyn"
+ },
+ "elvs_flap_ears_2": {
+  "label": "벌어진 귀 2",
+  "part": "얼굴",
+  "cat": "ears",
+  "license": "CC0",
+  "author": "Elvaerwyn"
+ },
+ "elvs_flap_ears_3": {
+  "label": "벌어진 귀 3",
+  "part": "얼굴",
+  "cat": "ears",
+  "license": "CC0",
+  "author": "Elvaerwyn"
+ },
+ "elvs_high_chubby_cheekbones_1": {
+  "label": "높고 통통한 광대",
+  "part": "얼굴",
+  "cat": "cheek",
+  "license": "CC0",
+  "author": "Elvaerwyn"
+ },
+ "elvs_jowls_1": {
+  "label": "처진 턱살",
+  "part": "얼굴",
+  "cat": "cheek",
+  "license": "CC0",
+  "author": "Elvaerwyn"
+ },
+ "elvs_ladies_elbow_dimples": {
+  "label": "팔꿈치 보조개",
+  "part": "몸",
+  "cat": "arms",
+  "license": "CC0",
+  "author": "Elvaerwyn"
+ },
+ "elvs_nose_widening_1": {
+  "label": "코 넓게",
+  "part": "얼굴",
+  "cat": "nose",
+  "license": "CC0",
+  "author": "Elvaerwyn"
+ },
+ "elvs_sunken_cheeks_1": {
+  "label": "홀쭉한 볼",
+  "part": "얼굴",
+  "cat": "cheek",
+  "license": "CC0",
+  "author": "Elvaerwyn"
+ },
+ "habanero_nostril_alar_rounding": {
+  "label": "콧방울 둥글게",
+  "part": "얼굴",
+  "cat": "nose",
+  "license": "CC0",
+  "author": "Habanero"
+ },
+ "jujube_ear_canal": {
+  "label": "귓구멍 깊게",
+  "part": "얼굴",
+  "cat": "ears",
+  "license": "CC0",
+  "author": "jujube"
+ },
+ "jujube_greek_statue_nose": {
+  "label": "그리스 조각상 코",
+  "part": "얼굴",
+  "cat": "nose",
+  "license": "CC0",
+  "author": "jujube"
+ },
+ "jujube_knobby_knuckles": {
+  "label": "손마디 울퉁불퉁",
+  "part": "몸",
+  "cat": "hands",
+  "license": "CC0",
+  "author": "jujube"
+ },
+ "jujube_nasiolabial_sharp_angle": {
+  "label": "코밑 각 날카롭게",
+  "part": "얼굴",
+  "cat": "nose",
+  "license": "CC0",
+  "author": "jujube"
+ },
+ "jujube_nasolabial_angle_crease": {
+  "label": "코밑 주름",
+  "part": "얼굴",
+  "cat": "nose",
+  "license": "CC0",
+  "author": "jujube"
+ },
+ "jujube_nose_straight_columella": {
+  "label": "콧기둥 곧게",
+  "part": "얼굴",
+  "cat": "nose",
+  "license": "CC0",
+  "author": "jujube"
+ },
+ "jujube_nostril_bean_shape": {
+  "label": "콧구멍 콩 모양",
+  "part": "얼굴",
+  "cat": "nose",
+  "license": "CC0",
+  "author": "jujube"
+ },
+ "jujube_nostril_deepen": {
+  "label": "콧구멍 깊게",
+  "part": "얼굴",
+  "cat": "nose",
+  "license": "CC0",
+  "author": "jujube"
+ },
+ "jujube_nostril_rim_sharp": {
+  "label": "콧구멍 테두리 또렷",
+  "part": "얼굴",
+  "cat": "nose",
+  "license": "CC0",
+  "author": "jujube"
+ },
+ "jujube_nostril_shrink": {
+  "label": "콧구멍 작게",
+  "part": "얼굴",
+  "cat": "nose",
+  "license": "CC0",
+  "author": "jujube"
+ },
+ "jujube_nostril_up": {
+  "label": "콧구멍 위로",
+  "part": "얼굴",
+  "cat": "nose",
+  "license": "CC0",
+  "author": "jujube"
+ },
+ "mindfront_arm_lower_shape": {
+  "label": "아래팔 근육 모양",
+  "part": "몸",
+  "cat": "arms",
+  "license": "CC0",
+  "author": "Mindfront"
+ },
+ "mindfront_arm_upper_shape": {
+  "label": "위팔 근육 모양",
+  "part": "몸",
+  "cat": "arms",
+  "license": "CC0",
+  "author": "Mindfront"
+ },
+ "mindfront_arm_wrist_ulna": {
+  "label": "손목뼈 볼록",
+  "part": "몸",
+  "cat": "arms",
+  "license": "CC0",
+  "author": "Mindfront"
+ },
+ "mindfront_armpit": {
+  "label": "겨드랑이 모양",
+  "part": "몸",
+  "cat": "arms",
+  "license": "CC0",
+  "author": "Mindfront"
+ },
+ "mindfront_ear_details": {
+  "label": "귀 주름 자세히",
+  "part": "얼굴",
+  "cat": "ears",
+  "license": "CC0",
+  "author": "Mindfront"
+ },
+ "mindfront_ear_in": {
+  "label": "귀 안쪽으로 붙임",
+  "part": "얼굴",
+  "cat": "ears",
+  "license": "CC0",
+  "author": "Mindfront"
+ },
+ "mindfront_hand_fingers_correction": {
+  "label": "손가락 끝 다듬기",
+  "part": "몸",
+  "cat": "hands",
+  "license": "CC0",
+  "author": "Mindfront"
+ },
+ "mindfront_hand_hypothenar": {
+  "label": "손바닥 새끼 쪽 살",
+  "part": "몸",
+  "cat": "hands",
+  "license": "CC0",
+  "author": "Mindfront"
+ },
+ "mindfront_hand_thenar_eminence": {
+  "label": "손바닥 엄지 아래 살",
+  "part": "몸",
+  "cat": "hands",
+  "license": "CC0",
+  "author": "Mindfront"
+ },
+ "mindfront_nose_alar_crease": {
+  "label": "콧방울 주름",
+  "part": "얼굴",
+  "cat": "nose",
+  "license": "CC0",
+  "author": "Mindfront"
+ },
+ "mindfront_nose_hole_center": {
+  "label": "콧구멍 가운데로",
+  "part": "얼굴",
+  "cat": "nose",
+  "license": "CC0",
+  "author": "Mindfront"
+ },
+ "mindfront_nose_hole_up": {
+  "label": "콧구멍 위로 2",
+  "part": "얼굴",
+  "cat": "nose",
+  "license": "CC0",
+  "author": "Mindfront"
+ },
+ "rehmanpolanski_ear_flatten": {
+  "label": "귀 납작",
+  "part": "얼굴",
+  "cat": "ears",
+  "license": "CC0",
+  "author": "RehmanPolanski"
+ }
+}

@@ -99,7 +99,7 @@ h2{font-size:15px;margin:14px 0 4px}
 "use strict";
 const $=id=>document.getElementById(id);
 let D="",M,BIN,S={},V0={},MV={},MV0={},hist=[],sec="얼굴",tab="얼굴형 기준",showAll=false,comparing=false;
-let ST={hair:"",c1:"#e7c88d",c2:"#6a2c9c",ratio:0.4,clothes:[],brow:{}}, ST0=null;   // 머리·색·옷 (처음 값은 ST0)
+let ST={hair:"",c1:"#e7c88d",c2:"#6a2c9c",ratio:0.4,clothes:[],brow:{},mat:{}}, ST0=null;   // 머리·색·옷 (처음 값은 ST0)
 let BASEK=null,OUTFIT=null,SLOTKEY=null,LIB,REFBASE,base,cur,nrm,T={},MA={},parts={},renderer,scene,camera,need=true,bodyTri=null,bodyPi=null;
 const view={yaw:0,pitch:0,dist:1,cx:0,cy:0,cz:0,ox:0,oy:0,oz:0}; let FR={};   // ox·oy·oz = 두 손가락으로 옮긴 만큼
 function arrOf(meta,bin,n){const[a,c,t]=meta.arrays[n];const C={float32:Float32Array,uint16:Uint16Array,uint32:Uint32Array,int16:Int16Array}[t];return new C(bin,a,c)}
@@ -130,12 +130,12 @@ async function boot(){
   if(OUTFIT){ if("hair" in OUTFIT) ST.hair=OUTFIT.hair||""; for(const k of ["c1","c2","ratio"]) if(k in OUTFIT) ST[k]=OUTFIT[k]; if(OUTFIT.clothes) ST.clothes=OUTFIT.clothes.slice() }
   if(BASEK) M.name="여자모델"+SLOTKEY+"번·"+BASEK+"번바탕";   // 저장 글 이름 = 만들 번호 + 바탕
   ST.brow=parseBrow(M.brow||""); ST0=JSON.parse(JSON.stringify(ST));
-  try{const j=JSON.parse(localStorage.getItem(MKEY+M.name)||"null"); if(j){ for(const k in j.S||{}) if(k in S) S[k]=j.S[k]; for(const k in j.MV||{}) if(k in MV) MV[k]=j.MV[k]; if(j.ST&&(j.ST.hair||(j.ST.clothes||[]).length||!OUTFIT)) Object.assign(ST,j.ST); if(!ST.brow) ST.brow={}}}catch(e){}   // 예전에 아무것도 안 입혀 둔 기억은 그 모델 옷을 지우지 않게
+  try{const j=JSON.parse(localStorage.getItem(MKEY+M.name)||"null"); if(j){ for(const k in j.S||{}) if(k in S) S[k]=j.S[k]; for(const k in j.MV||{}) if(k in MV) MV[k]=j.MV[k]; if(j.ST&&(j.ST.hair||(j.ST.clothes||[]).length||!OUTFIT)) Object.assign(ST,j.ST); if(!ST.brow) ST.brow={}; if(!ST.mat) ST.mat={}}}catch(e){}   // 예전에 아무것도 안 입혀 둔 기억은 그 모델 옷을 지우지 않게
   for(const n in M.targets) T[n]={i:arr("t_"+n+"_i"),d:arr("t_"+n+"_d"),k:M.targets[n].scale/32767};
   for(const m of M.macros) MA[m.id]={a:m.steps.map((_,j)=>arr("m_"+m.id+"_"+j)),k:m.scale/32767,steps:m.steps};
   base=arr("body_pos"); if(!REFBASE||REFBASE.length!==base.length) REFBASE=base; cur=new Float32Array(base.length); nrm=new Float32Array(base.length);
   init3d(); buildSec(); buildTabs(); buildList(); apply(); $("msg").hidden=true; loop();
-  if(ST.hair) loadHair(ST.hair); for(const c of ST.clothes) loadCloth(c);
+  if(ST.hair) loadHair(ST.hair); for(const c of ST.clothes) loadCloth(c); applyMat();
 }
 
 const TL=new THREE.TextureLoader();
@@ -277,7 +277,7 @@ function fmt(v){return (v>0?"+":"")+(Math.round(v*100)/100).toFixed(2)}
 /* ── 탭 ── */
 const FACEG=()=>M.groups.filter(g=>M.sliders.some(s=>s.group===g&&s.part==="얼굴"));
 const BODYG=()=>M.groups.filter(g=>M.sliders.some(s=>s.group===g&&s.part==="몸"));
-const SECTABS={"얼굴":()=>["얼굴형 기준",...FACEG(),"사진 맞추기","인물 분석","피부 꾸미기"],"체형":()=>["전체 체형",...BODYG()],"머리":()=>[],"의상":()=>["전체","드레스","상의","하의","신발"],"저장":()=>["바꾼 것","저장"]};
+const SECTABS={"얼굴":()=>["얼굴형 기준",...FACEG(),"사진 맞추기","인물 분석","피부 꾸미기","재질(피부·눈)"],"체형":()=>["전체 체형",...BODYG()],"머리":()=>[],"의상":()=>["전체","드레스","상의","하의","신발"],"저장":()=>["바꾼 것","저장"]};
 function buildSec(){const box=$("sec"); box.textContent="";
   for(const s of Object.keys(SECTABS)){const b=document.createElement("button");b.textContent=s;b.setAttribute("aria-pressed",s===sec);b.onclick=()=>{sec=s;tab=SECTABS[s]()[0]||"";showAll=false;buildSec();buildTabs();buildList()};box.appendChild(b)}}
 function buildTabs(){const box=$("tabs"); box.textContent="";
@@ -290,14 +290,15 @@ function buildList(){ need=true;
   if(sec==="얼굴"&&tab==="사진 맞추기") return buildPhoto(box);
   if(sec==="얼굴"&&tab==="인물 분석") return buildAnalyze(box);
   if(sec==="얼굴"&&tab==="피부 꾸미기") return buildSkin(box);
+  if(sec==="얼굴"&&tab==="재질(피부·눈)") return buildMat(box);
   if(sec==="얼굴"&&tab==="얼굴형 기준") return buildPresets(box);
   if(sec==="머리") return buildHair(box);
   if(sec==="의상") return buildClothes(box);
   if(sec==="체형"&&tab==="전체 체형") return buildMacros(box);
   let L=M.sliders.filter(s=>tab==="바꾼 것"?changed(s):s.group===tab);
   if(tab==="바꾼 것"){ const ms=M.macros.filter(mchanged); for(const m of ms) box.appendChild(macroRow(m));
-    if(!L.length&&!ms.length&&!ST.hair&&!ST.clothes.length&&!browChanged()){box.innerHTML='<p class="note">아직 바꾼 곳이 없습니다.</p>';return}
-    if(ST.hair||ST.clothes.length||browChanged()){const p=document.createElement("p");p.className="note";p.textContent=(ST.hair?"머리: "+ST.hair+"  ":"")+(ST.clothes.length?"옷: "+ST.clothes.join(", ")+"  ":"")+(browChanged()?"눈썹: "+(browText(ST.brow)||"처음대로"):"");box.appendChild(p)}}
+    if(!L.length&&!ms.length&&!ST.hair&&!ST.clothes.length&&!browChanged()&&!matChanged()){box.innerHTML='<p class="note">아직 바꾼 곳이 없습니다.</p>';return}
+    if(ST.hair||ST.clothes.length||browChanged()||matChanged()){const p=document.createElement("p");p.className="note";p.textContent=(ST.hair?"머리: "+ST.hair+"  ":"")+(ST.clothes.length?"옷: "+ST.clothes.join(", ")+"  ":"")+(browChanged()?"눈썹: "+(browText(ST.brow)||"처음대로")+"  ":"")+(matChanged()?"재질: "+matText():"");box.appendChild(p)}}
   const rest=tab==="바꾼 것"?[]:L.filter(s=>!s.main&&!changed(s)&&!S[s.id]); if(!showAll&&rest.length) L=L.filter(s=>!rest.includes(s));
   if(tab==="눈"){ box.appendChild(eyeShapeBox()); box.appendChild(eyeAngleRow()); }
   if(tab==="눈썹") browBox(box);
@@ -464,8 +465,8 @@ async function buildClothes(box){
 function refreshRows(){buildList()}
 function snap(){return JSON.stringify({S,MV,ST})}
 function pushHist(){hist.push(snap()); if(hist.length>60) hist.shift()}
-function restore(h){const j=JSON.parse(h); S=j.S;MV=j.MV; const oh=ST.hair,oc=ST.clothes; ST=j.ST; if(!ST.brow) ST.brow={};
-  if(ST.hair!==oh) loadHair(ST.hair); for(const c of oc) if(!ST.clothes.includes(c)) dropPart("c:"+c); for(const c of ST.clothes) if(!oc.includes(c)) loadCloth(c); updateHide(); setHairColor()}
+function restore(h){const j=JSON.parse(h); S=j.S;MV=j.MV; const oh=ST.hair,oc=ST.clothes; ST=j.ST; if(!ST.brow) ST.brow={}; if(!ST.mat) ST.mat={};
+  if(ST.hair!==oh) loadHair(ST.hair); for(const c of oc) if(!ST.clothes.includes(c)) dropPart("c:"+c); for(const c of ST.clothes) if(!oc.includes(c)) loadCloth(c); updateHide(); setHairColor(); applyMat()}
 function remember(){try{localStorage.setItem(MKEY+M.name,JSON.stringify({S,MV,ST}))}catch(e){}}
 $("undo").onclick=()=>{const h=hist.pop(); if(!h) return; restore(h);apply();remember();refreshRows()};
 $("reset").onclick=()=>{pushHist();S=Object.assign({},V0);MV=Object.assign({},MV0);restore(JSON.stringify({S,MV,ST:JSON.parse(JSON.stringify(ST0))}));apply();remember();refreshRows()};
@@ -528,17 +529,47 @@ function browBox(box){
     box.appendChild(rowCore("b-"+k,lab,-1,lo,hi,()=>+(ST.brow[k]||0),v=>{ST.brow[k]=v},()=>Math.abs((ST.brow[k]||0)-v0)>0.004,v0))}
   const n=document.createElement("p"); n.className="note"; n.textContent="아래 '눈썹 높이·각도·앞뒤' 줄은 MakeHuman 얼굴 모양(이마 살까지 같이 움직임)이고, 위 줄들은 눈썹 털만 바꿉니다."; box.appendChild(n)}
 
+
+/* ── 재질(사용자 2026-12-12 'Makerhuman에서 받은 Material 등도 추가되게'): MakeHuman 피부·눈동자 색·눈썹·속눈썹 그림(CC0, 시스템 + 커뮤니티 묶음)으로 바꿔 보기
+   자료 mat/list.json·skin_<n>.json·small.json (저장소 실사3D/편집기_재질자료.py). 몸 그림은 쓰는 범위만 잘라 둔 것이라 body.json parts 의 crop 으로 통째 그림 위치를 맞춤 ── */
+const MATK=[["skin","피부","body"],["eye","눈동자 색","eye"],["brow","눈썹 그림","brow"],["lash","속눈썹","lash"]], MATKO={skin:"피부",eye:"눈",brow:"눈썹",lash:"속눈썹"};
+let MLIST=null, MSMALL=null; const MSKIN={}, MTEX={};
+function matChanged(){return !!matText()}
+function matText(){return MATK.filter(([k])=>ST.mat&&ST.mat[k]).map(([k])=>MATKO[k]+":"+ST.mat[k]).join(",")}
+async function matUrl(k,key){ if(!MLIST) MLIST=await (await fetch("mat/list.json")).json();
+  if(k==="skin"){const it=MLIST.skin.find(x=>x.key===key); if(!it) return null; if(!MSKIN[it.c]) MSKIN[it.c]=await (await fetch("mat/skin_"+it.c+".json")).json(); return MSKIN[it.c][key]}
+  if(!MSMALL) MSMALL=await (await fetch("mat/small.json")).json(); return (MSMALL[k]||{})[key]}
+async function applyMat(){ for(const [k,,pk] of MATK){ const P=parts[pk]; if(!P) continue; const mt=P.mesh.material;
+    if(!("orig" in mt.userData)) mt.userData.orig=mt.map; const key=ST.mat&&ST.mat[k];
+    if(!key){ if(mt.map!==mt.userData.orig){mt.map=mt.userData.orig; mt.needsUpdate=true; need=true} continue }
+    const id=k+":"+key; if(mt.map&&mt.map.userData&&mt.map.userData.id===id) continue;
+    try{ let tx=MTEX[id]; if(!tx){ const u=await matUrl(k,key); if(!u) continue; tx=TL.load(u,()=>{need=true}); tx.encoding=THREE.sRGBEncoding; tx.anisotropy=4; tx.userData={id};
+        const cr=(M.parts.find(p=>p.key===pk)||{}).crop; if(cr){tx.repeat.set(cr[2]-cr[0],cr[3]-cr[1]); tx.offset.set(cr[0],cr[1])} MTEX[id]=tx }
+      if(ST.mat[k]!==key) continue; mt.map=tx; mt.needsUpdate=true; need=true }catch(e){} } }
+async function buildMat(box){
+  box.innerHTML='<h2>재질 (MakeHuman 피부·눈·눈썹·속눈썹)</h2><p class="note">누르면 그 그림으로 바꿔 보여 줍니다. 저장 글에 \'재질=…\'로 들어가 3D 모델에도 똑같이 들어갑니다. '
+    +'<b>피부를 바꾸면 지금 피부(사진으로 입힌 얼굴 피부·립스틱)는 그 피부 그림으로 바뀝니다.</b> 남자·좀비·외계인 같은 특이한 피부도 있습니다(모두 CC0).</p><div id="mgrid"><p class="note">불러오는 중…</p></div>';
+  try{ if(!MLIST) MLIST=await (await fetch("mat/list.json")).json() }catch(e){ $("mgrid").innerHTML='<p class="note">재질 자료(mat/list.json)를 읽지 못했습니다.</p>'; return }
+  const g=$("mgrid"); if(!g) return; g.textContent="";
+  for(const [k,lab] of MATK){ const h=document.createElement("h2"); h.textContent=lab+" ("+MLIST[k].length+")"; g.appendChild(h);
+    const items=[{key:"",label:"처음 그대로"}].concat(MLIST[k]), gr=document.createElement("div"); gr.className="pgrid";
+    for(const it of items){ const b=document.createElement("button"); b.setAttribute("aria-pressed",(ST.mat[k]||"")===it.key);
+      const im=document.createElement("img"); im.alt=""; im.loading="lazy"; if(it.thumb) im.src=it.thumb;
+      const t=document.createElement("span"); t.textContent=it.label; t.title=it.key; b.append(im,t);
+      b.onclick=()=>{pushHist(); if(it.key) ST.mat[k]=it.key; else delete ST.mat[k]; applyMat(); remember(); buildList()}; gr.appendChild(b) }
+    g.appendChild(gr) } }
 /* ── 저장: 바꾼 값을 글로 → Claude 에게 붙여 넣으면 3D 모델에 그대로 들어감 ── */
 function shapeText(){const out=[]; for(const s of M.sliders){ if(!changed(s)) continue; const v=Math.round(S[s.id]*100)/100;
     for(const n of s.neg) out.push(n+"="+(v<0?-v:0)); for(const n of s.pos) out.push(n+"="+(v>0?v:0))} return out.join(",")}
 function saveText(){const p=[]; const sh=shapeText(); if(sh) p.push("모양="+sh);
   const mc=M.macros.filter(mchanged).map(m=>m.id+"="+(Math.round(MV[m.id]*100)/100)).join(","); if(mc) p.push("체형="+mc);
-  const ch=p.length||(ST.hair!==ST0.hair)||ST.c1!==ST0.c1||ST.c2!==ST0.c2||ST.ratio!==ST0.ratio||ST.clothes.join("+")!==ST0.clothes.join("+")||browChanged();
+  const ch=p.length||(ST.hair!==ST0.hair)||ST.c1!==ST0.c1||ST.c2!==ST0.c2||ST.ratio!==ST0.ratio||ST.clothes.join("+")!==ST0.clothes.join("+")||browChanged()||matChanged();
   // 무엇이든 바꿨으면 머리·머리색·옷은 바뀌지 않았어도 늘 함께 적음(사용자 2026-12-11 '글복사에 고친것도 나와야 붙여넣기 쉬움' — 머리 이름이 있어야 머리색도 가닥에 제대로 들어감)
   if(ch&&ST.hair) p.push("머리="+ST.hair);
   if(ch) p.push("머리색="+ST.c1+","+ST.c2+","+(Math.round(ST.ratio*100)/100));
   if(ch&&ST.clothes.length) p.push("옷="+ST.clothes.join("+"));
   if(browChanged()) p.push("눈썹="+(browText(ST.brow)||"크기=0"));
+  if(matText()) p.push("재질="+matText());
   return p.length?"모델값("+M.name+"): "+p.join(" | "):""}
 function buildSave(box){
   const t=saveText();
@@ -834,12 +865,13 @@ function showSkin(C){const box=$("skres"); if(!box) return; box.textContent="";
 let ROOM=null; try{ window.claude&&window.claude.use("room").then(r=>{ROOM=r; if(sec==="저장") buildList()},()=>{}) }catch(e){}
 function compactText(){ const p=[]; const sl=M.sliders.filter(changed).map(s=>s.id+"="+(Math.round(S[s.id]*100)/100)).join(","); if(sl) p.push("슬라이더="+sl);
   const mc=M.macros.filter(mchanged).map(m=>m.id+"="+(Math.round(MV[m.id]*100)/100)).join(","); if(mc) p.push("체형="+mc);
-  const ch=p.length||(ST.hair!==ST0.hair)||ST.c1!==ST0.c1||ST.c2!==ST0.c2||ST.ratio!==ST0.ratio||ST.clothes.join("+")!==ST0.clothes.join("+")||browChanged();
+  const ch=p.length||(ST.hair!==ST0.hair)||ST.c1!==ST0.c1||ST.c2!==ST0.c2||ST.ratio!==ST0.ratio||ST.clothes.join("+")!==ST0.clothes.join("+")||browChanged()||matChanged();
   // 무엇이든 바꿨으면 머리·머리색·옷은 바뀌지 않았어도 늘 함께 적음(사용자 2026-12-11 '글복사에 고친것도 나와야 붙여넣기 쉬움' — 머리 이름이 있어야 머리색도 가닥에 제대로 들어감)
   if(ch&&ST.hair) p.push("머리="+ST.hair);
   if(ch) p.push("머리색="+ST.c1+","+ST.c2+","+(Math.round(ST.ratio*100)/100));
   if(ch&&ST.clothes.length) p.push("옷="+ST.clothes.join("+"));
   if(browChanged()) p.push("눈썹="+(browText(ST.brow)||"크기=0"));
+  if(matText()) p.push("재질="+matText());
   return p.length?"모델값("+M.name+"): "+p.join(" | "):""}
 function sendUpdate(){ const msg=t=>{const e=$("updMsg"); if(e) e.textContent=t}, t=compactText(), key=($("pick")||{}).value;
   if(!t){msg("바꾼 것이 없습니다.");return}

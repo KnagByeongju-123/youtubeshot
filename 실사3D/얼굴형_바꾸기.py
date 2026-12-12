@@ -162,6 +162,46 @@ if opt("--피부그림"):                                              # 립스�
     for m in b.data.materials:
         for n in _walk(m.node_tree): n.image = _new; _n += 1
     print("피부 그림 바꿈:", _n)
+def find_mhmat(sub, key):                                        # MakeHuman 재질 파일(.mhmat) 찾기: DATA/<sub>/**/<key>.mhmat
+    f = sorted(glob.glob(f"{DATA}/{sub}/**/{key}.mhmat", recursive=True)); assert f, ("재질 없음", sub, key); return f[0]
+def mhmat_tex(path):                                             # .mhmat 의 그림들 {diffuseTexture: 경로, normalmapTexture: …}
+    t = {}
+    for l in open(path, encoding="utf-8", errors="ignore"):
+        p = l.split()
+        if len(p) >= 2 and p[0].endswith("Texture") and p[0] != "litsphereTexture":
+            f_ = os.path.join(os.path.dirname(path), " ".join(p[1:]))
+            if not os.path.exists(f_): f_ = next(iter(glob.glob(f"{DATA}/**/{os.path.basename(' '.join(p[1:]))}", recursive=True)), None)
+            if f_: t[p[0].lower()] = f_
+    return t
+def swap_mat(objs, path, what):                                  # 그 물체들 재질 속 그림 마디(diffuseTexture·bumpmap·normalmap…)를 .mhmat 그림으로 바꿈
+    tx = mhmat_tex(path); n_ = 0; imgs = {}
+    def img(f_):
+        if f_ not in imgs: imgs[f_] = bpy.data.images.load(os.path.abspath(f_)); imgs[f_].pack()
+        return imgs[f_]
+    def walk(nt):
+        nonlocal n_
+        for nd in nt.nodes:
+            if nd.type == "TEX_IMAGE":
+                k_ = nd.name.lower().rstrip(".0123456789")
+                if k_ in tx: nd.image = img(tx[k_]); n_ += 1
+                elif k_ == "bumpmaptexture" and "diffusetexture" in tx and what == "눈썹": nd.image = img(tx["diffusetexture"]); n_ += 1
+            elif nd.type == "GROUP" and nd.node_tree: walk(nd.node_tree)
+    for o in objs:
+        for m in o.data.materials:
+            if m and m.node_tree: walk(m.node_tree)
+    print(what, "재질 바꿈:", os.path.basename(path), "그림", n_, "곳")
+# MakeHuman 재질 바꾸기 (사용자 2026-12-12 'Makerhuman에서 받은 Material 등도 추가되게'): 피부·눈동자 색·눈썹·속눈썹·옷 재질(같은 옷의 다른 색·무늬)
+#   --피부 young_asian_female  (사진으로 입힌 얼굴 피부·립스틱은 사라지고 그 피부 그림으로 바뀜)  --눈색 green  --눈썹재질 eyebrow004  --속눈썹 eyelashes03
+#   --옷재질 "toigo_keyhole_neck_dress=<재질 이름>;…"  (DATA/clothes 아래 어디에 있든 이름으로 찾음)
+MESHES = lambda f: [o for o in bpy.data.objects if o.type == "MESH" and f(o.name.lower())]
+if opt("--피부"):
+    swap_mat([b], find_mhmat("skins", opt("--피부")), "피부")
+if opt("--눈색"):
+    swap_mat(MESHES(lambda n: "high-poly" in n or "low-poly" in n), find_mhmat("eyes", opt("--눈색")), "눈")
+if opt("--눈썹재질"):
+    swap_mat(MESHES(lambda n: "eyebrow" in n), find_mhmat("eyebrows", opt("--눈썹재질")), "눈썹")
+if opt("--속눈썹"):
+    swap_mat(MESHES(lambda n: "eyelash" in n), find_mhmat("eyelashes", opt("--속눈썹")), "속눈썹")
 if opt("--옷"):                                                   # --옷 <옷>+<신발>: 지금 옷·신발을 지우고 MPFB 옷(data/clothes)으로 갈아입힘 (사용자 2026-12-04 '옷은 드레스로')
     HAIRW = HAIRS + ("hair", "bun")
     KEEP = ("body", "high-poly", "eyebrow", "eyelash", "teeth", "tongue") + HAIRW
@@ -176,7 +216,11 @@ if opt("--옷"):                                                   # --옷 <옷>
             k_, v_ = it.split("=")
             for o in bpy.data.objects:
                 if o.type == "MESH" and k_ in o.name: tint(o, v_)
-if opt("--허리자름"):                                              # --허리자름 <윗옷>,<아래옷>[,여유m]: 윗옷에 가려지는 아래옷 허리를 잘라 냄 (티셔츠 밖으로 바지가 얼룩처럼 비쳐 나옴)
+for it in (opt("--옷재질") or "").split(";"):                      # 옷 재질은 옷을 입힌 뒤에
+    if "=" in it:
+        k_, v_ = [x.strip() for x in it.split("=", 1)]
+        swap_mat(MESHES(lambda n: k_.lower() in n), find_mhmat("clothes", v_) if glob.glob(f"{DATA}/clothes/**/{v_}.mhmat", recursive=True) else find_mhmat("", v_), "옷(" + k_ + ")")
+if opt("--허리자름"):                                            # --허리자름 <윗옷>,<아래옷>[,여유m]: 윗옷에 가려지는 아래옷 허리를 잘라 냄 (티셔츠 밖으로 바지가 얼룩처럼 비쳐 나옴)
     import bmesh
     v_ = opt("--허리자름").split(","); top_ = next(o for o in bpy.data.objects if o.type == "MESH" and v_[0] in o.name); low_ = next(o for o in bpy.data.objects if o.type == "MESH" and v_[1] in o.name)
     hem = min((top_.matrix_world @ v.co).z for v in top_.data.vertices) + (float(v_[2]) if len(v_) > 2 else 0.03)
