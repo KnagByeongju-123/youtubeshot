@@ -1,1 +1,1 @@
-모델값(여자모델2번): 머리=ponytail01 | 머리색=#2e2e2e,#4865c7,0.01
+모델값(여자모델2번): 모양=head-scale-vert-decr=0,head-scale-vert-incr=0.31,head-scale-horiz-decr=0,head-scale-horiz-incr=0.05,nose-scale-depth-decr=0,nose-scale-depth-incr=0.55,nose-scale-vert-decr=0.22,nose-scale-vert-incr=0,neck-scale-horiz-decr=0.04,neck-scale-horiz-incr=0,neck-scale-vert-decr=0,neck-scale-vert-incr=0.07 | 머리=culturalibre_hair_18 | 머리색=#2e2e2e,#0000ff,0.15 | 옷=toigo_ballet_flats+elvs_double_handkerchief_halter_dress
