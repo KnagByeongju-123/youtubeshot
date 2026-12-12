@@ -112,6 +112,8 @@ for s in M:
     for m in off: m.show_viewport = False
     old = s.modifiers.get("옷아래")
     if old: s.modifiers.remove(old)
+    og = s.vertex_groups.get("옷아래")                  # 예전 옷 때 감춘 꼭짓점 목록도 지움 — 남겨 두면 긴소매 → 민소매로 바꿨을 때 팔·어깨가 구멍(11번, 2026-12-12)
+    if og: s.vertex_groups.remove(og)
     dg.update(); se = s.evaluated_get(dg); sm = se.to_mesh(); mw = s.matrix_world; nm = mw.to_3x3().inverted().transposed()
     if len(sm.vertices) != len(s.data.vertices):
         print("건너뜀(꼭짓점 수 다름):", s.name); se.to_mesh_clear()
