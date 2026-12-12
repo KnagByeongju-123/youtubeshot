@@ -85,7 +85,7 @@ h2{font-size:15px;margin:14px 0 4px}
   </div>
   <div id="busy" hidden></div>
   <div class="bar" id="bot">
-    <span style="display:flex;gap:6px"><button id="vFront">앞</button><button id="vHalf">반옆</button><button id="vSide">옆</button><button id="vBack">뒤</button></span>
+    <span style="display:flex;gap:6px"><button id="vFront">앞</button><button id="vHalf">반옆</button><button id="vSide">옆</button><button id="vBack">뒤</button><button id="gridBtn" hidden>격자선 끄기</button></span>
     <span style="display:flex;gap:6px"><button id="cmp">처음 모습(누르는 동안)</button><button id="undo">되돌리기</button><button id="reset">처음으로</button></span>
   </div>
 </div>
@@ -267,7 +267,7 @@ $("cv").addEventListener("pointermove",e=>{
 for(const t of ["pointerup","pointercancel"]) $("cv").addEventListener(t,e=>{ptr.delete(e.pointerId);pinch=0;mid=null});
 $("cv").addEventListener("wheel",e=>{e.preventDefault();view.dist=Math.max(0.35,Math.min(8,view.dist*(e.deltaY>0?1.08:0.93)));need=true},{passive:false});
 function setYaw(y){view.yaw=y;view.pitch=0;need=true}
-$("vFront").onclick=()=>setYaw(0); $("vHalf").onclick=()=>setYaw(0.65); $("vSide").onclick=()=>setYaw(Math.PI/2); $("vBack").onclick=()=>setYaw(Math.PI);
+$("gridBtn").onclick=()=>{gridOn=!gridOn; need=true}; $("vFront").onclick=()=>setYaw(0); $("vHalf").onclick=()=>setYaw(0.65); $("vSide").onclick=()=>setYaw(Math.PI/2); $("vBack").onclick=()=>setYaw(Math.PI);
 $("fFace").onclick=()=>setFrame("face"); $("fUpper").onclick=()=>setFrame("upper"); $("fFull").onclick=()=>setFrame("full");
 const cmp=$("cmp"); function setCmp(v){if(comparing!==v){comparing=v;cmp.setAttribute("aria-pressed",v);apply()}}
 cmp.addEventListener("pointerdown",e=>{cmp.setPointerCapture(e.pointerId);setCmp(true)}); for(const t of ["pointerup","pointercancel"]) cmp.addEventListener(t,()=>setCmp(false));
@@ -661,7 +661,7 @@ function showFit(R){ const box=$("phres"); if(!box) return;
 /* ── 인물 분석(사용자 2026-12-11 '모델편집기에도 인물분석하는 기능 … 이미지등록시 분석하여 적용'):
    참조 이미지(정면 사진·두상 시트)에서 정수리·눈썹·눈·코끝·코 밑·입·턱 자리와 머리·턱 너비를 '정수리~턱 = 1' 비율로 재고(격자선 대조),
    3D 얼굴의 같은 자리를 그 비율에 맞춤. 옆모습이 있으면 코끝·뒤통수를 눌러 머리 앞뒤 두께도. '사진 맞추기'(눈·코·입 모양)는 그대로 따로 있음 ── */
-let ana=null,anaMode="",anaFit=null;
+let ana=null,anaMode="",anaFit=null,gridOn=true;   // gridOn: 격자선은 끄기 전까지 모든 탭에서 계속 보임(사용자 2026-12-12)
 const OVAL=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
 const ANA_K=[["brow","눈썹"],["eye","눈"],["tip","코끝"],["sub","코 밑"],["mouth","입"],["skull","머리 너비"],["jaw1","입 높이 얼굴 너비"],["jaw2","턱 위 너비"],["depth","머리 앞뒤 두께(옆모습)"]];
 const ANA_W={brow:1,eye:2,tip:1,sub:2,mouth:2,skull:1,jaw1:1,jaw2:1,depth:1};
@@ -697,7 +697,8 @@ function measCur(){ const n=cur.length/3, meanY=k=>{if(!parts[k]) return NaN; co
    → 빨간 실선 = 모델 정수리·턱, 파란 점선 = 이미지 비율의 눈썹·눈·코끝·코 밑·입 자리(모델 눈·코·입이 선에 걸리면 비율이 같음) */
 function drawGrid(){ const c=$("grid"); if(!c) return; const st=$("stage"),w=st.clientWidth,h=st.clientHeight,dp=Math.min(devicePixelRatio||1,2);
   if(c.width!==Math.round(w*dp)||c.height!==Math.round(h*dp)){c.width=Math.round(w*dp);c.height=Math.round(h*dp)} const g=c.getContext("2d"); g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,c.width,c.height);
-  if(!(sec==="얼굴"&&tab==="인물 분석"&&ana&&ana.T&&cur)) return; let m; try{m=measCur()}catch(e){return}
+  const gb=$("gridBtn"); if(gb){gb.hidden=!ana; gb.textContent=gridOn?"격자선 끄기":"격자선 켜기"; gb.setAttribute("aria-pressed",gridOn)}
+  if(!(gridOn&&ana&&ana.T&&cur)) return; let m; try{m=measCur()}catch(e){return}
   const H=m._top-m._chin, sy=y=>{const v=new THREE.Vector3(0,y,m._z).project(camera); return (1-v.y)/2*h*dp};
   const ln=(y,col,dash)=>{g.strokeStyle=col;g.setLineDash(dash?[6*dp,5*dp]:[]);g.lineWidth=1.4*dp;g.beginPath();g.moveTo(0,y);g.lineTo(c.width,y);g.stroke()};
   ln(sy(m._top),"#e0245e"); ln(sy(m._chin),"#e0245e"); for(const k of ["brow","eye","tip","sub","mouth"]) if(k in ana.T) ln(sy(m._top-ana.T[k]*H),"#2f7de1",true); g.setLineDash([])}
@@ -725,7 +726,7 @@ async function anaLoad(file){ const msg=t=>{const e=$("anmsg"); if(e) e.textCont
     const sm=[]; for(const dx of [-1.15,1.15]) for(const dy of [-0.25,0.05]){const c=anaPix(cx+dx*fw,P[10].y+dy*fw); if(c) sm.push(c)}
     ana.bg=[0,1,2].map(i=>sm.map(c=>c[i]).sort((a,b)=>a-b)[sm.length>>1]||240);
     ana.cx=cx; ana.sd=fw;
-    ana.crown=P[10].y-anaScan(cx,P[10].y,0,-1,2*fw); anaTargets(); anaFit=null; buildList();
+    ana.crown=P[10].y-anaScan(cx,P[10].y,0,-1,2*fw); anaTargets(); anaFit=null; gridOn=true; buildList();
     msg((bf.turn>1.3?"얼굴이 조금 돌아 있어 비율이 틀어질 수 있습니다. ":"")+"분석했습니다. 선이 정수리·눈썹·눈·코·입·턱에 맞는지 보고, 틀리면 아래 버튼으로 고친 뒤 '분석대로 맞추기'를 누르세요.");
   }catch(e){msg("분석 도구를 쓸 수 없습니다("+(e&&e.message||e)+"). 이미지를 Claude 대화에 붙여 넣으면 대신 맞춰 드립니다.")}}
 function anaDraw(){ const box=$("anbox"); if(!box||!ana) return; box.textContent="";
@@ -751,6 +752,9 @@ function buildAnalyze(box){
   $("anf").onchange=e=>{const f=e.target.files[0]; if(f) anaLoad(f)}; bindPow(); anaDraw();
   { const v0=+(ST0.brow["높이"]||0);   // 눈과 눈썹 간격(사용자 2026-12-12 '눈과눈썹간격도 조절되게') = 눈썹 털 높이(±6mm, '눈썹' 탭의 높이와 같은 값) — MakeHuman 눈썹 높이는 움직임이 아주 작아(3번은 이미 끝값) 털을 옮김. 위 3D 격자의 눈썹 선에 맞춰 손으로
     $("anGap").appendChild(rowCore("an-gap","눈과 눈썹 간격(눈썹 털)",-1,"좁게","넓게",()=>+(ST.brow["높이"]||0),v=>{ST.brow["높이"]=v},()=>Math.abs((ST.brow["높이"]||0)-v0)>0.004,v0)) }
+  // 눈·코·입도 격자선에 손으로 맞추기(사용자 2026-12-12 '눈썹외에 눈,코,입도 격자선에 맞출수있도록 슬라이더') — MakeHuman 슬라이더(얼굴 탭의 같은 슬라이더와 같은 값)
+  for(const [id,lab,lo,hi] of [["eye-trans-down-up","눈 높이","내림","올림"],["nose-trans-down-up","코 높이(코 전체)","내림","올림"],["nose-scale-vert-decr-incr","코 길이(코끝·코 밑)","짧게","길게"],["mouth-trans-down-up","입 높이","내림","올림"]]){
+    const gs=M.sliders.find(x=>x.id===id); if(gs) $("anGap").appendChild(rowCore("an-"+id,lab,gs.neg.length?-1:0,lo,hi,()=>S[id],v=>{S[id]=v},()=>changed(gs),V0[id]))}
   if(ana){ $("anCrown").onclick=()=>{anaMode=anaMode==="crown"?"":"crown"; buildList()}; $("anSide").onclick=()=>{anaMode=anaMode==="side"?"":"side"; if(anaMode) ana.side=[]; buildList()};
     $("anSkull").onchange=e=>{ana.useSkull=e.target.checked; anaTargets(); buildList()}; $("anShape").onchange=e=>{ana.shape=e.target.checked} }
   $("anGo").onclick=async()=>{ if(fitting||!ana) return; fitting=true; $("anGo").disabled=true; const msg=t=>{const e=$("anmsg"); if(e) e.textContent=t};
