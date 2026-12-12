@@ -3,14 +3,14 @@
    A: 첼로자세.py --곡 촛불춤_첼로.json --저장 첼로_촛불춤.blend (키프레임) → 장마다 그 시각의 프레임, B: 바이올린합주/자세8.blend + 바이올린_움직임.py(촛불춤_활.json)
    빛 = 사진에 맞춤: 왼쪽 창 햇살(따뜻, 뒤 왼쪽 위) + 앞 채움 + 뒤 오른쪽 테두리 + 촛불
    의상(사용자 2026-12-09 '의상은 무대와 어울리게'): --의상A 와인벨벳 --의상B 검정벨벳 (의상.py 의 이름)
-   사용: .bpy_venv/bin/python -I 실사3D/현악이중주/이중주샷.py -- --누구 A --폴더 <폴더> --시작장 0 --끝장 99 [--장 60,250] [--샘플 40]"""
+   사용: .bpy_venv/bin/python -I 실사3D/현악이중주/이중주샷.py -- --누구 A --폴더 <폴더> --시작장 0 --끝장 99 [--장 60,250] [--샘플 40] [--카메라 <다른 무대 카메라.py>] [--그림자판 1.2x6]"""
 import bpy, sys, os, math
 import numpy as np
 from mathutils import Vector as V, Matrix
 a = sys.argv[sys.argv.index("--") + 1:]
 def opt(k, d=None): return a[a.index(k) + 1] if k in a else d
 ROOT = "/home/user/youtubeshot"; os.chdir(ROOT); HERE = "실사3D/현악이중주"
-K = {"__file__": os.path.join(ROOT, HERE, "이중주카메라.py")}; exec(open(K["__file__"], encoding="utf-8").read(), K)
+K = {"__file__": os.path.abspath(opt("--카메라", os.path.join(ROOT, HERE, "이중주카메라.py")))}; exec(open(K["__file__"], encoding="utf-8").read(), K)
 WHO = opt("--누구"); P = K["PEOPLE"][WHO]; OUT = opt("--폴더"); os.makedirs(OUT, exist_ok=True)
 frames = [int(x) for x in opt("--장").split(",")] if opt("--장") else list(range(int(opt("--시작장", "0")), int(opt("--끝장", str(K["NF"] - 1))) + 1))
 todo = [f for f in frames if (not os.path.exists(f"{OUT}/{WHO}_{f:04d}.png") or "--다시" in a) and K["visible"](K["cam"](f / K["FPS"]), WHO)]
@@ -37,7 +37,8 @@ else:
     F0, F1 = sc.frame_start, sc.frame_end
     def MOVE(t): sc.frame_set(max(F0, min(F1, int(round(t * 24)) + 1)))
 w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True; bg = w.node_tree.nodes["Background"]; bg.inputs[0].default_value = (0.95, 0.62, 0.40, 1); bg.inputs[1].default_value = 0.12
-bpy.ops.mesh.primitive_plane_add(size=30, location=(0, 0, 0)); bpy.context.object.is_shadow_catcher = True
+_gp = [float(x) for x in opt("--그림자판", "30").split("x")]               # 너비x깊이(m): 골목 무대는 1.2x6(판은 사람마다 그 사람 둘레) — 길 폭보다 넓으면 그림자가 사진 벽 위에 줄로 보였음
+bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 0, 0)); bpy.context.object.scale = (_gp[0], _gp[-1], 1); bpy.context.object.is_shadow_catcher = True
 Rinv = K["rz"](-P["돌림"])
 def light(nm, loc, en, col, size, tgt=(0, 0, 1.1)):
     L = bpy.data.objects.new(nm, bpy.data.lights.new(nm, "AREA")); L.data.energy = en; L.data.size = size; L.data.color = col

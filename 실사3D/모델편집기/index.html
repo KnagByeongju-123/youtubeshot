@@ -105,13 +105,16 @@ const view={yaw:0,pitch:0,dist:1,cx:0,cy:0,cz:0,ox:0,oy:0,oz:0}; let FR={};   //
 function arrOf(meta,bin,n){const[a,c,t]=meta.arrays[n];const C={float32:Float32Array,uint16:Uint16Array,uint32:Uint32Array,int16:Int16Array}[t];return new C(bin,a,c)}
 function arr(n){return arrOf(M,BIN,n)}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-async function b64buf(url){let t=(await (await fetch(url)).text()).trim(); if(/body\.b64\.txt$/.test(url)){try{const r=await fetch(url.replace(/\.txt$/,".2.txt")); if(r.ok){const t2=(await r.text()).trim(); if(/^[A-Za-z0-9+\/=]+$/.test(t2.slice(0,200)))t+=t2}}catch(e){}} const b=atob(t),u=new Uint8Array(b.length); for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i); return u.buffer}
+let BLOBS={};   // 큰 몸 자료(body.b64*.txt)는 아티팩트 256MB 한도 때문에 자산 저장소에 — m/blobs.json = {"m/N/body.b64.txt": "/_blob/<id>", ...} (2026-12-12)
+async function getB(url){if(BLOBS[url]){try{const r=await fetch(BLOBS[url]); if(r.ok) return r}catch(e){}} return fetch(url)}
+async function b64buf(url){let t=(await (await getB(url)).text()).trim(); if(/body\.b64\.txt$/.test(url)){try{const u2=url.replace(/\.txt$/,".2.txt"), r=await getB(u2); if(r.ok){const t2=(await r.text()).trim(); if(/^[A-Za-z0-9+\/=]+$/.test(t2.slice(0,200)))t+=t2}}catch(e){}} const b=atob(t),u=new Uint8Array(b.length); for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i); return u.buffer}
 function busy(t){const e=$("busy"); e.textContent=t||""; e.hidden=!t}
 const MKEY="model-";
 
 async function boot(){
   try{
     let list=[{key:"1",name:"여자모델1번"}]; try{list=await (await fetch("m/list.json")).json()}catch(e){}
+    try{BLOBS=await (await fetch("m/blobs.json")).json()}catch(e){}
     let key=null; try{key=localStorage.getItem("model-pick")}catch(e){} if(!list.some(m=>m.key===key)) key=list[0].key;
     const pk=$("pick"); for(const m of list){const o=document.createElement("option");o.value=m.key;o.textContent=m.name;pk.appendChild(o)} pk.value=key;
     pk.onchange=()=>{try{localStorage.setItem("model-pick",pk.value)}catch(e){} location.reload()};

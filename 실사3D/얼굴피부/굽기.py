@@ -32,8 +32,13 @@ eye=np.zeros((W,W),np.uint8)
 for E in (LEYE,REYE): cv2.fillPoly(eye,[Pm[E].astype(np.int32)],255)
 eye=cv2.dilate(eye,np.ones((9,9),np.uint8)); eye=cv2.GaussianBlur(eye.astype(np.float32)/255,(0,0),4)
 SMASK=ym*(1-eye)
+# 코 밑 가리개(사용자 2026-12-12 '코부분 텍스쳐만 정리'): 사진 콧구멍 그림자가 코 밑에 줄로 남음 → 이 자리는 바탕 피부 결을 씀
+NOSE=[129,49,48,64,98,97,2,326,327,294,278,279,358,391,393,164,167,165]   # 콧방울 둘레 그늘 선까지
+nm=np.zeros((W,W),np.uint8); cv2.fillPoly(nm,[cv2.convexHull(Pm[NOSE].astype(np.int32))],255)
+iodm=np.linalg.norm(Pm[468]-Pm[473]); kd=max(3,int(iodm*0.14))|1
+nm=cv2.dilate(nm,np.ones((kd,kd),np.uint8)); NMASK=cv2.GaussianBlur(nm.astype(np.float32)/255,(0,0),max(2.0,iodm*0.04))
 # 피부 그림 칸 칠하기
-col=np.zeros((T,T,3),np.float32); wt=np.zeros((T,T),np.float32)
+col=np.zeros((T,T,3),np.float32); wt=np.zeros((T,T),np.float32); nt=np.zeros((T,T),np.float32)
 pv=proj(CO); front=-NR[:,1]
 sel=[i for i in range(len(TRI)) if (front[TRI[i]]>0.15).any() and all(0<=pv[j,0]<W and 0<=pv[j,1]<W for j in TRI[i]) and SMASK[int(pv[TRI[i]][:,1].mean()),int(pv[TRI[i]][:,0].mean())]>0]
 print("얼굴 삼각형",len(sel))
@@ -53,6 +58,7 @@ for i in sel:
     w=w*((P[:,0]>0.62*T)&(P[:,1]>0.15*T)&(P[:,1]<0.75*T))
     src=warp(q).astype(np.float32)
     c3=cv2.remap(photo,src[:,0].reshape(-1,1),src[:,1].reshape(-1,1),cv2.INTER_LINEAR).reshape(-1,3)
+    nt[P[:,1],P[:,0]]=np.maximum(nt[P[:,1],P[:,0]],NMASK[qi[:,1],qi[:,0]])
     col[P[:,1],P[:,0]]=c3; wt[P[:,1],P[:,0]]=np.maximum(wt[P[:,1],P[:,0]],w)
 # 빛·색 맞추기: 사진의 큰 밝기 흐름(그림자)을 지우고 피부 그림의 큰 흐름으로 바꿈 (Lab, 가리개 안에서만 흐리기)
 M=(wt>0).astype(np.float32); sig=28
@@ -63,6 +69,8 @@ Lp=cv2.cvtColor(col,cv2.COLOR_BGR2Lab); Lb=cv2.cvtColor(base,cv2.COLOR_BGR2Lab)
 lo_p=mblur(Lp); lo_b=mblur(Lb)
 K=1.0   # 1 = 큰 흐름은 전부 피부 그림 것
 new=Lp+(lo_b-lo_p)*K
+Lbs=cv2.GaussianBlur(Lb,(0,0),T/256)   # 바탕 그림에도 코 밑 테두리 줄이 그려져 있어 살짝 펴서 씀
+new=new*(1-nt[...,None])+Lbs*nt[...,None]   # 코 밑은 바탕 피부(매끈하게)
 res=cv2.cvtColor(new.astype(np.float32),cv2.COLOR_Lab2BGR)
 out=base*(1-wt[...,None])+res*wt[...,None]
 # 남은 립스틱(얼굴 섬 안, 빨간 칸)은 사진 입술 색으로 — 밝기 결은 원래 그림 것

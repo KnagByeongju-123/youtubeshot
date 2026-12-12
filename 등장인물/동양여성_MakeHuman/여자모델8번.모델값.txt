@@ -1,0 +1,1 @@
+모델값(여자모델8번): 머리=elvs_daisy_hair | 머리색=#2b2b2b,#9c4444,0.16 | 옷=toigo_halter_dress_with_fluted_skirt+toigo_ballet_flats+elvs_multi_bangle_bracelet1
