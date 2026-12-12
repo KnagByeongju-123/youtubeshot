@@ -34,7 +34,8 @@ button:disabled{opacity:.5}
 .bar button,.bar select{pointer-events:auto;padding:5px 9px;font-size:13px;background:color-mix(in srgb,var(--panel) 85%,transparent)}
 .bar button[aria-pressed="true"]{background:var(--accent)}
 #top{top:8px} #bot{bottom:8px;justify-content:space-between}
-#pick{margin-left:auto;font:inherit;font-size:13px;color:var(--ink);border:1px solid var(--line);border-radius:8px;max-width:44%}
+#pick{margin-left:auto;font:inherit;font-size:13px;color:var(--ink);border:1px solid var(--line);border-radius:8px;max-width:34%}
+#fresh{white-space:nowrap;font-size:13px}
 #busy{position:absolute;right:10px;top:44px;font-size:12px;color:var(--sub);background:color-mix(in srgb,var(--panel) 85%,transparent);padding:3px 8px;border-radius:6px}
 #busy[hidden]{display:none}
 #panel{flex:1 1 0;min-height:0;display:flex;flex-direction:column;background:var(--panel);border-top:1px solid var(--line)}
@@ -81,7 +82,7 @@ h2{font-size:15px;margin:14px 0 4px}
   <div id="msg">모델을 불러오는 중…</div>
   <div class="bar" id="top">
     <button id="fFace" aria-pressed="true">얼굴</button><button id="fUpper" aria-pressed="false">상반신</button><button id="fFull" aria-pressed="false">전신</button>
-    <select id="pick" aria-label="모델 고르기"></select>
+    <select id="pick" aria-label="모델 고르기"></select><button id="fresh" title="이 모델에서 바꾸던 값(저장·갱신 안 한 것)을 지우고, 마지막으로 만든 모델을 새로 받아 그대로 불러옵니다">↻ 최종 불러오기</button>
   </div>
   <div id="busy" hidden></div>
   <div class="bar" id="bot">
@@ -110,6 +111,15 @@ async function getB(url){if(BLOBS[url]){try{const r=await fetch(BLOBS[url]); if(
 async function b64buf(url){let t=(await (await getB(url)).text()).trim(); if(/body\.b64\.txt$/.test(url)){try{const u2=url.replace(/\.txt$/,".2.txt"), r=await getB(u2); if(r.ok){const t2=(await r.text()).trim(); if(/^[A-Za-z0-9+\/=]+$/.test(t2.slice(0,200)))t+=t2}}catch(e){}} const b=atob(t),u=new Uint8Array(b.length); for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i); return u.buffer}
 function busy(t){const e=$("busy"); e.textContent=t||""; e.hidden=!t}
 const MKEY="model-";
+/* ── '최종 불러오기'(사용자 2026-12-12 '편집기에 최종불러오기기능으로 갱신버튼'): 갱신(3D 새로 만들기)이 끝난 모델을 그대로 보려면
+   이 브라우저에 기억된 그 모델의 바꾸던 값을 지우고(남겨 두면 새 모델 위에 예전 값이 한 번 더 얹힘), 자료를 캐시 없이 새로 받음 ── */
+const FRESH=(()=>{try{const v=sessionStorage.getItem("fresh-load"); sessionStorage.removeItem("fresh-load"); return !!v}catch(e){return false}})();
+if(FRESH){const _f=window.fetch.bind(window); window.fetch=(u,o)=>_f(u,Object.assign({cache:"reload"},o||{}))}
+function freshLoad(){
+  if(!confirm("최종 불러오기\n\n"+(M?M.name:"이 모델")+"에서 바꾸던 값(갱신하지 않은 것)은 지워지고, 마지막으로 만든 모델을 새로 받아 불러옵니다. 계속할까요?")) return;
+  try{ if(M) localStorage.removeItem(MKEY+M.name) }catch(e){}
+  try{ sessionStorage.setItem("fresh-load","1") }catch(e){}
+  location.reload()}
 
 async function boot(){
   try{
@@ -118,6 +128,7 @@ async function boot(){
     let key=null; try{key=localStorage.getItem("model-pick")}catch(e){} if(!list.some(m=>m.key===key)) key=list[0].key;
     const pk=$("pick"); for(const m of list){const o=document.createElement("option");o.value=m.key;o.textContent=m.name;pk.appendChild(o)} pk.value=key;
     pk.onchange=()=>{try{localStorage.setItem("model-pick",pk.value)}catch(e){} location.reload()};
+    $("fresh").onclick=freshLoad;
     const ent=list.find(m=>m.key===key); BASEK=(ent&&ent.base)||null; D="m/"+(BASEK||key)+"/"; LIB="m/"+((ent&&ent.lib)||BASEK||key)+"/";   // 머리·옷은 같이 쓰는 자료(LIB)에서
     // 0~10번 칸(사용자 2026-12-11 '여자모델 0~10번을 보유… 만들지 않은 모델은 0번(기본)으로, 수정시 업데이트' · '기존 모델은 의상까지 나오게'):
     //   아직 없는 번호 = base 모델(0번) 자료·옷으로 보이고, 저장 글은 '모델값(여자모델N번·0번바탕)' → Claude 가 0번에서 N번을 만듦. 있는 모델은 outfit(입은 옷·머리·머리색)으로 시작
