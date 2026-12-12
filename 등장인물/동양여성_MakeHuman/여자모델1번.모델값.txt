@@ -1,1 +1,1 @@
-모델값(여자모델1번): 머리=elvs_hazel_hair | 머리색=#212121,#8511a8,0.17 | 옷=toigo_camisole_dress_with_full_skirt+toigo_ballet_flats_with_flowers
+모델값(여자모델1번): 머리=elvs_hazel_hair | 머리색=#212121,#8511a8,0.17 | 옷=punkduck_winter_coat+toigo_ankle_boots_female
