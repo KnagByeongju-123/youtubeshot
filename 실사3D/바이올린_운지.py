@@ -96,6 +96,10 @@ def setup(sc, opt, strokes):
             pW = Quaternion(along, math.radians(float(opt("--손바닥굴림", "-30")))) @ pW
             Mc = Matrix((k_c, pal_c, k_c.cross(pal_c))).transposed(); Mw = Matrix((along, pW, along.cross(pW))).transposed()
         q = (Mw @ Mc.inverted()).to_quaternion()
+        _ra = float(opt("--왼손돌림", "0"))                                  # 왼손 통째로 돌리기(사용자 2026-12-12 '왼손은 z축 시계방향 180도 회전'): 각(시계방향 +), 축 --왼손축 Z(세상 위아래)|팔(아래팔 방향)
+        if _ra:
+            _ax = V((0, 0, 1)) if opt("--왼손축", "Z") == "Z" else (MW @ pb["wrist.L"].head - MW @ pb["lowerarm01.L"].head).normalized()
+            q = Quaternion(_ax, -math.radians(_ra)) @ q
         if FREE_TW and not _again:                                                      # 비트는 부분은 아래팔(lowerarm02)이 맡음 — 실제로도 아래팔이 돌아 손바닥이 위로 향함(손목이 조여 잘린 듯 보이지 않게)
             fa_ = (MW @ pb["lowerarm02.L"].tail - MW @ pb["lowerarm02.L"].head).normalized()
             v_ = V((q.x, q.y, q.z)); tw = 2 * math.atan2(v_.dot(fa_), q.w); tw = (tw + math.pi) % (2 * math.pi) - math.pi
