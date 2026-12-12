@@ -27,6 +27,14 @@ elif opt("--마루자리", ""):                                            # 마
     _dx, _dy = (float(v) for v in opt("--마루자리", "0,0").split(",")); _p = V((spot.x + _dx, spot.y + _dy, spot.z))
     _Mi = bld.matrix_world.inverted(); _h = bld.ray_cast(_Mi @ (_p + V((0, 0, 0.9))), (_Mi.to_3x3() @ V((0, 0, -1))).normalized())   # 정자 그물에만 쏨(장면 전체에 쏘면 마루를 지나 물에 닿았음)
     spot = V((_p.x, _p.y, (bld.matrix_world @ _h[1]).z if _h[0] else _p.z))
+elif opt("--자리", "마루") == "애련정":                                    # 건너편 애련정 마루(사용자 2026-12-12 '다른 시간대로 애련정에서 다른 모델로'): 애련정 마루 가운데에서 연못(-Y) 쪽 난간 앞, 연못을 봄
+    _ae = bpy.data.objects["애련정"]; _ab = [_ae.matrix_world @ V(c) for c in _ae.bound_box]
+    _ax = (min(b[0] for b in _ab) + max(b[0] for b in _ab)) / 2; _ay = min(b[1] for b in _ab) + float(opt("--애련정깊이", "2.6"))   # 마루 = 앞 난간(축 최소 y + 1.8) 뒤 0.8m
+    _dx, _dy = (float(v) for v in opt("--마루자리", "0,0").split(",")); _p = V((_ax + _dx, _ay + _dy, 3.0)); _Mi = _ae.matrix_world.inverted()
+    _h = _ae.ray_cast(_Mi @ _p, (_Mi.to_3x3() @ V((0, 0, -1))).normalized())
+    _hz = (_ae.matrix_world @ _h[1]).z if _h[0] else 0.61
+    if _hz > 2.0: _h = _ae.ray_cast(_Mi @ V((_p.x, _p.y, 2.0)), (_Mi.to_3x3() @ V((0, 0, -1))).normalized()); _hz = (_ae.matrix_world @ _h[1]).z if _h[0] else 0.61
+    spot = V((_p.x, _p.y, _hz))
 print("부용정", bld.name, "범위", [round(v, 1) for v in mn], [round(v, 1) for v in mx], "→ 마루 자리", [round(v, 2) for v in spot])
 with bpy.data.libraries.load(pose, link=False) as (_s, _d): _d.objects = list(_s.objects)
 par = bpy.data.objects.new("인물자리", None); sc.collection.objects.link(par); chars = []
@@ -35,7 +43,7 @@ for o in _d.objects:
     if o.type in ("LIGHT", "CAMERA"): bpy.data.objects.remove(o); continue
     sc.collection.objects.link(o); chars.append(o)
     if o.parent is None: o.parent = par
-par.rotation_euler = (0, 0, math.pi); par.location = spot; bpy.context.view_layer.update(); M = par.matrix_world.copy()
+par.rotation_euler = (0, 0, 0.0 if opt("--자리", "마루") == "애련정" else math.pi); par.location = spot; bpy.context.view_layer.update(); M = par.matrix_world.copy()
 if "--걸터앉기" in a:                                                   # 난간에 걸터앉기(사용자 2026-12-12 '난간에 걸터앉는게 낫겠어'): 연못 쪽 난간 윗대에 엉덩이를 얹고 다리는 난간 밖 연못 위로 내려뜨림
     #   허벅지 = 앞(연못 쪽)으로 거의 수평, 정강이 = 아래로. 골반 체중 옮김(--온몸)은 끔(발이 땅에 없음), 허리·상체 물결은 그대로. 카메라 기준 M 은 마루 자리 그대로
     if "--온몸" not in a: a += ["--온몸", "0"]
