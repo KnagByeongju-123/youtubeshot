@@ -1,4 +1,4 @@
-"""애련정 낮 곡 — 바이올린 가락(실사3D/바로크샹송.py --곡 연꽃굿거리|햇살세마치) + 장구·북·꽹과리 (사용자 2026-12-12 '새 곡 만들기, 낮시간대')
+"""애련정 낮 곡 — 바이올린 가락(실사3D/바로크샹송.py --곡 연꽃굿거리|햇살세마치|그리움세마치|물결자진모리|연잎굿거리) + 장구·북·꽹과리 (사용자 2026-12-12 '새 곡 만들기, 낮시간대')
    한 마디 = 장단 한 번. 앞 1/4 = 장구만 / 다음 = + 북 / 뒤쪽 절반 = + 꽹과리(흥이 오름) / 끝 장단 = 덩·갱·쿵
    타악은 전통악기/공통.py 직접 합성 소리, 바이올린은 VSCO 2 CE 녹음(CC0)
    사용: .supertonic_venv/bin/python 실사3D/낮타령.py <곡> <결과.mp3>   (활 시각 = <결과>_활.json 도 함께)"""
@@ -7,7 +7,7 @@ import numpy as np, soundfile as sf
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, os.path.join(ROOT, "전통악기"))
 import 공통 as K
 song, out = sys.argv[1], sys.argv[2]; base = os.path.splitext(out)[0]
-JD = {"연꽃굿거리": ("굿거리", 12), "햇살세마치": ("세마치", 9)}[song]; JN, CELLS = JD
+JD = {"연꽃굿거리": ("굿거리", 12), "햇살세마치": ("세마치", 9), "그리움세마치": ("세마치", 9), "물결자진모리": ("자진모리", 12), "연잎굿거리": ("굿거리", 12)}[song]; JN, CELLS = JD
 vw = base + "_바이올린.wav"
 subprocess.run([sys.executable, os.path.join(ROOT, "실사3D", "바로크샹송.py"), vw, "--곡", song], check=True)
 shutil.copy(vw.replace(".wav", "_활.json"), base + "_활.json")

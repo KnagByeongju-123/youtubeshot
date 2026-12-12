@@ -19,7 +19,8 @@ bb = [bld.matrix_world @ V(c) for c in bld.bound_box]; mn = V([min(b[i] for b in
 T = V((mx.x, mn.y, mn.z)); spot = V((T.x - 6.4, T.y + 11.5, T.z + 3.34))                      # 실측 모델을 180° 돌려 놓은 무대 → (x,y) 뒤집힘
 bpy.context.view_layer.update(); hit = sc.ray_cast(bpy.context.evaluated_depsgraph_get(), spot + V((0, 0, 0.9)), V((0, 0, -1)))
 if hit[0]: spot.z = hit[1].z
-if opt("--자리", "마루") == "지붕":                                     # 부용정 지붕 위(사용자 2026-12-11 '지붕위'): 연못 쪽으로 튀어나온 앞 지붕의 용마루(앞뒤로 뻗은 꼭대기 줄)에 세움 — 정자 그물에만 위에서 빛을 쏴 높이를 잼(물안개 상자는 건너뜀)
+if opt("--자리", "마루") == "애련정": pass
+elif opt("--자리", "마루") == "지붕":                                     # 부용정 지붕 위(사용자 2026-12-11 '지붕위'): 연못 쪽으로 튀어나온 앞 지붕의 용마루(앞뒤로 뻗은 꼭대기 줄)에 세움 — 정자 그물에만 위에서 빛을 쏴 높이를 잼(물안개 상자는 건너뜀)
     _dx, _dy = (float(v) for v in opt("--지붕자리", "0,-1.5").split(",")); _Mi = bld.matrix_world.inverted()
     _h = bld.ray_cast(_Mi @ V((spot.x + _dx, spot.y + _dy, mx.z + 3)), (_Mi.to_3x3() @ V((0, 0, -1))).normalized())
     if _h[0]: spot = V((spot.x + _dx, spot.y + _dy, (bld.matrix_world @ _h[1]).z + float(opt("--지붕발", "0.02"))))
@@ -27,14 +28,17 @@ elif opt("--마루자리", ""):                                            # 마
     _dx, _dy = (float(v) for v in opt("--마루자리", "0,0").split(",")); _p = V((spot.x + _dx, spot.y + _dy, spot.z))
     _Mi = bld.matrix_world.inverted(); _h = bld.ray_cast(_Mi @ (_p + V((0, 0, 0.9))), (_Mi.to_3x3() @ V((0, 0, -1))).normalized())   # 정자 그물에만 쏨(장면 전체에 쏘면 마루를 지나 물에 닿았음)
     spot = V((_p.x, _p.y, (bld.matrix_world @ _h[1]).z if _h[0] else _p.z))
-elif opt("--자리", "마루") == "애련정":                                    # 건너편 애련정 마루(사용자 2026-12-12 '다른 시간대로 애련정에서 다른 모델로'): 애련정 마루 가운데에서 연못(-Y) 쪽 난간 앞, 연못을 봄
+def _ae_spot(dx=0.0, dy=0.0):                                            # 애련정 마루 자리: 마루 가운데에서 연못(-Y) 쪽 난간 앞
     _ae = bpy.data.objects["애련정"]; _ab = [_ae.matrix_world @ V(c) for c in _ae.bound_box]
     _ax = (min(b[0] for b in _ab) + max(b[0] for b in _ab)) / 2; _ay = min(b[1] for b in _ab) + float(opt("--애련정깊이", "2.6"))   # 마루 = 앞 난간(축 최소 y + 1.8) 뒤 0.8m
-    _dx, _dy = (float(v) for v in opt("--마루자리", "0,0").split(",")); _p = V((_ax + _dx, _ay + _dy, 3.0)); _Mi = _ae.matrix_world.inverted()
+    _p = V((_ax + dx, _ay + dy, 3.0)); _Mi = _ae.matrix_world.inverted()
     _h = _ae.ray_cast(_Mi @ _p, (_Mi.to_3x3() @ V((0, 0, -1))).normalized())
     _hz = (_ae.matrix_world @ _h[1]).z if _h[0] else 0.61
     if _hz > 2.0: _h = _ae.ray_cast(_Mi @ V((_p.x, _p.y, 2.0)), (_Mi.to_3x3() @ V((0, 0, -1))).normalized()); _hz = (_ae.matrix_world @ _h[1]).z if _h[0] else 0.61
-    spot = V((_p.x, _p.y, _hz))
+    return V((_p.x, _p.y, _hz))
+SPOT_BU = spot.copy()                                                     # 부용정 기본 마루 자리(건너편 인물용)
+if opt("--자리", "마루") == "애련정":                                       # 건너편 애련정 마루(사용자 2026-12-12 '다른 시간대로 애련정에서 다른 모델로'): 연못을 봄
+    spot = _ae_spot(*(float(v) for v in opt("--애련정자리", "0,0").split(",")))
 print("부용정", bld.name, "범위", [round(v, 1) for v in mn], [round(v, 1) for v in mx], "→ 마루 자리", [round(v, 2) for v in spot])
 with bpy.data.libraries.load(pose, link=False) as (_s, _d): _d.objects = list(_s.objects)
 par = bpy.data.objects.new("인물자리", None); sc.collection.objects.link(par); chars = []
@@ -260,6 +264,17 @@ if MF > 0:
 fl = bpy.data.objects.new("얼굴빛", bpy.data.lights.new("얼굴빛", "AREA")); sc.collection.objects.link(fl); fl.data.size = 1.6; fl.data.energy = float(opt("--얼굴빛", "260")); fl.data.color = (1.0, 0.93, 0.85)
 def place(o, loc, tgt): o.matrix_world = Matrix.Translation(M @ V(loc)) @ ((M @ V(tgt)) - (M @ V(loc))).to_track_quat("-Z", "Y").to_matrix().to_4x4()
 place(fl, [float(v) for v in opt("--얼굴빛자리", "1.6,-3.2,2.3").split(",")], (0, 0, 1.3)); fl.data.size = float(opt("--얼굴빛크기", "1.6"))
+if opt("--건너편", ""):                                                   # 연못 건너편 정자에 다른 인물(사용자 2026-12-12 '반대쪽에는 다른모델이 있고 번갈아가면서 촬영'): 자세 그대로 서 있음(멀리 보이는 용)
+    with bpy.data.libraries.load(os.path.abspath(opt("--건너편", "")), link=False) as (_s2, _d2): _d2.objects = list(_s2.objects)
+    par2 = bpy.data.objects.new("건너편자리", None); sc.collection.objects.link(par2); _n2 = 0
+    for o in _d2.objects:
+        if o is None: continue
+        if o.type in ("LIGHT", "CAMERA"): bpy.data.objects.remove(o); continue
+        sc.collection.objects.link(o); _n2 += 1
+        if o.parent is None: o.parent = par2
+    _ae2 = opt("--자리", "마루") != "애련정"
+    par2.location = _ae_spot() if _ae2 else SPOT_BU; par2.rotation_euler = (0, 0, 0.0 if _ae2 else math.pi)
+    bpy.context.view_layer.update(); print(f"건너편 인물: {'애련정' if _ae2 else '부용정'} {[round(v, 2) for v in par2.location]} ({_n2}개)")
 cam = bpy.data.objects.new("인물카메라", bpy.data.cameras.new("인물카메라")); sc.collection.objects.link(cam); sc.camera = cam; cam.data.dof.use_dof = True; cam.data.dof.aperture_fstop = 4.0; cam.data.clip_end = 2000
 if opt("--손크기", ""):                                                    # 손 작고 가늘게: --손크기 전체,굵기 (별빛산책 영상만 0.8,0.75 — 기본은 쓰지 않음, 사용자 2026-12-12 "손가락은 기본사이즈로 다음부터")
     _hs, _hw = (float(v) for v in (opt("--손크기", "") + ",0.85").split(",")[:2]); _ha = next((o for o in chars if o.type == "ARMATURE"), None)
