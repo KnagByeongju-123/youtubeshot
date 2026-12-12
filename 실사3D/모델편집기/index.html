@@ -27,6 +27,7 @@ button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);bor
 button:disabled{opacity:.5}
 #stage{position:relative;flex:0 0 46%;min-height:240px;background:var(--stage);touch-action:none;overflow:hidden}
 #stage canvas{display:block;width:100%;height:100%}
+#grid{position:absolute;left:0;top:0;pointer-events:none}
 #msg[hidden]{display:none}
 #msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--sub);padding:16px;text-align:center}
 .bar{position:absolute;left:8px;right:8px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}
@@ -76,6 +77,7 @@ h2{font-size:15px;margin:14px 0 4px}
 <body>
 <div id="stage">
   <canvas id="cv"></canvas>
+  <canvas id="grid" aria-hidden="true"></canvas>
   <div id="msg">모델을 불러오는 중…</div>
   <div class="bar" id="top">
     <button id="fFace" aria-pressed="true">얼굴</button><button id="fUpper" aria-pressed="false">상반신</button><button id="fFull" aria-pressed="false">전신</button>
@@ -220,7 +222,7 @@ function loop(){
   const tx=view.cx+view.ox,ty=view.cy+view.oy,tz=view.cz+view.oz; camDist=d;
   camera.position.set(tx+d*Math.sin(view.yaw)*Math.cos(view.pitch),ty+d*Math.sin(view.pitch),tz+d*Math.cos(view.yaw)*Math.cos(view.pitch));
   camera.lookAt(tx,ty,tz); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
-  renderer.render(scene,camera);
+  renderer.render(scene,camera); drawGrid();
 }
 
 /* ── 머리·옷 불러오기(고를 때만 받음) ── */
@@ -282,7 +284,7 @@ function buildTabs(){const box=$("tabs"); box.textContent="";
   for(const g of SECTABS[sec]()){const b=document.createElement("button");b.textContent=g;b.setAttribute("aria-pressed",g===tab);b.onclick=()=>{tab=g;showAll=false;buildTabs();buildList()};box.appendChild(b)}}
 function changed(s){return Math.abs(S[s.id]-V0[s.id])>0.004}
 function mchanged(m){return Math.abs(MV[m.id]-MV0[m.id])>0.004}
-function buildList(){
+function buildList(){ need=true;
   const box=$("list"); box.textContent=""; box.scrollTop=0;
   if(sec==="저장"&&tab==="저장") return buildSave(box);
   if(sec==="얼굴"&&tab==="사진 맞추기") return buildPhoto(box);
@@ -677,7 +679,8 @@ function anaTargets(){ const P=ana.P,Y=i=>P[i].y,crown=ana.crown,chin=Y(152),H=c
   for(const [k,lv] of [["jaw1",0.82],["jaw2",0.92]]){const w=ovalWidth(P,crown+lv*H); if(w) T[k]=w/H}
   if(ana.side.length===2) T.depth=Math.abs(ana.side[0].x-ana.side[1].x)/H;
   ana.H=H; ana.T=T; return T}
-function modelMeas(){ apply(); const n=cur.length/3, meanY=k=>{if(!parts[k]) return NaN; const a=parts[k].mesh.geometry.attributes.position.array;let s=0;for(let i=1;i<a.length;i+=3)s+=a[i];return s/(a.length/3)};
+function modelMeas(){ apply(); return measCur()}
+function measCur(){ const n=cur.length/3, meanY=k=>{if(!parts[k]) return NaN; const a=parts[k].mesh.geometry.attributes.position.array;let s=0;for(let i=1;i<a.length;i+=3)s+=a[i];return s/(a.length/3)};
   let top=-1e9; for(let i=0;i<n;i++) if(cur[i*3+1]>top) top=cur[i*3+1];
   const fr=[]; for(let i=0;i<n;i++){const y=cur[i*3+1],z=cur[i*3+2]; if(Math.abs(cur[i*3])<0.004&&y>top-0.32&&z>0) fr.push([y,z])} fr.sort((a,b)=>b[0]-a[0]);
   let tip=null; for(const q of fr) if(q[0]<top-0.08&&(!tip||q[1]>tip[1])) tip=q;
@@ -689,7 +692,15 @@ function modelMeas(){ apply(); const n=cur.length/3, meanY=k=>{if(!parts[k]) ret
   const H=top-me[0], r=y=>(top-y)/H;
   const slice=(lv,front)=>{const y=top-lv*H; let lo=1e9,hi=-1e9; for(let i=0;i<n;i++) if(Math.abs(cur[i*3+1]-y)<0.003&&(!front||cur[i*3+2]>0)){lo=Math.min(lo,cur[i*3]);hi=Math.max(hi,cur[i*3])} return (hi-lo)/H};
   let zb=1e9; for(let i=0;i<n;i++){const y=cur[i*3+1]; if(y>top-0.5*H&&y<top-0.2*H) zb=Math.min(zb,cur[i*3+2])}
-  return {brow:r(meanY("brow")),eye:r(meanY("eye")),tip:r(tip[0]),sub:r(sub[0]),mouth:r(st[0]),skull:slice(0.38,false),jaw1:slice(0.82,true),jaw2:slice(0.92,true),depth:(tip[1]-zb)/H}}
+  return {brow:r(meanY("brow")),eye:r(meanY("eye")),tip:r(tip[0]),sub:r(sub[0]),mouth:r(st[0]),skull:slice(0.38,false),jaw1:slice(0.82,true),jaw2:slice(0.92,true),depth:(tip[1]-zb)/H,_top:top,_chin:me[0],_z:tip[1]}}
+/* 인물 분석 격자를 3D 모델 위에도(사용자 2026-12-12 '인물분석시 격자가 모델에도 같은비율로 나오게'): 모델의 정수리~턱을 1로 두고 이미지에서 잰 비율 그대로 선을 그음
+   → 빨간 실선 = 모델 정수리·턱, 파란 점선 = 이미지 비율의 눈썹·눈·코끝·코 밑·입 자리(모델 눈·코·입이 선에 걸리면 비율이 같음) */
+function drawGrid(){ const c=$("grid"); if(!c) return; const st=$("stage"),w=st.clientWidth,h=st.clientHeight,dp=Math.min(devicePixelRatio||1,2);
+  if(c.width!==Math.round(w*dp)||c.height!==Math.round(h*dp)){c.width=Math.round(w*dp);c.height=Math.round(h*dp)} const g=c.getContext("2d"); g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,c.width,c.height);
+  if(!(sec==="얼굴"&&tab==="인물 분석"&&ana&&ana.T&&cur)) return; let m; try{m=measCur()}catch(e){return}
+  const H=m._top-m._chin, sy=y=>{const v=new THREE.Vector3(0,y,m._z).project(camera); return (1-v.y)/2*h*dp};
+  const ln=(y,col,dash)=>{g.strokeStyle=col;g.setLineDash(dash?[6*dp,5*dp]:[]);g.lineWidth=1.4*dp;g.beginPath();g.moveTo(0,y);g.lineTo(c.width,y);g.stroke()};
+  ln(sy(m._top),"#e0245e"); ln(sy(m._chin),"#e0245e"); for(const k of ["brow","eye","tip","sub","mouth"]) if(k in ana.T) ln(sy(m._top-ana.T[k]*H),"#2f7de1",true); g.setLineDash([])}
 async function anaRun(msg){ const T=ana.T,keys=Object.keys(T); if(ana.shape&&ana.f){ await runFit(msg,ana.f) }
   const ids=ANA_IDS.filter(id=>id in S),S0=Object.assign({},S),f0=modelMeas(); let x=ids.map(()=>0),cf=f0;
   const put=xx=>{S=Object.assign({},S0); ids.forEach((id,j)=>{xx[j]=Math.max(-1-S0[id],Math.min(1-S0[id],xx[j])); S[id]=S0[id]+xx[j]})};
@@ -735,9 +746,11 @@ function buildAnalyze(box){
     +'<div class="btns"><label class="file" for="anf">이미지 올리기</label><input type="file" id="anf" accept="image/*" hidden></div><div id="anbox"></div>'
     +(ana?'<div class="btns"><button id="anCrown"'+(anaMode==="crown"?' aria-pressed="true"':'')+'>정수리 고치기(그림을 누름)</button><button id="anSide"'+(anaMode==="side"?' aria-pressed="true"':'')+'>옆모습: 코끝 → 뒤통수 누르기</button></div>'
       +'<label class="note"><input type="checkbox" id="anSkull"'+(ana.useSkull?' checked':'')+'> 머리 너비도 맞추기(민머리·머리 묶은 이미지)</label><br><label class="note"><input type="checkbox" id="anShape"'+(ana.shape?' checked':'')+'> 눈·코·입 모양도 맞추기(사진 맞추기와 같이, 먼저 함)</label>':'')
-    +powHtml()+'<div class="btns"><button id="anGo"'+(ana?'':' disabled')+'>분석대로 맞추기</button></div><p id="anmsg" class="note" aria-live="polite"></p><div id="anres">'+anaTable()+'</div>'
+    +'<div id="anGap"></div>'+powHtml()+'<div class="btns"><button id="anGo"'+(ana?'':' disabled')+'>분석대로 맞추기</button></div><p id="anmsg" class="note" aria-live="polite"></p><div id="anres">'+anaTable()+'</div>'
     +(anaFit&&anaFit.ch.length?'<p class="note">바뀐 슬라이더: '+anaFit.ch.map(c=>esc(c[0].label)+' '+fmt(c[1])+'→'+fmt(c[2])).join(", ")+'</p>':'')+'</div>';
   $("anf").onchange=e=>{const f=e.target.files[0]; if(f) anaLoad(f)}; bindPow(); anaDraw();
+  { const v0=+(ST0.brow["높이"]||0);   // 눈과 눈썹 간격(사용자 2026-12-12 '눈과눈썹간격도 조절되게') = 눈썹 털 높이(±6mm, '눈썹' 탭의 높이와 같은 값) — MakeHuman 눈썹 높이는 움직임이 아주 작아(3번은 이미 끝값) 털을 옮김. 위 3D 격자의 눈썹 선에 맞춰 손으로
+    $("anGap").appendChild(rowCore("an-gap","눈과 눈썹 간격(눈썹 털)",-1,"좁게","넓게",()=>+(ST.brow["높이"]||0),v=>{ST.brow["높이"]=v},()=>Math.abs((ST.brow["높이"]||0)-v0)>0.004,v0)) }
   if(ana){ $("anCrown").onclick=()=>{anaMode=anaMode==="crown"?"":"crown"; buildList()}; $("anSide").onclick=()=>{anaMode=anaMode==="side"?"":"side"; if(anaMode) ana.side=[]; buildList()};
     $("anSkull").onchange=e=>{ana.useSkull=e.target.checked; anaTargets(); buildList()}; $("anShape").onchange=e=>{ana.shape=e.target.checked} }
   $("anGo").onclick=async()=>{ if(fitting||!ana) return; fitting=true; $("anGo").disabled=true; const msg=t=>{const e=$("anmsg"); if(e) e.textContent=t};
