@@ -105,7 +105,7 @@ const view={yaw:0,pitch:0,dist:1,cx:0,cy:0,cz:0,ox:0,oy:0,oz:0}; let FR={};   //
 function arrOf(meta,bin,n){const[a,c,t]=meta.arrays[n];const C={float32:Float32Array,uint16:Uint16Array,uint32:Uint32Array,int16:Int16Array}[t];return new C(bin,a,c)}
 function arr(n){return arrOf(M,BIN,n)}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-async function b64buf(url){const b=atob((await (await fetch(url)).text()).trim()),u=new Uint8Array(b.length); for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i); return u.buffer}
+async function b64buf(url){let t=(await (await fetch(url)).text()).trim(); if(/body\.b64\.txt$/.test(url)){try{const r=await fetch(url.replace(/\.txt$/,".2.txt")); if(r.ok){const t2=(await r.text()).trim(); if(/^[A-Za-z0-9+\/=]+$/.test(t2.slice(0,200)))t+=t2}}catch(e){}} const b=atob(t),u=new Uint8Array(b.length); for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i); return u.buffer}
 function busy(t){const e=$("busy"); e.textContent=t||""; e.hidden=!t}
 const MKEY="model-";
 

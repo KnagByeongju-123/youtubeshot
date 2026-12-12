@@ -4,7 +4,7 @@
    ③ 시트(앞·옆·옆·뒤 + 얼굴 2장) → 등장인물/동양여성_MakeHuman/여자모델N번_시트.jpg·_얼굴.jpg·.모델값.txt
    ④ 편집기 자료 m/N 몸 새로 + 얼굴형 기준값(presets.json) — 다음에 편집기에서 불러오면 지금 모습
    ⑤ 확인 그림 output/모델값/N번/확인.jpg (Claude 가 열어 봄) ⑥ 커밋 → 작업 브랜치·main 푸시
-   편집기 아티팩트에 m/N 파일 7개를 올리는 것은 Claude 가 Artifact 도구로 (스크립트가 마지막에 목록을 적어 줌)
+   편집기 아티팩트에 m/N 파일 8개(body.b64.2.txt 포함)를 올리는 것은 Claude 가 Artifact 도구로 (스크립트가 마지막에 목록을 적어 줌)
    아직 없는 번호(편집기 목록에서 '0번 기본'으로 보이는 칸)는 글이 '모델값(여자모델5번·0번바탕): …' → 0번에서 만들고 목록 칸도 만든 모델로 바꿈
    사용(저장소 맨 위에서): .supertonic_venv/bin/python -X utf8 실사3D/모델갱신.py "<모델값 글>" [--번호 N] [--푸시안함]"""
 import sys, os, re, json, subprocess, shutil, time
@@ -69,5 +69,5 @@ if "--푸시안함" not in a:
     ok = subprocess.run(["git", "merge", "-q", "--no-edit", br]).returncode == 0 and push("_갱신main:main")
     subprocess.run(["git", "checkout", "-q", br]); subprocess.run(["git", "branch", "-q", "-D", "_갱신main"])
     print("메인 푸시", "됨" if ok else "실패 — 손으로 확인")
-print("편집기 아티팩트에 올릴 파일:", " ".join([f"m/{num}/{f}" for f in ("body.json", "body.b64.txt", "body.jpg", "brow.png", "eye.png", "lash.png", "presets.json")] + ["m/list.json"]))
+print("편집기 아티팩트에 올릴 파일:", " ".join([f"m/{num}/{f}" for f in ("body.json", "body.b64.txt", "body.b64.2.txt", "body.jpg", "brow.png", "eye.png", "lash.png", "presets.json")] + ["m/list.json"]))
 print("끝", NM)

@@ -12,6 +12,16 @@
 import bpy, sys, os, glob, gzip, json, base64, shutil, numpy as np, mathutils, addon_utils
 from PIL import Image
 a = sys.argv[sys.argv.index("--") + 1:]
+
+def _split_b64(path, lim=14_000_000):
+    """아티팩트 한 파일 16MB 제한 — 길면 body.b64.txt + body.b64.2.txt 로 나눔(편집기가 이어 붙임)."""
+    t = open(path).read().strip(); p2 = path[:-4] + ".2.txt"
+    if len(t) <= lim:
+        if os.path.exists(p2): os.remove(p2)
+        return
+    cut = lim - lim % 4
+    open(path, "w").write(t[:cut]); open(p2, "w").write(t[cut:])
+
 def opt(k, d=None): return a[a.index(k) + 1] if k in a else d
 src, out = a[0], a[1]
 os.makedirs(out, exist_ok=True)
@@ -217,7 +227,7 @@ if "--머리만" not in a and "--옷만" not in a:
         for j, ar in enumerate(arrs): pk.put("m_" + k + "_" + str(j), ar)
     meta = {"name": opt("--이름", os.path.splitext(os.path.basename(src))[0]), "source": os.path.basename(src), "nbody": int(len(used)), "parts": parts, "arrays": pk.arrays,
             "sliders": sliders, "targets": tmeta, "groups": [g for _, g in FGROUPS] + [g for _, g in BG] + sorted(XG), "macros": macros, "brow": browval, "units": "m, y 위, 얼굴 +z"}
-    json.dump(meta, open(os.path.join(out, "body.json"), "w", encoding="utf-8"), ensure_ascii=False); pk.save(os.path.join(out, "body.b64.txt"))
+    json.dump(meta, open(os.path.join(out, "body.json"), "w", encoding="utf-8"), ensure_ascii=False); pk.save(os.path.join(out, "body.b64.txt")); _split_b64(os.path.join(out, "body.b64.txt"))
     print("몸 자료", len(pk.bin) // 1024, "KB, 슬라이더", len(sliders), "(얼굴", sum(s["part"] == "얼굴" for s in sliders), "몸", sum(s["part"] == "몸" for s in sliders), "), 체형값", len(macros))
 else:
     kd = mathutils.kdtree.KDTree(len(used))
