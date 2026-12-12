@@ -14,10 +14,10 @@ STAGE = opt("--무대", "연못")                                             # 
 _SF = {"연못": ("연못정자", "연못정자_가벼움.blend"), "인정전": ("인정전마당", "인정전마당_가벼움.blend")}[STAGE]
 bpy.ops.wm.open_mainfile(filepath=os.path.join(ROOT, "실사3D", *_SF)); sc = bpy.context.scene
 # 인정전 앞마당 자리: 이름 → (x, y, 도는 각도) — 인물 정면은 M 좌표 -y. 서행각 = 마당 남쪽 열린 회랑 마루(높이 0.22, 마당(+y)을 봄), 월대 = 인정전 앞 돌 기단(마당·인정문(-x)을 봄)
-IJ_SPOTS = {"서행각": (0.0, -33.0, math.pi), "월대": (44.0, 0.0, -math.pi / 2)}
+IJ_SPOTS = {"서행각": (1.75, -31.6, math.pi), "월대": (44.0, 0.0, -math.pi / 2)}
 def _ij_spot(name):
     x, y, r = IJ_SPOTS[name]; bpy.context.view_layer.update()
-    h = sc.ray_cast(bpy.context.evaluated_depsgraph_get(), V((x, y, 4.0)), V((0, 0, -1)))
+    h = sc.ray_cast(bpy.context.evaluated_depsgraph_get(), V((x, y, 2.0)), V((0, 0, -1)))   # 2m 에서 쏨(4m 면 회랑 지붕에 맞음)
     return V((x, y, h[1].z if h[0] else 0.0)), r
 sc.cycles.samples = int(opt("--샘플", "32")); sc.cycles.use_denoising = True; sc.cycles.device = "CPU"
 W_, H_ = (int(x) for x in opt("--크기", "960x540").split("x")); sc.render.resolution_x, sc.render.resolution_y = W_, H_; sc.render.resolution_percentage = 100
