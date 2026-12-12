@@ -8,7 +8,7 @@ def opt(k, d=None): return a[a.index(k) + 1] if k in a else d
 if a and a[0] == "합치기":
     from PIL import Image
     import numpy as np
-    K = {"__file__": os.path.join(HERE, "골목카메라.py")}; exec(open(K["__file__"], encoding="utf-8").read(), K)
+    K = {"__file__": os.path.join(HERE, opt("--카메라파일", "골목카메라.py"))}; exec(open(K["__file__"], encoding="utf-8").read(), K)
     for f in [int(x) for x in a[2].split(",")]:
         C = K["cam"](f / K["FPS"]); bg = Image.open(f"{a[1]}/무대_{f:04d}.png").convert("RGBA")
         for p in sorted("AB", key=lambda p: -np.linalg.norm(C["pos"] - np.array(K["PEOPLE"][p]["자리"]))):      # 먼 사람부터
@@ -18,7 +18,7 @@ if a and a[0] == "합치기":
     sys.exit(0)
 import bpy
 from mathutils import Matrix
-K = {"__file__": os.path.join(HERE, "골목카메라.py")}; exec(open(K["__file__"], encoding="utf-8").read(), K)
+K = {"__file__": os.path.join(HERE, opt("--카메라파일", "골목카메라.py"))}; exec(open(K["__file__"], encoding="utf-8").read(), K)
 OUT = opt("--폴더"); os.makedirs(OUT, exist_ok=True)
 bpy.ops.wm.open_mainfile(filepath=K["STAGE"]); sc = bpy.context.scene
 sc.cycles.samples = int(opt("--샘플", "32")); sc.render.resolution_x, sc.render.resolution_y = K["W"], K["H"]; sc.render.resolution_percentage = 100
