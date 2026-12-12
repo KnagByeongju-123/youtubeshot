@@ -63,7 +63,7 @@ sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = a.샘
 sc.render.resolution_x = sc.render.resolution_y = a.크기
 sc.view_settings.view_transform = "Standard"   # 원본 사진 색과 비교하기 쉽게
 
-tmp = os.path.splitext(a.out)[0] + "_칸"
+tmp = os.path.abspath(os.path.splitext(a.out)[0]) + "_칸"   # 블렌더가 상대 경로를 엇갈리게 풀 때가 있음
 views = [("앞", 0), ("비스듬히", 45), ("옆", 90), ("뒤", 180)]
 files = []
 for name, ang in views:
