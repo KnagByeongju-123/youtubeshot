@@ -123,7 +123,11 @@ UNDER_EYE_COLOR = (0.86, 0.79, 0.82)  # 눈 밑 옅은 그늘 (보라 섞인 갈
 
 
 def blush_json_path(glb):
-    return os.path.splitext(glb)[0] + ".혈색.json"
+    p_ = os.path.splitext(glb)[0] + ".혈색.json"
+    if not os.path.exists(p_):                                          # models/ 는 깃에 없음 → 새 서버(분업 세션)는 저장소에 넣어 둔 복사본(실사3D/혈색자리/)을 씀
+        r_ = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(glb)))), "실사3D", "혈색자리", os.path.basename(p_))
+        if os.path.exists(r_): return r_
+    return p_
 
 
 def store_blush(json_path, strength=1.0):
