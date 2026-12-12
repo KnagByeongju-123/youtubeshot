@@ -193,6 +193,14 @@ m = bpy.data.materials.new("머리밑"); m.use_nodes = True; bs = m.node_tree.no
 bs.inputs["Base Color"].default_value = tuple(json.loads(opt("--설정") or "{}").get("받침색", (0.035, 0.022, 0.016))) + (1,); bs.inputs["Roughness"].default_value = 1.0; bs.inputs["Specular IOR Level"].default_value = 0.0
 hair.data.materials.clear(); hair.data.materials.append(m)
 
+# ── 이마에 홀로 떨어진 가닥 덩이 지우기: 뿌리부터 끝까지 모두 이마 쪽(얼굴 앞, 정수리에서 5.5cm 아래)에만 있는 가닥 —
+#    앞머리 판 조각이 이마에 붙어 있으면 이마 한가운데 작은 머리 덩이가 생겼음(2026-12-12 여자모델3번 culturalibre_hair_13). 진짜 앞머리는 위에서 내려와 남음
+_bev = body.evaluated_get(dg); _bme = _bev.to_mesh(); _zt = max((body.matrix_world @ v.co).z for v in _bme.vertices); _bev.to_mesh_clear()
+def _brow_zone(p_):
+    loc, nn, _i, _d = bvh.find_nearest(mathutils.Vector(p_)); return loc is not None and nn.y < -0.45 and _zt - 0.12 < loc.z < _zt - float(opt("--이마선", "0.055"))   # 정수리에서 12cm 안(이마~눈썹)만 — 가슴 앞 긴 머리는 건드리지 않게
+_keep = np.array([not all(_brow_zone(out[k, j]) for j in (0, NP // 2, NP - 1)) for k in range(N)])
+if (~_keep).any(): print("이마에 홀로 붙은 가닥", int((~_keep).sum()), "개를 지움"); out = out[_keep]; N = len(out)
+
 # ── 두피 덮개 보충: 가닥이 지나가는 머리 살(몸 면)을 짙은 뿌리 색 판으로 덮음 ──
 #    (껍데기가 두피에서 떠 있는 머리(elvs_hazel_hair 등)는 위 머리밑이 정수리에서 크게 지워져 가닥 사이로 살색이 비쳤음, 2026-12-11 여자모델1번)
 from mathutils.kdtree import KDTree
@@ -209,6 +217,15 @@ def _covered(p_):                                                     # 가닥�
         return sum(1 for (q_, i_, d_) in _kd.find_range(c, _near) if (q_ - c).dot(nn) > 0.0005) >= 3
     return _kd.find(c)[2] < _near
 _cf = [p_.vertices[:] for p_ in bme.polygons if (bw @ p_.center).z > _hbz - 0.03 and _covered(p_)]
+# 이마 쪽 머리밑(받침) 판 중 가닥이 덮지 않은 곳은 지움 — 앞머리 판이 이마에 붙어 있는 머리(culturalibre_hair_13)는 가닥 사이로 짙은 세모 판이 이마에 보였음(2026-12-12 여자모델3번)
+_bm2 = bmesh.new(); _bm2.from_mesh(hair.data); _del = []
+for f_ in _bm2.faces:
+    c = hw @ f_.calc_center_median(); loc, nn, _i, _d = bvh.find_nearest(c)
+    if loc is None or nn.y >= -0.45 or loc.z >= _ztop - float(opt("--이마선", "0.055")): continue
+    if sum(1 for (q_, i_, d_) in _kd.find_range(loc, _near) if (q_ - loc).dot(nn) > 0.0005) < 3: _del.append(f_)
+if _del:
+    bmesh.ops.delete(_bm2, geom=_del, context="FACES"); _bm2.to_mesh(hair.data); print("머리밑: 이마 쪽 가닥 없는 면", len(_del), "개를 지움")
+_bm2.free()
 bev.to_mesh_clear()
 if _cf:
     _used = sorted({i for f in _cf for i in f}); _ix = {v: k for k, v in enumerate(_used)}
