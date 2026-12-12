@@ -23,6 +23,10 @@ if opt("--자리", "마루") == "지붕":                                     # 
     _dx, _dy = (float(v) for v in opt("--지붕자리", "0,-1.5").split(",")); _Mi = bld.matrix_world.inverted()
     _h = bld.ray_cast(_Mi @ V((spot.x + _dx, spot.y + _dy, mx.z + 3)), (_Mi.to_3x3() @ V((0, 0, -1))).normalized())
     if _h[0]: spot = V((spot.x + _dx, spot.y + _dy, (bld.matrix_world @ _h[1]).z + float(opt("--지붕발", "0.02"))))
+elif opt("--마루자리", ""):                                            # 마루 위 다른 자리(사용자 2026-12-12 '바닥으로 또는 난간으로'): 기본 마루 자리에서 x,y m 옮겨 그 자리 바닥 높이를 다시 잼 (예: 0.9,-0.4 = 앞 난간 옆 모서리)
+    _dx, _dy = (float(v) for v in opt("--마루자리", "0,0").split(",")); _p = V((spot.x + _dx, spot.y + _dy, spot.z))
+    _Mi = bld.matrix_world.inverted(); _h = bld.ray_cast(_Mi @ (_p + V((0, 0, 0.9))), (_Mi.to_3x3() @ V((0, 0, -1))).normalized())   # 정자 그물에만 쏨(장면 전체에 쏘면 마루를 지나 물에 닿았음)
+    spot = V((_p.x, _p.y, (bld.matrix_world @ _h[1]).z if _h[0] else _p.z))
 print("부용정", bld.name, "범위", [round(v, 1) for v in mn], [round(v, 1) for v in mx], "→ 마루 자리", [round(v, 2) for v in spot])
 with bpy.data.libraries.load(pose, link=False) as (_s, _d): _d.objects = list(_s.objects)
 par = bpy.data.objects.new("인물자리", None); sc.collection.objects.link(par); chars = []
