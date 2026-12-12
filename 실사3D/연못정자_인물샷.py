@@ -115,7 +115,7 @@ if hair:
         hc.attributes["position"].data.foreach_set("vector", P.reshape(-1).astype(np.float32)); hc.update_tag(); print(f"바람 머리: {n}올")
 if opt("--모델", "여자아나운서1") != "없음":
     _ns = {}; exec(open(os.path.join(ROOT, "실사3D", "피부실감.py"), encoding="utf-8").read().split("# ---- " + "시험 촬영")[0], _ns)
-    _ns["apply_all"](os.path.join(ROOT, "models", "glb", opt("--모델", "여자아나운서1") + ".glb"), mats={m for o in chars if o.type == "MESH" and o.name.startswith("버스킹.") for m in o.data.materials if m})
+    _ns["apply_all"](os.path.join(ROOT, "models", "glb", opt("--모델", "여자아나운서1") + ".glb"), mats={m for o in chars if o.type == "MESH" and o.name.startswith("버스킹.") for m in o.data.materials if m}, blush=float(opt("--핏기", "1.0")), strength=float(opt("--피부결", "1.0")))   # --핏기: 볼·코끝·입꼬리 혈색 배율(사용자 2026-12-12 '피부는 핏기있게' → 1.6)
 LMUL = dict(kv.split("=") for kv in opt("--빛배", "마루조명_부용정=0.3").split(",") if kv)   # 무대 조명 세기 배율(이름 앞부분=배율): 마루조명(인물 옷이 분홍빛), 물조명(돌기둥 밑이 하얗게 탐), 바닥조명, 해
 for o_ in bpy.data.objects:
     if o_.type == "LIGHT":
@@ -128,7 +128,7 @@ if opt("--피부그림", ""):                                                  #
         def _sw(nt):
             global _sn
             for n_ in nt.nodes:
-                if n_.type == "TEX_IMAGE" and n_.image and (n_.name == "DiffuseTexture" or "_피부" in n_.image.name): n_.image = _sk; _sn += 1   # 피부실감이 묶음을 풀면 노드 이름이 바뀜 → 그림 이름으로도 찾음
+                if n_.type == "TEX_IMAGE" and n_.image and (n_.name == "DiffuseTexture" or "_피부" in n_.image.name or "diffuse" in n_.image.name.lower()): n_.image = _sk; _sn += 1   # 피부실감이 묶음을 풀면 노드 이름이 바뀜 → 그림 이름으로도 찾음
                 elif n_.type == "GROUP" and n_.node_tree: _sw(n_.node_tree)
         for m_ in o_.data.materials:
             if m_ and m_.use_nodes: _sw(m_.node_tree)
@@ -146,6 +146,25 @@ if opt("--옷색", ""):                                                      # �
                 if "Sheen Weight" in b_.inputs: b_.inputs["Sheen Weight"].default_value = 0.5
                 _on += 1
     print("옷색 바꾼 재질", _on)
+if "--악기실감" in a:                                                     # 인형 같지 않게(사용자 2026-12-12 '배경과 어울리게 인형표시나지않게'): 주황 플라스틱처럼 보이던 바이올린 → 짙은 니스칠 나무(겉칠 광택)
+    for m_ in bpy.data.materials:
+        if not m_.name.startswith("바이올린나무") or not m_.use_nodes: continue
+        for n_ in m_.node_tree.nodes:
+            if n_.type == "VALTORGB": n_.color_ramp.elements[0].color = (0.07, 0.018, 0.008, 1); n_.color_ramp.elements[1].color = (0.24, 0.065, 0.02, 1)
+            if n_.type == "BSDF_PRINCIPLED":
+                n_.inputs["Roughness"].default_value = 0.3
+                if "Coat Weight" in n_.inputs: n_.inputs["Coat Weight"].default_value = 0.6; n_.inputs["Coat Roughness"].default_value = 0.06
+    print("악기 실감: 짙은 니스칠 나무")
+if opt("--판머리광택", ""):                                                # 덩어리(판) 머리가 플라스틱처럼 번들거림(8번 땋은 머리) → 거칠게, 반사 낮춤
+    _hr = float(opt("--판머리광택", "")); _nh = 0
+    for o_ in chars:
+        if o_.type == "MESH" and any(k_ in o_.name.lower() for k_ in ("hair", "braid", "bob", "ponytail", "bun")):
+            for m_ in o_.data.materials:
+                for b_ in [x for x in (m_.node_tree.nodes if m_ and m_.use_nodes else []) if x.type == "BSDF_PRINCIPLED"]:
+                    b_.inputs["Roughness"].default_value = _hr
+                    if "Specular IOR Level" in b_.inputs: b_.inputs["Specular IOR Level"].default_value = 0.25
+                    _nh += 1
+    print(f"판머리 광택 {_hr}: 재질 {_nh}개")
 if hair and opt("--머리빛빼기", "마루조명") != "없음":                    # 마루조명이 머리에 띠 모양으로 반사돼 클로즈업에서 깜빡임(사용자 2026-12-10 '여기부분 깜빡거림') → 그 조명만 머리카락에 안 닿게(라이트 링킹)
     _hc = bpy.data.collections.new("머리빼기"); _hc.objects.link(hair)
     for _co in _hc.collection_objects: _co.light_linking.link_state = "EXCLUDE"
