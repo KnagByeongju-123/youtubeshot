@@ -149,6 +149,25 @@ if hair and opt("--머리빛빼기", "마루조명") != "없음":               
     for o_ in bpy.data.objects:
         if o_.type == "LIGHT" and any(o_.name.startswith(k_) for k_ in opt("--머리빛빼기", "마루조명").split(",")): o_.light_linking.receiver_collection = _hc; _nl += 1
     print(f"머리에서 뺀 조명: {_nl}개")
+if "--낮" in a:                                                         # 낮 시간대(사용자 2026-12-12 '낮시간대'): 무대의 새벽 하늘을 맑은 낮 하늘로, 해를 높이, 바닥·마루·물 조명은 끔, 노을·은하수 하늘 안 씀
+    if "--노을하늘" not in a: a += ["--노을하늘", "0"]
+    _el, _az = (float(v) for v in opt("--해", "40,200").split(","))      # 해 높이°, 방위°(0 = +X, 90 = +Y) — 200 = 남서쪽 → 애련정 앞면이 밝음
+    for _n in sc.world.node_tree.nodes:
+        if _n.type == "TEX_SKY":
+            _n.sun_elevation = math.radians(_el); _n.sun_rotation = math.radians(_az - 90)
+            for _k, _v in (("air_density", 1.0), ("dust_density", 1.0)):
+                if hasattr(_n, _k): setattr(_n, _k, _v)
+    _bgn = sc.world.node_tree.nodes.get("Background")
+    if _bgn: _bgn.inputs["Strength"].default_value = float(opt("--낮하늘", "0.3"))
+    _sun = bpy.data.objects.get("해")
+    if _sun:
+        _sun.data.energy = float(opt("--해세기", "3.0")); _sun.data.color = (1.0, 0.97, 0.92); _sun.data.angle = math.radians(1.0)
+        _sd = V((math.cos(math.radians(_el)) * math.cos(math.radians(_az)), math.cos(math.radians(_el)) * math.sin(math.radians(_az)), math.sin(math.radians(_el))))
+        _sun.rotation_euler = (-_sd).to_track_quat("-Z", "Y").to_euler()
+    _off = 0
+    for _o in bpy.data.objects:
+        if _o.type == "LIGHT" and _o.name.startswith(("마루조명", "바닥조명", "물조명")): _o.hide_render = True; _off += 1
+    print(f"낮: 해 {_el}°/{_az}°, 무대 조명 {_off}개 끔")
 _bg = sc.world.node_tree.nodes.get("Background")
 if _bg: _bg.inputs["Strength"].default_value *= float(opt("--하늘배", "1.0"))
 NS = float(opt("--노을하늘", "1"))                                       # 저녁노을 하늘 + 은하수(사용자 2026-12-10 '저녁노을빛 하늘 은하수도 보이게', '검은색 푸른색 붉은색 그라데이션 하늘'): 카메라에 보이는 하늘만 바꾸고 무대 빛은 원래 하늘
