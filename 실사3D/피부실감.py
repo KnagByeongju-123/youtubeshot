@@ -137,6 +137,12 @@ def store_blush(json_path, strength=1.0):
     for o in bpy.data.objects:
         if o.type != "MESH" or o.name != pts[0]["메시"]: continue
         me = o.data; n = len(me.vertices); co = np.empty(n * 3, np.float32); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3)
+        if me.shape_keys and len(me.shape_keys.key_blocks) > 1:            # 모양 키를 섞은 얼굴로 잼 — MPFB .blend 는 Basis 얼굴이 GLB(모양 키를 구운 것)보다 4~5cm 낮아 혈색이 이마에 갔음(4번, 2026-12-12)
+            kb = me.shape_keys.key_blocks; base = np.empty(n * 3, np.float32); kb[0].data.foreach_get("co", base); base = base.reshape(-1, 3); co = base.copy()
+            for k in kb[1:]:
+                if k.mute or k.value == 0: continue
+                kc = np.empty(n * 3, np.float32); k.data.foreach_get("co", kc); rk = np.empty(n * 3, np.float32); k.relative_key.data.foreach_get("co", rk)
+                co += k.value * (kc.reshape(-1, 3) - rk.reshape(-1, 3))
         vals = {"혈색": np.zeros(n, np.float32), "눈밑": np.zeros(n, np.float32)}
         for p in pts:
             d2 = ((co - np.array(p["xyz"], np.float32)) ** 2).sum(1)

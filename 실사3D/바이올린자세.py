@@ -80,7 +80,7 @@ ik("L", handL - d * 0.02, shL + V((0.02, -0.30, -0.60))); ik("R", handR, shR + V
 def rot(bn, ax, deg):
     b = pb[bn]; b.rotation_mode = "QUATERNION"; b.rotation_quaternion = Quaternion(ax, math.radians(deg)) @ b.rotation_quaternion
 for bn, yaw, tilt, nod in (("neck01", 12, 4, 4), ("neck02", 10, 4, 3), ("head", 10, 6, 5)):
-    if bn in pb: rot(bn, (0, 1, 0), float(opt("--고개", "1")) * yaw); rot(bn, (0, 0, 1), -tilt); rot(bn, (1, 0, 0), nod)
+    if bn in pb: rot(bn, (0, 1, 0), float(opt("--고개", "1")) * yaw); rot(bn, (0, 0, 1), -tilt * float(opt("--숙임", "1"))); rot(bn, (1, 0, 0), nod * float(opt("--숙임", "1")))   # --숙임: 턱받침 쪽으로 더 숙임(4번은 목이 길어 고개가 서 보였음, 사용자 2026-12-12 '바이올린 연주법부터 점검')
 CURL = {"L": float(opt("--오므림L", "38")), "R": float(opt("--오므림R", "46"))}
 for sd_ in "LR":
     for f in range(1, 6):
