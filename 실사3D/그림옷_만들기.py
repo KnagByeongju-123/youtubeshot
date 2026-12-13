@@ -161,6 +161,7 @@ def uv_top(x_, y_):
             xk = int(xi + (k if xi < cx_ else -k)); yk = int(yi + (k if yi < cy_ else -k) * 0.3)
             if 0 <= xk < TW and 0 <= yk < TH and TMASK[yk, xk]: x, y = xk, yk; break
     return ((FRONT.W + BACK.W + x) / AW, 1 - y / AH)
+SKTOP = (CFG.get("치마") or {}).get("윗색")   # 치마 색을 집기 시작하는 그림 줄 (사용자 2026-12-13 4번 허리 틈)
 def uv_of(p, is_back, d=None, cloth=False, top=None, snap=False):
     vw = BACK if is_back else FRONT
     x, y = vw.to_img(vw.warp(p, d))
@@ -181,6 +182,7 @@ def uv_of(p, is_back, d=None, cloth=False, top=None, snap=False):
                         x2 = xk + st * (k + 5)
                         if 0 <= x2 < vw.W and vw.mask[yi, int(x2)]: x = x2
                     break
+    if cloth and SKTOP: y = max(y, SKTOP * vw.f)   # 치마 윗부분을 저고리 밑으로 올렸을 때 저고리 색을 집지 않게(그 위는 치마 맨 윗줄 색)
     if cloth: x = vw.clamp_cloth(x, y)
     x = min(vw.W - 1, max(0, x)); y = min(vw.H - 1, max(0, y))
     return ((x + (FRONT.W if is_back else 0)) / AW, 1 - y / AH)

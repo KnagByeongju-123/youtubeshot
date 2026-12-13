@@ -1,0 +1,1 @@
+{"name": "tteoljam", "kind": "clothes", "tex": "tteoljam.jpg", "arrays": {"pos": [0, 34080, "float32"], "fi": [136320, 45440, "uint32"], "fw": [318080, 45440, "float32"], "tteoljam_pi": [499840, 11360, "uint32"], "tteoljam_uv": [545280, 22720, "float32"], "tteoljam_tri": [636160, 61608, "uint32"]}}

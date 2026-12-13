@@ -1,0 +1,1 @@
+{"name": "cheopji", "kind": "clothes", "tex": "cheopji.jpg", "arrays": {"pos": [0, 20550, "float32"], "fi": [82200, 27400, "uint32"], "fw": [191800, 27400, "float32"], "cheopji_pi": [301400, 6850, "uint32"], "cheopji_uv": [328800, 13700, "float32"], "cheopji_tri": [383600, 35784, "uint32"]}}

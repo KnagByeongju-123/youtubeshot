@@ -494,7 +494,7 @@ async function buildHair(box){
   thumbGrid(hg,userItems("hair").concat(HLIST,XL.items.filter(x=>x.kind==="hair")),"hair",k=>ST.hair===k,k=>{pushHist();ST.hair=k;loadHair(k);remember();buildList()})}
 const CTABS=["드레스","상의","하의","신발","한복 낱개","한 벌·정장","속옷","모자","안경","장갑","장신구","가면","소품·장비","몸 부위(뿔·꼬리·날개)","눈썹 모양","속눈썹 모양","만화","기타"];
 function catOf(k){const x=XL.items.find(i=>i.key===k); if(x) return x.cat; for(const c in CCAT) if(CCAT[c].test(k)) return c; return ""}
-const CCAT={"드레스":/dress|kimono|suit/,"상의":/shirt|top|sweater|bodice|tank|tube/,"하의":/pants|shorts|skirt/,"신발":/boot|shoe|flat|t-bar|booties/};
+const CCAT={"드레스":/dress|kimono|suit/,"상의":/shirt|top|sweater|bodice|tank|tube/,"하의":/pants|shorts|skirt/,"신발":/boot|shoe|flat|t-bar|booties/,"장신구":/binyeo|jokduri|hwagwan|cheopji|tteoljam|dwikkoji/};
 /* 한복은 저고리·치마·꽃신을 한 벌(세트)로 '드레스'에 — 낱개로 흩어져 찾기 어려웠음(사용자 2026-12-13). 낱개는 '한복 낱개' 칸에 */
 const HPART=/jeogori|chima|kkotsin/;
 const HSETS=[

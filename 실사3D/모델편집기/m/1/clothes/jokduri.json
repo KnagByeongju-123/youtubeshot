@@ -1,0 +1,1 @@
+{"name": "jokduri", "kind": "clothes", "tex": "jokduri.jpg", "arrays": {"pos": [0, 40653, "float32"], "fi": [162612, 54204, "uint32"], "fw": [379428, 54204, "float32"], "jokduri_pi": [596244, 13551, "uint32"], "jokduri_uv": [650448, 27102, "float32"], "jokduri_tri": [758856, 76260, "uint32"]}}

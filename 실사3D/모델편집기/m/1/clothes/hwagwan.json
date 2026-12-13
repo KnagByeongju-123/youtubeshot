@@ -1,0 +1,1 @@
+{"name": "hwagwan", "kind": "clothes", "tex": "hwagwan.jpg", "arrays": {"pos": [0, 26850, "float32"], "fi": [107400, 35800, "uint32"], "fw": [250600, 35800, "float32"], "hwagwan_pi": [393800, 9078, "uint32"], "hwagwan_uv": [430112, 18156, "float32"], "hwagwan_tri": [502736, 49968, "uint32"]}}

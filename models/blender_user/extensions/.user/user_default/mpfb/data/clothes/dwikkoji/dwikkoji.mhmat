@@ -1,0 +1,13 @@
+# Material definition for dwikkoji
+
+name dwikkoji
+ambientColor 1.0 1.0 1.0
+diffuseColor 1.0 1.0 1.0
+specularColor 0.35 0.35 0.35
+shininess 0.5
+opacity 1.0
+translucency 0.0
+
+backfaceCull False
+
+diffuseTexture dwikkoji_diffuse_f18beb.png
