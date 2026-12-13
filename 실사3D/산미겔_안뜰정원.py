@@ -4,7 +4,8 @@
 #       Poly Haven(CC0: 고사리·화분 식물·작은 나무·관목·자카란다 나무). 벽·바닥·천장 판만 상자 + 부품 재질.
 # 출처: 산미겔 = Guillermo M. Leal Llaguno(San Miguel, CC BY 3.0), 비스트로 = Amazon Lumberyard(NVIDIA ORCA, CC BY 4.0), Poly Haven CC0
 # 사용: BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/산미겔_안뜰정원.py -- <결과.png>
-#        [--크기 960x540] [--샘플 64] [--렌즈 20] [--저장 <파일.blend>]
+#        [--크기 960x540] [--샘플 64] [--렌즈 18] [--저장 <파일.blend>] [--그리지않음]
+# 저장판: 실사3D/안뜰정원/안뜰정원.blend (155MB 라 깃에 안 올림 → 새 서버에선 이 코드를 --저장 으로 돌려 다시 만듦, 사용자 2026-12-13 '정원으로 저장해두고 다음에 활용') — 카메라·해 포함, 열어서 바로 촬영
 import bpy, bmesh, sys, math, random, glob
 from mathutils import Vector, Matrix
 A = sys.argv[sys.argv.index('--') + 1:]
@@ -47,6 +48,8 @@ COBBLE = dst.materials[0]
 
 def ph(name, lod='LOD0'):
     """Poly Haven 모델 하나를 한 덩어리 부품으로 (LOD 가 있으면 한 단계만)"""
+    if not glob.glob(f'models/polyhaven/{name}/{name}_1k.blend'):   # 새 서버: 없으면 받아 옴
+        import subprocess; subprocess.run(['.supertonic_venv/bin/python', '-X', 'utf8', '실사3D/폴리헤이븐_받기.py', name, '1k'], check=True)
     f = glob.glob(f'models/polyhaven/{name}/{name}_1k.blend')[0]
     with bpy.data.libraries.load(f, link=False) as (src, dst): dst.objects = list(src.objects)
     ms = [o for o in dst.objects if o and o.type == 'MESH' and ('LOD' not in o.name or o.name.endswith(lod))]
@@ -238,6 +241,11 @@ cam.rotation_euler = (Vector((7.0, 9.5, 2.9)) - cam.location).to_track_quat('-Z'
 sc.render.engine = 'CYCLES'; sc.cycles.samples = SAMP; sc.cycles.use_denoising = True
 sc.render.resolution_x, sc.render.resolution_y = W, H; sc.view_settings.view_transform = 'AgX'
 sc.render.filepath = OUT
-if '--저장' in A: bpy.ops.wm.save_as_mainfile(filepath=opt('--저장', ''))
+if '--저장' in A:   # 겉면 그림까지 파일 안에 넣어 저장(다른 서버에서도 그대로 열림)
+    try: bpy.ops.file.pack_all()
+    except Exception as e: print('pack 실패', e)
+    bpy.ops.wm.save_as_mainfile(filepath=opt('--저장', ''), compress=True)
+    print('저장', opt('--저장', ''))
+if '--그리지않음' in A: sys.exit(0)
 bpy.ops.render.render(write_still=True)
 print('완료', OUT)
