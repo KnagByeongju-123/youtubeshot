@@ -114,7 +114,8 @@ class View:
         row = self.cloth[int(min(self.H - 1, max(0, y)))]; xs = np.where(row)[0]
         if len(xs) < 10: return x
         cx = int(self.CX); l = xs[xs <= cx]; r = xs[xs >= cx]
-        lo = (l.min() if len(l) else cx) + 6; hi = (r.max() if len(r) else cx) - 6
+        mg = int(CFG.get("치마옆안쪽", 6))   # 치마 옆면이 집는 그림 가장자리에서 안쪽으로 (얇은 천 가장자리는 희게 비쳐 옆에 흰 띠가 생김, 무대 한복)
+        lo = (l.min() if len(l) else cx) + mg; hi = (r.max() if len(r) else cx) - mg
         return min(hi, max(lo, x))
     def to_img(self, p):
         return (self.CX + self.sgn * p.x / self.S, self.BOT - (p.z - Z0) / self.S)
@@ -167,7 +168,7 @@ def uv_of(p, is_back, d=None, cloth=False, top=None, snap=False):
     if snap:   # 옷 가장자리(소매 옆면 등)가 그림 배경(흰색)을 집으면 몸 가운데 쪽 천 안으로 옮김
         xi, yi = int(min(vw.W - 1, max(0, x))), int(min(vw.H - 1, max(0, y)))
         if not vw.mask[yi, xi] and y > vw.TOP + 0.1 * (vw.BOT - vw.TOP) and not MIRROR_SNAP:   # 몸옷(거울채움)은 옆으로만 — 위아래로 옮기면 옆면이 가로 줄무늬가 됐음   # 어깨 위가 그림 옷 밖이면 먼저 아래(어깨선)로 — 옆으로 가면 흰 깃 색을 집었음
-            for k in range(1, 45):
+            for k in range(1, SNAP_DOWN):
                 if yi + k < vw.H and vw.mask[yi + k, xi]:   # 테두리 안쪽으로 거울처럼 접어 넣음(테두리 한 줄에 몰면 어깨 무늬가 줄줄이 번졌음, 사용자 2026-12-13)
                     y2 = yi + 2 * k + 3; y = y2 if y2 < vw.H and vw.mask[int(y2), xi] else yi + k + 3; yi = int(y); break
         if not vw.mask[min(vw.H - 1, yi), xi]:
@@ -185,6 +186,7 @@ def uv_of(p, is_back, d=None, cloth=False, top=None, snap=False):
     return ((x + (FRONT.W if is_back else 0)) / AW, 1 - y / AH)
 
 MIRROR_SNAP = False
+SNAP_DOWN = int(CFG.get("어깨찾기", 45))   # 어깨 위가 그림 밖일 때 아래로 찾는 거리(픽셀) — 그림 어깨가 낮으면 늘림(무대 한복 어깨 흰 얼룩)
 WRAP = 0.5   # 옆면 감싸기 비율: 0 = 정면에서 곧게 비춤(옆이 줄무늬로 늘어남), 1 = 둘레 길이대로 펼침
 WRAP_ARM = 0.85   # 소매는 옆면(팔 바깥쪽)이 넓게 보여 더 많이 감쌈
 def wrap_lat(l, d, rho, w=None):
@@ -458,7 +460,7 @@ if "윗옷" in CFG:
             if not d_.startswith(("upperarm", "lowerarm", "wrist")) and v.co.z > zhi - 0.08:   # 목둘레는 감싸지 않음 — 안쪽으로 당겨져 V 안 남색을 집었음
                 k_ = min(1, (v.co.z - (zhi - 0.08)) / 0.04); q_ = q_.lerp(v.co, k_)
             lp[uvl].uv = uv_of(q_, is_back, d_, top=c.get("뒤깃" if is_back else "앞깃"), snap=True)
-            if c.get("동정") and not d_.startswith(("upperarm", "lowerarm", "wrist")) and nbdist(fc_) < c.get("동정폭", 0.012):   # 면 단위(점마다 하면 경계가 톱니 남색 줄)
+            if c.get("동정") and not d_.startswith(("upperarm", "lowerarm", "wrist")) and nbdist(fc_) < c.get("동정폭", 0.012) and not (is_back and c.get("뒤동정") is False) and abs(fc_.x) < c.get("동정가로", 9.0):   # 면 단위(점마다 하면 경계가 톱니 남색 줄)
                 lp[uvl].uv = (c["동정"][0] / AW, 1 - c["동정"][1] / AH)   # 목둘레 맨 위 테는 흰 동정 색(앞 그림의 흰 깃 한 점) — 어깨 위 면이 뒤 그림 남색을 집었음
             elif usetop:   # 목둘레 흰 동정 띠가 먼저 — 위 그림이 띠를 끊어 뒤 목 양옆이 계단처럼 됐음(사용자 2026-12-13 '목깃 가장자리 앞뒤')
                 if d_.startswith("upperarm"):   # 팔은 A자로 내려와 있음 → 위 그림(팔 벌린 모습)에선 어깨에서 팔 길이만큼 옆으로
