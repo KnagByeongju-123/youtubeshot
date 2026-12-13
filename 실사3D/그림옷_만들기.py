@@ -79,41 +79,61 @@ for e in mh.data.edges:
     a_, b_ = e.vertices; nbr[a_].append(b_); nbr[b_].append(a_)
 
 # ---------- 2. 그림 ↔ 몸 위치 ----------
+class View:
+    """그림 한 장(앞 또는 뒤)과 몸 사이의 자리 맞춤. 뒤 그림은 좌우가 뒤집혀 보임(mirror)"""
+    def __init__(self, img, mask, wrists, mirror, scale_to=None):
+        if scale_to:   # 뒤 그림을 앞 그림과 같은 사람 크기로 줄임
+            ys_ = np.where(mask.any(1))[0]; f = scale_to / (ys_.max() - ys_.min())
+            size = (round(img.width * f), round(img.height * f))
+            img = img.resize(size, Image.LANCZOS)
+            mask = np.array(Image.fromarray(mask.astype(np.uint8) * 255).resize(size)) > 128
+            wrists = [[x * f, y * f] for x, y in wrists]
+        self.img, self.mask, self.mirror = img, mask, mirror
+        self.W, self.H = img.size
+        ys_ = np.where(mask.any(1))[0]; self.TOP, self.BOT = int(ys_.min()), int(ys_.max())
+        self.S = H / (self.BOT - self.TOP)
+        rows = [np.where(mask[y])[0] for y in range(self.TOP + int(0.17 * (self.BOT - self.TOP)), self.TOP + int(0.2 * (self.BOT - self.TOP)))]
+        self.CX = float(np.mean([(r.min() + r.max()) / 2 for r in rows if len(r)]))
+        self.sgn = -1 if mirror else 1
+        self.ARM = {}
+        # 손목은 그림 왼쪽→오른쪽 순서. 앞 그림 왼쪽 = 인물 오른손(.R), 뒤 그림 왼쪽 = 왼손(.L)
+        sufs = (".L", ".R") if mirror else (".R", ".L")
+        for suf, (wx, wy) in zip(sufs, wrists):
+            Sh = bones["upperarm01" + suf]; Wb = bones["wrist" + suf]
+            Wi = V(((wx - self.CX) * self.S * self.sgn, 0, Z0 + (self.BOT - wy) * self.S))
+            a_b = math.atan2(Wb.z - Sh.z, Wb.x - Sh.x); a_i = math.atan2(Wi.z - Sh.z, Wi.x - Sh.x)
+            k = (V((Wi.x, 0, Wi.z)) - V((Sh.x, 0, Sh.z))).length / (V((Wb.x, 0, Wb.z)) - V((Sh.x, 0, Sh.z))).length
+            self.ARM[suf] = (Sh, a_i - a_b, k)
+            log(f"{'뒤' if mirror else '앞'} 팔{suf}: 몸 {math.degrees(a_b):.1f}도 → 그림 {math.degrees(a_i):.1f}도, 길이 {k:.2f}배")
+    def to_img(self, p):
+        return (self.CX + self.sgn * p.x / self.S, self.BOT - (p.z - Z0) / self.S)
+    def warp(self, p, d):
+        """팔 점이면 그림 팔 각도로 돌린 자리(색 비추기용)"""
+        if not d or not d.startswith(("upperarm", "lowerarm", "wrist", "shoulder01")): return p
+        Sh, ang, k = self.ARM[d[-2:]]
+        q = p - Sh; L = q.length; t = min(1, max(0, (L - 0.03) / 0.10)); t = t * t * (3 - 2 * t)
+        r = Matrix.Rotation(-ang * t, 3, "Y")
+        return Sh + (r @ q) * (1 + (k - 1) * t)
+
 IMG = Image.open(P("그림")).convert("RGB"); IW, IH = IMG.size
 mask = np.array(Image.open(P("가면")).convert("L")) > 128
-ys = np.where(mask.any(1))[0]; TOP, BOT = int(ys.min()), int(ys.max())
-S = H / (BOT - TOP)                                   # 1픽셀 = S 미터
-rowc = [np.where(mask[y])[0] for y in range(TOP + int(0.17 * (BOT - TOP)), TOP + int(0.2 * (BOT - TOP)))]
-CX = float(np.mean([(r.min() + r.max()) / 2 for r in rowc if len(r)]))   # 어깨 높이 가운데
-def to_img(p):  # 정면(카메라 -Y)에서 본 그림 좌표
-    return (CX + p.x / S, BOT - (p.z - Z0) / S)
+FRONT = View(IMG, mask, CFG["손목"], False)
+S, CX, BOT = FRONT.S, FRONT.CX, FRONT.BOT
 def z_of(py): return Z0 + (BOT - py) * S
-# 팔: 그림 손목에 맞추는 회전·늘임
-ARM = {}
-for side, suf, (wx, wy) in ((-1, ".R", CFG["손목"][0]), (1, ".L", CFG["손목"][1])):
-    Sh = bones["upperarm01" + suf]; Wb = bones["wrist" + suf]
-    Wi = V(((wx - CX) * S, 0, Z0 + (BOT - wy) * S))
-    a_b = math.atan2(Wb.z - Sh.z, Wb.x - Sh.x); a_i = math.atan2(Wi.z - Sh.z, Wi.x - Sh.x)
-    k = (V((Wi.x, 0, Wi.z)) - V((Sh.x, 0, Sh.z))).length / (V((Wb.x, 0, Wb.z)) - V((Sh.x, 0, Sh.z))).length
-    ARM[suf] = (Sh, a_i - a_b, k)
-    log(f"팔{suf}: 몸 {math.degrees(a_b):.1f}도 → 그림 {math.degrees(a_i):.1f}도, 길이 {k:.2f}배")
-def warp(p, d):
-    """팔 점이면 그림 팔 각도로 돌린 자리(색 비추기용)"""
-    if not d or not d.startswith(("upperarm", "lowerarm", "wrist", "shoulder01")): return p
-    Sh, ang, k = ARM[d[-2:]]
-    q = p - Sh; L = q.length; t = min(1, max(0, (L - 0.03) / 0.10)); t = t * t * (3 - 2 * t)
-    r = Matrix.Rotation(-ang * t, 3, "Y")   # x→z 평면 회전
-    return Sh + (r @ q) * (1 + (k - 1) * t)
+if CFG.get("뒤가면"):   # 진짜 뒷모습 그림
+    BACK = View(Image.open(P("뒤그림")).convert("RGB"), np.array(Image.open(P("뒤가면")).convert("L")) > 128,
+                CFG["뒤손목"], True, scale_to=FRONT.BOT - FRONT.TOP)
+else:                   # 뒷모습이 없으면 앞 그림(또는 끈을 지운 앞 그림)을 같은 자리로
+    BACK = View(Image.open(P("뒤그림")).convert("RGB") if CFG.get("뒤그림") else IMG, mask, CFG["손목"], False)
 
 # ---------- 3. 색 그림(앞 + 뒤 나란히) ----------
-front = IMG
-back = Image.open(P("뒤그림")).convert("RGB") if CFG.get("뒤그림") else IMG
-ATLAS = Image.new("RGB", (IW * 2, IH)); ATLAS.paste(front, (0, 0)); ATLAS.paste(back, (IW, 0))
-
-def uv_of(p, is_back):
-    x, y = to_img(p)
-    x = min(IW - 1, max(0, x)); y = min(IH - 1, max(0, y))
-    return ((x + (IW if is_back else 0)) / (2 * IW), 1 - y / IH)
+AW, AH = FRONT.W + BACK.W, max(FRONT.H, BACK.H)
+ATLAS = Image.new("RGB", (AW, AH), (255, 255, 255)); ATLAS.paste(FRONT.img, (0, 0)); ATLAS.paste(BACK.img, (FRONT.W, 0))
+def uv_of(p, is_back, d=None):
+    vw = BACK if is_back else FRONT
+    x, y = vw.to_img(vw.warp(p, d))
+    x = min(vw.W - 1, max(0, x)); y = min(vw.H - 1, max(0, y))
+    return ((x + (FRONT.W if is_back else 0)) / AW, 1 - y / AH)
 
 def finish(ob, kor, name, group_by_vert, delverts, texname):
     me = ob.data
@@ -199,7 +219,7 @@ if "윗옷" in CFG:
         is_back = f.normal.y > 0.05
         for lp in f.loops:
             v = lp.vert
-            lp[uvl].uv = uv_of(warp(v.co, dom[orig[v]]), is_back)
+            lp[uvl].uv = uv_of(v.co, is_back, dom[orig[v]])
     me = bpy.data.meshes.new(c["이름"]); bm.to_mesh(me); bm.free()
     ob = bpy.data.objects.new(c["이름"], me); scn.collection.objects.link(ob)
     inner = set(keep)
