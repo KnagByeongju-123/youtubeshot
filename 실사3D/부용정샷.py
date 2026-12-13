@@ -26,6 +26,20 @@ sun = bpy.data.objects.new("해", bpy.data.lights.new("해", "SUN")); sc.collect
 sun.rotation_euler = (math.radians(58), 0, math.radians(float(opt("--해방위", "35"))))      # 남쪽 조금 옆에서 얼굴 쪽으로
 fl = bpy.data.objects.new("얼굴빛", bpy.data.lights.new("얼굴빛", "AREA")); sc.collection.objects.link(fl); fl.data.size = 1.6; fl.data.energy = float(opt("--얼굴빛", "220")); fl.data.color = (1.0, 0.95, 0.88)   # 처마 그늘이라 얼굴이 어두움 → 앞 비스듬히 부드러운 빛
 fl.location = (1.6, -3.2, 2.3); fl.rotation_euler = (V((0, 0, 1.45)) - V(fl.location)).to_track_quat("-Z", "Y").to_euler()
+# 흐린 안개 날 빛(사용자 2026-12-13 '인물도 배경과 어울리게. 약간 동떨어진 느낌'): 맑은 날 센 해 + 따뜻한 얼굴빛이면 안개 낀 바위산 사진 위에 오려 붙인 듯 보임 →
+#   --하늘 흐림 이면 해를 약하고 넓게(그림자 부드럽게)·살짝 푸르게, 얼굴빛도 약하고 차갑게, 무대 둘레에 옅은 안개 공기(가까운 것보다 먼 것이 뿌옇게). --안개공기 0 이면 끔
+if opt("--하늘", "맑음") == "흐림":
+    if "--해세기" not in a: sun.data.energy = 1.4
+    sun.data.angle = math.radians(25); sun.data.color = (0.90, 0.94, 1.0)
+    if "--얼굴빛" not in a: fl.data.energy = 90
+    fl.data.color = (0.94, 0.97, 1.0)
+    AD = float(opt("--안개공기", "0.012"))
+    if AD > 0:
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 2)); fog = bpy.context.object; fog.name = "안개공기"; fog.scale = (40, 40, 16)
+        fm = bpy.data.materials.new("안개공기"); fm.use_nodes = True; fnt = fm.node_tree; fnt.nodes.remove(fnt.nodes["Principled BSDF"])
+        pv = fnt.nodes.new("ShaderNodeVolumePrincipled"); pv.inputs["Density"].default_value = AD; pv.inputs["Color"].default_value = (0.86, 0.89, 0.93, 1); pv.inputs["Anisotropy"].default_value = 0.2
+        fnt.links.new(pv.outputs[0], fnt.nodes["Material Output"].inputs["Volume"]); fog.data.materials.append(fm)
+        print("안개 공기:", AD)
 # 건물
 STG = opt("--무대blend", "")                                              # 다른 블렌더 무대 파일에 세움(사용자 2026-12-10 인정전 월대 '표시부에 배치샷'): --무대자리 x,y(무대 좌표, 높이는 위에서 광선으로 잼) --무대방향 도(인물이 보는 쪽을 무대 좌표 각도로, 180 = -X)
 if STG:
