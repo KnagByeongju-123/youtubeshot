@@ -133,45 +133,70 @@ arr[..., 0], arr[..., 1], arr[..., 2] = dark * 1.05, dark * 0.95, dark * 0.9
 hair_tex = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGBA")
 p_hair = to_clothes(hair_ob, "jjokmeori_hair", "hair", hair_tex)
 
-# ---------- ② 비녀 ----------
+# ---------- ② 비녀: 용잠(용머리 비녀) 그림(옆·위)을 따라 돌려 깎고 그 그림을 입힘 (사용자 2026-12-13 '비녀는 이렇게', 실사3D/옷그림/비녀/시트원본.png) ----------
+BD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "옷그림", "비녀")
+PL, RK = float(opt("--비녀길이", "0.24")), float(opt("--비녀굵기", "0.75"))   # 길이(m), 굵기 배율(그림 그대로면 막대가 1cm 넘게 굵어 보임)
+def prof(img):   # 열마다 위·아래 끝(배경과 다른 곳) — 아래쪽 글씨(SIDE VIEW)는 뺌
+    a_ = np.array(img).astype(int); bg = np.median(a_[:5].reshape(-1, 3), 0); d_ = np.abs(a_ - bg).sum(-1) > 45
+    d_[int(img.height * 0.92):] = False
+    out = {}
+    for x in range(img.width):
+        ys = np.where(d_[:, x])[0]
+        if len(ys) and ys.max() - ys.min() < img.height * 0.85: out[x] = (ys.min(), ys.max())
+    return out
+SIDE, TOP = Image.open(os.path.join(BD, "옆.png")).convert("RGB"), Image.open(os.path.join(BD, "위.png")).convert("RGB")
+ps, pt = prof(SIDE), prof(TOP)
+xs_ = sorted(set(ps) & set(pt)); x0, x1 = xs_[0] + 2, xs_[-1] - 2
+mpp = PL / (x1 - x0)                                   # 그림 1픽셀 = m
+ax_s = np.median([(ps[x][0] + ps[x][1]) / 2 for x in xs_ if x > x0 + (x1 - x0) * 0.5])   # 막대 가운데 줄(옆)
+ax_t = np.median([(pt[x][0] + pt[x][1]) / 2 for x in xs_ if x > x0 + (x1 - x0) * 0.5])   # (위)
+NR, NA = 140, 16
+cols = np.linspace(x0, x1, NR)
+def sm(arr, k=3): return np.convolve(np.pad(arr, k, mode="edge"), np.ones(2 * k + 1) / (2 * k + 1), mode="valid")
+def get(pp, ax):
+    lo = np.array([pp.get(int(round(c)), (ax, ax))[0] for c in cols], float); hi = np.array([pp.get(int(round(c)), (ax, ax))[1] for c in cols], float)
+    return sm((lo + hi) / 2 - ax), sm((hi - lo) / 2)
+cz, rz = get(ps, ax_s); cyy, ry = get(pt, ax_t)
+rz[0] = rz[-1] = ry[0] = ry[-1] = 0.3                    # 양 끝을 닫음
+AT = Image.new("RGB", (SIDE.width, SIDE.height + TOP.height)); AT.paste(SIDE, (0, 0)); AT.paste(TOP, (0, SIDE.height))
+AWb, AHb = AT.size
 bb = bmesh.new(); uvl = bb.loops.layers.uv.new("UVMap")
-TEX = Image.new("RGB", (64, 16)); px = TEX.load()
-SW = {"은": (0, (205, 208, 212)), "은어둠": (1, (120, 124, 130)), "산호": (2, (196, 72, 60)), "비취": (3, (70, 160, 130))}
-for nm, (k, col) in SW.items():
-    for x in range(k * 16, k * 16 + 16):
-        for y in range(16): px[x, y] = tuple(int(c * (0.85 + 0.15 * (y / 15))) for c in col)
-def put(geom_faces, sw):
-    k = SW[sw][0]
-    for f in geom_faces:
-        for l in f.loops: l[uvl].uv = ((k * 16 + 8) / 64, 0.5)
-def cyl(p0, p1, r0, r1, seg=12, sw="은"):
-    d = (p1 - p0); L = d.length; q = d.to_track_quat("Z", "Y")
-    r_ = bmesh.ops.create_cone(bb, cap_ends=True, segments=seg, radius1=r0, radius2=r1, depth=L)
-    for v in r_["verts"]: v.co = p0 + (q @ v.co) + d / 2
-    put({f for v in r_["verts"] for f in v.link_faces}, sw)
-def ball(c, r, sw):
-    r_ = bmesh.ops.create_uvsphere(bb, u_segments=10, v_segments=8, radius=r)
-    for v in r_["verts"]: v.co += c
-    put({f for v in r_["verts"] for f in v.link_faces}, sw)
-bc = tgt.copy(); bc.y += moved   # 쪽 가운데(뒤로 물린 만큼)
-L = 0.20; side = -1   # 장식 머리는 모델의 오른쪽(-x)
-ex = V((side, 0, 0))
-cyl(bc - ex * (L * 0.42), bc + ex * (L * 0.40), 0.0016, 0.0026, sw="은")          # 막대(끝이 가늚)
-hc = bc + ex * (L * 0.40)
-cyl(hc, hc + ex * 0.022, 0.0034, 0.0042, sw="은어둠")                              # 장식 머리 받침
-cyl(hc + ex * 0.022, hc + ex * 0.034, 0.0042, 0.0075, sw="은")                    # 꽃받침처럼 벌어짐
-fl = hc + ex * 0.038
-r_ = bmesh.ops.create_cone(bb, cap_ends=True, segments=10, radius1=0.0085, radius2=0.0085, depth=0.004)   # 꽃 원판(뒤를 봄)
-for v in r_["verts"]:
-    ang = math.atan2(v.co.y, v.co.x); rr = math.hypot(v.co.x, v.co.y)
-    rr *= (0.78 + 0.22 * abs(math.cos(2.5 * ang))) if rr > 1e-5 else 1   # 꽃잎 다섯 장
-    v.co = fl + V((0, 0.0, 0)) + V((math.cos(ang) * rr * 0.6, v.co.z + 0.006, math.sin(ang) * rr))
-put({f for v in r_["verts"] for f in v.link_faces}, "은")
-ball(fl + V((0, 0.009, 0.0035)), 0.0026, "산호")
-ball(fl + V((0, 0.009, -0.0035)), 0.0026, "비취")
-ball(bc - ex * (L * 0.42), 0.0018, "은")                                            # 반대쪽 끝 둥글게
+bc = tgt.copy(); bc.y += moved                           # 쪽 가운데(뒤로 물린 만큼)
+side = -1                                                # 용머리는 모델의 오른쪽(-x) 끝
+start = bc + V((side * PL * 0.55, 0, 0))                 # 머리 쪽 끝 — 쪽 가운데에서 길이의 55%
+rings = []
+for i_, c in enumerate(cols):
+    X = start.x - side * (c - x0) * mpp                  # 머리 → 끝 방향으로 +x
+    ring = []
+    for k in range(NA):
+        ph = 2 * math.pi * k / NA
+        Yo = (cyy[i_] + ry[i_] * math.cos(ph)) * mpp * RK   # 앞뒤(뒤 = +y 가 그림의 위쪽 줄)
+        Zo = -(cz[i_] + rz[i_] * math.sin(ph)) * mpp * RK   # 위아래(그림 아래 = -z)
+        ring.append(bb.verts.new((X, bc.y + Yo, bc.z + Zo)))
+    rings.append(ring)
+for i_ in range(NR - 1):
+    for k in range(NA):
+        k2 = (k + 1) % NA
+        f = bb.faces.new((rings[i_][k], rings[i_ + 1][k], rings[i_ + 1][k2], rings[i_][k2]))
+for i_ in (0, NR - 1):   # 끝 마개
+    f = bb.faces.new(rings[i_] if i_ == NR - 1 else rings[i_][::-1])
+bmesh.ops.recalc_face_normals(bb, faces=bb.faces[:])
+def _loc(co):
+    c = x0 + abs(co.x - start.x) / mpp
+    return c, (co.y - bc.y) / (mpp * RK), -(co.z - bc.z) / (mpp * RK), np.interp(c, cols, cz), np.interp(c, cols, rz), np.interp(c, cols, cyy), np.interp(c, cols, ry)
+for f in bb.faces:
+    c, dy, dz, czc, rzc, cyc, ryc = _loc(f.calc_center_median())
+    use_side = abs(dy - cyc) / max(ryc, 1e-3) >= abs(dz - czc) / max(rzc, 1e-3)   # 면 단위로(점마다 고르면 한 면에 두 그림이 섞여 흰 톱니 줄)
+    for l in f.loops:
+        c, dy, dz, czc, rzc, cyc, ryc = _loc(l.vert.co)
+        if use_side:   # 앞·뒤(뒤통수 쪽에서 보이는 면) → 옆 그림(용 옆모습), 위·아래 → 위 그림
+            u_, v_ = c, ax_s + czc + max(-rzc * 0.92, min(rzc * 0.92, dz - czc))   # 테두리 바로 안쪽(배경 흰색을 집지 않게)
+        else:
+            u_, v_ = c, SIDE.height + ax_t + cyc + max(-ryc * 0.92, min(ryc * 0.92, dy - cyc))
+        l[uvl].uv = (min(AWb - 1, max(0, u_)) / AWb, 1 - min(AHb - 1, max(0, v_)) / AHb)
 bmesh.ops.triangulate(bb, faces=bb.faces[:])   # 세모·네모가 섞이면 MakeHuman 옷 검사에서 떨어짐
 pin = bpy.data.meshes.new("binyeo"); bb.to_mesh(pin); bb.free()
 pin_ob = bpy.data.objects.new("binyeo", pin); bpy.context.scene.collection.objects.link(pin_ob)
-p_pin = to_clothes(pin_ob, "binyeo", "clothes", TEX.resize((256, 64), Image.NEAREST))
+log(f"비녀: 길이 {PL * 100:.0f}cm, 막대 굵기 {2 * np.median(rz[NR // 2:]) * mpp * RK * 1000:.1f}mm, 용머리 굵기 {2 * rz[:NR // 4].max() * mpp * RK * 1000:.1f}mm")
+p_pin = to_clothes(pin_ob, "binyeo", "clothes", AT)
 log("끝", p_hair, p_pin)
