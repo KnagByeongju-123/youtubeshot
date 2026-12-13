@@ -8,6 +8,7 @@ from mathutils import Vector, Matrix
 A = sys.argv[sys.argv.index('--') + 1:]
 OUT = A[0]
 def opt(k, d): return A[A.index(k) + 1] if k in A else d
+BUSK = '--버스킹' in A   # 버스킹 노천카페 거리(사용자 2026-12-13 '버스킹할만한 노천카페거리도'): 양쪽 테라스·줄전구·가운데 공연 자리, 해 진 직후
 W, H = map(int, opt('--크기', '960x540').split('x')); SAMP = int(opt('--샘플', '64')); TIME = opt('--시간', '노을')
 LIB = '실사3D/비스트로/비스트로_건축자재.blend'
 random.seed(3)
@@ -15,9 +16,10 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
 
 PARTS = ['의자_001', '탁자_001', '가로등_002', '화분_001', '사이프러스_001', '스쿠터_001', '간판_003', '등_001', '차양_003',
-         '문_008', '문_009', '창틀_012', '창틀_007', '쓰레기통_001', '볼라드_001', '회양목_001', '회양목_002']
+         '문_008', '문_009', '창틀_012', '창틀_007', '쓰레기통_001', '볼라드_001', '회양목_001', '회양목_002',
+         '줄전구_002', '줄전구_008', '줄전구_011', '줄전구_012', '쇠_086', '바닥_008']
 MATS = ['MASTER_Concrete_Plaster', 'MASTER_Brick_Large_White', 'MASTER_Concrete_Yellow', 'Plaster', 'MASTER_Concrete_Smooth',
-        'Pavement_Cobblestone_02', 'Pavement_Ground_Wet', 'Pavement_Curbstones', 'MASTER_Roofing_Shingle_Grey', 'MASTER_Roofing_Metal_01']
+        'Pavement_Cobblestone_02', 'Pavement_Ground_Wet', 'Pavement_Curbstones', 'MASTER_Roofing_Shingle_Grey', 'MASTER_Roofing_Metal_01', 'MASTER_Brick_Small_Red']
 with bpy.data.libraries.load(LIB, link=False) as (src, dst):
     dst.objects = [n for n in PARTS if n in src.objects]
     dst.materials = [m for m in MATS if m in src.materials]
@@ -39,7 +41,7 @@ def straighten(o):
     xs = [v.co.x for v in me.vertices]; ys = [v.co.y for v in me.vertices]; zs = [v.co.z for v in me.vertices]
     me.transform(Matrix.Translation(Vector((-(min(xs) + max(xs)) / 2, -(min(ys) + max(ys)) / 2, -min(zs)))))
     me.update()
-for n in ('차양_003', '문_008', '문_009', '창틀_012', '창틀_007', '간판_003', '스쿠터_001'):
+for n in ('차양_003', '문_008', '문_009', '창틀_012', '창틀_007', '간판_003', '스쿠터_001', '줄전구_008', '줄전구_011', '줄전구_012', '쇠_086'):
     if n in P: straighten(P[n])
 
 def put(name, loc, rot=0.0, size=None, s=1.0):
@@ -118,10 +120,7 @@ def building(side, y0, w, floors, wall, cafe=False):
                 put('창틀_007', (fx - 0.06 * side, yc + dy, z + 0.55), rot, size=(0.62, 0.06, 2.0))
             if f == 2 or (f == 1 and i % 2 == 0):   # 쇠난간 발코니
                 box('발코니', (min(fx, fx - 0.7 * side), yc - 0.9, z + 0.35), (max(fx, fx - 0.7 * side), yc + 0.9, z + 0.45), TRIM, 1.0)
-                for k in range(13):
-                    yy = yc - 0.85 + k * 1.7 / 12
-                    box('난간살', (min(fx - 0.68 * side, fx - 0.7 * side), yy - 0.012, z + 0.45), (max(fx - 0.68 * side, fx - 0.7 * side), yy + 0.012, z + 1.4), IRON, 1.0)
-                box('난간대', (min(fx - 0.66 * side, fx - 0.72 * side), yc - 0.9, z + 1.38), (max(fx - 0.66 * side, fx - 0.72 * side), yc + 0.9, z + 1.44), IRON, 1.0)
+                put('쇠_086', (fx - 0.69 * side, yc, z + 0.45), rot, size=(1.8, None, 0.95))
     if cafe:
         # 차양(가게 위) + 테라스 의자·탁자 + 등
         put('차양_003', (fx - 1.2 * side, y0 + w / 2, 3.05), rot, size=(w - 0.6, 2.5, 1.0))
@@ -141,16 +140,24 @@ for k, side in enumerate((1, -1)):
     i = 0
     while y < L - 4:
         w = random.choice([6.5, 7.0, 7.5, 8.0])
-        cafe = side > 0 and i == 1
+        cafe = (side > 0 and i == 1) or (BUSK and i in (1, 2))
         building(side, y, w, random.choice([4, 5, 5, 6]), WALLS[(i * 2 + k) % len(WALLS)], cafe)
         y += w; i += 1
 
-# 길 끝을 막는 건물(하늘로 뚫려 보이지 않게)
-box('끝건물', (-16, L - 1, 0), (16, L + 8, 19), M.get('MASTER_Concrete_Yellow') or TRIM, 3.0)
+# 길 끝을 막는 붉은 벽돌 건물 — 1층 가운데 문, 위층 창틀(부품) (사용자 2026-12-13 '앞쪽 막는것은 벽돌등으로 · 문이있는 벽돌건물')
+box('끝건물', (-16, L - 1, 0), (16, L + 8, 17.5), M.get('MASTER_Brick_Small_Red') or TRIM, 1.5)
+box('끝처마', (-16, L - 1.35, 16.9), (16, L - 1, 17.3), TRIM, 1.0)
+for xx in (-1.0, 1.0):
+    put('문_008', (xx * 0.8, L - 1.06, 0.0), 0, size=(1.6, 0.15, 2.8))
+put('등_001', (-2.2, L - 1.25, 2.6)); put('등_001', (2.2, L - 1.25, 2.6))
+for xx in (-12, -8, -4.5, 4.5, 8, 12):
+    box('끝진열창', (xx - 1.1, L - 1.04, 0.5), (xx + 1.1, L - 1.0, 3.0), SHOP if abs(xx) < 6 else GLASS, 1.0)
+    put('창틀_012', (xx, L - 1.06, 0.45), 0, size=(2.35, 0.12, 2.7))
 for f in range(1, 5):
     for xx in range(-14, 15, 3):
         box('끝창', (xx - 0.6, L - 1.04, 0.7 + FL * f), (xx + 0.6, L - 1.0, 2.7 + FL * f), GLASS, 1.0)
-box('끝처마', (-16, L - 1.4, 18.3), (16, L - 1, 18.7), TRIM, 1.0)
+        put('창틀_012', (xx, L - 1.06, 0.65 + FL * f), 0, size=(1.3, 0.1, 2.1))
+        for dy in (-0.95, 0.95): put('창틀_007', (xx + dy, L - 1.06, 0.7 + FL * f), 0, size=(0.62, 0.06, 2.0))
 # 다른 가게 몇 곳도 불 켜진 진열창
 # 가로등·볼라드·사이프러스·스쿠터
 for yy in range(0, int(L), 12):
@@ -159,7 +166,32 @@ for yy in range(0, int(L), 12):
 for yy in (2, 4, 18, 20):
     put('볼라드_001', (-3.4, yy, 0.15))
 put('사이프러스_001', (5.6, 5.6 + 0.6, 0.15), s=0.9)
-put('스쿠터_001', (-2.2, 4.5, 0.0), math.radians(80))
+if not BUSK: put('스쿠터_001', (-2.2, 4.5, 0.0), math.radians(80))
+if BUSK:
+    # 공연 자리: 길 가운데 둥근 돌판 + 둘레 화분, 그 위로 줄전구
+    put('바닥_008', (0, 13, 0.0), size=(3.2, 3.2, None))
+    for a_ in (0.7, 2.45):
+        for sgn in (1, -1):
+            put('화분_001', (sgn * 1.9 * math.cos(a_), 13 - 1.9 * math.sin(a_), 0.0)); put('회양목_002', (sgn * 1.9 * math.cos(a_), 13 - 1.9 * math.sin(a_), 0.35), s=0.55)
+    # 줄전구: 비스트로 전선(줄전구_008·011·012)을 길 폭에 맞춰 걸고, 전선 위 점마다 비스트로 전구(줄전구_002)
+    for j, yy in enumerate(range(2, 34, 4)):
+        wn = ('줄전구_008', '줄전구_011', '줄전구_012')[j % 3]
+        wo = put(wn, (0, yy, 4.5), 0, size=(12.2, None, None))
+        if wo is None: continue
+        bpy.context.view_layer.update()
+        pts = sorted((wo.matrix_world @ v.co for v in wo.data.vertices), key=lambda p: p.x)
+        nx = -5.8
+        for p_ in pts:
+            if p_.x >= nx:
+                put('줄전구_002', (p_.x, p_.y, p_.z - 0.13), 0, s=1.4); nx = p_.x + 0.55
+    for m in bpy.data.materials:
+        if 'StringLights' in m.name and 'Emissive' in m.name and m.node_tree:
+            for n_ in m.node_tree.nodes:
+                if n_.type == 'BSDF_PRINCIPLED': n_.inputs['Emission Strength'].default_value = max(8, n_.inputs['Emission Strength'].default_value)
+                if n_.type == 'EMISSION': n_.inputs['Strength'].default_value = max(8, n_.inputs['Strength'].default_value)
+    # 공연 자리를 비춰 주는 따뜻한 빛
+    pl = bpy.data.objects.new('공연빛', bpy.data.lights.new('공연빛', 'AREA')); sc.collection.objects.link(pl)
+    pl.data.energy = 900; pl.data.size = 3; pl.data.color = (1, 0.75, 0.5); pl.location = (0, 13, 6.5)
 put('쓰레기통_001', (-3.6, 10.0, 0.15))
 
 # ── 빛·하늘·카메라
@@ -167,16 +199,16 @@ w = bpy.data.worlds.new('하늘'); sc.world = w; w.use_nodes = True; N = w.node_
 sky = N.new('ShaderNodeTexSky')
 try: sky.sky_type = 'NISHITA'
 except Exception: pass
-el, az = (9, 300) if TIME == '노을' else (38, 220)
+el, az = (2, 300) if BUSK else ((9, 300) if TIME == '노을' else (38, 220))
 try: sky.sun_elevation = math.radians(el); sky.sun_rotation = math.radians(az)
 except Exception: pass
 w.node_tree.links.new(sky.outputs['Color'], N['Background'].inputs['Color']); N['Background'].inputs['Strength'].default_value = 0.3
 sun = bpy.data.objects.new('해', bpy.data.lights.new('해', 'SUN')); sc.collection.objects.link(sun)
-sun.data.energy = 3.0 if TIME == '노을' else 4.0; sun.data.color = (1, 0.72, 0.48) if TIME == '노을' else (1, 0.95, 0.88)
+sun.data.energy = (1.2 if BUSK else 3.0) if TIME == '노을' else 4.0; sun.data.color = (1, 0.72, 0.48) if TIME == '노을' else (1, 0.95, 0.88)
 sun.data.angle = math.radians(1.5); sun.rotation_euler = (math.radians(90 - el), 0, math.radians(az))
 cam = bpy.data.objects.new('카메라', bpy.data.cameras.new('카메라')); sc.collection.objects.link(cam); sc.camera = cam
-cam.data.lens = float(opt('--렌즈', '24')); cam.location = (-1.6, -5.5, 1.65)
-cam.rotation_euler = (Vector((3.0, 26, 3.0)) - cam.location).to_track_quat('-Z', 'Y').to_euler()
+cam.data.lens = float(opt('--렌즈', '24')); cam.location = (-1.6, -5.5, 1.65) if not BUSK else (-0.6, 2.0, 1.7)
+cam.rotation_euler = ((Vector((3.0, 26, 3.0)) if not BUSK else Vector((0.4, 20, 2.6))) - cam.location).to_track_quat('-Z', 'Y').to_euler()
 sc.render.engine = 'CYCLES'; sc.cycles.samples = SAMP; sc.cycles.use_denoising = True
 sc.render.resolution_x, sc.render.resolution_y = W, H; sc.view_settings.view_transform = 'AgX'
 sc.render.filepath = OUT
