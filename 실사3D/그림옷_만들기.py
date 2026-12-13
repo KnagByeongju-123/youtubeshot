@@ -82,9 +82,9 @@ for e in mh.data.edges:
 # ---------- 2. 그림 ↔ 몸 위치 ----------
 class View:
     """그림 한 장(앞 또는 뒤)과 몸 사이의 자리 맞춤. 뒤 그림은 좌우가 뒤집혀 보임(mirror)"""
-    def __init__(self, img, mask, wrists, mirror, scale_to=None):
+    def __init__(self, img, mask, wrists, mirror, scale_to=None, span=None):
         self.f = 1.0
-        if scale_to:   # 뒤 그림을 앞 그림과 같은 사람 크기로 줄임
+        if scale_to and not span:   # 뒤 그림을 앞 그림과 같은 사람 크기로 줄임
             ys_ = np.where(mask.any(1))[0]; f = self.f = scale_to / (ys_.max() - ys_.min())
             size = (round(img.width * f), round(img.height * f))
             img = img.resize(size, Image.LANCZOS)
@@ -94,6 +94,7 @@ class View:
         self.cloth = mask & (np.array(img.convert("HSV"))[..., 1] > 35)   # 색 있는 천(치마) 자리
         self.W, self.H = img.size
         ys_ = np.where(mask.any(1))[0]; self.TOP, self.BOT = int(ys_.min()), int(ys_.max())
+        if span: self.TOP, self.BOT = span   # 사람 없는 옷 시트: 키 눈금(머리 꼭대기 줄·바닥 줄)으로 크기를 맞춤
         self.S = H / (self.BOT - self.TOP)
         rows = [np.where(mask[y])[0] for y in range(self.TOP + int(0.17 * (self.BOT - self.TOP)), self.TOP + int(0.2 * (self.BOT - self.TOP)))]
         self.CX = float(np.mean([(r.min() + r.max()) / 2 for r in rows if len(r)]))
@@ -127,12 +128,13 @@ class View:
 
 IMG = Image.open(P("그림")).convert("RGB"); IW, IH = IMG.size
 mask = np.array(Image.open(P("가면")).convert("L")) > 128
-FRONT = View(IMG, mask, CFG["손목"], False)
+SPAN = CFG.get("키선")   # [머리 꼭대기 y, 바닥 y] — 사람 없이 옷만 그린 시트(사용자 2026-12-13 당의 시트)
+FRONT = View(IMG, mask, CFG["손목"], False, span=SPAN)
 S, CX, BOT = FRONT.S, FRONT.CX, FRONT.BOT
 def z_of(py): return Z0 + (BOT - py) * S
 if CFG.get("뒤가면"):   # 진짜 뒷모습 그림
     BACK = View(Image.open(P("뒤그림")).convert("RGB"), np.array(Image.open(P("뒤가면")).convert("L")) > 128,
-                CFG["뒤손목"], True, scale_to=FRONT.BOT - FRONT.TOP)
+                CFG["뒤손목"], True, scale_to=FRONT.BOT - FRONT.TOP, span=SPAN)
 else:                   # 뒷모습이 없으면 앞 그림(또는 끈을 지운 앞 그림)을 같은 자리로
     BACK = View(Image.open(P("뒤그림")).convert("RGB") if CFG.get("뒤그림") else IMG, mask, CFG["손목"], False)
 
@@ -145,7 +147,10 @@ def uv_of(p, is_back, d=None, cloth=False, top=None, snap=False):
     if top is not None: y = max(y, top * vw.f)   # 깃 위(머리·목)를 옷 색으로 집지 않게
     if snap:   # 옷 가장자리(소매 옆면 등)가 그림 배경(흰색)을 집으면 몸 가운데 쪽 천 안으로 옮김
         xi, yi = int(min(vw.W - 1, max(0, x))), int(min(vw.H - 1, max(0, y)))
-        if not vw.mask[yi, xi]:
+        if not vw.mask[yi, xi] and y > vw.TOP + 0.1 * (vw.BOT - vw.TOP):   # 어깨 위가 그림 옷 밖이면 먼저 아래(어깨선)로 — 옆으로 가면 흰 깃 색을 집었음
+            for k in range(1, 45):
+                if yi + k < vw.H and vw.mask[yi + k, xi]: y = yi + k + 3; yi = int(y); break
+        if not vw.mask[min(vw.H - 1, yi), xi]:
             st = 1 if xi < vw.CX else -1
             for k in range(1, 80):
                 xk = xi + st * k
@@ -223,7 +228,7 @@ if "윗옷" in CFG:
         if not (ib and d and d.startswith(BON)): continue
         if d.startswith(("upperarm", "lowerarm")):
             if d.startswith("lowerarm02") and (p - bones["wrist" + d[-2:]]).length < 0.012: continue
-        elif not (zlo <= p.z <= zhi): continue
+        elif not (zlo <= p.z <= zhi + 0.03): continue   # 깃 위로 한 줄 더 잡고 아래에서 곧게 자름
         keep.add(i)
     if c.get("목살"):   # 앞 깃 V 자 안의 맨살(그림)은 옷에서 빼서 모델의 진짜 목·가슴이 보이게 (사용자 2026-12-13 12번 목 둘레 지적)
         rgb = np.array(IMG).astype(int); sx, sy = c["목살"]; seed = rgb[sy, sx]
@@ -254,6 +259,37 @@ if "윗옷" in CFG:
     for e in [e for e in bm.edges if not e.link_faces]: bm.edges.remove(e)
     bm.verts.ensure_lookup_table(); bm.normal_update()
     orig = {v: v.index for v in bm.verts}   # 지우기 전 몸 점 번호
+    # 깃 윗선을 수평으로 곧게(몸 그물 칸을 따라 계단처럼 들쭉날쭉했음, 사용자 2026-12-13 12번 목 둘레 지적)
+    r_ = bmesh.ops.bisect_plane(bm, geom=list(bm.verts) + list(bm.edges) + list(bm.faces), plane_co=V((0, 0, zhi)), plane_no=V((0, 0, 1)), dist=1e-5)
+    for v in [g for g in r_["geom_cut"] if isinstance(g, bmesh.types.BMVert)]:
+        if v not in orig:
+            nb = [e.other_vert(v) for e in v.link_edges if e.other_vert(v) in orig]
+            orig[v] = orig[min(nb, key=lambda u: (u.co - v.co).length)] if nb else next(iter(orig.values()))
+    top = [f for f in bm.faces if f.calc_center_median().z > zhi and not dom[orig[f.verts[0]]].startswith(("upperarm", "lowerarm"))]
+    bmesh.ops.delete(bm, geom=top, context="FACES")
+    for v in [v for v in bm.verts if not v.link_faces]: bm.verts.remove(v)
+    bm.verts.ensure_lookup_table()
+    vin = None
+    if c.get("깃V"):   # 앞 깃 V 자(그림 [왼 위, 꼭짓점, 오른 위])를 곧은 두 선으로 오려 냄 — 모델의 진짜 목·가슴이 보이게(사용자 2026-12-13 12번 목 지적)
+        (ax_, az_), (bx_, bz_), (cx_, cz_) = [((x - CX) * S, z_of(y)) for x, y in c["깃V"]]
+        cyv = (min(v.co.y for v in bm.verts) + max(v.co.y for v in bm.verts)) / 2
+        def side(px, pz, x1, z1, x2, z2): return (x2 - x1) * (pz - z1) - (z2 - z1) * (px - x1)
+        s_in1 = side(cx_, cz_, ax_, az_, bx_, bz_); s_in2 = side(ax_, az_, cx_, cz_, bx_, bz_)
+        def vin(co):   # V 안(앞쪽·꼭짓점 위·두 선 안쪽)
+            return co.y < cyv and co.z >= bz_ - 1e-4 and side(co.x, co.z, ax_, az_, bx_, bz_) * s_in1 > 0 and side(co.x, co.z, cx_, cz_, bx_, bz_) * s_in2 > 0
+        for (x1, z1), (x2, z2) in (((ax_, az_), (bx_, bz_)), ((cx_, cz_), (bx_, bz_))):
+            nrm_ = V((-(z2 - z1), 0, x2 - x1)).normalized()
+            front = [g for g in list(bm.verts) + list(bm.edges) + list(bm.faces) if (g.co.y if isinstance(g, bmesh.types.BMVert) else min(v.co.y for v in g.verts)) < cyv]
+            r_ = bmesh.ops.bisect_plane(bm, geom=front, plane_co=V((x1, 0, z1)), plane_no=nrm_, dist=1e-5)
+            for v in [g for g in r_["geom_cut"] if isinstance(g, bmesh.types.BMVert)]:
+                if v not in orig:   # 새로 생긴 점은 이웃 몸 점의 번호를 따름
+                    nb = [e.other_vert(v) for e in v.link_edges if e.other_vert(v) in orig]
+                    orig[v] = orig[min(nb, key=lambda u: (u.co - v.co).length)] if nb else next(iter(orig.values()))
+        gone = [f for f in bm.faces if vin(f.calc_center_median())]
+        bmesh.ops.delete(bm, geom=gone, context="FACES")
+        for v in [v for v in bm.verts if not v.link_faces]: bm.verts.remove(v)
+        bm.verts.ensure_lookup_table(); bm.normal_update()
+        log(f"앞 깃 V 오려 냄: 면 {len(gone)} 개")
     bnd = {v for v in bm.verts if v.is_boundary}
     dist = {v: 0 if v in bnd else 99 for v in bm.verts}; fr = list(bnd)
     for step in range(1, 6):
@@ -292,6 +328,10 @@ if "윗옷" in CFG:
     me = bpy.data.meshes.new(c["이름"]); bm.to_mesh(me); bm.free()
     ob = bpy.data.objects.new(c["이름"], me); scn.collection.objects.link(ob)
     inner = {i for i in keep if not (dom[i] or "").startswith("neck")}   # 목은 숨기지 않음(깃이 덮지 못한 목 뒤에 구멍이 났음)
+    inner = {i for i in inner if pos[i].z <= zhi}
+    if vin:   # V 안 몸(목·가슴)은 보여야 함 — 옷이 떠 있어 가장자리 너머도 보이므로 옆 2.5cm·아래 5cm 여유(2.5cm 로는 꼭짓점 밑이 검게 뚫려 보였음)
+        sh = [V((dx, 0, dz)) for dx in (-0.025, 0, 0.025) for dz in (-0.05, -0.025, 0, 0.025)]
+        inner = {i for i in inner if not any(vin(pos[i] + d_) for d_ in sh)}
     for _ in range(2): inner = {i for i in inner if all(j in inner for j in nbr[i])}
     r = finish(ob, "윗옷", c["이름"], ["body"] * len(me.vertices), inner, c["이름"] + "_diffuse.png")
     if r: results["윗옷"] = r
