@@ -154,6 +154,27 @@ def uv_of(p, is_back, d=None, cloth=False, top=None, snap=False):
     x = min(vw.W - 1, max(0, x)); y = min(vw.H - 1, max(0, y))
     return ((x + (FRONT.W if is_back else 0)) / AW, 1 - y / AH)
 
+WRAP = 0.5   # 옆면 감싸기 비율: 0 = 정면에서 곧게 비춤(옆이 줄무늬로 늘어남), 1 = 둘레 길이대로 펼침
+WRAP_ARM = 0.85   # 소매는 옆면(팔 바깥쪽)이 넓게 보여 더 많이 감쌈
+def wrap_lat(l, d, rho, w=None):
+    """둘레 위 점의 옆 위치 l(가운데 축 기준)·앞뒤 d·반지름 rho → 그림에서 집을 옆 위치.
+    곧게 비추면 옆면(그림에서 가장자리)이 한 줄 색으로 길게 늘어나므로 둘레 길이 비율을 섞음"""
+    if rho < 1e-6: return l
+    phi = math.atan2(abs(d), l)          # 0 = 오른쪽 끝, pi/2 = 정면 가운데, pi = 왼쪽 끝
+    o = math.cos(phi); a = 1 - 2 * phi / math.pi; w = WRAP if w is None else w
+    return ((1 - w) * o + w * a) * rho
+def wrap_point(p, d, cy):
+    """옷 점 p 를 감싸 비추기용 자리로: 팔은 팔 축 둘레, 몸통은 세로 축(x=0, y=cy) 둘레"""
+    if d and d.startswith(("upperarm", "lowerarm", "wrist")):
+        suf = d[-2:]; Sh = bones["upperarm01" + suf]; A = (bones["wrist" + suf] - Sh).normalized()
+        Lt = A.cross(V((0, 1, 0))).normalized()
+        if Lt.x * (1 if suf == ".L" else -1) < 0: Lt = -Lt
+        q = p - Sh; ax = q.dot(A); r = q - A * ax
+        l = r.dot(Lt); dd = r.y; rho = math.hypot(l, dd)
+        return Sh + A * ax + Lt * wrap_lat(l, dd, rho, WRAP_ARM) + V((0, dd, 0))
+    l = p.x; dd = p.y - cy; rho = math.hypot(l, dd)
+    return V((wrap_lat(l, dd, rho), p.y, p.z))
+
 def finish(ob, kor, name, group_by_vert, delverts, texname):
     me = ob.data
     if len({len(p_.vertices) for p_ in me.polygons}) > 1:
@@ -233,12 +254,23 @@ if "윗옷" in CFG:
         v.co += nrm[v] * (0.010 + (puff - 0.010) * t)
     for _ in range(3):
         bmesh.ops.smooth_vert(bm, verts=[v for v in bm.verts if v not in bnd], factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    # 몸통 앞뒤 가운데(높이 2cm 칸마다)
+    cyb = {}
+    for v in bm.verts:
+        if not dom[orig[v]].startswith(("upperarm", "lowerarm", "wrist", "shoulder01")):
+            cyb.setdefault(round(v.co.z / 0.02), []).append(v.co.y)
+    cyb = {k: (min(x) + max(x)) / 2 for k, x in cyb.items()}
+    def cy_at(z):
+        k = round(z / 0.02)
+        while k not in cyb and cyb: k += 1 if k < min(cyb) else -1
+        return cyb.get(k, 0.0)
     uvl = bm.loops.layers.uv.new("UVMap")
     for f in bm.faces:
         is_back = f.normal.y > 0.05
         for lp in f.loops:
-            v = lp.vert
-            lp[uvl].uv = uv_of(v.co, is_back, dom[orig[v]], top=c.get("뒤깃" if is_back else "앞깃"), snap=True)
+            v = lp.vert; d_ = dom[orig[v]]
+            q_ = wrap_point(v.co, d_, cy_at(v.co.z))
+            lp[uvl].uv = uv_of(q_, is_back, d_, top=c.get("뒤깃" if is_back else "앞깃"), snap=True)
     me = bpy.data.meshes.new(c["이름"]); bm.to_mesh(me); bm.free()
     ob = bpy.data.objects.new(c["이름"], me); scn.collection.objects.link(ob)
     inner = {i for i in keep if not (dom[i] or "").startswith("neck")}   # 목은 숨기지 않음(깃이 덮지 못한 목 뒤에 구멍이 났음)
@@ -325,7 +357,7 @@ if "치마" in CFG:
     for f in bm.faces:
         is_back = f.normal.y > 0.05
         for lp in f.loops:   # 밑단 1.5cm 는 그림 밑단 위 색(그 아래는 배경이라 흰 띠가 됐음)
-            q_ = lp.vert.co.copy(); q_.z = max(q_.z, zbot + 0.015); lp[uvl].uv = uv_of(q_, is_back, cloth=True)
+            q_ = wrap_point(lp.vert.co, None, rings[lp.vert.index // NA][2]); q_.z = max(q_.z, zbot + 0.015); lp[uvl].uv = uv_of(q_, is_back, cloth=True)
     zwaist = (bones["spine05"].z + bones["spine04"].z) / 2
     me = bpy.data.meshes.new(c["이름"]); bm.to_mesh(me); bm.free()
     ob = bpy.data.objects.new(c["이름"], me); scn.collection.objects.link(ob)
