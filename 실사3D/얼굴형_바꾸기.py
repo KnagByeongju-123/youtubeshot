@@ -8,6 +8,7 @@
      --머리색 0.16,0.11,0.09 (머리 그림에 곱하는 색, 기본 짙은 갈색)
    · --눈썹 "크기=0.2,아치=0.5,색=#3a2a20,진하기=0.3" (눈썹 크기·모양, 눈썹모양.py), --눈썹색 0.25,0.2,0.18 (눈썹 짙게), --피부그림 <png> (립스틱 칠한 피부 그림으로 바꿈)
    · --허리자름 <윗옷 이름>,<아래옷 이름>[,여유m]: 윗옷에 가려지는 아래옷 허리를 잘라 냄
+   · --더옷 a+b: 지금 옷은 두고 더 입힘(장신구)
    · --옷 <옷>+<신발> [--옷색 이름=r,g,b;이름=r,g,b]: 옷을 갈아입힘 (data/clothes 이름, 드레스 묶음 dress01 은 준비.sh 가 받음)
    · --시트 <폴더> <이름>: 앞·왼옆·오른옆·뒤(투명 바탕 560×1120) + 얼굴 가까이 2장(<이름>_얼굴0·1.png)
    사용(저장소 맨 위에서): BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/얼굴형_바꾸기.py -- <원본.blend> <결과.blend> [옵션]"""
@@ -256,6 +257,12 @@ if opt("--옷"):                                                   # --옷 <옷>
             k_, v_ = it.split("=")
             for o in bpy.data.objects:
                 if o.type == "MESH" and k_ in o.name: tint(o, v_)
+if opt("--더옷"):                                                 # --더옷 a+b: 지금 옷은 그대로 두고 더 입힘(장신구 등) — 손으로 고친 모델(12번 잔머리)을 다시 만들지 않고 (사용자 2026-12-13 '12번에 첩지·떨잠·뒤꽂이')
+    for c_ in opt("--더옷").split("+"):
+        p_ = f"{DATA}/clothes/{c_}/{c_}.mhclo"
+        if not os.path.exists(p_): print("옷 없음(건너뜀):", c_); continue
+        if any(o.type == "MESH" and c_.lower() in o.name.lower() for o in bpy.data.objects): print("이미 입음:", c_); continue
+        HumanService.add_mhclo_asset(p_, b, asset_type="Clothes", subdiv_levels=1, material_type="MAKESKIN"); print("옷 더 입힘:", c_)
 for it in (opt("--옷재질") or "").split(";"):                      # 옷 재질은 옷을 입힌 뒤에
     if "=" in it:
         k_, v_ = [x.strip() for x in it.split("=", 1)]
