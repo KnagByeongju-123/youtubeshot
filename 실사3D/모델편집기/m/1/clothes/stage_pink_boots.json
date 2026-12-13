@@ -1,0 +1,1 @@
+{"name": "stage_pink_boots", "kind": "clothes", "tex": "stage_pink_boots.jpg", "arrays": {"pos": [0, 6576, "float32"], "fi": [26304, 8768, "uint32"], "fw": [61376, 8768, "float32"], "stage_pink_boots_pi": [96448, 2572, "uint32"], "stage_pink_boots_uv": [106736, 5144, "float32"], "stage_pink_boots_tri": [127312, 12960, "uint32"], "hide": [179152, 2032, "uint32"]}}

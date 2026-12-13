@@ -102,7 +102,7 @@ class View:
         self.ARM = {}
         # 손목은 그림 왼쪽→오른쪽 순서. 앞 그림 왼쪽 = 인물 오른손(.R), 뒤 그림 왼쪽 = 왼손(.L)
         sufs = (".L", ".R") if mirror else (".R", ".L")
-        for suf, (wx, wy) in zip(sufs, wrists):
+        for suf, (wx, wy) in zip(sufs, wrists or []):   # 소매 없는 옷(무대 의상 등)은 손목 없이
             Sh = bones["upperarm01" + suf]; Wb = bones["wrist" + suf]
             Wi = V(((wx - self.CX) * self.S * self.sgn, 0, Z0 + (self.BOT - wy) * self.S))
             a_b = math.atan2(Wb.z - Sh.z, Wb.x - Sh.x); a_i = math.atan2(Wi.z - Sh.z, Wi.x - Sh.x)
@@ -121,6 +121,7 @@ class View:
     def warp(self, p, d):
         """팔 점이면 그림 팔 각도로 돌린 자리(색 비추기용)"""
         if not d or not d.startswith(("upperarm", "lowerarm", "wrist", "shoulder01")): return p
+        if d[-2:] not in self.ARM: return p
         Sh, ang, k = self.ARM[d[-2:]]
         q = p - Sh; L = q.length; t = min(1, max(0, (L - 0.03) / 0.10)); t = t * t * (3 - 2 * t)
         r = Matrix.Rotation(-ang * t, 3, "Y")
@@ -129,18 +130,36 @@ class View:
 IMG = Image.open(P("그림")).convert("RGB"); IW, IH = IMG.size
 mask = np.array(Image.open(P("가면")).convert("L")) > 128
 SPAN = CFG.get("키선")   # [머리 꼭대기 y, 바닥 y] — 사람 없이 옷만 그린 시트(사용자 2026-12-13 당의 시트)
-FRONT = View(IMG, mask, CFG["손목"], False, span=SPAN)
+FRONT = View(IMG, mask, CFG.get("손목"), False, span=SPAN)
 S, CX, BOT = FRONT.S, FRONT.CX, FRONT.BOT
 def z_of(py): return Z0 + (BOT - py) * S
 if CFG.get("뒤가면"):   # 진짜 뒷모습 그림
     BACK = View(Image.open(P("뒤그림")).convert("RGB"), np.array(Image.open(P("뒤가면")).convert("L")) > 128,
-                CFG["뒤손목"], True, scale_to=FRONT.BOT - FRONT.TOP, span=SPAN)
+                CFG.get("뒤손목"), True, scale_to=FRONT.BOT - FRONT.TOP, span=SPAN)
 else:                   # 뒷모습이 없으면 앞 그림(또는 끈을 지운 앞 그림)을 같은 자리로
-    BACK = View(Image.open(P("뒤그림")).convert("RGB") if CFG.get("뒤그림") else IMG, mask, CFG["손목"], False)
+    BACK = View(Image.open(P("뒤그림")).convert("RGB") if CFG.get("뒤그림") else IMG, mask, CFG.get("손목"), False)
 
 # ---------- 3. 색 그림(앞 + 뒤 나란히) ----------
-AW, AH = FRONT.W + BACK.W, max(FRONT.H, BACK.H)
+# 위에서 본 그림(있으면): 어깨 윗면을 이 그림으로 (앞·뒤 그림엔 어깨 윗면이 선 하나라 무늬가 번졌음, 사용자 2026-12-13 당의 위 모습)
+#   "위그림": {"그림","가면","중심":[목 가운데 x, 어깨선 y](그림 픽셀),"배율": m/픽셀,"앞":"아래"(그림 아래쪽이 몸 앞), "적용": 면이 위를 보는 정도(normal z)}
+TOPV = CFG.get("위그림")
+if TOPV:
+    TIMG = Image.open(os.path.join(BASE, TOPV["그림"])).convert("RGB")
+    TMASK = np.array(Image.open(os.path.join(BASE, TOPV["가면"])).convert("L")) > 128
+TW, TH = (TIMG.size if TOPV else (0, 0))
+AW, AH = FRONT.W + BACK.W + TW, max(FRONT.H, BACK.H, TH)
 ATLAS = Image.new("RGB", (AW, AH), (255, 255, 255)); ATLAS.paste(FRONT.img, (0, 0)); ATLAS.paste(BACK.img, (FRONT.W, 0))
+if TOPV: ATLAS.paste(TIMG, (FRONT.W + BACK.W, 0))
+def uv_top(x_, y_):
+    cx_, cy_ = TOPV["중심"]; sc_ = TOPV["배율"]
+    x = cx_ + x_ / sc_; y = cy_ + (-y_ if TOPV.get("앞", "아래") == "아래" else y_) / TOPV.get("세로배율", sc_)
+    x = min(TW - 1, max(0, x)); y = min(TH - 1, max(0, y))
+    xi, yi = int(x), int(y)
+    if not TMASK[yi, xi]:   # 그림 밖이면 가운데 쪽으로 옮김
+        for k in range(1, 120):
+            xk = int(xi + (k if xi < cx_ else -k)); yk = int(yi + (k if yi < cy_ else -k) * 0.3)
+            if 0 <= xk < TW and 0 <= yk < TH and TMASK[yk, xk]: x, y = xk, yk; break
+    return ((FRONT.W + BACK.W + x) / AW, 1 - y / AH)
 def uv_of(p, is_back, d=None, cloth=False, top=None, snap=False):
     vw = BACK if is_back else FRONT
     x, y = vw.to_img(vw.warp(p, d))
@@ -345,7 +364,8 @@ if "윗옷" in CFG:
         is_back = f.normal.y > 0.05
         fc_ = f.calc_center_median()
         if f.normal.z > 0.5 and not dom[orig[f.verts[0]]].startswith(("upperarm", "lowerarm", "wrist")): is_back = fc_.y > cy_at(fc_.z)   # 어깨 윗면은 앞뒤 가운데 선에서 나눔(면 기울기로 나누면 이음매가 톱니)
-        vwhite = bool(c.get("동정") and vdist and not is_back and vdist(f.calc_center_median()) < c.get("V동정폭", 0.012))   # 면 단위로(점마다 하면 한 면에 흰색·남색이 섞여 톱니처럼 보였음)
+        vwhite = bool(c.get("동정") and vdist and not is_back and vdist(f.calc_center_median()) < c.get("V동정폭", 0.012))
+        usetop = bool(TOPV and f.normal.z > TOPV.get("적용", 0.55) and abs(fc_.x) > TOPV.get("목폭", 0.07) and not dom[orig[f.verts[0]]].startswith(("lowerarm", "wrist")) and not vwhite)   # 면 단위로(점마다 하면 한 면에 흰색·남색이 섞여 톱니처럼 보였음)
         for lp in f.loops:
             v = lp.vert; d_ = dom[orig[v]]
             q_ = wrap_point(v.co, d_, cy_at(v.co.z))
@@ -355,7 +375,13 @@ if "윗옷" in CFG:
             if not d_.startswith(("upperarm", "lowerarm", "wrist")) and v.co.z > zhi - 0.08:   # 목둘레는 감싸지 않음 — 안쪽으로 당겨져 V 안 남색을 집었음
                 k_ = min(1, (v.co.z - (zhi - 0.08)) / 0.04); q_ = q_.lerp(v.co, k_)
             lp[uvl].uv = uv_of(q_, is_back, d_, top=c.get("뒤깃" if is_back else "앞깃"), snap=True)
-            if c.get("동정") and not d_.startswith(("upperarm", "lowerarm", "wrist")) and f.calc_center_median().z > zhi - c.get("동정폭", 0.012):   # 면 단위(점마다 하면 경계가 톱니 남색 줄)
+            if usetop:
+                if d_.startswith("upperarm"):   # 팔은 A자로 내려와 있음 → 위 그림(팔 벌린 모습)에선 어깨에서 팔 길이만큼 옆으로
+                    sd_ = d_[-2:]; sh_ = bones["upperarm01" + sd_]; tax_ = (bones["lowerarm01" + sd_] - sh_).normalized()
+                    L_ = (v.co - sh_).dot(tax_); xt_ = sh_.x + (1 if sh_.x > 0 else -1) * L_   # 어깨 관절 안쪽(음수)도 그대로 — 0으로 자르면 어깨 끝이 한 줄로 늘어남
+                else: xt_ = v.co.x
+                lp[uvl].uv = uv_top(xt_, v.co.y)
+            elif c.get("동정") and not d_.startswith(("upperarm", "lowerarm", "wrist")) and f.calc_center_median().z > zhi - c.get("동정폭", 0.012):   # 면 단위(점마다 하면 경계가 톱니 남색 줄)
                 lp[uvl].uv = (c["동정"][0] / AW, 1 - c["동정"][1] / AH)   # 목둘레 맨 위 테는 흰 동정 색(앞 그림의 흰 깃 한 점) — 어깨 위 면이 뒤 그림 남색을 집었음
             elif vwhite:
                 lp[uvl].uv = (c["동정"][0] / AW, 1 - c["동정"][1] / AH)   # V 가장자리도 흰 동정 — 위 모서리에 남색 조각이 붙었음(사용자 2026-12-13)
@@ -370,6 +396,139 @@ if "윗옷" in CFG:
     for _ in range(2): inner = {i for i in inner if all(j in inner for j in nbr[i])}
     r = finish(ob, "윗옷", c["이름"], ["body"] * len(me.vertices), inner, c["이름"] + "_diffuse.png")
     if r: results["윗옷"] = r
+
+# ---------- 4-2. 몸옷 (그림 윤곽 안의 몸 겉면만 떠서 꼭 맞게: 끈 달린 윗옷·반바지·부츠 등, 사용자 2026-12-13 무대 의상) ----------
+#   설정 "몸옷": [{"이름","뼈":[뼈 이름 앞부분…],"위","아래"(그림 y),"부풀림"(m),"가면넓힘"(픽셀),"옆여유"(픽셀)}]
+from PIL import ImageFilter
+for c in CFG.get("몸옷", []):
+    zlo, zhi = z_of(c["아래"]), z_of(c["위"])
+    BON = tuple(c["뼈"]); dil = int(c.get("가면넓힘", 5)); side_tol = c.get("옆여유", 14)
+    def grow(m_): return np.array(Image.fromarray(m_.astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(2 * dil + 1))) > 128 if dil > 0 else m_
+    FM, BM = grow(FRONT.mask), grow(BACK.mask)
+    if c.get("끈"):   # 가는 어깨끈: 몸 그물보다 가늘어 면이 안 잡힘 → 그 높이(그림 y 아래쪽까지)만 윤곽을 더 넓힘
+        dil0, (ky, kd) = dil, c["끈"]; dil = kd
+        FM2, BM2 = grow(FRONT.mask), grow(BACK.mask); dil = dil0
+        for M_, M2 in ((FM, FM2), (BM, BM2)):
+            yy = min(int(ky), M_.shape[0]); M_[:yy] = M2[:yy]
+    def inside(vw, M_, p):
+        x, y = vw.to_img(p); xi, yi = int(round(x)), int(round(y))
+        if not (0 <= yi < vw.H): return False
+        if 0 <= xi < vw.W and M_[yi, xi]: return True
+        row = np.where(M_[yi])[0]
+        if not len(row): return False
+        return (row.min() - side_tol) <= xi <= (row.max() + side_tol) and (xi < row.min() or xi > row.max())   # 몸이 그림 옷보다 조금 넓은 옆면
+    nrmw = [(mw.to_3x3() @ SHAPED.vertices[i].normal).normalized() for i in range(len(SHAPED.vertices))]
+    keep = set(); ALLB = tuple(c.get("통째뼈", []))   # 통째뼈 = 그림 윤곽과 상관없이 다 덮는 뼈(부츠의 발·발가락, 가랑이 등)
+    from collections import Counter
+    log(f"{c['이름']} 높이 안 뼈: " + ", ".join(f"{k}:{n}" for k, n in Counter(d for p, d, ib in zip(pos, dom, inbody) if ib and zlo <= p.z <= zhi).most_common(14)))
+    for i, (p, d, ib) in enumerate(zip(pos, dom, inbody)):
+        if ib and d and ALLB and d.startswith(ALLB) and zlo <= p.z <= zhi: keep.add(i); continue
+        if not (ib and d and d.startswith(BON) and zlo <= p.z <= zhi): continue
+        n_ = nrmw[i]; f_, b_ = inside(FRONT, FM, p), inside(BACK, BM, p)
+        if (f_ if n_.y < -0.3 else b_ if n_.y > 0.3 else (f_ or b_)): keep.add(i)
+    # 작은 조각(그림 장식 때문에 생긴 몇 점짜리 섬)은 뺌
+    seen, comps_ = set(), []
+    for i in keep:
+        if i in seen: continue
+        st_, cc = [i], []
+        seen.add(i)
+        while st_:
+            j = st_.pop(); cc.append(j)
+            for k in nbr[j]:
+                if k in keep and k not in seen: seen.add(k); st_.append(k)
+        comps_.append(cc)
+    keep = {i for cc in comps_ if len(cc) >= c.get("최소점", 12) for i in cc}
+    log(f"{c['이름']}: 몸 점 {len(keep)}개 (조각 {sum(1 for cc in comps_ if len(cc) >= c.get('최소점', 12))}개)")
+    bm = bmesh.new(); bm.from_mesh(mh.data)
+    for v, sv in zip(bm.verts, SHAPED.vertices): v.co = mw @ sv.co
+    dl = bm.verts.layers.deform.active
+    if dl: bm.verts.layers.deform.remove(dl)
+    for lay in list(bm.loops.layers.uv): bm.loops.layers.uv.remove(lay)
+    for f in list(bm.faces):
+        if not all(v.index in keep for v in f.verts): bm.faces.remove(f)
+    for v in [v for v in bm.verts if not v.link_faces]: bm.verts.remove(v)
+    bm.verts.ensure_lookup_table(); bm.normal_update()
+    orig = {v: v.index for v in bm.verts}
+    bnd = {v for v in bm.verts if v.is_boundary}
+    puff = c.get("부풀림", 0.005)
+    nrm = {v: v.normal.copy() for v in bm.verts}
+    for v in bm.verts: v.co += nrm[v] * (puff * (0.6 if v in bnd else 1.0))
+    for _ in range(2):
+        bmesh.ops.smooth_vert(bm, verts=[v for v in bm.verts if v not in bnd], factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    if c.get("발가락덮기"):   # 부츠: 발·발가락 점을 발마다 볼록 껍질(감싼 모양) 위로 옮겨 발가락 골이 없는 신발 앞코로
+        from mathutils.bvhtree import BVHTree
+        for sd in (".L", ".R"):
+            fv = [v for v in bm.verts if dom[orig[v]].startswith(("toe", "foot")) and dom[orig[v]].endswith(sd)]
+            if len(fv) < 8: continue
+            hb = bmesh.new(); hv = [hb.verts.new(v.co) for v in fv]
+            bmesh.ops.convex_hull(hb, input=hv); bmesh.ops.delete(hb, geom=[v for v in hb.verts if not v.link_faces], context="VERTS")
+            tr = BVHTree.FromBMesh(hb)
+            ztop = max(v.co.z for v in fv); mv_ = []
+            for v in fv:
+                if v in bnd: continue
+                q, n_, _, _ = tr.find_nearest(v.co)
+                if q is None: continue
+                w_ = min(1.0, max(0.0, (ztop - v.co.z) / 0.03))   # 발목 쪽은 조금만 (부츠 목과 자연스럽게)
+                mv_.append((q - v.co).length * w_); v.co = v.co.lerp(q, w_)
+            hb.free()
+            log(f"부츠 앞코 {sd}: 점 {len(fv)}개, 옮김 평균 {sum(mv_) / max(1, len(mv_)) * 1000:.1f}mm 최대 {max(mv_ or [0]) * 1000:.1f}mm")
+        for _ in range(int(c["발가락덮기"])):
+            bmesh.ops.smooth_vert(bm, verts=[v for v in bm.verts if dom[orig[v]].startswith("toe") and v not in bnd], factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+        bm.normal_update()
+        for v in bm.verts:   # 껍질 위로 옮기면 몸 겉면(발가락 끝)과 딱 붙어 몸이 비침 → 다시 부풀림만큼 띄움
+            if dom[orig[v]].startswith(("toe", "foot")) and v not in bnd: v.co += v.normal * puff
+    for sc_ in c.get("어깨끈", []):   # 가는 어깨끈: 몸을 x=끈 자리 평면으로 잘라 나온 어깨 위 곡선을 따라 리본을 붙임
+        xs, wd = sc_["x"], sc_.get("폭", 0.01); z_f = z_of(sc_["앞아래"]); z_b = z_of(sc_.get("뒤아래", sc_["앞아래"]))
+        tb = bmesh.new(); tb.from_mesh(mh.data)
+        for v, sv in zip(tb.verts, SHAPED.vertices): v.co = mw @ sv.co
+        tb.verts.ensure_lookup_table()
+        okb = ("spine", "breast", "clavicle", "shoulder", "neck")
+        bmesh.ops.delete(tb, geom=[v for v in tb.verts if not (inbody[v.index] and v.co.z > min(z_f, z_b) - 0.03 and abs(v.co.x - xs) < 0.06 and (dom[v.index] or "").startswith(okb))], context="VERTS")
+        cut = bmesh.ops.bisect_plane(tb, geom=tb.verts[:] + tb.edges[:] + tb.faces[:], plane_co=V((xs, 0, 0)), plane_no=V((1, 0, 0)))["geom_cut"]
+        pts = [v.co.copy() for v in cut if isinstance(v, bmesh.types.BMVert)]; tb.free()
+        if len(pts) < 6: log(f"어깨끈 x={xs}: 자른 점 부족 {len(pts)}"); continue
+        yc = (min(p.y for p in pts) + max(p.y for p in pts)) / 2; zc = min(z_f, z_b) - 0.06
+        pts = [p for p in pts if (p.z >= z_f if p.y < yc else p.z >= z_b)]
+        pts.sort(key=lambda p: math.atan2(p.z - zc, p.y - yc))
+        pts2 = [pts[0]]
+        for p in pts[1:]:
+            if (p - pts2[-1]).length > 0.004: pts2.append(p)
+        ring = []
+        for k, p in enumerate(pts2):
+            a_, b_ = pts2[max(0, k - 1)], pts2[min(len(pts2) - 1, k + 1)]
+            t_ = (b_ - a_); t_.x = 0; t_.normalize()
+            n2 = V((0, t_.z, -t_.y))
+            if n2.dot(V((0, p.y - yc, p.z - zc))) < 0: n2 = -n2
+            q = p + n2 * (puff + 0.0015)
+            ring.append((bm.verts.new(q - V((wd / 2, 0, 0))), bm.verts.new(q + V((wd / 2, 0, 0)))))
+        near = min(range(len(pos)), key=lambda i: (pos[i] - pts2[len(pts2) // 2]).length)
+        for a_, b_ in ring: orig[a_] = orig[b_] = near
+        for (a0, b0), (a1, b1) in zip(ring, ring[1:]): bm.faces.new((a0, b0, b1, a1))
+        log(f"어깨끈 x={xs}: 점 {len(pts2)}개, 길이 {sum((p - q).length for p, q in zip(pts2, pts2[1:])):.3f}m")
+        bm.normal_update()
+    # 감싸 비추기 축: 몸통 = 가운데 세로축, 다리 = 다리마다 세로축 (높이 2cm 칸마다 가운데)
+    LEG = ("upperleg", "lowerleg", "foot", "toe")
+    ctrs = {}
+    for v in bm.verts:
+        d_ = dom[orig[v]]; key = (d_[-2:] if d_.startswith(LEG) else "T", round(v.co.z / 0.02))
+        ctrs.setdefault(key, []).append(v.co)
+    ctrs = {k: ((min(p.x for p in ps) + max(p.x for p in ps)) / 2, (min(p.y for p in ps) + max(p.y for p in ps)) / 2) for k, ps in ctrs.items()}
+    uvl = bm.loops.layers.uv.new("UVMap")
+    for f in bm.faces:
+        is_back = f.normal.y > 0.05
+        for lp in f.loops:
+            v = lp.vert; d_ = dom[orig[v]]
+            kx, ky = ctrs[(d_[-2:] if d_.startswith(LEG) else "T", round(v.co.z / 0.02))]
+            if not d_.startswith(LEG): kx = 0.0
+            l_ = v.co.x - kx; dd = v.co.y - ky; rho = math.hypot(l_, dd)
+            q_ = V((kx + wrap_lat(l_, dd, rho), v.co.y, v.co.z))
+            lp[uvl].uv = uv_of(q_, is_back, None, snap=True)
+    me = bpy.data.meshes.new(c["이름"]); bm.to_mesh(me); bm.free()
+    ob = bpy.data.objects.new(c["이름"], me); scn.collection.objects.link(ob)
+    inner = set(keep)
+    for _ in range(2): inner = {i for i in inner if all(j in inner for j in nbr[i])}
+    r = finish(ob, "몸옷", c["이름"], ["body"] * len(me.vertices), inner, c["이름"] + "_diffuse.png")
+    if r: results[c["이름"]] = r
 
 # ---------- 5. 치마 (그림 폭으로 종 모양 통) ----------
 if "치마" in CFG:
