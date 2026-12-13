@@ -730,6 +730,24 @@ if "윗옷" in CFG: log(f"V 흰 동정 면 {globals().get('NWHITE_', 0)}개")
 # ---------- 5. 치마 (그림 폭으로 종 모양 통) ----------
 if "치마" in CFG:
     c = CFG["치마"]
+    if c.get("장식지움"):   # 저고리에 달린 옷고름·술(금색)이 치마 그림 위에 늘어져 있으면 치마 옆에 늘어난 금색 덩어리가 됨 → 그 높이의 금색 점을 줄마다 양옆 천 색으로 메움 (사용자 2026-12-13 납매 한복)
+        y0_, y1_ = c["장식지움"]
+        for vw_, xo_ in ((FRONT, 0), (BACK, FRONT.W)):
+            a_ = np.array(vw_.img).astype(int); r_, g_, b_ = a_[..., 0], a_[..., 1], a_[..., 2]
+            gold_ = (r_ - b_ > 70) & (g_ - b_ > 30) & vw_.mask
+            gold_ = np.array(Image.fromarray(gold_.astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(9))) > 128
+            ys_ = range(int(y0_ * vw_.f), min(vw_.H, int(y1_ * vw_.f)))
+            for y in ys_:
+                row = gold_[y]; x = 0
+                while x < vw_.W:
+                    if not row[x]: x += 1; continue
+                    x2 = x
+                    while x2 < vw_.W and row[x2]: x2 += 1
+                    L_ = a_[y, max(0, x - 1)]; R_ = a_[y, min(vw_.W - 1, x2)]
+                    for k in range(x, x2): a_[y, k] = L_ + (R_ - L_) * (k - x + 1) / (x2 - x + 1)
+                    x = x2
+            ATLAS.paste(Image.fromarray(a_.astype(np.uint8)), (xo_, 0))
+        log(f"치마 장식(금색) 지움: 그림 y {y0_}~{y1_}")
     hsv = np.array(IMG.convert("HSV"))
     pink = mask & (hsv[..., 1] > 35)
     GAP = 25   # 노리개·끈 때문에 끊긴 곳은 25픽셀까지 이어 봄

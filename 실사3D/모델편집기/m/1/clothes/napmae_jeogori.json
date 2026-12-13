@@ -1,0 +1,1 @@
+{"name": "napmae_jeogori", "kind": "clothes", "tex": "napmae_jeogori.jpg", "arrays": {"pos": [0, 7116, "float32"], "fi": [28464, 9488, "uint32"], "fw": [66416, 9488, "float32"], "napmae_jeogori_pi": [104368, 2650, "uint32"], "napmae_jeogori_uv": [114968, 5300, "float32"], "napmae_jeogori_tri": [136168, 13752, "uint32"], "hide": [191176, 1453, "uint32"]}}
