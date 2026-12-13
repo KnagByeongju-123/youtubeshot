@@ -1,0 +1,1 @@
+{"name": "jjokmeori_hair", "kind": "hair", "tex": "jjokmeori_hair.png", "arrays": {"pos": [0, 7572, "float32"], "fi": [30288, 10096, "uint32"], "fw": [70672, 10096, "float32"], "jjokmeori_hair_pi": [111056, 2698, "uint32"], "jjokmeori_hair_uv": [121848, 5396, "float32"], "jjokmeori_hair_tri": [143432, 13554, "uint32"]}}

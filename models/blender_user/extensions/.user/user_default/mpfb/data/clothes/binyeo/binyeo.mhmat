@@ -1,0 +1,13 @@
+# Material definition for binyeo
+
+name binyeo
+ambientColor 1.0 1.0 1.0
+diffuseColor 1.0 1.0 1.0
+specularColor 0.1 0.1 0.1
+shininess 0.2
+opacity 1.0
+translucency 0.0
+
+backfaceCull False
+
+diffuseTexture binyeo_diffuse_d12afc.png
