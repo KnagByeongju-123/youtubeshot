@@ -13,7 +13,8 @@
 설정.json 예 (그림 좌표는 픽셀):
   {"그림": "원본.png", "가면": "사람가면.png", "뒤그림": "뒤.png", "결과": "폴더", "키": 1.65,
    "손목": [[140,512],[630,515]],                     # 그림 왼쪽(인물의 오른손)·오른쪽 손목
-   "윗옷": {"이름": "hanbok_jeogori", "밑단": 378, "깃": 215, "부풀림": 0.018, "소매부풀림": 0.028},
+   "윗옷": {"이름": "hanbok_jeogori", "밑단": 378, "깃": 215, "부풀림": 0.018, "소매부풀림": 0.028,
+           "뒤깃": 395},                                # (있으면) 뒤 그림에서 깃 맨 위 줄 — 그 위(쪽머리·목)는 옷 색으로 안 씀
    "치마": {"이름": "hanbok_chima", "위": 360, "밑단": 932}}
 """
 import bpy, bmesh, sys, os, math, uuid, json
@@ -82,8 +83,9 @@ for e in mh.data.edges:
 class View:
     """그림 한 장(앞 또는 뒤)과 몸 사이의 자리 맞춤. 뒤 그림은 좌우가 뒤집혀 보임(mirror)"""
     def __init__(self, img, mask, wrists, mirror, scale_to=None):
+        self.f = 1.0
         if scale_to:   # 뒤 그림을 앞 그림과 같은 사람 크기로 줄임
-            ys_ = np.where(mask.any(1))[0]; f = scale_to / (ys_.max() - ys_.min())
+            ys_ = np.where(mask.any(1))[0]; f = self.f = scale_to / (ys_.max() - ys_.min())
             size = (round(img.width * f), round(img.height * f))
             img = img.resize(size, Image.LANCZOS)
             mask = np.array(Image.fromarray(mask.astype(np.uint8) * 255).resize(size)) > 128
@@ -137,9 +139,17 @@ else:                   # 뒷모습이 없으면 앞 그림(또는 끈을 지운
 # ---------- 3. 색 그림(앞 + 뒤 나란히) ----------
 AW, AH = FRONT.W + BACK.W, max(FRONT.H, BACK.H)
 ATLAS = Image.new("RGB", (AW, AH), (255, 255, 255)); ATLAS.paste(FRONT.img, (0, 0)); ATLAS.paste(BACK.img, (FRONT.W, 0))
-def uv_of(p, is_back, d=None, cloth=False):
+def uv_of(p, is_back, d=None, cloth=False, top=None, snap=False):
     vw = BACK if is_back else FRONT
     x, y = vw.to_img(vw.warp(p, d))
+    if top is not None: y = max(y, top * vw.f)   # 깃 위(머리·목)를 옷 색으로 집지 않게
+    if snap:   # 옷 가장자리(소매 옆면 등)가 그림 배경(흰색)을 집으면 몸 가운데 쪽 천 안으로 옮김
+        xi, yi = int(min(vw.W - 1, max(0, x))), int(min(vw.H - 1, max(0, y)))
+        if not vw.mask[yi, xi]:
+            st = 1 if xi < vw.CX else -1
+            for k in range(1, 80):
+                xk = xi + st * k
+                if 0 <= xk < vw.W and vw.mask[yi, xk]: x = xk + st * 5; break
     if cloth: x = vw.clamp_cloth(x, y)
     x = min(vw.W - 1, max(0, x)); y = min(vw.H - 1, max(0, y))
     return ((x + (FRONT.W if is_back else 0)) / AW, 1 - y / AH)
@@ -228,7 +238,7 @@ if "윗옷" in CFG:
         is_back = f.normal.y > 0.05
         for lp in f.loops:
             v = lp.vert
-            lp[uvl].uv = uv_of(v.co, is_back, dom[orig[v]])
+            lp[uvl].uv = uv_of(v.co, is_back, dom[orig[v]], top=c.get("뒤깃" if is_back else "앞깃"), snap=True)
     me = bpy.data.meshes.new(c["이름"]); bm.to_mesh(me); bm.free()
     ob = bpy.data.objects.new(c["이름"], me); scn.collection.objects.link(ob)
     inner = {i for i in keep if not (dom[i] or "").startswith("neck")}   # 목은 숨기지 않음(깃이 덮지 못한 목 뒤에 구멍이 났음)

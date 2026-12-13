@@ -2,7 +2,7 @@
 """꽃신 + 버선 → MakeHuman(MPFB) 신발 옷(.mhclo) (사용자 2026-12-13 '꽃신도 만들어서 신겨줘')
 발 겉면을 떠서 신발 몸체를 만들고, 무늬는 직접 그림: 아이보리 비단 + 분홍 꽃 수(초록 잎) + 분홍 테두리 + 나무색 밑창·굽,
 신 입구 위(발목까지)는 흰 버선.
-실행: BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/꽃신_만들기.py <결과폴더> [--이름 hanbok_kkotsin] [--키 1.65]
+실행: BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/꽃신_만들기.py <결과폴더> [--이름 hanbok_kkotsin] [--키 1.65] [--바탕 r,g,b] [--테두리 r,g,b]
 """
 import bpy, bmesh, sys, os, math, uuid, json
 import numpy as np
@@ -154,6 +154,10 @@ img = Image.new("RGB", (TW, TH), (246, 246, 244)); dr = ImageDraw.Draw(img)
 def zrow(z): return TH - 1 - int((z + 0.01) / (SOCK_TOP + 0.02) * (TH - 1))
 def ucol(th): return int((th + math.pi) / (2 * math.pi) * 0.9 * TW)
 IVORY, PINK, DPINK, LEAF, WOOD, DWOOD = (238, 232, 220), (232, 150, 160), (205, 105, 125), (120, 150, 110), (176, 128, 84), (140, 96, 60)
+_rgb = lambda t: tuple(int(x) for x in t.split(","))
+TRIM = DPINK
+if opt("--바탕", None): IVORY = _rgb(opt("--바탕", None))      # 예 --바탕 170,25,35 (붉은 꽃신)
+if opt("--테두리", None): TRIM = _rgb(opt("--테두리", None))  # 예 --테두리 40,45,110
 cols = int(0.9 * TW)
 for x in range(cols + 1):
     th = x / (0.9 * TW) * 2 * math.pi - math.pi
@@ -161,7 +165,7 @@ for x in range(cols + 1):
     top = zrow(line_h(th)); sole = zrow(SOLE + (HEEL - SOLE) * back ** 2)
     dr.line([(x, top), (x, sole)], fill=IVORY)
     dr.line([(x, sole), (x, TH)], fill=WOOD)
-    dr.line([(x, top - 5), (x, top + 5)], fill=DPINK)          # 신 입구 분홍 테두리
+    dr.line([(x, top - 5), (x, top + 5)], fill=TRIM)          # 신 입구 분홍 테두리
     dr.line([(x, sole - 3), (x, sole)], fill=DWOOD)
 # 비단 결
 rng = np.random.default_rng(3)
