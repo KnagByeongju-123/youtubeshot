@@ -315,7 +315,7 @@ function fmt(v){return (v>0?"+":"")+(Math.round(v*100)/100).toFixed(2)}
 /* ── 탭 ── */
 const FACEG=()=>M.groups.filter(g=>M.sliders.some(s=>s.group===g&&s.part==="얼굴"));
 const BODYG=()=>M.groups.filter(g=>M.sliders.some(s=>s.group===g&&s.part==="몸"));
-const SECTABS={"얼굴":()=>["얼굴형 기준",...FACEG(),"사진 맞추기","인물 분석","피부 꾸미기","재질(피부·눈)"],"체형":()=>["전체 체형",...BODYG()],"머리":()=>[],"의상":()=>["전체",...CTABS.filter(c=>c==="드레스"||c==="상의"||c==="하의"||c==="신발"||XL.items.some(x=>x.kind==="clothes"&&x.cat===c))],"포즈":()=>[],"저장":()=>["바꾼 것","저장"]};
+const SECTABS={"얼굴":()=>["얼굴형 기준",...FACEG(),"사진 맞추기","인물 분석","피부 꾸미기","재질(피부·눈)"],"체형":()=>["전체 체형",...BODYG()],"머리":()=>[],"의상":()=>["전체",...CTABS.filter(c=>c==="드레스"||c==="상의"||c==="하의"||c==="신발"||c==="한복 낱개"||XL.items.some(x=>x.kind==="clothes"&&x.cat===c))],"포즈":()=>[],"저장":()=>["바꾼 것","저장"]};
 function buildSec(){const box=$("sec"); box.textContent="";
   for(const s of Object.keys(SECTABS)){const b=document.createElement("button");b.textContent=s;b.setAttribute("aria-pressed",s===sec);b.onclick=()=>{sec=s;tab=SECTABS[s]()[0]||"";showAll=false;buildSec();buildTabs();buildList()};box.appendChild(b)}}
 function buildTabs(){const box=$("tabs"); box.textContent="";
@@ -404,7 +404,7 @@ function thumbGrid(box,items,kind,isOn,onPick){
   const g=document.createElement("div"); g.className="pgrid";
   for(const it of items){const b=document.createElement("button"); b.setAttribute("aria-pressed",isOn(it.key));
     const im=document.createElement("img"); im.alt=""; im.loading="lazy"; if(it.thumbUrl) im.src=it.thumbUrl; else if(it.thumb){const u=LIB+kind+"/"+it.thumb; im.src=BLOBS[u]||u}
-    const t=document.createElement("span"); t.textContent=(it.user?"[내 파일] ":"")+it.key.replace(/_/g," ")+(it.lic==="CC-BY"?" ·BY":""); b.append(im,t); b.onclick=()=>onPick(it.key); g.appendChild(b)}
+    const t=document.createElement("span"); t.textContent=(it.user?"[내 파일] ":"")+(it.name||it.key.replace(/_/g," "))+(it.lic==="CC-BY"?" ·BY":""); b.append(im,t); b.onclick=()=>onPick(it.key); g.appendChild(b)}
   box.appendChild(g)}
 
 /* ── 내 파일 올리기(사용자 2026-12-11 '의상이나 머리스타일은 오프라인파일 업로드가능하게, 한 종류에 파일이 여러 개'):
@@ -492,17 +492,31 @@ async function buildHair(box){
   if(!HLIST){try{HLIST=await (await fetch(LIB+"hair/list.json")).json()}catch(e){HLIST=[]}} await loadUser();
   const hg=$("hgrid"); if(!hg) return; hg.textContent=""; box.insertBefore(userBox("hair"),box.firstChild);
   thumbGrid(hg,userItems("hair").concat(HLIST,XL.items.filter(x=>x.kind==="hair")),"hair",k=>ST.hair===k,k=>{pushHist();ST.hair=k;loadHair(k);remember();buildList()})}
-const CTABS=["드레스","상의","하의","신발","한 벌·정장","속옷","모자","안경","장갑","장신구","가면","소품·장비","몸 부위(뿔·꼬리·날개)","눈썹 모양","속눈썹 모양","만화","기타"];
+const CTABS=["드레스","상의","하의","신발","한복 낱개","한 벌·정장","속옷","모자","안경","장갑","장신구","가면","소품·장비","몸 부위(뿔·꼬리·날개)","눈썹 모양","속눈썹 모양","만화","기타"];
 function catOf(k){const x=XL.items.find(i=>i.key===k); if(x) return x.cat; for(const c in CCAT) if(CCAT[c].test(k)) return c; return ""}
 const CCAT={"드레스":/dress|kimono|suit/,"상의":/shirt|top|sweater|bodice|tank|tube/,"하의":/pants|shorts|skirt/,"신발":/boot|shoe|flat|t-bar|booties/};
+/* 한복은 저고리·치마·꽃신을 한 벌(세트)로 '드레스'에 — 낱개로 흩어져 찾기 어려웠음(사용자 2026-12-13). 낱개는 '한복 낱개' 칸에 */
+const HPART=/jeogori|chima|kkotsin/;
+const HSETS=[
+  {key:"set:hanbok",name:"한복 세트 · 분홍 치마",parts:["hanbok_jeogori","hanbok_chima","hanbok_kkotsin"],thumb:"sets/hanbok_t.jpg"},
+  {key:"set:dangui",name:"한복 세트 · 당의",parts:["dangui_jeogori","dangui_chima","dangui_kkotsin"],thumb:"sets/dangui_t.jpg"},
+  {key:"set:stage_hanbok",name:"한복 세트 · 무대 한복",parts:["stage_hanbok_jeogori","stage_hanbok_chima","hanbok_kkotsin"],thumb:"sets/stage_hanbok_t.jpg"},
+  {key:"set:hanran",name:"한복 세트 · 한란",parts:["hanran_jeogori","hanran_chima","hanbok_kkotsin"],thumb:"sets/hanran_t.jpg"},
+  {key:"set:napmae",name:"한복 세트 · 납매",parts:["napmae_jeogori","napmae_chima","hanbok_kkotsin"],thumb:"sets/napmae_t.jpg"}];
 async function buildClothes(box){
   box.innerHTML='<p class="note">눌러서 입고, 다시 누르면 벗습니다. 여러 벌을 함께 입을 수 있습니다(상의 + 하의 + 신발). 3D 모델에 넣으면 지금 옷을 벗고 고른 옷을 입힙니다.</p><div class="btns"><button id="noc">옷 고르기 비우기</button></div><div id="cgrid"><p class="note">불러오는 중…</p></div>';
   $("noc").onclick=()=>{pushHist();for(const c of ST.clothes) dropPart("c:"+c); ST.clothes=[];updateHide();remember();buildList()};
   if(!CLIST){try{CLIST=await (await fetch(LIB+"clothes/list.json")).json()}catch(e){CLIST=[]}} await loadUser();
   const cg=$("cgrid"); if(!cg) return; cg.textContent=""; box.insertBefore(userBox("clothes"),box.firstChild);
-  const XC=XL.items.filter(x=>x.kind==="clothes"), ALL=userItems("clothes").concat(CLIST,XC), items=tab==="전체"?ALL:ALL.filter(c=>c.user||(c.cat?c.cat===tab:(CCAT[tab]&&CCAT[tab].test(c.key))));
+  const XC=XL.items.filter(x=>x.kind==="clothes"), ALL=userItems("clothes").concat(CLIST,XC), base=tab==="전체"?ALL.filter(c=>c.user||!HPART.test(c.key)):ALL.filter(c=>c.user||(tab==="한복 낱개"?(!c.cat&&HPART.test(c.key)):(c.cat?c.cat===tab:(CCAT[tab]&&CCAT[tab].test(c.key))))),
+    items=(tab==="드레스"||tab==="전체")?HSETS.concat(base):base;
   if(XC.length){const n=document.createElement("p"); n.className="note"; n.textContent="MakeHuman 서버 자료 전부(남자 옷·모자·안경·장신구 등 포함). 이름 끝 ·BY = CC-BY(만든 사람 표시, 개인 소장용). 처음 누를 때 묶음을 받느라 몇 초 걸립니다."; box.insertBefore(n,cg)}
-  thumbGrid(cg,items,"clothes",k=>ST.clothes.includes(k),k=>{pushHist(); if(ST.clothes.includes(k)){ST.clothes=ST.clothes.filter(x=>x!==k);dropPart("c:"+k);updateHide()} else {ST.clothes.push(k);loadCloth(k)} remember();buildList()})}
+  const setOf=k=>HSETS.find(x=>x.key===k);
+  thumbGrid(cg,items,"clothes",k=>{const st=setOf(k); return st?st.parts.every(p=>ST.clothes.includes(p)):ST.clothes.includes(k)},k=>{pushHist(); const st=setOf(k);
+    if(st){ if(st.parts.every(p=>ST.clothes.includes(p))){for(const p of st.parts) dropPart("c:"+p); ST.clothes=ST.clothes.filter(x=>!st.parts.includes(x))}
+      else { for(const c of ST.clothes.filter(x=>HPART.test(x)&&!st.parts.includes(x))) dropPart("c:"+c); ST.clothes=ST.clothes.filter(x=>!HPART.test(x)||st.parts.includes(x));   // 다른 한복 벗고
+        for(const p of st.parts) if(!ST.clothes.includes(p)){ST.clothes.push(p);loadCloth(p)} } updateHide() }
+    else if(ST.clothes.includes(k)){ST.clothes=ST.clothes.filter(x=>x!==k);dropPart("c:"+k);updateHide()} else {ST.clothes.push(k);loadCloth(k)} remember();buildList()})}
 
 function refreshRows(){buildList()}
 function snap(){return JSON.stringify({S,MV,ST})}
