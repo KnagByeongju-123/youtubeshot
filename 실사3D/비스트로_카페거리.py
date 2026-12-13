@@ -17,7 +17,8 @@ sc = bpy.context.scene
 
 PARTS = ['의자_001', '탁자_001', '가로등_002', '화분_001', '사이프러스_001', '스쿠터_001', '간판_003', '등_001', '차양_003',
          '문_008', '문_009', '창틀_012', '창틀_007', '쓰레기통_001', '볼라드_001', '회양목_001', '회양목_002',
-         '줄전구_002', '줄전구_008', '줄전구_011', '줄전구_012', '쇠_086', '바닥_008']
+         '줄전구_002', '줄전구_008', '줄전구_011', '줄전구_012', '쇠_086', '바닥_008',
+         '벽돌_001', '벽돌_004', '벽돌_005', '회벽_001', '회벽_006']
 MATS = ['MASTER_Concrete_Plaster', 'MASTER_Brick_Large_White', 'MASTER_Concrete_Yellow', 'Plaster', 'MASTER_Concrete_Smooth',
         'Pavement_Cobblestone_02', 'Pavement_Ground_Wet', 'Pavement_Curbstones', 'MASTER_Roofing_Shingle_Grey', 'MASTER_Roofing_Metal_01', 'MASTER_Brick_Small_Red']
 with bpy.data.libraries.load(LIB, link=False) as (src, dst):
@@ -41,7 +42,7 @@ def straighten(o):
     xs = [v.co.x for v in me.vertices]; ys = [v.co.y for v in me.vertices]; zs = [v.co.z for v in me.vertices]
     me.transform(Matrix.Translation(Vector((-(min(xs) + max(xs)) / 2, -(min(ys) + max(ys)) / 2, -min(zs)))))
     me.update()
-for n in ('차양_003', '문_008', '문_009', '창틀_012', '창틀_007', '간판_003', '스쿠터_001', '줄전구_008', '줄전구_011', '줄전구_012', '쇠_086'):
+for n in ('차양_003', '문_008', '문_009', '창틀_012', '창틀_007', '간판_003', '스쿠터_001', '줄전구_008', '줄전구_011', '줄전구_012', '쇠_086', '벽돌_001', '벽돌_004', '벽돌_005', '회벽_001', '회벽_006'):
     if n in P: straighten(P[n])
 
 def put(name, loc, rot=0.0, size=None, s=1.0):
@@ -87,19 +88,21 @@ for s_ in (-1, 1):
 # ── 건물: 양쪽에 폭 6~8m·높이 4~5층 건물을 붙여 세움, 1층은 가게(큰 창 + 문), 위층은 창 + 덧문 + 쇠난간
 WALLS = ['MASTER_Concrete_Plaster', 'MASTER_Brick_Large_White', 'MASTER_Concrete_Yellow', 'Plaster', 'MASTER_Concrete_Smooth']
 FL = 3.3
-def building(side, y0, w, floors, wall, cafe=False):
-    xf = 6.2 * side                       # 앞면 x
-    xb = xf + 9 * side
-    mn = (min(xf, xb), y0, 0.15); mx = (max(xf, xb), y0 + w, 0.15 + FL * floors + 0.6)
-    box('건물', mn, mx, M.get(wall) or TRIM, 3.0)
-    rot = -math.pi / 2 if side > 0 else math.pi / 2    # 부품 앞(-y)이 거리 쪽을 보게
-    fx = xf - 0.03 * side                 # 벽 바로 앞
-    # 처마띠·지붕
-    box('처마띠', (min(xf - 0.35 * side, xf), y0, mx[2] - 0.6), (max(xf - 0.35 * side, xf), y0 + w, mx[2] - 0.3), TRIM, 1.0)
-    rf = box('지붕', (min(xf, xb), y0, mx[2]), (max(xf, xb), y0 + w, mx[2] + 2.2), M.get('MASTER_Roofing_Shingle_Grey') or TRIM, 2.0)
-    # 지붕 앞쪽을 비스듬히(망사르드)
-    for v in rf.data.vertices:
-        if v.co.z > mx[2] + 1 and abs(v.co.x - xf) < 0.01: v.co.x -= 1.6 * side * -1
+UPPER = ['벽돌_004', '회벽_006', '회벽_001']   # 위층 벽 부품(창 구멍이 난 두 층짜리 벽) — 건물마다 돌아가며
+def building(side, y0, w, floors, wall, cafe=False, k=0):
+    """건물 앞면 = 비스트로 벽 부품을 건물 폭에 맞춰 늘여 쌓음 (사용자 2026-12-13 '건물도 비스트로 벽돌 벽 부품으로')
+    1층: 민벽(벽돌_001) 앞에 진열창 틀·문 부품, 위층: 창 구멍 난 두 층 벽(벽돌_004·회벽_006·회벽_001), 창 구멍 뒤는 어두운 유리"""
+    xf = 6.2 * side
+    rot = -math.pi / 2 if side > 0 else math.pi / 2
+    fx = xf - 0.03 * side
+    wx = xf + 0.12 * side                 # 벽 부품 가운데
+    put('벽돌_001', (wx, y0 + w / 2, 0.15), rot, size=(w + 0.02, None, FL))
+    up = UPPER[k % len(UPPER)]
+    for f in range(1, floors, 2):
+        put(up, (wx, y0 + w / 2, 0.15 + FL * f), rot, size=(w + 0.02, None, FL * 2))
+    # 창 구멍 뒤 유리(하늘이 비치지 않게)
+    gx = xf + 0.6 * side
+    box('창뒤유리', (min(gx, gx + 0.02 * side), y0, 0.15 + FL), (max(gx, gx + 0.02 * side), y0 + w, 0.15 + FL * floors), GLASS, 1.0)
     # 1층 가게
     n = max(1, int(w // 3.2))
     for i in range(n):
@@ -109,18 +112,6 @@ def building(side, y0, w, floors, wall, cafe=False):
             put('창틀_012', (fx - 0.06 * side, yc, 0.45), rot, size=(2.35, 0.12, 2.7))
         else:
             put('문_009' if i % 4 == 1 else '문_008', (fx - 0.05 * side, yc, 0.15), rot, size=(1.3, 0.15, 2.6))
-    # 위층 창
-    for f in range(1, floors):
-        z = 0.15 + FL * f
-        for i in range(n):
-            yc = y0 + (i + 0.5) * w / n
-            box('창', (min(fx, fx - 0.04 * side), yc - 0.6, z + 0.55), (max(fx, fx - 0.04 * side), yc + 0.6, z + 2.55), GLASS, 1.0)
-            put('창틀_012', (fx - 0.06 * side, yc, z + 0.5), rot, size=(1.3, 0.1, 2.1))
-            for dy in (-0.95, 0.95):
-                put('창틀_007', (fx - 0.06 * side, yc + dy, z + 0.55), rot, size=(0.62, 0.06, 2.0))
-            if f == 2 or (f == 1 and i % 2 == 0):   # 쇠난간 발코니
-                box('발코니', (min(fx, fx - 0.7 * side), yc - 0.9, z + 0.35), (max(fx, fx - 0.7 * side), yc + 0.9, z + 0.45), TRIM, 1.0)
-                put('쇠_086', (fx - 0.69 * side, yc, z + 0.45), rot, size=(1.8, None, 0.95))
     if cafe:
         # 차양(가게 위) + 테라스 의자·탁자 + 등
         put('차양_003', (fx - 1.2 * side, y0 + w / 2, 3.05), rot, size=(w - 0.6, 2.5, 1.0))
@@ -141,12 +132,13 @@ for k, side in enumerate((1, -1)):
     while y < L - 4:
         w = random.choice([6.5, 7.0, 7.5, 8.0])
         cafe = (side > 0 and i == 1) or (BUSK and i in (1, 2))
-        building(side, y, w, random.choice([4, 5, 5, 6]), WALLS[(i * 2 + k) % len(WALLS)], cafe)
+        building(side, y, w, random.choice([3, 5, 5]), WALLS[(i * 2 + k) % len(WALLS)], cafe, i + k)
         y += w; i += 1
 
 # 길 끝을 막는 붉은 벽돌 건물 — 1층 가운데 문, 위층 창틀(부품) (사용자 2026-12-13 '앞쪽 막는것은 벽돌등으로 · 문이있는 벽돌건물')
-box('끝건물', (-16, L - 1, 0), (16, L + 8, 17.5), M.get('MASTER_Brick_Small_Red') or TRIM, 1.5)
-box('끝처마', (-16, L - 1.35, 16.9), (16, L - 1, 17.3), TRIM, 1.0)
+for cx in range(6):
+    for cz in range(5):
+        put('벽돌_005', (-16 + (cx + 0.5) * 32 / 6, L - 0.85, cz * 3.5), 0, size=(32 / 6 + 0.02, None, 3.5 + 0.01))
 for xx in (-1.0, 1.0):
     put('문_008', (xx * 0.8, L - 1.06, 0.0), 0, size=(1.6, 0.15, 2.8))
 put('등_001', (-2.2, L - 1.25, 2.6)); put('등_001', (2.2, L - 1.25, 2.6))
