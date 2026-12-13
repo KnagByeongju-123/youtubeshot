@@ -7,6 +7,8 @@ ap = argparse.ArgumentParser()
 ap.add_argument("glb"); ap.add_argument("out")
 ap.add_argument("--텍스처", default=""); ap.add_argument("--원본", default="")
 ap.add_argument("--돌림", type=float, default=-90, help="TripoSR 은 사진 정면이 +X 쪽 → -90 이면 카메라 쪽(-Y)을 봄")
+ap.add_argument("--재질그대로", action="store_true", help="GLB 안의 재질·텍스처를 그대로 (SF3D 결과)")
+ap.add_argument("--원래방향", action="store_true", help="GLB 가 이미 Y-위 표준 방향 (SF3D 결과) → 눕힘 고치기 안 함")
 ap.add_argument("--크기", type=int, default=480); ap.add_argument("--샘플", type=int, default=48)
 a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
 
@@ -16,7 +18,7 @@ if a.glb.lower().endswith(".obj"): bpy.ops.wm.obj_import(filepath=os.path.abspat
 else: bpy.ops.import_scene.gltf(filepath=os.path.abspath(a.glb))
 objs = [o for o in sc.objects if o.type == "MESH"]
 # TripoSR 은 위쪽 = Z. GLB 는 블렌더가 Y-위로 보고 한 번 더 돌리므로 되돌림
-if not a.glb.lower().endswith(".obj"):
+if not a.glb.lower().endswith(".obj") and not a.원래방향:
     for o in objs:
         if o.parent is None: o.matrix_world = mathutils.Matrix.Rotation(math.radians(-90), 4, "X") @ o.matrix_world
 bpy.context.view_layer.update()
@@ -43,7 +45,7 @@ else:
     ca = nt.nodes.new("ShaderNodeVertexColor")
     nt.links.new(ca.outputs["Color"], bsdf.inputs["Base Color"])
 for o in objs:
-    o.data.materials.clear(); o.data.materials.append(mat)
+    if not a.재질그대로: o.data.materials.clear(); o.data.materials.append(mat)
     for p in o.data.polygons: p.use_smooth = True
 
 # 바닥·조명·배경
