@@ -319,7 +319,10 @@ if "치마" in CFG:
     zwaist = (bones["spine05"].z + bones["spine04"].z) / 2
     me = bpy.data.meshes.new(c["이름"]); bm.to_mesh(me); bm.free()
     ob = bpy.data.objects.new(c["이름"], me); scn.collection.objects.link(ob)
-    groups = ["helper-skirt" if v.co.z < zwaist - 0.04 else "body" for v in me.vertices]
+    # 치마 보조 틀 맨 위(엉덩이 위)까지는 보조 틀에 붙임 — 몸에 붙이면 체형이 다른 모델에서 엉덩이 모양이 드러남
+    hs_gi = mh.vertex_groups["helper-skirt"].index
+    hs_top = max(pos[v.index].z for v in mh.data.vertices if any(g.group == hs_gi for g in v.groups))
+    groups = ["helper-skirt" if v.co.z < hs_top - 0.01 else "body" for v in me.vertices]
     r = finish(ob, "치마", c["이름"], groups, None, c["이름"] + "_diffuse.png")
     if r: results["치마"] = r
 
