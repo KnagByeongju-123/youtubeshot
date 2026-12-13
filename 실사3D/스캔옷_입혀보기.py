@@ -52,7 +52,8 @@ if "--몸만" in sys.argv:   # 옷은 숨기고 몸(옷이 지운 자리 포함)
     for o in bpy.data.objects:
         if o.type == "MESH" and o is not mh: o.hide_render = True
 tiles = []
-NECK = "--목" in sys.argv   # 목·깃 가까이(앞·비스듬히·위에서·뒤) — 깃 검사용
+NECK = "--목" in sys.argv or "--어깨" in sys.argv
+RN = 0.85 if "--어깨" in sys.argv else 0.5   # --어깨: 목 모드보다 멀리서(어깨까지)   # 목·깃 가까이(앞·비스듬히·위에서·뒤) — 깃 검사용
 if NECK: scn.render.resolution_x = scn.render.resolution_y = 480
 for i, (on, ang) in enumerate([(False, 0), (False, 35), (True, -30), (False, 180)] if not NECK else [(False, 0), (False, 30), (False, -1), (False, 180)]):
     pose(on)
@@ -62,7 +63,7 @@ for i, (on, ang) in enumerate([(False, 0), (False, 35), (True, -30), (False, 180
     if NECK:
         nz = 1.47
         tgt = V((0, 0, nz)); th = math.radians(ang if ang >= 0 else 0)
-        cam.location = tgt + (V((0, -0.35, 0.25)) if ang == -1 else V((0.5 * math.sin(th), -0.5 * math.cos(th), 0.03)))
+        cam.location = tgt + (V((0, -0.35 * RN / 0.5, 0.25 * RN / 0.5)) if ang == -1 else V((RN * math.sin(th), -RN * math.cos(th), 0.03)))
         cam.rotation_euler = (tgt - cam.location).to_track_quat("-Z", "Y").to_euler()
     fp = OUTP + f"_{i}.png"; scn.render.filepath = fp; bpy.ops.render.render(write_still=True); tiles.append(fp)
 ims = [Image.open(t) for t in tiles]; sheet = Image.new("RGB", (480 * 4, scn.render.resolution_y), "white")

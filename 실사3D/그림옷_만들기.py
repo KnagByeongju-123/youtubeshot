@@ -149,7 +149,8 @@ def uv_of(p, is_back, d=None, cloth=False, top=None, snap=False):
         xi, yi = int(min(vw.W - 1, max(0, x))), int(min(vw.H - 1, max(0, y)))
         if not vw.mask[yi, xi] and y > vw.TOP + 0.1 * (vw.BOT - vw.TOP):   # 어깨 위가 그림 옷 밖이면 먼저 아래(어깨선)로 — 옆으로 가면 흰 깃 색을 집었음
             for k in range(1, 45):
-                if yi + k < vw.H and vw.mask[yi + k, xi]: y = yi + k + 3; yi = int(y); break
+                if yi + k < vw.H and vw.mask[yi + k, xi]:   # 테두리 안쪽으로 거울처럼 접어 넣음(테두리 한 줄에 몰면 어깨 무늬가 줄줄이 번졌음, 사용자 2026-12-13)
+                    y2 = yi + 2 * k + 3; y = y2 if y2 < vw.H and vw.mask[int(y2), xi] else yi + k + 3; yi = int(y); break
         if not vw.mask[min(vw.H - 1, yi), xi]:
             st = 1 if xi < vw.CX else -1
             for k in range(1, 80):
@@ -277,20 +278,27 @@ if "윗옷" in CFG:
     if c.get("깃V"):   # 앞 깃 V 자(그림 [왼 위, 꼭짓점, 오른 위])를 곧은 두 선으로 오려 냄 — 모델의 진짜 목·가슴이 보이게(사용자 2026-12-13 12번 목 지적)
         (ax_, az_), (bx_, bz_), (cx_, cz_) = [((x - CX) * S, z_of(y)) for x, y in c["깃V"]]
         cyv = (min(v.co.y for v in bm.verts) + max(v.co.y for v in bm.verts)) / 2
+        cyzb = {}
+        for v in bm.verts: cyzb.setdefault(round(v.co.z / 0.01), []).append(v.co.y)
+        cyzb = {k: (min(x) + max(x)) / 2 for k, x in cyzb.items()}
+        def cyz(z):   # 그 높이의 옷 앞뒤 가운데 — 옷 전체 가운데(cyv)는 목 높이에선 너무 앞이라, 목 옆을 감싼 깃이 V 선 연장으로 안 잘려 뾰족하게 남았음(사용자 2026-12-13 '목 깃 각진 부분')
+            k = round(z / 0.01)
+            while k not in cyzb: k += 1 if k < min(cyzb) else -1
+            return min(cyv, cyzb[k]) if z < bz_ else cyzb[k]
         def side(px, pz, x1, z1, x2, z2): return (x2 - x1) * (pz - z1) - (z2 - z1) * (px - x1)
         s_in1 = side(cx_, cz_, ax_, az_, bx_, bz_); s_in2 = side(ax_, az_, cx_, cz_, bx_, bz_)
         def vin(co):   # V 안(앞쪽·꼭짓점 위·두 선 안쪽)
-            return co.y < cyv and co.z >= bz_ - 1e-4 and side(co.x, co.z, ax_, az_, bx_, bz_) * s_in1 > 0 and side(co.x, co.z, cx_, cz_, bx_, bz_) * s_in2 > 0
+            return co.y < cyz(co.z) and co.z >= bz_ - 1e-4 and side(co.x, co.z, ax_, az_, bx_, bz_) * s_in1 > 0 and side(co.x, co.z, cx_, cz_, bx_, bz_) * s_in2 > 0
         for (x1, z1), (x2, z2) in (((ax_, az_), (bx_, bz_)), ((cx_, cz_), (bx_, bz_))):
             nrm_ = V((-(z2 - z1), 0, x2 - x1)).normalized()
-            front = [g for g in list(bm.verts) + list(bm.edges) + list(bm.faces) if (g.co.y if isinstance(g, bmesh.types.BMVert) else min(v.co.y for v in g.verts)) < cyv]
+            front = [g for g in list(bm.verts) + list(bm.edges) + list(bm.faces) if (lambda P: P.y < cyz(P.z))(g.co if isinstance(g, bmesh.types.BMVert) else min((v.co for v in g.verts), key=lambda c_: c_.y))]
             r_ = bmesh.ops.bisect_plane(bm, geom=front, plane_co=V((x1, 0, z1)), plane_no=nrm_, dist=1e-5)
             for v in [g for g in r_["geom_cut"] if isinstance(g, bmesh.types.BMVert)]:
                 if v not in orig:   # 새로 생긴 점은 이웃 몸 점의 번호를 따름
                     nb = [e.other_vert(v) for e in v.link_edges if e.other_vert(v) in orig]
                     orig[v] = orig[min(nb, key=lambda u: (u.co - v.co).length)] if nb else next(iter(orig.values()))
         def vdist(co):   # V 두 선까지 가로 거리(앞쪽·꼭짓점 위만, 아니면 큰 값)
-            if co.y >= cyv or co.z < bz_ - 0.005: return 9
+            if co.y >= cyz(co.z) or co.z < bz_ - 0.005: return 9
             d1 = abs(side(co.x, co.z, ax_, az_, bx_, bz_)) / ((ax_ - bx_) ** 2 + (az_ - bz_) ** 2) ** 0.5
             d2 = abs(side(co.x, co.z, cx_, cz_, bx_, bz_)) / ((cx_ - bx_) ** 2 + (cz_ - bz_) ** 2) ** 0.5
             return min(d1, d2)
@@ -335,10 +343,15 @@ if "윗옷" in CFG:
     uvl = bm.loops.layers.uv.new("UVMap")
     for f in bm.faces:
         is_back = f.normal.y > 0.05
+        fc_ = f.calc_center_median()
+        if f.normal.z > 0.5 and not dom[orig[f.verts[0]]].startswith(("upperarm", "lowerarm", "wrist")): is_back = fc_.y > cy_at(fc_.z)   # 어깨 윗면은 앞뒤 가운데 선에서 나눔(면 기울기로 나누면 이음매가 톱니)
         vwhite = bool(c.get("동정") and vdist and not is_back and vdist(f.calc_center_median()) < c.get("V동정폭", 0.012))   # 면 단위로(점마다 하면 한 면에 흰색·남색이 섞여 톱니처럼 보였음)
         for lp in f.loops:
             v = lp.vert; d_ = dom[orig[v]]
             q_ = wrap_point(v.co, d_, cy_at(v.co.z))
+            if not d_.startswith(("upperarm", "lowerarm", "wrist")):   # 어깨 윗면(위를 보는 면)은 앞뒤 깊이만큼 아래로 펼침 — 앞 그림에선 어깨 윗면이 선 하나라 앞뒤로 번졌음
+                wu_ = max(0.0, min(1.0, (v.normal.z - 0.3) / 0.5)) * max(0.0, min(1.0, (abs(v.co.x) - 0.09) / 0.04))   # 목·깃(가운데 9cm)은 그대로
+                if wu_ > 0 and v.co.z < zhi - 0.02: q_.z -= wu_ * abs(v.co.y - cy_at(v.co.z)) * c.get("어깨펼침", 0.9)
             if not d_.startswith(("upperarm", "lowerarm", "wrist")) and v.co.z > zhi - 0.08:   # 목둘레는 감싸지 않음 — 안쪽으로 당겨져 V 안 남색을 집었음
                 k_ = min(1, (v.co.z - (zhi - 0.08)) / 0.04); q_ = q_.lerp(v.co, k_)
             lp[uvl].uv = uv_of(q_, is_back, d_, top=c.get("뒤깃" if is_back else "앞깃"), snap=True)
