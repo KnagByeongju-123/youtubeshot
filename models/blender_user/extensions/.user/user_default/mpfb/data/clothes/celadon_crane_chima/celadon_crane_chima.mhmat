@@ -1,0 +1,13 @@
+# Material definition for celadon_crane_chima
+
+name celadon_crane_chima
+ambientColor 1.0 1.0 1.0
+diffuseColor 1.0 1.0 1.0
+specularColor 0.1 0.1 0.1
+shininess 0.15
+opacity 1.0
+translucency 0.0
+
+backfaceCull False
+
+diffuseTexture celadon_crane_chima_diffuse_243800.png

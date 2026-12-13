@@ -502,7 +502,8 @@ const HSETS=[
   {key:"set:dangui",name:"한복 세트 · 당의",parts:["dangui_jeogori","dangui_chima","dangui_kkotsin"],thumb:"sets/dangui_t.jpg"},
   {key:"set:stage_hanbok",name:"한복 세트 · 무대 한복",parts:["stage_hanbok_jeogori","stage_hanbok_chima","hanbok_kkotsin"],thumb:"sets/stage_hanbok_t.jpg"},
   {key:"set:hanran",name:"한복 세트 · 한란",parts:["hanran_jeogori","hanran_chima","hanbok_kkotsin"],thumb:"sets/hanran_t.jpg"},
-  {key:"set:napmae",name:"한복 세트 · 납매",parts:["napmae_jeogori","napmae_chima","hanbok_kkotsin"],thumb:"sets/napmae_t.jpg"}];
+  {key:"set:napmae",name:"한복 세트 · 납매",parts:["napmae_jeogori","napmae_chima","hanbok_kkotsin"],thumb:"sets/napmae_t.jpg"},
+  {key:"set:celadon_crane",name:"한복 세트 · 청자 학",parts:["celadon_crane_jeogori","celadon_crane_chima","hanbok_kkotsin"],thumb:"sets/celadon_crane_t.jpg"}];
 async function buildClothes(box){
   box.innerHTML='<p class="note">눌러서 입고, 다시 누르면 벗습니다. 여러 벌을 함께 입을 수 있습니다(상의 + 하의 + 신발). 3D 모델에 넣으면 지금 옷을 벗고 고른 옷을 입힙니다.</p><div class="btns"><button id="noc">옷 고르기 비우기</button></div><div id="cgrid"><p class="note">불러오는 중…</p></div>';
   $("noc").onclick=()=>{pushHist();for(const c of ST.clothes) dropPart("c:"+c); ST.clothes=[];updateHide();remember();buildList()};

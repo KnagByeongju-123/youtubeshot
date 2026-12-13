@@ -91,7 +91,7 @@ class View:
             mask = np.array(Image.fromarray(mask.astype(np.uint8) * 255).resize(size)) > 128
             wrists = [[x * f, y * f] for x, y in wrists]
         self.img, self.mask, self.mirror = img, mask, mirror
-        self.cloth = mask & (np.array(img.convert("HSV"))[..., 1] > 35)   # 색 있는 천(치마) 자리
+        self.cloth = mask.copy() if (CFG.get("치마") or {}).get("치마폭가면") else mask & (np.array(img.convert("HSV"))[..., 1] > 35)   # 색 있는 천(치마) 자리 (위가 흰 치마는 옷 모양 전체)
         self.W, self.H = img.size
         ys_ = np.where(mask.any(1))[0]; self.TOP, self.BOT = int(ys_.min()), int(ys_.max())
         if span: self.TOP, self.BOT = span   # 사람 없는 옷 시트: 키 눈금(머리 꼭대기 줄·바닥 줄)으로 크기를 맞춤
@@ -749,7 +749,7 @@ if "치마" in CFG:
             ATLAS.paste(Image.fromarray(a_.astype(np.uint8)), (xo_, 0))
         log(f"치마 장식(금색) 지움: 그림 y {y0_}~{y1_}")
     hsv = np.array(IMG.convert("HSV"))
-    pink = mask & (hsv[..., 1] > 35)
+    pink = mask if c.get("치마폭가면") else mask & (hsv[..., 1] > 35)   # 치마폭가면: 위가 흰 치마는 색 진한 곳만 재면 폭이 0 이 됨 (청자 학 한복 2026-12-13)
     GAP = 25   # 노리개·끈 때문에 끊긴 곳은 25픽셀까지 이어 봄
     def half_w(py):
         row = pink[int(py)]; cx = int(CX)
