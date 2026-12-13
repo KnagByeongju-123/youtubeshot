@@ -450,6 +450,7 @@ if "윗옷" in CFG:
         fc_ = f.calc_center_median()
         if f.normal.z > 0.5 and not dom[orig[f.verts[0]]].startswith(("upperarm", "lowerarm", "wrist")): is_back = fc_.y > cy_at(fc_.z)   # 어깨 윗면은 앞뒤 가운데 선에서 나눔(면 기울기로 나누면 이음매가 톱니)
         vwhite = bool(c.get("동정") and vdist and not is_back and vdist(f.calc_center_median()) < c.get("V동정폭", 0.012))
+        if vwhite: NWHITE_ = globals().get("NWHITE_", 0) + 1
         usetop = TOPF.get(f.index, False)
         for lp in f.loops:
             v = lp.vert; d_ = dom[orig[v]]
@@ -714,6 +715,7 @@ for c in CFG.get("몸옷", []):
     r = finish(ob, "몸옷", c["이름"], [grp_] * len(me.vertices), inner, c["이름"] + "_diffuse.png")
     if r: results[c["이름"]] = r
 
+if "윗옷" in CFG: log(f"V 흰 동정 면 {globals().get('NWHITE_', 0)}개")
 # ---------- 5. 치마 (그림 폭으로 종 모양 통) ----------
 if "치마" in CFG:
     c = CFG["치마"]
@@ -738,6 +740,18 @@ if "치마" in CFG:
         if hw[i] is None: hw[i] = last
         last = hw[i]
     hw = [x if x is not None else 0.15 for x in hw]
+    if c.get("팔아래"):   # 소매가 치마 옆에 붙어 있는 높이(그림 y 팔아래 위쪽)는 폭을 재면 소매까지 잡혀 치마 위가 네모나게 넓어졌음 → 허리 폭에서 팔아래 폭까지 곧게 이어 줌 (사용자 2026-12-13 한란 한복)
+        GAP0 = GAP; GAP = 3; w0 = half_w(c["위"] + 5) or 0.12; GAP = GAP0
+        ya = c["팔아래"]; ia = int(np.argmin(np.abs(pys - ya))); wa = hw[ia]
+        for i in range(ia):
+            t_ = (pys[i] - pys[0]) / max(1, ya - pys[0]); hw[i] = w0 + (wa - w0) * t_ ** 0.8
+        log(f"치마 위 폭 {w0:.3f} → 팔 아래 {wa:.3f}m")
+        for vw_ in (FRONT, BACK):   # 색 집을 때도 소매·소매 사이 배경을 안 집게: 팔아래 위쪽 줄은 치마 폭 밖을 천에서 뺌
+            cl_ = vw_.cloth.copy()
+            for i in range(ia):
+                y0_ = int(pys[i] * vw_.f); y1_ = int(pys[i + 1] * vw_.f) + 1; wp_ = hw[i] / vw_.S
+                cl_[y0_:y1_, :max(0, int(vw_.CX - wp_))] = False; cl_[y0_:y1_, int(vw_.CX + wp_):] = False
+            vw_.cloth = cl_
     for i in range(1, NZ): hw[i] = max(hw[i], hw[i - 1])   # 치마는 아래로 갈수록 넓게(비치는 밑단을 덜 잡아 오므라졌음)
     # 몸 단면(팔·손 빼고)
     ARMB = ("upperarm", "lowerarm", "wrist", "finger", "metacarpal", "shoulder01")

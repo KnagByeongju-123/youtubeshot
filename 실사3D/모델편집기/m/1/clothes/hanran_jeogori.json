@@ -1,0 +1,1 @@
+{"name": "hanran_jeogori", "kind": "clothes", "tex": "hanran_jeogori.jpg", "arrays": {"pos": [0, 6609, "float32"], "fi": [26436, 8812, "uint32"], "fw": [61684, 8812, "float32"], "hanran_jeogori_pi": [96932, 2434, "uint32"], "hanran_jeogori_uv": [106668, 4868, "float32"], "hanran_jeogori_tri": [126140, 12738, "uint32"], "hide": [177092, 1419, "uint32"]}}
