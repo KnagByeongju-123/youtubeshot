@@ -85,7 +85,8 @@ if opt("--모델", "여자아나운서1") != "없음":
 if opt("--연주시각", "6.0") != "0":
     if "--활" not in a: a += ["--활", os.path.join(ROOT, "실사3D", "영화당바이올린", "활.json")]
     _mp = os.path.join(ROOT, "실사3D", "바이올린_움직임.py"); _M = {"__file__": _mp}; exec(open(_mp, encoding="utf-8").read(), _M)
-    _M["setup"](sc, opt)(float(opt("--연주시각", "6.0"))); bpy.context.view_layer.update(); print("연주 순간 자세:", opt("--연주시각", "6.0"), "초")
+    MOVE = _M["setup"](sc, opt); MOVE(float(opt("--연주시각", "6.0"))); bpy.context.view_layer.update(); print("연주 순간 자세:", opt("--연주시각", "6.0"), "초")
+else: MOVE = None
 # 뒷배경 사진(사용자 2026-12-13 '배경느낌' — 안개 낀 바위산): 누각만들기.py 와 같은 둥근 막(반지름 240m, 270°) + 안개 띠 세 겹, 무대 땅은 반지름 --터 m 원으로 줄임
 BGP = opt("--배경사진", "")
 if BGP:
@@ -196,6 +197,8 @@ if BGP:
     print("뒷배경 사진:", os.path.basename(BGP))
 cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.collection.objects.link(cam); sc.camera = cam; cam.data.dof.use_dof = True; cam.data.dof.aperture_fstop = 4.0
 for i, c in enumerate(opt("--카메라", "0.6,-4.4,1.35,0,0,1.22,50;5.5,-13,1.6,0,2.5,2.2,28").split(";")):
-    x, y, z, tx, ty, tz, ln = [float(v) for v in c.split(",")]; cam.location = (x, y, z); cam.rotation_euler = (V((tx, ty, tz)) - V((x, y, z))).to_track_quat("-Z", "Y").to_euler()
+    vs_ = [float(v) for v in c.split(",")]; x, y, z, tx, ty, tz, ln = vs_[:7]
+    if len(vs_) > 7 and MOVE: MOVE(vs_[7]); bpy.context.view_layer.update(); print("  이 샷의 연주 시각", vs_[7], "초")   # 8번째 값 = 곡의 몇 초 순간(샷마다 다르게)
+    cam.location = (x, y, z); cam.rotation_euler = (V((tx, ty, tz)) - V((x, y, z))).to_track_quat("-Z", "Y").to_euler()
     cam.data.lens = ln; cam.data.dof.focus_distance = (V((x, y, z)) - V((0, 0, 1.4))).length
     sc.render.filepath = f"{outp}_{i}.png"; bpy.ops.render.render(write_still=True); print("찍음", sc.render.filepath)
