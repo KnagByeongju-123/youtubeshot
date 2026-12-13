@@ -202,6 +202,25 @@ if opt("--눈썹재질"):
     swap_mat(MESHES(lambda n: "eyebrow" in n), find_mhmat("eyebrows", opt("--눈썹재질")), "눈썹")
 if opt("--속눈썹"):
     swap_mat(MESHES(lambda n: "eyelash" in n), find_mhmat("eyelashes", opt("--속눈썹")), "속눈썹")
+def 치마_곧게(name, NA=64):
+    """그림옷_만들기.py 의 치마(고리 NA 개씩 위→아래)를 몸에 맞춘 뒤, 아래 고리가 윗고리보다 안으로 들어가지 않게 폄
+    (엉덩이가 큰 모델에서 치마가 엉덩이 모양대로 붙었음, 2026-12-13) — 가장 튀어나온 곳에서 곧게 떨어짐"""
+    o = next((o for o in bpy.data.objects if o.type == "MESH" and name.lower() in o.name.lower()), None)
+    if o is None or len(o.data.vertices) % NA: return
+    vs = o.data.vertices; NZ = len(vs) // NA
+    cx = sum(vs[j].co.x for j in range(NA)) / NA; cy = sum(vs[j].co.y for j in range(NA)) / NA
+    up = 2 if abs(vs[0].co.z - vs[-1].co.z) > abs(vs[0].co.y - vs[-1].co.y) else 1   # 위쪽 축(Z 또는 Y)
+    ax = [a_ for a_ in (0, 1, 2) if a_ != up]
+    c_ = [sum(vs[j].co[ax[0]] for j in range(NA)) / NA, sum(vs[j].co[ax[1]] for j in range(NA)) / NA]
+    for j in range(NA):
+        rmax = 0.0
+        for i in range(NZ):
+            v = vs[i * NA + j]; d0 = v.co[ax[0]] - c_[0]; d1 = v.co[ax[1]] - c_[1]; r = math.hypot(d0, d1)
+            if r < rmax and r > 1e-6:
+                k = rmax / r; v.co[ax[0]] = c_[0] + d0 * k; v.co[ax[1]] = c_[1] + d1 * k
+            rmax = max(rmax, r) + 0.0008
+    o.data.update(); print("치마 곧게:", o.name)
+
 if opt("--옷"):                                                   # --옷 <옷>+<신발>: 지금 옷·신발을 지우고 MPFB 옷(data/clothes)으로 갈아입힘 (사용자 2026-12-04 '옷은 드레스로')
     HAIRW = HAIRS + ("hair", "bun")
     KEEP = ("body", "high-poly", "eyebrow", "eyelash", "teeth", "tongue", "머리밑") + HAIRW   # 머리밑 = 두피 덮개(지우면 머리 사이로 살이 비침, 2026-12-13)
@@ -217,6 +236,7 @@ if opt("--옷"):                                                   # --옷 <옷>
             for o in [o for o in bpy.data.objects if o.type == "MESH" and t_[:-1].lower() in o.name.lower() and c_.lower() not in o.name.lower()]:
                 print("원래", t_, "지움:", o.name); bpy.data.objects.remove(o)
         HumanService.add_mhclo_asset(p_, b, asset_type=t_, subdiv_levels=0 if t_ != "Clothes" else 1, material_type="MAKESKIN"); print("옷 입힘:", c_, t_)
+        if "chima" in c_.lower(): 치마_곧게(c_)
     for it in (opt("--옷색") or "").split(";"):                     # --옷색 "dress=0.5,0.1,0.15;flats=0.02,0.02,0.02" (옷 그림에 곱하는 색)
         if "=" in it:
             k_, v_ = it.split("=")
