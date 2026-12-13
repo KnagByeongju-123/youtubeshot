@@ -441,6 +441,25 @@ if BG:
         L.new(al2.outputs[0], mxm.inputs[0]); L.new(trm.outputs[0], mxm.inputs[1]); L.new(emm.outputs[0], mxm.inputs[2])
         cam_only(mm, mxm.outputs[0])
         ring(f"안개띠{k}", r, z0, z1, 0, 2 * math.pi, 160, -6.0).data.materials.append(mm)
+    # 구름 바다(사용자 2026-12-13 영상 검수: 드론이 높이 뜨면 터 원판 가장자리·안개 띠 아래 끝이 드러남): 터 바로 아래 넓은 구름 판 — 터가 구름 위로 솟은 산꼭대기처럼
+    mc = bpy.data.materials.new("안개_운해"); mc.use_nodes = True; N, L = nodes(mc)
+    tu = N.new("ShaderNodeTexCoord"); n1 = N.new("ShaderNodeTexNoise"); n1.inputs["Scale"].default_value = 0.05; n1.inputs["Detail"].default_value = 10; n1.inputs["Roughness"].default_value = 0.6
+    L.new(tu.outputs["Object"], n1.inputs["Vector"])
+    cr = N.new("ShaderNodeMapRange"); cr.inputs["From Min"].default_value = 0.3; cr.inputs["From Max"].default_value = 0.7; cr.inputs["To Min"].default_value = 0.45; cr.inputs["To Max"].default_value = 1.15
+    L.new(n1.outputs["Fac"], cr.inputs["Value"])
+    emc = N.new("ShaderNodeEmission"); emc.inputs["Color"].default_value = (0.72, 0.74, 0.75, 1)   # 색은 비워 둠 → 누각_시간 이 시간대 색을 곱함, 밝기 얼룩은 Strength 로
+    L.new(cr.outputs[0], emc.inputs["Strength"])
+    # 터 둘레(반지름 ~80m)는 짙게, 멀어질수록 옅어져 150m 너머는 사라짐(뒷배경 바위산이 보이게) — 가장자리는 구름 얼룩으로 들쭉날쭉
+    ln = N.new("ShaderNodeVectorMath"); ln.operation = "LENGTH"; L.new(tu.outputs["Object"], ln.inputs[0])
+    n2 = N.new("ShaderNodeTexNoise"); n2.inputs["Scale"].default_value = 0.03; n2.inputs["Detail"].default_value = 6; L.new(tu.outputs["Object"], n2.inputs["Vector"])
+    jit = N.new("ShaderNodeMath"); jit.operation = "MULTIPLY_ADD"; L.new(n2.outputs["Fac"], jit.inputs[0]); jit.inputs[1].default_value = 70.0; L.new(ln.outputs["Value"], jit.inputs[2])
+    fo = N.new("ShaderNodeMapRange"); fo.interpolation_type = "SMOOTHSTEP"; fo.inputs["From Min"].default_value = 110.0; fo.inputs["From Max"].default_value = 190.0
+    fo.inputs["To Min"].default_value = 1.0; fo.inputs["To Max"].default_value = 0.0; L.new(jit.outputs[0], fo.inputs["Value"])
+    trc = N.new("ShaderNodeBsdfTransparent"); mxc = N.new("ShaderNodeMixShader")
+    L.new(fo.outputs[0], mxc.inputs[0]); L.new(trc.outputs[0], mxc.inputs[1]); L.new(emc.outputs[0], mxc.inputs[2])
+    cam_only(mc, mxc.outputs[0])
+    bpy.ops.mesh.primitive_circle_add(vertices=128, radius=300, fill_type="NGON", location=(0, -6, -0.6)); cs = bpy.context.object; cs.name = "운해"; cs.data.materials.append(mc)
+    for k_ in ("visible_shadow", "visible_diffuse", "visible_glossy", "visible_transmission", "visible_volume_scatter"): setattr(cs, k_, False)
 
 # ── 눈(사용자 2026-12-13 '누각 주변엔 눈과 돌 바닥이어야'): 위를 향한 면(바닥·지붕 기와·난간 윗면·계단·들보 윗면)에 쌓인 눈, 군데군데 돌이 드러남
 def snow(m, amt=1.0, patch=0.35, up=(0.55, 0.85), scale=0.12):
