@@ -119,8 +119,10 @@ if BGP:
         L.new(mpr.outputs[0], n_.inputs[0]); return n_
     dif = _img("Diffuse", True); mzn = N.new("ShaderNodeTexNoise"); mzn.inputs["Scale"].default_value = 0.6; mzn.inputs["Detail"].default_value = 8; L.new(tcr.outputs["Object"], mzn.inputs["Vector"])
     mr = N.new("ShaderNodeMapRange"); mr.inputs["From Min"].default_value = 0.5; mr.inputs["From Max"].default_value = 0.62; L.new(mzn.outputs["Fac"], mr.inputs["Value"])
-    mix = N.new("ShaderNodeMix"); mix.data_type = "RGBA"; L.new(mr.outputs[0], mix.inputs["Factor"]); hsv = N.new("ShaderNodeHueSaturation"); hsv.inputs["Saturation"].default_value = 0.3; hsv.inputs["Value"].default_value = 0.85; L.new(dif.outputs[0], hsv.inputs["Color"]); L.new(hsv.outputs[0], mix.inputs["A"])   # 화강암 회색; mix.inputs["B"].default_value = (0.05, 0.09, 0.03, 1)   # 이끼 얼룩
-    L.new(mix.outputs["Result"], b_.inputs["Base Color"]); L.new(_img("Rough", False).outputs[0], b_.inputs["Roughness"])
+    mix = N.new("ShaderNodeMix"); mix.data_type = "RGBA"; L.new(mr.outputs[0], mix.inputs["Factor"]); hsv = N.new("ShaderNodeHueSaturation"); hsv.inputs["Saturation"].default_value = 0.6; hsv.inputs["Value"].default_value = 0.7; L.new(dif.outputs[0], hsv.inputs["Color"]); L.new(hsv.outputs[0], mix.inputs[6])
+    mix.inputs[7].default_value = (0.05, 0.09, 0.03, 1)   # 이끼 얼룩 — 이 줄이 앞 줄 주석 안에 들어가 기본 회색이 되어 바위에 하얀 얼룩(눈처럼) 나왔음(사용자 2026-12-13 '바위 표면 눈처럼 안 보이게')
+    L.new(mix.outputs[2], b_.inputs["Base Color"])
+    L.new(_img("Rough", False).outputs[0], b_.inputs["Roughness"])
     nmp = N.new("ShaderNodeNormalMap"); L.new(_img("nor_gl", False).outputs[0], nmp.inputs["Color"]); L.new(nmp.outputs[0], b_.inputs["Normal"]); me.materials.append(rm)
     def _nodes(m): return m.node_tree.nodes, m.node_tree.links
     def ring(name, r, z0, z1, a0, a1, seg, cy=0.0):
@@ -150,7 +152,7 @@ if BGP:
     L.new(spb.outputs[1], fd.inputs["Value"]); trb = N.new("ShaderNodeBsdfTransparent"); mxb = N.new("ShaderNodeMixShader")
     L.new(fd.outputs[0], mxb.inputs[0]); L.new(em.outputs[0], mxb.inputs[1]); L.new(trb.outputs[0], mxb.inputs[2]); cam_only(mb, mxb.outputs[0])
     ring("뒷배경", RB, zb0, zb0 + hgt, math.radians(90 + 135), math.radians(90 - 135), 180).data.materials.append(mb)
-    for k, (r, z0, z1, dens) in enumerate(((float(opt("--터", "9")) + 4, -14, 6, 0.95), (85, -30, 30, 0.85), (140, -50, 45, 0.7))):
+    for k, (r, z0, z1, dens) in ([] if opt("--안개", "1") == "0" else enumerate(((float(opt("--터", "9")) + 6, gz - 30, gz - 0.6, 0.95), (85, -30, 30, 0.85), (140, -50, 45, 0.7)))):
         mm = bpy.data.materials.new(f"안개{k}"); mm.use_nodes = True; N, L = _nodes(mm)
         tu = N.new("ShaderNodeTexCoord"); sp_ = N.new("ShaderNodeSeparateXYZ"); L.new(tu.outputs["UV"], sp_.inputs[0])
         gp = N.new("ShaderNodeMath"); gp.operation = "SUBTRACT"; gp.inputs[0].default_value = 1.0; L.new(sp_.outputs[1], gp.inputs[1])
