@@ -6,7 +6,7 @@ from mathutils import Vector as V
 import addon_utils
 addon_utils.enable('bl_ext.user_default.mpfb', default_set=True)
 from bl_ext.user_default.mpfb.services.humanservice import HumanService
-a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
+a = [x for x in (sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]) if not x.startswith("--")]
 D, OUTP = os.path.abspath(a[0]), os.path.abspath(a[1])
 wt, ht = (float(a[2]), float(a[3])) if len(a) > 3 else (0.6, 0.7)
 for o in list(bpy.data.objects): bpy.data.objects.remove(o)
@@ -48,13 +48,23 @@ for loc, e in [((-2, -3, 3), 350), ((3, -1, 2), 150), ((0, 3, 3), 200)]:
 cam = bpy.data.objects.new("c", bpy.data.cameras.new("c")); scn.collection.objects.link(cam); scn.camera = cam
 cam.data.lens = 50
 from PIL import Image
+if "--몸만" in sys.argv:   # 옷은 숨기고 몸(옷이 지운 자리 포함)만 — 몸을 잘못 잘랐는지 보기
+    for o in bpy.data.objects:
+        if o.type == "MESH" and o is not mh: o.hide_render = True
 tiles = []
-for i, (on, ang) in enumerate([(False, 0), (False, 35), (True, -30), (False, 180)]):
+NECK = "--목" in sys.argv   # 목·깃 가까이(앞·비스듬히·위에서·뒤) — 깃 검사용
+if NECK: scn.render.resolution_x = scn.render.resolution_y = 480
+for i, (on, ang) in enumerate([(False, 0), (False, 35), (True, -30), (False, 180)] if not NECK else [(False, 0), (False, 30), (False, -1), (False, 180)]):
     pose(on)
     r = 4.2; th = math.radians(ang)
     cam.location = (r * math.sin(th), -r * math.cos(th), 0.95)
     cam.rotation_euler = (V((0, 0, 0.88)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+    if NECK:
+        nz = 1.47
+        tgt = V((0, 0, nz)); th = math.radians(ang if ang >= 0 else 0)
+        cam.location = tgt + (V((0, -0.35, 0.25)) if ang == -1 else V((0.5 * math.sin(th), -0.5 * math.cos(th), 0.03)))
+        cam.rotation_euler = (tgt - cam.location).to_track_quat("-Z", "Y").to_euler()
     fp = OUTP + f"_{i}.png"; scn.render.filepath = fp; bpy.ops.render.render(write_still=True); tiles.append(fp)
-ims = [Image.open(t) for t in tiles]; sheet = Image.new("RGB", (480 * 4, 720), "white")
+ims = [Image.open(t) for t in tiles]; sheet = Image.new("RGB", (480 * 4, scn.render.resolution_y), "white")
 for i, im in enumerate(ims): sheet.paste(im.convert("RGB"), (480 * i, 0)); os.remove(tiles[i])
 sheet.save(OUTP)

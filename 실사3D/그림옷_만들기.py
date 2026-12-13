@@ -203,7 +203,11 @@ def finish(ob, kor, name, group_by_vert, delverts, texname):
     mc.write_mhclo(path, also_export_mhmat=False, also_export_obj=True, reference_scale=ClothesService.get_reference_scale(mh))
     txt = open(path, encoding="utf8").read().replace("\nverts 0\n", f"\nmaterial {name}.mhmat\n\nverts 0\n", 1)
     open(path, "w", encoding="utf8").write(txt)
-    ATLAS.save(os.path.join(d, texname))
+    # 그림 이름에 내용 지문을 붙임 — 같은 이름의 예전 그림이 모델 파일(.blend)에 남아 있으면 새 옷에 예전 그림이 입혀졌음(2026-12-13 12번 당의)
+    import hashlib, io
+    buf = io.BytesIO(); ATLAS.save(buf, "PNG"); texname = f"{os.path.splitext(texname)[0]}_{hashlib.md5(buf.getvalue()).hexdigest()[:6]}.png"
+    for old_ in [f for f in os.listdir(d) if f.startswith(name + "_diffuse") and f.endswith(".png")]: os.remove(os.path.join(d, old_))
+    open(os.path.join(d, texname), "wb").write(buf.getvalue())
     with open(os.path.join(d, name + ".mhmat"), "w", encoding="utf8") as f:
         f.write(f"# Material definition for {name}\n\nname {name}\nambientColor 1.0 1.0 1.0\ndiffuseColor 1.0 1.0 1.0\n"
                 "specularColor 0.1 0.1 0.1\nshininess 0.15\nopacity 1.0\ntranslucency 0.0\n\nbackfaceCull False\n"
@@ -269,7 +273,7 @@ if "윗옷" in CFG:
     bmesh.ops.delete(bm, geom=top, context="FACES")
     for v in [v for v in bm.verts if not v.link_faces]: bm.verts.remove(v)
     bm.verts.ensure_lookup_table()
-    vin = None
+    vin = None; vdist = None
     if c.get("깃V"):   # 앞 깃 V 자(그림 [왼 위, 꼭짓점, 오른 위])를 곧은 두 선으로 오려 냄 — 모델의 진짜 목·가슴이 보이게(사용자 2026-12-13 12번 목 지적)
         (ax_, az_), (bx_, bz_), (cx_, cz_) = [((x - CX) * S, z_of(y)) for x, y in c["깃V"]]
         cyv = (min(v.co.y for v in bm.verts) + max(v.co.y for v in bm.verts)) / 2
@@ -285,6 +289,11 @@ if "윗옷" in CFG:
                 if v not in orig:   # 새로 생긴 점은 이웃 몸 점의 번호를 따름
                     nb = [e.other_vert(v) for e in v.link_edges if e.other_vert(v) in orig]
                     orig[v] = orig[min(nb, key=lambda u: (u.co - v.co).length)] if nb else next(iter(orig.values()))
+        def vdist(co):   # V 두 선까지 가로 거리(앞쪽·꼭짓점 위만, 아니면 큰 값)
+            if co.y >= cyv or co.z < bz_ - 0.005: return 9
+            d1 = abs(side(co.x, co.z, ax_, az_, bx_, bz_)) / ((ax_ - bx_) ** 2 + (az_ - bz_) ** 2) ** 0.5
+            d2 = abs(side(co.x, co.z, cx_, cz_, bx_, bz_)) / ((cx_ - bx_) ** 2 + (cz_ - bz_) ** 2) ** 0.5
+            return min(d1, d2)
         gone = [f for f in bm.faces if vin(f.calc_center_median())]
         bmesh.ops.delete(bm, geom=gone, context="FACES")
         for v in [v for v in bm.verts if not v.link_faces]: bm.verts.remove(v)
@@ -305,7 +314,12 @@ if "윗옷" in CFG:
         d = dom[orig[v]]; arm = d.startswith(("upperarm", "lowerarm"))
         puff = c.get("소매부풀림", 0.028) if arm else c.get("부풀림", 0.018)
         t = min(dist[v], 3) / 3
-        v.co += nrm[v] * (0.010 + (puff - 0.010) * t)
+        base_ = 0.003 if (not arm and v.co.z > zhi - 0.12) else 0.010   # 목·V 깃 가장자리는 몸에 붙임(떠 있으면 안쪽 면이 어둡게 보였음)
+        off = base_ + (puff - base_) * t
+        if not arm and v.co.z > zhi - 0.05:   # 목둘레 깃은 목에 붙임 — 떠 있으면 V 안으로 깃 안쪽(남색)이 보였음(사용자 2026-12-13)
+            k_ = min(1, (v.co.z - (zhi - 0.05)) / 0.03); off = off * (1 - k_) + 0.003 * k_
+        if vdist and v in bnd and vdist(v.co) < 0.01: off = 0.0015   # V 오린 가장자리는 몸에 바짝(틈이 검게 보였음)
+        v.co += nrm[v] * off
     for _ in range(3):
         bmesh.ops.smooth_vert(bm, verts=[v for v in bm.verts if v not in bnd], factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
     # 몸통 앞뒤 가운데(높이 2cm 칸마다)
@@ -321,17 +335,25 @@ if "윗옷" in CFG:
     uvl = bm.loops.layers.uv.new("UVMap")
     for f in bm.faces:
         is_back = f.normal.y > 0.05
+        vwhite = bool(c.get("동정") and vdist and not is_back and vdist(f.calc_center_median()) < c.get("V동정폭", 0.012))   # 면 단위로(점마다 하면 한 면에 흰색·남색이 섞여 톱니처럼 보였음)
         for lp in f.loops:
             v = lp.vert; d_ = dom[orig[v]]
             q_ = wrap_point(v.co, d_, cy_at(v.co.z))
+            if not d_.startswith(("upperarm", "lowerarm", "wrist")) and v.co.z > zhi - 0.08:   # 목둘레는 감싸지 않음 — 안쪽으로 당겨져 V 안 남색을 집었음
+                k_ = min(1, (v.co.z - (zhi - 0.08)) / 0.04); q_ = q_.lerp(v.co, k_)
             lp[uvl].uv = uv_of(q_, is_back, d_, top=c.get("뒤깃" if is_back else "앞깃"), snap=True)
+            if c.get("동정") and not d_.startswith(("upperarm", "lowerarm", "wrist")) and f.calc_center_median().z > zhi - c.get("동정폭", 0.012):   # 면 단위(점마다 하면 경계가 톱니 남색 줄)
+                lp[uvl].uv = (c["동정"][0] / AW, 1 - c["동정"][1] / AH)   # 목둘레 맨 위 테는 흰 동정 색(앞 그림의 흰 깃 한 점) — 어깨 위 면이 뒤 그림 남색을 집었음
+            elif vwhite:
+                lp[uvl].uv = (c["동정"][0] / AW, 1 - c["동정"][1] / AH)   # V 가장자리도 흰 동정 — 위 모서리에 남색 조각이 붙었음(사용자 2026-12-13)
     me = bpy.data.meshes.new(c["이름"]); bm.to_mesh(me); bm.free()
     ob = bpy.data.objects.new(c["이름"], me); scn.collection.objects.link(ob)
     inner = {i for i in keep if not (dom[i] or "").startswith("neck")}   # 목은 숨기지 않음(깃이 덮지 못한 목 뒤에 구멍이 났음)
     inner = {i for i in inner if pos[i].z <= zhi}
     if vin:   # V 안 몸(목·가슴)은 보여야 함 — 옷이 떠 있어 가장자리 너머도 보이므로 옆 2.5cm·아래 5cm 여유(2.5cm 로는 꼭짓점 밑이 검게 뚫려 보였음)
-        sh = [V((dx, 0, dz)) for dx in (-0.025, 0, 0.025) for dz in (-0.05, -0.025, 0, 0.025)]
-        inner = {i for i in inner if not any(vin(pos[i] + d_) for d_ in sh)}
+        sh = [V((dx * 0.01, 0, dz * 0.01)) for dx in range(-6, 7, 2) for dz in range(-8, 4, 2)]   # 옆 6cm·아래 8cm (몸 그물이 굵어 2.5cm 로는 V 가장자리 밑이 계단처럼 뚫려 남색·어둠이 보였음, 사용자 '바디를 잘못 자른 것 같은데')
+        n0_ = len(inner); inner = {i for i in inner if not any(vin(pos[i] + d_) for d_ in sh)}
+        log(f"V 안 몸 남김: {n0_ - len(inner)} 점 (V 꼭짓점 높이 {bz_:.3f}, 위 {az_:.3f}, cyv {cyv:.3f})")
     for _ in range(2): inner = {i for i in inner if all(j in inner for j in nbr[i])}
     r = finish(ob, "윗옷", c["이름"], ["body"] * len(me.vertices), inner, c["이름"] + "_diffuse.png")
     if r: results["윗옷"] = r

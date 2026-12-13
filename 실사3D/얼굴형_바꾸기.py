@@ -241,6 +241,7 @@ if opt("--옷"):                                                   # --옷 <옷>
     for o in [o for o in bpy.data.objects if o.type == "MESH" and not is_hair(o) and not any(k in o.name.lower() for k in KEEP)]:
         print("옷 지움:", o.name); bpy.data.objects.remove(o)
     for m in [m for m in b.modifiers if m.type == "MASK" and m.name.startswith("Delete.")]: b.modifiers.remove(m)
+    for g_ in [g_ for g_ in b.vertex_groups if g_.name.startswith("Delete.")]: b.vertex_groups.remove(g_)   # 옛 옷의 몸 지우기 묶음도 — 남아 있으면 같은 이름 새 옷이 옛 목록을 다시 써서 V 깃 안 가슴이 뚫렸음(2026-12-13 당의)
     for c_ in opt("--옷").split("+"):                               # 옷 이름으로 clothes·eyebrows·eyelashes 폴더에서 찾음 (서버 자료 전부, 사용자 2026-12-12)
         p_ = next((f"{DATA}/{d_}/{c_}/{c_}.mhclo" for d_ in ("clothes", "eyebrows", "eyelashes") if os.path.exists(f"{DATA}/{d_}/{c_}/{c_}.mhclo")), None)
         if not p_: print("옷 없음(건너뜀):", c_); continue
