@@ -326,6 +326,23 @@ if "윗옷" in CFG:
         for v in [v for v in bm.verts if not v.link_faces]: bm.verts.remove(v)
         bm.verts.ensure_lookup_table(); bm.normal_update()
         log(f"앞 깃 V 오려 냄: 면 {len(gone)} 개")
+        # 흰 동정 띠 바깥 경계를 곧은 선으로: V 선에서 V동정폭만큼 떨어진 곳과 목 위 띠 아래 선으로 그물을 잘라 둠
+        #   (면 단위로 흰색을 정하면 경계가 면 모양대로 계단·톱니였음, 사용자 2026-12-13 '여기 조금 다듬어줘')
+        def cut_(co_, no_, only_front=True):
+            gs = [g for g in list(bm.verts) + list(bm.edges) + list(bm.faces)
+                  if not only_front or (lambda P: P.y < cyz(P.z))(g.co if isinstance(g, bmesh.types.BMVert) else min((v.co for v in g.verts), key=lambda c_: c_.y))]
+            r_ = bmesh.ops.bisect_plane(bm, geom=gs, plane_co=co_, plane_no=no_, dist=1e-5)
+            for v in [g for g in r_["geom_cut"] if isinstance(g, bmesh.types.BMVert)]:
+                if v not in orig:
+                    nb = [e.other_vert(v) for e in v.link_edges if e.other_vert(v) in orig]
+                    orig[v] = orig[min(nb, key=lambda u: (u.co - v.co).length)] if nb else next(iter(orig.values()))
+        if c.get("동정"):
+            vw_ = c.get("V동정폭", 0.012)
+            for (x1, z1), (x2, z2) in (((ax_, az_), (bx_, bz_)), ((cx_, cz_), (bx_, bz_))):
+                nrm_ = V((-(z2 - z1), 0, x2 - x1)).normalized()
+                for sg in (1, -1): cut_(V((x1, 0, z1)) + nrm_ * vw_ * sg, nrm_)
+            cut_(V((0, 0, zhi - c.get("동정폭", 0.012))), V((0, 0, 1)), only_front=False)
+            bm.verts.ensure_lookup_table(); bm.normal_update()
     bnd = {v for v in bm.verts if v.is_boundary}
     dist = {v: 0 if v in bnd else 99 for v in bm.verts}; fr = list(bnd)
     for step in range(1, 6):
@@ -359,13 +376,37 @@ if "윗옷" in CFG:
         k = round(z / 0.02)
         while k not in cyb and cyb: k += 1 if k < min(cyb) else -1
         return cyb.get(k, 0.0)
+    # 흰 동정 띠 = 목 둘레 맨 위 가장자리(옷 위쪽 열린 끝)에서 동정폭 안 — 높이로 정하면 목 옆 어깨 윗면까지 넓게 하얘졌음(사용자 2026-12-13)
+    from mathutils.kdtree import KDTree
+    tb_ = [v.co.copy() for v in bm.verts if v.is_boundary and v.co.z > zhi - 0.07 and not (vdist and vdist(v.co) < 0.004)]
+    kd_ = KDTree(max(1, len(tb_)))
+    for i_, co_ in enumerate(tb_): kd_.insert(co_, i_)
+    kd_.balance()
+    def nbdist(co): return kd_.find(co)[2] if tb_ else 9
+    # 위 그림을 쓸 면: 면마다 따로 정하면 남색·금색 조각이 체크무늬처럼 섞여 톱니가 됨 → 이웃 면 다수결로 3번 다듬음(사용자 2026-12-13 '여기 조금 다듬어줘')
+    TOPF = {}
+    if TOPV:
+        bm.faces.ensure_lookup_table()
+        for f in bm.faces:
+            fc_ = f.calc_center_median(); nz_ = sum(v.normal.z for v in f.verts) / len(f.verts)
+            TOPF[f.index] = bool(nz_ > TOPV.get("적용", 0.55) and abs(fc_.x) > TOPV.get("목폭", 0.07) and not dom[orig[f.verts[0]]].startswith(("lowerarm", "wrist"))
+                                 and not (vdist and vdist(fc_) < TOPV.get("깃여유", 0.04)))
+        for _ in range(3):
+            nx_ = {}
+            for f in bm.faces:
+                nb = {g.index for e in f.edges for g in e.link_faces if g is not f}
+                if not nb: nx_[f.index] = TOPF[f.index]; continue
+                k_ = sum(TOPF[g] for g in nb) + TOPF[f.index]
+                nx_[f.index] = k_ * 2 > len(nb) + 1
+            TOPF = nx_
+        log(f"위 그림 면 {sum(TOPF.values())}개")
     uvl = bm.loops.layers.uv.new("UVMap")
     for f in bm.faces:
         is_back = f.normal.y > 0.05
         fc_ = f.calc_center_median()
         if f.normal.z > 0.5 and not dom[orig[f.verts[0]]].startswith(("upperarm", "lowerarm", "wrist")): is_back = fc_.y > cy_at(fc_.z)   # 어깨 윗면은 앞뒤 가운데 선에서 나눔(면 기울기로 나누면 이음매가 톱니)
         vwhite = bool(c.get("동정") and vdist and not is_back and vdist(f.calc_center_median()) < c.get("V동정폭", 0.012))
-        usetop = bool(TOPV and f.normal.z > TOPV.get("적용", 0.55) and abs(fc_.x) > TOPV.get("목폭", 0.07) and not dom[orig[f.verts[0]]].startswith(("lowerarm", "wrist")) and not vwhite)   # 면 단위로(점마다 하면 한 면에 흰색·남색이 섞여 톱니처럼 보였음)
+        usetop = TOPF.get(f.index, False)
         for lp in f.loops:
             v = lp.vert; d_ = dom[orig[v]]
             q_ = wrap_point(v.co, d_, cy_at(v.co.z))
@@ -375,14 +416,14 @@ if "윗옷" in CFG:
             if not d_.startswith(("upperarm", "lowerarm", "wrist")) and v.co.z > zhi - 0.08:   # 목둘레는 감싸지 않음 — 안쪽으로 당겨져 V 안 남색을 집었음
                 k_ = min(1, (v.co.z - (zhi - 0.08)) / 0.04); q_ = q_.lerp(v.co, k_)
             lp[uvl].uv = uv_of(q_, is_back, d_, top=c.get("뒤깃" if is_back else "앞깃"), snap=True)
-            if usetop:
+            if c.get("동정") and not d_.startswith(("upperarm", "lowerarm", "wrist")) and nbdist(fc_) < c.get("동정폭", 0.012):   # 면 단위(점마다 하면 경계가 톱니 남색 줄)
+                lp[uvl].uv = (c["동정"][0] / AW, 1 - c["동정"][1] / AH)   # 목둘레 맨 위 테는 흰 동정 색(앞 그림의 흰 깃 한 점) — 어깨 위 면이 뒤 그림 남색을 집었음
+            elif usetop:   # 목둘레 흰 동정 띠가 먼저 — 위 그림이 띠를 끊어 뒤 목 양옆이 계단처럼 됐음(사용자 2026-12-13 '목깃 가장자리 앞뒤')
                 if d_.startswith("upperarm"):   # 팔은 A자로 내려와 있음 → 위 그림(팔 벌린 모습)에선 어깨에서 팔 길이만큼 옆으로
                     sd_ = d_[-2:]; sh_ = bones["upperarm01" + sd_]; tax_ = (bones["lowerarm01" + sd_] - sh_).normalized()
                     L_ = (v.co - sh_).dot(tax_); xt_ = sh_.x + (1 if sh_.x > 0 else -1) * L_   # 어깨 관절 안쪽(음수)도 그대로 — 0으로 자르면 어깨 끝이 한 줄로 늘어남
                 else: xt_ = v.co.x
                 lp[uvl].uv = uv_top(xt_, v.co.y)
-            elif c.get("동정") and not d_.startswith(("upperarm", "lowerarm", "wrist")) and f.calc_center_median().z > zhi - c.get("동정폭", 0.012):   # 면 단위(점마다 하면 경계가 톱니 남색 줄)
-                lp[uvl].uv = (c["동정"][0] / AW, 1 - c["동정"][1] / AH)   # 목둘레 맨 위 테는 흰 동정 색(앞 그림의 흰 깃 한 점) — 어깨 위 면이 뒤 그림 남색을 집었음
             elif vwhite:
                 lp[uvl].uv = (c["동정"][0] / AW, 1 - c["동정"][1] / AH)   # V 가장자리도 흰 동정 — 위 모서리에 남색 조각이 붙었음(사용자 2026-12-13)
     me = bpy.data.meshes.new(c["이름"]); bm.to_mesh(me); bm.free()
