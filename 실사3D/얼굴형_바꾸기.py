@@ -204,7 +204,7 @@ if opt("--속눈썹"):
     swap_mat(MESHES(lambda n: "eyelash" in n), find_mhmat("eyelashes", opt("--속눈썹")), "속눈썹")
 if opt("--옷"):                                                   # --옷 <옷>+<신발>: 지금 옷·신발을 지우고 MPFB 옷(data/clothes)으로 갈아입힘 (사용자 2026-12-04 '옷은 드레스로')
     HAIRW = HAIRS + ("hair", "bun")
-    KEEP = ("body", "high-poly", "eyebrow", "eyelash", "teeth", "tongue") + HAIRW
+    KEEP = ("body", "high-poly", "eyebrow", "eyelash", "teeth", "tongue", "머리밑") + HAIRW   # 머리밑 = 두피 덮개(지우면 머리 사이로 살이 비침, 2026-12-13)
     if newhair: KEEP = KEEP + (newhair.lower(),)                   # 방금 입힌 머리는 남김 — 'cortu_straight_bangs' 처럼 이름에 hair 가 없는 머리를 옷으로 알고 지웠음(2026-12-11)
     for o in [o for o in bpy.data.objects if o.type == "MESH" and not is_hair(o) and not any(k in o.name.lower() for k in KEEP)]:
         print("옷 지움:", o.name); bpy.data.objects.remove(o)
