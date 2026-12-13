@@ -349,6 +349,8 @@ if "윗옷" in CFG:
             for (x1, z1), (x2, z2) in (((ax_, az_), (bx_, bz_)), ((cx_, cz_), (bx_, bz_))):
                 nrm_ = V((-(z2 - z1), 0, x2 - x1)).normalized()
                 for sg in (1, -1): cut_(V((x1, 0, z1)) + nrm_ * vw_ * sg, nrm_)
+                if c.get("깃색"):   # 동정 바깥 깃 띠 바깥선도 곧게
+                    for sg in (1, -1): cut_(V((x1, 0, z1)) + nrm_ * (vw_ + c.get("깃폭", 0.02)) * sg, nrm_)
             cut_(V((0, 0, zhi - c.get("동정폭", 0.012))), V((0, 0, 1)), only_front=False)
             bm.verts.ensure_lookup_table(); bm.normal_update()
     bnd = {v for v in bm.verts if v.is_boundary}
@@ -360,6 +362,12 @@ if "윗옷" in CFG:
                 y_ = e.other_vert(v)
                 if dist[y_] > step: dist[y_] = step; nx.append(y_)
         fr = nx
+    VD0 = {f: vdist(f.calc_center_median()) for f in bm.faces} if vdist else {}   # 부풀리기 전에 잰 V 선까지 거리 — 부풀린 뒤(면이 옆으로 밀린 뒤) 재면 흰 동정·깃 띠 경계가 톱니가 됐음
+    linev = set()   # 깃 V 를 곧게 자른 선 위의 점 — 매끈하게 펴기에서 빼야 곧은 선이 톱니가 안 됨 (사용자 2026-12-13 '목깃부분 고르게')
+    if vdist and c.get("동정"):
+        ws_ = [c.get("V동정폭", 0.012)] + ([c.get("V동정폭", 0.012) + c.get("깃폭", 0.02)] if c.get("깃색") else [])
+        linev = {v for v in bm.verts if any(abs(vdist(v.co) - w_) < 0.0008 for w_ in ws_)}
+        log(f"깃 곧은 선 점 {len(linev)}개 고정")
     nrm = {v: v.normal.copy() for v in bm.verts}
     rest = {v: v.co.copy() for v in bm.verts}
     for v in bm.verts:
@@ -373,7 +381,7 @@ if "윗옷" in CFG:
         if vdist and v in bnd and vdist(v.co) < 0.01: off = 0.0015   # V 오린 가장자리는 몸에 바짝(틈이 검게 보였음)
         v.co += nrm[v] * off
     for _ in range(3):
-        bmesh.ops.smooth_vert(bm, verts=[v for v in bm.verts if v not in bnd], factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+        bmesh.ops.smooth_vert(bm, verts=[v for v in bm.verts if v not in bnd and v not in linev], factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
     # 몸통 앞뒤 가운데(높이 2cm 칸마다)
     cyb = {}
     for v in bm.verts:
@@ -449,7 +457,8 @@ if "윗옷" in CFG:
         is_back = f.normal.y > 0.05
         fc_ = f.calc_center_median()
         if f.normal.z > 0.5 and not dom[orig[f.verts[0]]].startswith(("upperarm", "lowerarm", "wrist")): is_back = fc_.y > cy_at(fc_.z)   # 어깨 윗면은 앞뒤 가운데 선에서 나눔(면 기울기로 나누면 이음매가 톱니)
-        vwhite = bool(c.get("동정") and vdist and not is_back and vdist(f.calc_center_median()) < c.get("V동정폭", 0.012))
+        vwhite = bool(c.get("동정") and vdist and not is_back and VD0.get(f, 9) < c.get("V동정폭", 0.012))
+        vgit = bool(c.get("깃색") and not vwhite and vdist and not is_back and VD0.get(f, 9) < c.get("V동정폭", 0.012) + c.get("깃폭", 0.02))
         if vwhite: NWHITE_ = globals().get("NWHITE_", 0) + 1
         usetop = TOPF.get(f.index, False)
         for lp in f.loops:
@@ -471,6 +480,8 @@ if "윗옷" in CFG:
                 lp[uvl].uv = uv_top(xt_, v.co.y)
             elif vwhite:
                 lp[uvl].uv = (c["동정"][0] / AW, 1 - c["동정"][1] / AH)   # V 가장자리도 흰 동정 — 위 모서리에 남색 조각이 붙었음(사용자 2026-12-13)
+            elif vgit:   # 동정 바깥 깃 띠(그림의 깃 색 한 점) — 그림의 흰 동정이 삐져나와 깃 가장자리가 들쭉날쭉했음 (사용자 2026-12-13 '목깃부분 고르게')
+                lp[uvl].uv = (c["깃색"][0] / AW, 1 - c["깃색"][1] / AH)
     me = bpy.data.meshes.new(c["이름"]); bm.to_mesh(me); bm.free()
     ob = bpy.data.objects.new(c["이름"], me); scn.collection.objects.link(ob)
     inner = {i for i in keep if not (dom[i] or "").startswith("neck")}   # 목은 숨기지 않음(깃이 덮지 못한 목 뒤에 구멍이 났음)
