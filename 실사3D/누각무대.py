@@ -6,6 +6,7 @@
 알아 둔 것: MTL 이름이 대문자(.MTL·.JPG)라 OBJ 가져오기가 그림을 못 찾음 → 그림을 직접 붙임. 스캔 아래 기단(돌 축대)이 붙어 있음 → 축대 앞 땅을 0 으로
 좌표: 땅 높이 0, 정자 가운데 (0,0). 마루 높이는 저장 때 잼(출력, 블렌드 장면 속성 '마루높이'). 인물 자리 = 마루 가운데 → 부용정샷.py --무대blend 실사3D/누각/취한정_가벼움.blend --무대자리 0,0 --무대천장 1.5 (마루 위 30cm 에서 쏨 — 2.2 면 대들보에 맞아 45cm 떠 있었음)
    취한정 8.3×5.9m 마루 1.20m(면 131795 → 46128, 6.1MB)
+   안향청 9.7×15.3m 마루 0.51m(면 2468680 → 197493, --줄임 0.08, 24.8MB — 0.35 면 저장 중 멈춤)
 쓰는 법:
   .bpy_venv/bin/python -I 실사3D/누각무대.py -- 저장 --번호 15114647 --이름 취한정 [--줄임 0.35]   → 실사3D/누각/취한정_가벼움.blend (면 줄이고 텍스처 4096 JPEG 묶어 넣음)
   .bpy_venv/bin/python -I 실사3D/누각무대.py -- <결과 앞이름> --번호 15114647 --이름 취한정            → _전경·_옆·_마루.png 확인 그림
@@ -40,6 +41,9 @@ print(f"{NM} 크기 {x1-x0:.1f}×{y1-y0:.1f}m, 가장자리 땅 {gz:.2f}m 를 0 
 m = bpy.data.materials.new(NM); m.use_nodes = True; nt = m.node_tree; b = nt.nodes["Principled BSDF"]
 if tex:
     im = nt.nodes.new("ShaderNodeTexImage"); im.image = bpy.data.images.load(tex[0])
+    if 0 in tuple(im.image.size):                                         # 블렌더가 못 읽는 JPEG(안향청 8192 그림) → PIL 로 4096 으로 줄여 다시 읽음
+        from PIL import Image as _PI; _PI.MAX_IMAGE_PIXELS = None; tp = os.path.join(bpy.app.tempdir or "/tmp", NM + "_원본4096.jpg")
+        _PI.open(tex[0]).convert("RGB").resize((4096, 4096), _PI.LANCZOS).save(tp, quality=92); im.image = bpy.data.images.load(tp)
     if max(im.image.size) > 4096: im.image.scale(4096, 4096)
     nt.links.new(im.outputs[0], b.inputs["Base Color"])
 b.inputs["Roughness"].default_value = 0.8; b.inputs["Specular IOR Level"].default_value = 0.25
@@ -67,7 +71,8 @@ g.data.materials.append(gm)
 sc["마루높이"] = floor
 if "저장" in a:
     os.makedirs(os.path.dirname(LIGHT), exist_ok=True)
-    for im_ in bpy.data.images:
+    for im_ in list(bpy.data.images):
+        if im_.source == 'FILE' and 0 in tuple(im_.size): bpy.data.images.remove(im_); continue   # OBJ 가져오기가 만든 읽지 못한 그림(안 쓰임)
         if im_.source == 'FILE':
             im_.filepath_raw = os.path.join(bpy.app.tempdir or "/tmp", NM + "_tex.jpg"); im_.file_format = 'JPEG'; sc.render.image_settings.quality = 85; im_.save(); im_.pack()
     bpy.ops.wm.save_as_mainfile(filepath=LIGHT, compress=True); print("저장:", LIGHT, round(os.path.getsize(LIGHT) / 1e6, 1), "MB")
