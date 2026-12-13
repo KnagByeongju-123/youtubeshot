@@ -1,0 +1,1 @@
+{"name": "hanran_chima", "kind": "clothes", "tex": "hanran_chima.jpg", "arrays": {"pos": [0, 9216, "float32"], "fi": [36864, 12288, "uint32"], "fw": [86016, 12288, "float32"], "hanran_chima_pi": [135168, 3168, "uint32"], "hanran_chima_uv": [147840, 6336, "float32"], "hanran_chima_tri": [173184, 18048, "uint32"]}}
