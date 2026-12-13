@@ -39,7 +39,8 @@ def setup(sc, opt):
     # 손바닥 쪽 고르기: 주먹 쥘 때 손가락 끝이 가는 쪽. 편 손에서는 엄지 뿌리가 손바닥 쪽에 있음
     th = MW @ pb["finger1-2.R"].head if "finger1-2.R" in pb else W
     if (th - kc).dot(pn) < 0: pn = -pn
-    FWD = float(opt("--활손앞", "0.008")); DOWN = float(opt("--활손아래", "0.018"))   # 2026-12-13 사용자 "오른손 활대 잡는 위치 수정" → 가운데·약지 끝이 프로그 옆까지 감싸게(예전 0.006·0.010 은 손가락이 활대 위에만 얹혀 프로그가 손 밖으로 다 드러났음); LIM = math.radians(float(opt("--활손한계", "85")))
+    LIM = math.radians(float(opt("--활손한계", "85")))
+    FWD = float(opt("--활손앞", "0.008")); DOWN = float(opt("--활손아래", "0.018"))   # 2026-12-13 사용자 "오른손 활대 잡는 위치 수정" → 가운데·약지 끝이 프로그 옆까지 감싸게(예전 0.006·0.010 은 손가락이 활대 위에만 얹혀 프로그가 손 밖으로 다 드러났음)
     def reach(f, tgt, lim0=0.0):
         chain = [c for c in (f"finger{f}-{j}.R" for j in (3, 2, 1)) if c in pb]
         tipn = chain[0]; acc = {b: 0.0 for b in chain}

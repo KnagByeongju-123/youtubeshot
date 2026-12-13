@@ -19,7 +19,7 @@ W_, H_ = (int(x) for x in opt("--크기", "960x540").split("x")); sc.render.reso
 sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"; sc.view_settings.exposure = float(opt("--노출", "0"))
 # 하늘
 wd = bpy.data.worlds.new("하늘"); sc.world = wd; wd.use_nodes = True; nt = wd.node_tree; bg = nt.nodes["Background"]
-env = nt.nodes.new("ShaderNodeTexEnvironment"); env.image = bpy.data.images.load(os.path.join(ROOT, "models", "polyhaven", "_hdri", "kloofendal_48d_partly_cloudy_puresky_1k.hdr"))
+env = nt.nodes.new("ShaderNodeTexEnvironment"); env.image = bpy.data.images.load(os.path.join(ROOT, "models", "polyhaven", "_hdri", ("kloofendal_overcast_puresky_1k.hdr" if opt("--하늘", "맑음") == "흐림" else "kloofendal_48d_partly_cloudy_puresky_1k.hdr")))
 mp = nt.nodes.new("ShaderNodeMapping"); tc = nt.nodes.new("ShaderNodeTexCoord"); mp.inputs["Rotation"].default_value = (0, 0, math.radians(float(opt("--하늘돌림", "200"))))
 nt.links.new(tc.outputs["Generated"], mp.inputs[0]); nt.links.new(mp.outputs[0], env.inputs[0]); nt.links.new(env.outputs[0], bg.inputs[0]); bg.inputs[1].default_value = float(opt("--하늘밝기", "0.9"))
 sun = bpy.data.objects.new("해", bpy.data.lights.new("해", "SUN")); sc.collection.objects.link(sun); sun.data.energy = float(opt("--해세기", "3.0")); sun.data.angle = math.radians(3)
@@ -80,6 +80,90 @@ if hair:
 if opt("--모델", "여자아나운서1") != "없음":
     _ns = {}; exec(open(os.path.join(ROOT, "실사3D", "피부실감.py"), encoding="utf-8").read().split("# ---- " + "시험 촬영")[0], _ns)
     _ns["apply_all"](os.path.join(ROOT, "models", "glb", opt("--모델", "여자아나운서1") + ".glb"), mats={m for o in chars if o.type == "MESH" and o.name.startswith("버스킹.") for m in o.data.materials if m})
+# 연주 순간 자세(사용자 2026-12-13 '바이올린 잡는 왼손, 오른손 위치교정필요'): 자세.blend 는 쉬는 자세라 왼손이 스크롤을 쥐고 오른손이 활대를 주먹 쥠 →
+#   바이올린_움직임.py 로 곡의 한 순간(운지: 손가락 끝을 줄 위에, 활손: 손가락을 활대에 얹음, 활 긋기·몸 흔들림)을 입혀 찍음. --연주시각 0 이면 끔
+if opt("--연주시각", "6.0") != "0":
+    if "--활" not in a: a += ["--활", os.path.join(ROOT, "실사3D", "영화당바이올린", "활.json")]
+    _mp = os.path.join(ROOT, "실사3D", "바이올린_움직임.py"); _M = {"__file__": _mp}; exec(open(_mp, encoding="utf-8").read(), _M)
+    _M["setup"](sc, opt)(float(opt("--연주시각", "6.0"))); bpy.context.view_layer.update(); print("연주 순간 자세:", opt("--연주시각", "6.0"), "초")
+# 뒷배경 사진(사용자 2026-12-13 '배경느낌' — 안개 낀 바위산): 누각만들기.py 와 같은 둥근 막(반지름 240m, 270°) + 안개 띠 세 겹, 무대 땅은 반지름 --터 m 원으로 줄임
+BGP = opt("--배경사진", "")
+if BGP:
+    import bmesh
+    import random; random.seed(5); gz = 0.0
+    for o in list(bpy.data.objects):                                      # 평평한 풀밭 대신 바위 봉우리 꼭대기(가장자리는 절벽으로 꺾여 안개 속으로)
+        if o.type == "MESH" and o.name.startswith("땅"): gz = o.matrix_world.translation.z; o.hide_render = True; o.hide_viewport = True
+    TR = float(opt("--터", "9")); bm = bmesh.new(); SEG = 96
+    prof = [(r, 0.0) for r in (0.0, 2.5, 5.0, 7.0)] + [(TR, -0.15), (TR + 1.2, -0.9), (TR + 2.5, -3.0), (TR + 4.0, -8.0), (TR + 6.0, -18.0), (TR + 8.0, -40.0)]
+    rows = []
+    for j, (r, z) in enumerate(prof):
+        row = []
+        for i in range(SEG if r > 0 else 1):
+            t = 2 * math.pi * i / SEG; jit = 1.0 + (0.18 * math.sin(3 * t + 1.3) + 0.10 * math.sin(7 * t + 0.4) + 0.06 * random.uniform(-1, 1)) * (1 if j >= 4 else 0.3)
+            zz = z * (1.0 + 0.25 * math.sin(5 * t + 2.0)) + (random.uniform(-0.12, 0.12) if 0 < j < 4 else 0)
+            row.append(bm.verts.new((r * jit * math.cos(t), r * jit * math.sin(t), gz + zz)))
+        rows.append(row)
+    for j in range(1, len(rows)):
+        A, B = rows[j - 1], rows[j]
+        for i in range(SEG):
+            if len(A) == 1: bm.faces.new((A[0], B[i], B[(i + 1) % SEG]))
+            else: bm.faces.new((A[i], B[i], B[(i + 1) % SEG], A[(i + 1) % SEG]))
+    me = bpy.data.meshes.new("봉우리"); bm.to_mesh(me); bm.free(); pk = bpy.data.objects.new("봉우리", me); sc.collection.objects.link(pk)
+    for f_ in me.polygons: f_.use_smooth = True
+    rm = bpy.data.materials.new("바위"); rm.use_nodes = True; N, L = rm.node_tree.nodes, rm.node_tree.links; b_ = N["Principled BSDF"]
+    TXD = os.path.join(ROOT, "models", "polyhaven", "_tex", "aerial_rocks_02")      # Poly Haven aerial_rocks_02 (CC0)
+    tcr = N.new("ShaderNodeTexCoord"); mpr = N.new("ShaderNodeMapping"); mpr.inputs["Scale"].default_value = (0.8, 0.8, 0.8); L.new(tcr.outputs["Object"], mpr.inputs[0])
+    def _img(k, col):
+        n_ = N.new("ShaderNodeTexImage"); n_.image = bpy.data.images.load(os.path.join(TXD, k + ".jpg")); n_.projection = "BOX"; n_.projection_blend = 0.3
+        if not col: n_.image.colorspace_settings.name = "Non-Color"
+        L.new(mpr.outputs[0], n_.inputs[0]); return n_
+    dif = _img("Diffuse", True); mzn = N.new("ShaderNodeTexNoise"); mzn.inputs["Scale"].default_value = 0.6; mzn.inputs["Detail"].default_value = 8; L.new(tcr.outputs["Object"], mzn.inputs["Vector"])
+    mr = N.new("ShaderNodeMapRange"); mr.inputs["From Min"].default_value = 0.5; mr.inputs["From Max"].default_value = 0.62; L.new(mzn.outputs["Fac"], mr.inputs["Value"])
+    mix = N.new("ShaderNodeMix"); mix.data_type = "RGBA"; L.new(mr.outputs[0], mix.inputs["Factor"]); hsv = N.new("ShaderNodeHueSaturation"); hsv.inputs["Saturation"].default_value = 0.3; hsv.inputs["Value"].default_value = 0.85; L.new(dif.outputs[0], hsv.inputs["Color"]); L.new(hsv.outputs[0], mix.inputs["A"])   # 화강암 회색; mix.inputs["B"].default_value = (0.05, 0.09, 0.03, 1)   # 이끼 얼룩
+    L.new(mix.outputs["Result"], b_.inputs["Base Color"]); L.new(_img("Rough", False).outputs[0], b_.inputs["Roughness"])
+    nmp = N.new("ShaderNodeNormalMap"); L.new(_img("nor_gl", False).outputs[0], nmp.inputs["Color"]); L.new(nmp.outputs[0], b_.inputs["Normal"]); me.materials.append(rm)
+    def _nodes(m): return m.node_tree.nodes, m.node_tree.links
+    def ring(name, r, z0, z1, a0, a1, seg, cy=0.0):
+        bm = bmesh.new(); uv = bm.loops.layers.uv.new(); cols = []
+        for i in range(seg + 1):
+            t = a0 + (a1 - a0) * i / seg; x, y = r * math.cos(t), cy + r * math.sin(t)
+            cols.append((bm.verts.new((x, y, z0)), bm.verts.new((x, y, z1)), i / seg))
+        for (a_, b_, u0), (c_, d_, u1) in zip(cols, cols[1:]):
+            f = bm.faces.new((c_, a_, b_, d_))
+            for lp, (uu, vv) in zip(f.loops, ((u1, 0), (u0, 0), (u0, 1), (u1, 1))): lp[uv].uv = (uu, vv)
+        me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free(); ob = bpy.data.objects.new(name, me); sc.collection.objects.link(ob)
+        for k in ("visible_shadow", "visible_diffuse", "visible_glossy", "visible_transmission", "visible_volume_scatter"): setattr(ob, k, False)
+        return ob
+    def cam_only(m, shader_out):
+        N, L = _nodes(m); out = N["Material Output"]; N.remove(N["Principled BSDF"])
+        lp = N.new("ShaderNodeLightPath"); tr = N.new("ShaderNodeBsdfTransparent"); mx = N.new("ShaderNodeMixShader")
+        L.new(lp.outputs["Is Camera Ray"], mx.inputs[0]); L.new(tr.outputs[0], mx.inputs[1]); L.new(shader_out, mx.inputs[2]); L.new(mx.outputs[0], out.inputs[0])
+    img = bpy.data.images.load(os.path.abspath(BGP)); asp = img.size[0] / img.size[1]
+    RB = 240.0; hgt = RB * math.radians(90) / asp; zb0 = float(opt("--배경높이", "0.0")) - 0.41 * hgt
+    mb = bpy.data.materials.new("뒷배경_사진"); mb.use_nodes = True; N, L = _nodes(mb)
+    em = N.new("ShaderNodeEmission"); em.inputs["Strength"].default_value = float(opt("--배경밝기", "1.0"))
+    tu = N.new("ShaderNodeTexCoord"); mpb = N.new("ShaderNodeMapping"); mpb.inputs["Scale"].default_value = (3.0, 1, 1); mpb.inputs["Location"].default_value = (-1.0, 0, 0)
+    ti = N.new("ShaderNodeTexImage"); ti.image = img; ti.extension = "MIRROR"
+    L.new(tu.outputs["UV"], mpb.inputs[0]); L.new(mpb.outputs[0], ti.inputs[0]); L.new(ti.outputs[0], em.inputs[0])
+    spb = N.new("ShaderNodeSeparateXYZ"); L.new(tu.outputs["UV"], spb.inputs[0])
+    fd = N.new("ShaderNodeMapRange"); fd.interpolation_type = "SMOOTHSTEP"; fd.inputs["From Min"].default_value = 0.72; fd.inputs["From Max"].default_value = 0.97
+    L.new(spb.outputs[1], fd.inputs["Value"]); trb = N.new("ShaderNodeBsdfTransparent"); mxb = N.new("ShaderNodeMixShader")
+    L.new(fd.outputs[0], mxb.inputs[0]); L.new(em.outputs[0], mxb.inputs[1]); L.new(trb.outputs[0], mxb.inputs[2]); cam_only(mb, mxb.outputs[0])
+    ring("뒷배경", RB, zb0, zb0 + hgt, math.radians(90 + 135), math.radians(90 - 135), 180).data.materials.append(mb)
+    for k, (r, z0, z1, dens) in enumerate(((float(opt("--터", "9")) + 4, -14, 6, 0.95), (85, -30, 30, 0.85), (140, -50, 45, 0.7))):
+        mm = bpy.data.materials.new(f"안개{k}"); mm.use_nodes = True; N, L = _nodes(mm)
+        tu = N.new("ShaderNodeTexCoord"); sp_ = N.new("ShaderNodeSeparateXYZ"); L.new(tu.outputs["UV"], sp_.inputs[0])
+        gp = N.new("ShaderNodeMath"); gp.operation = "SUBTRACT"; gp.inputs[0].default_value = 1.0; L.new(sp_.outputs[1], gp.inputs[1])
+        pw = N.new("ShaderNodeMath"); pw.operation = "POWER"; L.new(gp.outputs[0], pw.inputs[0]); pw.inputs[1].default_value = 1.6
+        nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 0.035; nz.inputs["Detail"].default_value = 6; L.new(tu.outputs["Object"], nz.inputs["Vector"])
+        nr = N.new("ShaderNodeMapRange"); nr.inputs["From Min"].default_value = 0.3; nr.inputs["From Max"].default_value = 0.7; nr.inputs["To Min"].default_value = 0.35; L.new(nz.outputs["Fac"], nr.inputs["Value"])
+        al = N.new("ShaderNodeMath"); al.operation = "MULTIPLY"; L.new(pw.outputs[0], al.inputs[0]); L.new(nr.outputs[0], al.inputs[1])
+        al2 = N.new("ShaderNodeMath"); al2.operation = "MULTIPLY"; L.new(al.outputs[0], al2.inputs[0]); al2.inputs[1].default_value = dens
+        emm = N.new("ShaderNodeEmission"); emm.inputs["Color"].default_value = (0.70, 0.72, 0.73, 1); emm.inputs["Strength"].default_value = 1.0
+        trm = N.new("ShaderNodeBsdfTransparent"); mxm = N.new("ShaderNodeMixShader")
+        L.new(al2.outputs[0], mxm.inputs[0]); L.new(trm.outputs[0], mxm.inputs[1]); L.new(emm.outputs[0], mxm.inputs[2]); cam_only(mm, mxm.outputs[0])
+        ring(f"안개띠{k}", r, z0, z1, 0, 2 * math.pi, 160).data.materials.append(mm)
+    print("뒷배경 사진:", os.path.basename(BGP))
 cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.collection.objects.link(cam); sc.camera = cam; cam.data.dof.use_dof = True; cam.data.dof.aperture_fstop = 4.0
 for i, c in enumerate(opt("--카메라", "0.6,-4.4,1.35,0,0,1.22,50;5.5,-13,1.6,0,2.5,2.2,28").split(";")):
     x, y, z, tx, ty, tz, ln = [float(v) for v in c.split(",")]; cam.location = (x, y, z); cam.rotation_euler = (V((tx, ty, tz)) - V((x, y, z))).to_track_quat("-Z", "Y").to_euler()
