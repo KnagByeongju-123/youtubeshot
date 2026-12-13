@@ -117,12 +117,40 @@ if BGP:
         n_ = N.new("ShaderNodeTexImage"); n_.image = bpy.data.images.load(os.path.join(TXD, k + ".jpg")); n_.projection = "BOX"; n_.projection_blend = 0.3
         if not col: n_.image.colorspace_settings.name = "Non-Color"
         L.new(mpr.outputs[0], n_.inputs[0]); return n_
-    dif = _img("Diffuse", True); mzn = N.new("ShaderNodeTexNoise"); mzn.inputs["Scale"].default_value = 0.6; mzn.inputs["Detail"].default_value = 8; L.new(tcr.outputs["Object"], mzn.inputs["Vector"])
-    mr = N.new("ShaderNodeMapRange"); mr.inputs["From Min"].default_value = 0.5; mr.inputs["From Max"].default_value = 0.62; L.new(mzn.outputs["Fac"], mr.inputs["Value"])
-    mix = N.new("ShaderNodeMix"); mix.data_type = "RGBA"; L.new(mr.outputs[0], mix.inputs["Factor"]); hsv = N.new("ShaderNodeHueSaturation"); hsv.inputs["Saturation"].default_value = 0.6; hsv.inputs["Value"].default_value = 0.7; L.new(dif.outputs[0], hsv.inputs["Color"]); L.new(hsv.outputs[0], mix.inputs[6])
-    mix.inputs[7].default_value = (0.05, 0.09, 0.03, 1)   # 이끼 얼룩 — 이 줄이 앞 줄 주석 안에 들어가 기본 회색이 되어 바위에 하얀 얼룩(눈처럼) 나왔음(사용자 2026-12-13 '바위 표면 눈처럼 안 보이게')
-    L.new(mix.outputs[2], b_.inputs["Base Color"])
-    L.new(_img("Rough", False).outputs[0], b_.inputs["Roughness"])
+    dif = _img("Diffuse", True)
+    def _mixc(fac, a_, b_c):                                              # 색 섞기(Mix 노드 색 칸은 번호로: 6·7 → 결과 2)
+        n_ = N.new("ShaderNodeMix"); n_.data_type = "RGBA"
+        if isinstance(fac, float): n_.inputs[0].default_value = fac
+        else: L.new(fac, n_.inputs[0])
+        for k_, v_ in ((6, a_), (7, b_c)):
+            if isinstance(v_, tuple): n_.inputs[k_].default_value = v_
+            else: L.new(v_, n_.inputs[k_])
+        return n_.outputs[2]
+    def _nz(scale, detail=6):
+        n_ = N.new("ShaderNodeTexNoise"); n_.inputs["Scale"].default_value = scale; n_.inputs["Detail"].default_value = detail; L.new(tcr.outputs["Object"], n_.inputs["Vector"]); return n_.outputs["Fac"]
+    def _rng(v, a0, a1, b0=0.0, b1=1.0):
+        n_ = N.new("ShaderNodeMapRange"); n_.inputs["From Min"].default_value = a0; n_.inputs["From Max"].default_value = a1; n_.inputs["To Min"].default_value = b0; n_.inputs["To Max"].default_value = b1; L.new(v, n_.inputs["Value"]); return n_.outputs[0]
+    # 무늬 반복 깨기(사용자 2026-12-13 '바위 무늬 반복 안 보이게 자연스럽게'): 크기·각도가 다른 두 번째 뿌림을 큰 얼룩으로 섞고, 아주 큰 밝기 얼룩을 곱함
+    mp2 = N.new("ShaderNodeMapping"); mp2.inputs["Scale"].default_value = (0.31, 0.31, 0.31); mp2.inputs["Rotation"].default_value = (0, 0, 0.65); mp2.inputs["Location"].default_value = (3.7, 1.9, 0); L.new(tcr.outputs["Object"], mp2.inputs[0])
+    dif2 = N.new("ShaderNodeTexImage"); dif2.image = bpy.data.images.load(os.path.join(TXD, "Diffuse.jpg")); dif2.projection = "BOX"; dif2.projection_blend = 0.3; L.new(mp2.outputs[0], dif2.inputs[0])
+    dmix = _mixc(_rng(_nz(0.12, 4), 0.42, 0.58), dif.outputs[0], dif2.outputs[0])
+    hsv = N.new("ShaderNodeHueSaturation"); hsv.inputs["Saturation"].default_value = 0.6; hsv.inputs["Value"].default_value = 0.7; L.new(dmix, hsv.inputs["Color"])
+    big = N.new("ShaderNodeMix"); big.data_type = "RGBA"; big.blend_type = "MULTIPLY"; L.new(_rng(_nz(0.05, 3), 0.35, 0.65, 0.0, 1.0), big.inputs[0]); L.new(hsv.outputs[0], big.inputs[6]); big.inputs[7].default_value = (0.62, 0.6, 0.58, 1)
+    moss = _mixc(_rng(_nz(0.6, 8), 0.56, 0.68, 0.0, 0.8), big.outputs[2], (0.03, 0.05, 0.02, 1))      # 짙은 초록 이끼 얼룩
+    # 눈: 평평한 윗면에 얼룩덜룩(사용자 2026-12-13 '눈으로 부분적으로 덮는게 나음') — 비탈·절벽엔 덜, 바위 결(밝기)에 따라 가장자리가 들쭉날쭉. 끄기 --눈 0
+    SNOW = float(opt("--눈", "0.8")); rough_ = _img("Rough", False).outputs[0]
+    if SNOW > 0:
+        gm_ = N.new("ShaderNodeNewGeometry"); sz = N.new("ShaderNodeSeparateXYZ"); L.new(gm_.outputs["Normal"], sz.inputs[0])
+        flat = _rng(sz.outputs[2], 0.80, 0.97)
+        bw = N.new("ShaderNodeRGBToBW"); L.new(dif.outputs[0], bw.inputs[0])
+        pat = N.new("ShaderNodeMath"); pat.operation = "ADD"; L.new(_nz(0.35, 10), pat.inputs[0]); bwm = N.new("ShaderNodeMath"); bwm.operation = "MULTIPLY"; L.new(bw.outputs[0], bwm.inputs[0]); bwm.inputs[1].default_value = 0.35; L.new(bwm.outputs[0], pat.inputs[1])
+        th = 0.78 - 0.30 * SNOW; sm = _rng(pat.outputs[0], th, th + 0.06)
+        sf = N.new("ShaderNodeMath"); sf.operation = "MULTIPLY"; L.new(sm, sf.inputs[0]); L.new(flat, sf.inputs[1])
+        base_c = _mixc(sf.outputs[0], moss, (0.82, 0.85, 0.9, 1))
+        rmx = N.new("ShaderNodeMix"); rmx.data_type = "FLOAT"; L.new(sf.outputs[0], rmx.inputs[0]); L.new(rough_, rmx.inputs[2]); rmx.inputs[3].default_value = 0.55; rough_ = rmx.outputs[0]
+    else: base_c = moss
+    L.new(base_c, b_.inputs["Base Color"])
+    L.new(rough_, b_.inputs["Roughness"])
     nmp = N.new("ShaderNodeNormalMap"); L.new(_img("nor_gl", False).outputs[0], nmp.inputs["Color"]); L.new(nmp.outputs[0], b_.inputs["Normal"]); me.materials.append(rm)
     def _nodes(m): return m.node_tree.nodes, m.node_tree.links
     def ring(name, r, z0, z1, a0, a1, seg, cy=0.0):
