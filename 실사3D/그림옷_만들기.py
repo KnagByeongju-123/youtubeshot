@@ -251,6 +251,7 @@ if "치마" in CFG:
         if hw[i] is None: hw[i] = last
         last = hw[i]
     hw = [x if x is not None else 0.15 for x in hw]
+    for i in range(1, NZ): hw[i] = max(hw[i], hw[i - 1])   # 치마는 아래로 갈수록 넓게(비치는 밑단을 덜 잡아 오므라졌음)
     # 몸 단면(팔·손 빼고)
     ARMB = ("upperarm", "lowerarm", "wrist", "finger", "metacarpal", "shoulder01")
     pts = [p for p, d, ib in zip(pos, dom, inbody) if ib and d and not d.startswith(ARMB)]
