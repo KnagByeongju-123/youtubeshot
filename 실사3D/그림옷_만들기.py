@@ -1,0 +1,292 @@
+# -*- coding: utf-8 -*-
+"""옷 입은 앞모습 그림 한 장 → MakeHuman(MPFB) 옷(.mhclo) — 저고리(윗옷) + 치마 (사용자 결정 2026-12-13 '기본자세에 옷 입히기')
+
+그림 조건: 인물이 정면, A자 자세(MakeHuman 기본자세와 비슷하게 팔을 벌림), 머리~발 전체, 단색 배경.
+방법:
+  ① 키를 맞춘 MPFB 몸(기본 165cm)을 만들고, 그림의 사람 윤곽(rembg 가면)으로 그림 ↔ 몸 위치를 맞춤
+  ② 윗옷 = 몸 겉면(몸통·팔)을 떠서 부풀림. 치마 = 그림의 치마 폭을 줄마다 재서 종 모양 통을 새로 지음
+     (허리 아래는 MPFB 의 치마 보조 틀 helper-skirt 에 붙여서 다리를 움직여도 자연스럽게)
+  ③ 색 = 그림을 정면에서 비춰 입힘(팔은 그림 팔 각도로 돌려서 맞춤). 뒤쪽은 끈·노리개를 지운 그림을 씀
+  ④ MPFB 옷 만들기로 .mhclo + .obj + .mhmat + 색 그림
+실행:
+  BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/그림옷_만들기.py <설정.json>
+설정.json 예 (그림 좌표는 픽셀):
+  {"그림": "원본.png", "가면": "사람가면.png", "뒤그림": "뒤.png", "결과": "폴더", "키": 1.65,
+   "손목": [[140,512],[630,515]],                     # 그림 왼쪽(인물의 오른손)·오른쪽 손목
+   "윗옷": {"이름": "hanbok_jeogori", "밑단": 378, "깃": 215, "부풀림": 0.018, "소매부풀림": 0.028},
+   "치마": {"이름": "hanbok_chima", "위": 360, "밑단": 932}}
+"""
+import bpy, bmesh, sys, os, math, uuid, json
+import numpy as np
+from mathutils import Vector as V, Matrix
+from PIL import Image
+import addon_utils
+addon_utils.enable('bl_ext.user_default.mpfb', default_set=True)
+from bl_ext.user_default.mpfb.services.humanservice import HumanService
+from bl_ext.user_default.mpfb.services.clothesservice import ClothesService
+from bl_ext.user_default.mpfb.services.locationservice import LocationService
+from bl_ext.user_default.mpfb.entities.meshcrossref import MeshCrossRef
+
+CFG = json.load(open(sys.argv[-1], encoding="utf8"))
+BASE = os.path.dirname(os.path.abspath(sys.argv[-1]))
+P = lambda k: os.path.join(BASE, CFG[k])
+OUT = P("결과"); os.makedirs(OUT, exist_ok=True)
+def log(*a): print("[그림옷]", *a, flush=True)
+
+# ---------- 1. 키를 맞춘 몸 ----------
+def make_human(h):
+    for o in list(bpy.data.objects): bpy.data.objects.remove(o)
+    info = HumanService._create_default_human_info_dict()
+    info["phenotype"].update({"gender": 0.0, "weight": 0.45, "proportions": 0.6, "height": h})
+    st = HumanService.get_default_deserialization_settings(); st["subdiv_levels"] = 0
+    HumanService.deserialize_from_dict(info, st)
+    mh = next(o for o in bpy.data.objects if o.type == "MESH" and o.name == "Human")
+    mods = [(m, m.show_viewport) for m in mh.modifiers]
+    for m, _ in mods: m.show_viewport = False
+    shaped = bpy.data.meshes.new_from_object(mh.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    for m, s_ in mods: m.show_viewport = s_
+    gi = mh.vertex_groups["body"].index
+    zs = [shaped.vertices[v.index].co.z for v in mh.data.vertices if any(g.group == gi for g in v.groups)]
+    return mh, shaped, max(zs) - min(zs), min(zs)
+
+TARGET = CFG.get("키", 1.65)
+h, slope = 0.5, 0.65
+mh, SHAPED, H, Z0 = make_human(h)
+for _ in range(4):
+    if abs(H - TARGET) < 0.003: break
+    h2 = min(1, max(0, h + (TARGET - H) / slope))
+    mh, SHAPED, H2, Z0 = make_human(h2)
+    if abs(h2 - h) > 1e-4: slope = max(0.2, (H2 - H) / (h2 - h))
+    h, H = h2, H2
+log(f"몸 키 {H:.3f}m (height {h:.3f})")
+rig = HumanService.add_builtin_rig(mh, "default")
+bones = {b.name: rig.matrix_world @ b.head_local for b in rig.data.bones}
+mw = mh.matrix_world
+gname = {g.index: g.name for g in mh.vertex_groups}
+body_gi = mh.vertex_groups["body"].index
+bonegroups = {g.name for g in mh.vertex_groups if g.name in bones}
+pos = [mw @ v.co for v in SHAPED.vertices]
+inbody = [any(g.group == body_gi for g in v.groups) for v in mh.data.vertices]
+def dominant(v):
+    best, bw = None, 0
+    for g in v.groups:
+        n = gname[g.group]
+        if n in bonegroups and g.weight > bw: best, bw = n, g.weight
+    return best
+dom = [dominant(v) for v in mh.data.vertices]
+nbr = [[] for _ in mh.data.vertices]
+for e in mh.data.edges:
+    a_, b_ = e.vertices; nbr[a_].append(b_); nbr[b_].append(a_)
+
+# ---------- 2. 그림 ↔ 몸 위치 ----------
+IMG = Image.open(P("그림")).convert("RGB"); IW, IH = IMG.size
+mask = np.array(Image.open(P("가면")).convert("L")) > 128
+ys = np.where(mask.any(1))[0]; TOP, BOT = int(ys.min()), int(ys.max())
+S = H / (BOT - TOP)                                   # 1픽셀 = S 미터
+rowc = [np.where(mask[y])[0] for y in range(TOP + int(0.17 * (BOT - TOP)), TOP + int(0.2 * (BOT - TOP)))]
+CX = float(np.mean([(r.min() + r.max()) / 2 for r in rowc if len(r)]))   # 어깨 높이 가운데
+def to_img(p):  # 정면(카메라 -Y)에서 본 그림 좌표
+    return (CX + p.x / S, BOT - (p.z - Z0) / S)
+def z_of(py): return Z0 + (BOT - py) * S
+# 팔: 그림 손목에 맞추는 회전·늘임
+ARM = {}
+for side, suf, (wx, wy) in ((-1, ".R", CFG["손목"][0]), (1, ".L", CFG["손목"][1])):
+    Sh = bones["upperarm01" + suf]; Wb = bones["wrist" + suf]
+    Wi = V(((wx - CX) * S, 0, Z0 + (BOT - wy) * S))
+    a_b = math.atan2(Wb.z - Sh.z, Wb.x - Sh.x); a_i = math.atan2(Wi.z - Sh.z, Wi.x - Sh.x)
+    k = (V((Wi.x, 0, Wi.z)) - V((Sh.x, 0, Sh.z))).length / (V((Wb.x, 0, Wb.z)) - V((Sh.x, 0, Sh.z))).length
+    ARM[suf] = (Sh, a_i - a_b, k)
+    log(f"팔{suf}: 몸 {math.degrees(a_b):.1f}도 → 그림 {math.degrees(a_i):.1f}도, 길이 {k:.2f}배")
+def warp(p, d):
+    """팔 점이면 그림 팔 각도로 돌린 자리(색 비추기용)"""
+    if not d or not d.startswith(("upperarm", "lowerarm", "wrist", "shoulder01")): return p
+    Sh, ang, k = ARM[d[-2:]]
+    q = p - Sh; L = q.length; t = min(1, max(0, (L - 0.03) / 0.10)); t = t * t * (3 - 2 * t)
+    r = Matrix.Rotation(-ang * t, 3, "Y")   # x→z 평면 회전
+    return Sh + (r @ q) * (1 + (k - 1) * t)
+
+# ---------- 3. 색 그림(앞 + 뒤 나란히) ----------
+front = IMG
+back = Image.open(P("뒤그림")).convert("RGB") if CFG.get("뒤그림") else IMG
+ATLAS = Image.new("RGB", (IW * 2, IH)); ATLAS.paste(front, (0, 0)); ATLAS.paste(back, (IW, 0))
+
+def uv_of(p, is_back):
+    x, y = to_img(p)
+    x = min(IW - 1, max(0, x)); y = min(IH - 1, max(0, y))
+    return ((x + (IW if is_back else 0)) / (2 * IW), 1 - y / IH)
+
+def finish(ob, kor, name, group_by_vert, delverts, texname):
+    me = ob.data
+    if len({len(p_.vertices) for p_ in me.polygons}) > 1:
+        bpy.ops.object.select_all(action="DESELECT"); ob.select_set(True); bpy.context.view_layer.objects.active = ob
+        bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.mesh.quads_convert_to_tris(); bpy.ops.object.mode_set(mode="OBJECT")
+    ob.scale = mh.scale
+    for gn in set(group_by_vert):
+        vg = ob.vertex_groups.new(name=gn)
+        vg.add([i for i, g in enumerate(group_by_vert) if g == gn], 1.0, "REPLACE")
+    rep = ClothesService.mesh_is_valid_as_clothes(ob, mh)
+    if not rep["all_checks_ok"]:
+        log(kor, "옷 검사 실패", rep); return None
+    props = {"name": name, "description": f"{name} made from a front picture (experiment)",
+             "author": "youtubeshot", "license": "CC0", "uuid": str(uuid.uuid4())}
+    mc = ClothesService.create_mhclo_from_clothes_matching(mh, ob, properties_dict=props)
+    if delverts:
+        mc.delverts = sorted(delverts); mc.delete = True; mc.delete_group = "Delete_" + name
+    d = os.path.join(OUT, name); os.makedirs(d, exist_ok=True)
+    path = os.path.join(d, name + ".mhclo")
+    mc.write_mhclo(path, also_export_mhmat=False, also_export_obj=True, reference_scale=ClothesService.get_reference_scale(mh))
+    txt = open(path, encoding="utf8").read().replace("\nverts 0\n", f"\nmaterial {name}.mhmat\n\nverts 0\n", 1)
+    open(path, "w", encoding="utf8").write(txt)
+    ATLAS.save(os.path.join(d, texname))
+    with open(os.path.join(d, name + ".mhmat"), "w", encoding="utf8") as f:
+        f.write(f"# Material definition for {name}\n\nname {name}\nambientColor 1.0 1.0 1.0\ndiffuseColor 1.0 1.0 1.0\n"
+                "specularColor 0.1 0.1 0.1\nshininess 0.15\nopacity 1.0\ntranslucency 0.0\n\nbackfaceCull False\n"
+                f"\ndiffuseTexture {texname}\n")
+    log(kor, "저장", path, "점", len(me.vertices))
+    return path
+
+cache_dir = LocationService.get_user_cache("basemesh_xref")
+if not os.path.exists(cache_dir):
+    os.makedirs(cache_dir, exist_ok=True)
+    MeshCrossRef(mh, after_modifiers=False, build_faces_by_group_reference=True, cache_dir=cache_dir, write_cache=True, read_cache=False)
+scn = bpy.context.scene
+results = {}
+
+# ---------- 4. 윗옷 (몸 겉면 떠서 부풀림) ----------
+if "윗옷" in CFG:
+    c = CFG["윗옷"]
+    zlo, zhi = z_of(c["밑단"]), z_of(c["깃"])
+    BON = ("spine01", "spine02", "spine03", "spine04", "breast", "clavicle", "shoulder01", "upperarm", "lowerarm", "neck01")
+    keep = set()
+    for i, (p, d, ib) in enumerate(zip(pos, dom, inbody)):
+        if not (ib and d and d.startswith(BON)): continue
+        if d.startswith(("upperarm", "lowerarm")):
+            if d.startswith("lowerarm02") and (p - bones["wrist" + d[-2:]]).length < 0.012: continue
+        elif not (zlo <= p.z <= zhi): continue
+        keep.add(i)
+    bm = bmesh.new(); bm.from_mesh(mh.data)
+    for v, sv in zip(bm.verts, SHAPED.vertices): v.co = mw @ sv.co
+    dl = bm.verts.layers.deform.active
+    if dl: bm.verts.layers.deform.remove(dl)
+    for lay in list(bm.loops.layers.uv): bm.loops.layers.uv.remove(lay)
+    for f in list(bm.faces):
+        if not all(v.index in keep for v in f.verts): bm.faces.remove(f)
+    for v in [v for v in bm.verts if not v.link_faces]: bm.verts.remove(v)
+    for e in [e for e in bm.edges if not e.link_faces]: bm.edges.remove(e)
+    bm.verts.ensure_lookup_table(); bm.normal_update()
+    orig = {v: v.index for v in bm.verts}   # 지우기 전 몸 점 번호
+    bnd = {v for v in bm.verts if v.is_boundary}
+    dist = {v: 0 if v in bnd else 99 for v in bm.verts}; fr = list(bnd)
+    for step in range(1, 6):
+        nx = []
+        for v in fr:
+            for e in v.link_edges:
+                y_ = e.other_vert(v)
+                if dist[y_] > step: dist[y_] = step; nx.append(y_)
+        fr = nx
+    nrm = {v: v.normal.copy() for v in bm.verts}
+    rest = {v: v.co.copy() for v in bm.verts}
+    for v in bm.verts:
+        d = dom[orig[v]]; arm = d.startswith(("upperarm", "lowerarm"))
+        puff = c.get("소매부풀림", 0.028) if arm else c.get("부풀림", 0.018)
+        t = min(dist[v], 3) / 3
+        v.co += nrm[v] * (0.010 + (puff - 0.010) * t)
+    for _ in range(3):
+        bmesh.ops.smooth_vert(bm, verts=[v for v in bm.verts if v not in bnd], factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    uvl = bm.loops.layers.uv.new("UVMap")
+    for f in bm.faces:
+        is_back = f.normal.y > 0.05
+        for lp in f.loops:
+            v = lp.vert
+            lp[uvl].uv = uv_of(warp(v.co, dom[orig[v]]), is_back)
+    me = bpy.data.meshes.new(c["이름"]); bm.to_mesh(me); bm.free()
+    ob = bpy.data.objects.new(c["이름"], me); scn.collection.objects.link(ob)
+    inner = set(keep)
+    for _ in range(2): inner = {i for i in inner if all(j in inner for j in nbr[i])}
+    r = finish(ob, "윗옷", c["이름"], ["body"] * len(me.vertices), inner, c["이름"] + "_diffuse.png")
+    if r: results["윗옷"] = r
+
+# ---------- 5. 치마 (그림 폭으로 종 모양 통) ----------
+if "치마" in CFG:
+    c = CFG["치마"]
+    hsv = np.array(IMG.convert("HSV"))
+    pink = mask & (hsv[..., 1] > 35)
+    GAP = 25   # 노리개·끈 때문에 끊긴 곳은 25픽셀까지 이어 봄
+    def half_w(py):
+        row = pink[int(py)]; cx = int(CX)
+        if not row[max(0, cx - 40):cx + 40].any(): return None
+        l = cx; gap = 0
+        while l > 0 and gap < GAP:
+            l -= 1; gap = 0 if row[l] else gap + 1
+        r_ = cx; gap = 0
+        while r_ < IW - 1 and gap < GAP:
+            r_ += 1; gap = 0 if row[r_] else gap + 1
+        return ((r_ - GAP) - (l + GAP)) / 2 * S
+    NZ, NA = 48, 64
+    pys = np.linspace(c["위"], c["밑단"], NZ)
+    hw = [half_w(py) for py in pys]
+    last = None
+    for i in range(NZ):   # 빈 줄 채우기
+        if hw[i] is None: hw[i] = last
+        last = hw[i]
+    hw = [x if x is not None else 0.15 for x in hw]
+    # 몸 단면(팔·손 빼고)
+    ARMB = ("upperarm", "lowerarm", "wrist", "finger", "metacarpal", "shoulder01")
+    pts = [p for p, d, ib in zip(pos, dom, inbody) if ib and d and not d.startswith(ARMB)]
+    ztop_w = z_of(c["위"]); zbot = z_of(c["밑단"])
+    rings = []
+    for i, py in enumerate(pys):
+        z = z_of(py)
+        sl = [p for p in pts if abs(p.z - z) < 0.012] or [p for p in pts if abs(p.z - z) < 0.03]
+        cx = 0.0; cy = (min(p.y for p in sl) + max(p.y for p in sl)) / 2
+        rb = [0.0] * NA
+        for p in sl:
+            a = math.atan2(p.y - cy, p.x - cx); j = int((a + math.pi) / (2 * math.pi) * NA) % NA
+            rb[j] = max(rb[j], math.hypot(p.x - cx, p.y - cy))
+        for _ in range(2):  # 빈 칸 메우기·부드럽게
+            rb = [max(rb[j], (rb[j - 1] + rb[(j + 1) % NA]) / 2) for j in range(NA)]
+        t = i / (NZ - 1)
+        a_ = hw[i]; bdep = max(a_ * (0.55 + 0.30 * t), 0.0)
+        ring = []
+        for j in range(NA):
+            th = -math.pi + (j + 0.5) * 2 * math.pi / NA
+            re = a_ * bdep / math.sqrt((bdep * math.cos(th)) ** 2 + (a_ * math.sin(th)) ** 2)
+            rr = max(re, rb[j] + 0.012)
+            ring.append([rr, th])
+        rings.append((z, cx, cy, ring))
+    # 위아래로 부드럽게 (맨 위 줄은 몸에 붙인 그대로)
+    for _ in range(4):
+        for i in range(1, NZ - 1):
+            for j in range(NA):
+                a0 = rings[i - 1][3][j][0]; a1 = rings[i][3][j][0]; a2 = rings[i + 1][3][j][0]
+                rings[i][3][j][0] = max(a1 * 0.5 + (a0 + a2) * 0.25, rings[i][3][j][0] * 0.98)
+    cy_bot = rings[-1][2]
+    bm = bmesh.new(); grid = []
+    for i, (z, cx, cy, ring) in enumerate(rings):
+        # 아래로 갈수록 가운데를 몸 앞뒤 가운데에서 천천히 고정(다리 사이로 꺾이지 않게)
+        row = []
+        for rr, th in ring:
+            row.append(bm.verts.new((cx + rr * math.cos(th), cy + rr * math.sin(th), z)))
+        grid.append(row)
+    for i in range(NZ - 1):
+        for j in range(NA):
+            bm.faces.new((grid[i][j], grid[i][(j + 1) % NA], grid[i + 1][(j + 1) % NA], grid[i + 1][j]))
+    bm.normal_update()
+    for f in bm.faces:   # 바깥을 보게
+        cen = f.calc_center_median(); out = V((cen.x, cen.y - rings[0][2], 0))
+        if f.normal.dot(out) < 0: f.normal_flip()
+    bm.normal_update()
+    uvl = bm.loops.layers.uv.new("UVMap")
+    for f in bm.faces:
+        is_back = f.normal.y > 0.05
+        for lp in f.loops: lp[uvl].uv = uv_of(lp.vert.co, is_back)
+    zwaist = (bones["spine05"].z + bones["spine04"].z) / 2
+    me = bpy.data.meshes.new(c["이름"]); bm.to_mesh(me); bm.free()
+    ob = bpy.data.objects.new(c["이름"], me); scn.collection.objects.link(ob)
+    groups = ["helper-skirt" if v.co.z < zwaist - 0.04 else "body" for v in me.vertices]
+    r = finish(ob, "치마", c["이름"], groups, None, c["이름"] + "_diffuse.png")
+    if r: results["치마"] = r
+
+json.dump(results, open(os.path.join(OUT, "결과.json"), "w"), ensure_ascii=False, indent=1)
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "맞춤확인.blend"))
