@@ -195,10 +195,23 @@ if BGP:
     L.new(spb.outputs[1], fd.inputs["Value"]); trb = N.new("ShaderNodeBsdfTransparent"); mxb = N.new("ShaderNodeMixShader")
     L.new(fd.outputs[0], mxb.inputs[0]); L.new(em.outputs[0], mxb.inputs[1]); L.new(trb.outputs[0], mxb.inputs[2]); cam_only(mb, mxb.outputs[0])
     ring("뒷배경", RB, zb0, zb0 + hgt, math.radians(90 + 135), math.radians(90 - 135), 180).data.materials.append(mb)
+    # 구름 바다 바닥(2026-12-13 취한정 광고: 드론이 높이 떠 내려다보면 둥근 막 아래로 흰 하늘이 보이고 막 아랫단이 하얀 줄로 보였음) → 막 아랫단 높이에 원판, 회색 구름 무늬, 카메라에만
+    bpy.ops.mesh.primitive_circle_add(vertices=180, radius=RB + 5, fill_type="NGON", location=(0, 0, zb0 + 0.5)); cs = bpy.context.object; cs.name = "구름바다"
+    for k_ in ("visible_shadow", "visible_diffuse", "visible_glossy", "visible_transmission", "visible_volume_scatter"): setattr(cs, k_, False)
+    mc = bpy.data.materials.new("구름바다"); mc.use_nodes = True; N, L = _nodes(mc)
+    tc = N.new("ShaderNodeTexCoord"); nzc = N.new("ShaderNodeTexNoise"); nzc.inputs["Scale"].default_value = 0.012; nzc.inputs["Detail"].default_value = 8; nzc.inputs["Roughness"].default_value = 0.6
+    L.new(tc.outputs["Object"], nzc.inputs["Vector"])
+    rc = N.new("ShaderNodeMapRange"); rc.inputs["From Min"].default_value = 0.35; rc.inputs["From Max"].default_value = 0.65; L.new(nzc.outputs["Fac"], rc.inputs["Value"])
+    mxc = N.new("ShaderNodeMix"); mxc.data_type = "RGBA"; L.new(rc.outputs[0], mxc.inputs[0])
+    mxc.inputs[6].default_value = (0.36, 0.38, 0.39, 1); mxc.inputs[7].default_value = (0.66, 0.68, 0.69, 1)
+    emc = N.new("ShaderNodeEmission"); L.new(mxc.outputs[2], emc.inputs["Color"]); emc.inputs["Strength"].default_value = float(opt("--배경밝기", "1.0"))
+    cam_only(mc, emc.outputs[0]); cs.data.materials.append(mc)
+    # 안개띠는 아래로 구름 바다 바닥까지 늘임(2026-12-13 취한정 광고: 드론이 높이 뜨면 띠 아래 끝이 하얀 줄로 보였음) — 짙기는 높이(z)로 재서 원래 높이 안은 예전과 같고, 그 아래는 가장 짙게
     for k, (r, z0, z1, dens) in ([] if opt("--안개", "1") == "0" else enumerate(((float(opt("--터", "9")) + 6, gz - 30, gz - 0.6, 0.95), (85, -30, 30, 0.85), (140, -50, 45, 0.7)))):
         mm = bpy.data.materials.new(f"안개{k}"); mm.use_nodes = True; N, L = _nodes(mm)
-        tu = N.new("ShaderNodeTexCoord"); sp_ = N.new("ShaderNodeSeparateXYZ"); L.new(tu.outputs["UV"], sp_.inputs[0])
-        gp = N.new("ShaderNodeMath"); gp.operation = "SUBTRACT"; gp.inputs[0].default_value = 1.0; L.new(sp_.outputs[1], gp.inputs[1])
+        tu = N.new("ShaderNodeTexCoord"); sp_ = N.new("ShaderNodeSeparateXYZ"); L.new(tu.outputs["Object"], sp_.inputs[0])
+        vz = N.new("ShaderNodeMapRange"); vz.clamp = True; vz.inputs["From Min"].default_value = z0; vz.inputs["From Max"].default_value = z1; L.new(sp_.outputs[2], vz.inputs["Value"])
+        gp = N.new("ShaderNodeMath"); gp.operation = "SUBTRACT"; gp.inputs[0].default_value = 1.0; L.new(vz.outputs[0], gp.inputs[1])
         pw = N.new("ShaderNodeMath"); pw.operation = "POWER"; L.new(gp.outputs[0], pw.inputs[0]); pw.inputs[1].default_value = 1.6
         nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 0.035; nz.inputs["Detail"].default_value = 6; L.new(tu.outputs["Object"], nz.inputs["Vector"])
         nr = N.new("ShaderNodeMapRange"); nr.inputs["From Min"].default_value = 0.3; nr.inputs["From Max"].default_value = 0.7; nr.inputs["To Min"].default_value = 0.35; L.new(nz.outputs["Fac"], nr.inputs["Value"])
@@ -207,7 +220,7 @@ if BGP:
         emm = N.new("ShaderNodeEmission"); emm.inputs["Color"].default_value = (0.70, 0.72, 0.73, 1); emm.inputs["Strength"].default_value = 1.0
         trm = N.new("ShaderNodeBsdfTransparent"); mxm = N.new("ShaderNodeMixShader")
         L.new(al2.outputs[0], mxm.inputs[0]); L.new(trm.outputs[0], mxm.inputs[1]); L.new(emm.outputs[0], mxm.inputs[2]); cam_only(mm, mxm.outputs[0])
-        ring(f"안개띠{k}", r, z0, z1, 0, 2 * math.pi, 160).data.materials.append(mm)
+        ring(f"안개띠{k}", r, min(z0, zb0 + 0.6), z1, 0, 2 * math.pi, 160).data.materials.append(mm)
     print("뒷배경 사진:", os.path.basename(BGP))
 cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.collection.objects.link(cam); sc.camera = cam; cam.data.dof.use_dof = True; cam.data.dof.aperture_fstop = 4.0
 # ── 영상 모드(사용자 2026-12-13 '촬영 컷 구성 짜서 영상을 제작해줘'): --컷 <컷.json> --장폴더 <폴더> [--시작장 0 --끝장 N] → 장마다 카메라(컷 사이 보간)·연주 순간 자세(MOVE(장/fps))로 찍어 <폴더>/%04d.png, 있는 장은 건너뜀
