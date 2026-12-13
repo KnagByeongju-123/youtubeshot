@@ -7,7 +7,7 @@ import numpy as np, soundfile as sf
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, os.path.join(ROOT, "전통악기"))
 import 공통 as K
 song, out = sys.argv[1], sys.argv[2]; base = os.path.splitext(out)[0]
-JD = {"연꽃굿거리": ("굿거리", 12), "햇살세마치": ("세마치", 9), "그리움세마치": ("세마치", 9), "물결자진모리": ("자진모리", 12), "연잎굿거리": ("굿거리", 12), "강산세마치": ("세마치", 9), "강산세마치하이": ("세마치", 9), "강산굿거리": ("굿거리", 12), "강산자진모리": ("자진모리", 12)}[song]; JN, CELLS = JD
+JD = {"연꽃굿거리": ("굿거리", 12), "햇살세마치": ("세마치", 9), "그리움세마치": ("세마치", 9), "물결자진모리": ("자진모리", 12), "연잎굿거리": ("굿거리", 12), "강산세마치": ("세마치", 9), "강산세마치하이": ("세마치", 9), "강산굿거리": ("굿거리", 12), "강산자진모리": ("자진모리", 12), "강산자진모리하이": ("자진모리", 12)}[song]; JN, CELLS = JD
 vw = base + "_바이올린.wav"
 subprocess.run([sys.executable, os.path.join(ROOT, "실사3D", "바로크샹송.py"), vw, "--곡", song], check=True)
 shutil.copy(vw.replace(".wav", "_활.json"), base + "_활.json")
