@@ -1,0 +1,1 @@
+{"name": "stage_hanbok_chima", "kind": "clothes", "tex": "stage_hanbok_chima.jpg", "arrays": {"pos": [0, 9216, "float32"], "fi": [36864, 12288, "uint32"], "fw": [86016, 12288, "float32"], "stage_hanbok_chima_pi": [135168, 3168, "uint32"], "stage_hanbok_chima_uv": [147840, 6336, "float32"], "stage_hanbok_chima_tri": [173184, 18048, "uint32"]}}
