@@ -398,13 +398,15 @@ def setup(sc, opt):
         ws = [(1 - abs(t0 + d / 2 - t) / 1.5, mi) for t0, d, mi in PIT if abs(t0 + d / 2 - t) < 1.5]
         if not ws: return 0.3
         av = sum(w * mi for w, mi in ws) / sum(w for w, _ in ws); return max(0.0, min(1.0, (av - 67) / 12))
-    MO = float(opt("--입", "1"))                                          # 연주 중 입 미세 움직임 세기(사용자 2026-12-13 '연주시 입도 미세하게 움직이는 것도'), 0 = 끔
+    MOA = opt("--입", "자동")                                             # 연주 중 입 미세 움직임 세기(사용자 2026-12-13 '연주시 입도 미세하게 움직이는 것도' → '0.5~1.5 적당히'):
+    MOF = None if MOA == "자동" else float(MOA)                           #   자동 = 곡을 따라 0.5~1.5 (밝고 높은 대목·9.7초 물결에 크게, 조용한 대목·긴 음엔 작게), 숫자면 그 세기 고정, 0 = 끔
     import bisect; STS = sorted(s_[0] for s_ in strokes)
     def set_face(t, ln, tb=None):
         E = sum(bright(t + d) for d in (-0.6, -0.3, 0, 0.3, 0.6)) / 5   # 천천히 바뀌게
         wob = 0.5 + 0.5 * math.sin(2 * math.pi * t / 7.3 + 0.7)
         sm = SMILE * (0.25 + 0.65 * E) * (0.85 + 0.15 * wob) * (1 - 0.35 * ln)
         # 입 미세 움직임: 숨 들이쉴 때 입술이 살짝 벌어짐(④ 숨쉬기와 같은 시간) · 활 바꿀 때 입술을 잠깐 지그시 · 긴 음에서 살짝 오므림 · 입꼬리가 가끔 옆으로
+        MO = MOF if MOF is not None else 0.5 + max(0.0, min(1.0, 0.6 * E + 0.4 * (0.5 + 0.5 * math.sin(2 * math.pi * t / 9.7 + 0.4)) - 0.25 * ln))
         tb = t if tb is None else tb; inh = max(0.0, math.cos(2 * math.pi * tb / 4.0))
         k_ = bisect.bisect(STS, t); dc = min([abs(t - STS[j]) for j in (k_ - 1, k_) if 0 <= j < len(STS)] or [9.0]); pul = math.exp(-(dc / 0.09) ** 2)
         side = math.sin(2 * math.pi * t / 5.3 + 1.1) * (0.6 + 0.4 * math.sin(2 * math.pi * t / 11.7))
