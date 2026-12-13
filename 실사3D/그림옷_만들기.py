@@ -610,9 +610,10 @@ for c in CFG.get("몸옷", []):
         bmesh.ops.delete(bb_, geom=[v for v in bb_.verts if not inbody[v.index]], context="VERTS")
         BODYTREE = BVHTree.FromBMesh(bb_); bb_.free()
     gap = c.get("최소간격", puff * 0.8); moved_ = 0
-    for v in bm.verts:
-        q, n_, _, dist_ = BODYTREE.find_nearest(v.co)
+    for v in bm.verts:   # 가장 가까운 몸 겉면은 원래 그 점이 붙어 있던 자리 둘레에서만 찾음 (온몸에서 찾으면 몸통 옆 점이 팔 표면 기준으로 밀려 날개처럼 튀어나왔음)
+        q, n_, _, dist_ = BODYTREE.find_nearest(v.co, 0.03)
         if q is None: continue
+        if (q - pos[orig[v]]).length > 0.03: continue
         sd_ = (v.co - q).dot(n_)
         if sd_ < gap: v.co = q + n_ * gap + (v.co - q - n_ * sd_); moved_ += 1
     bm.normal_update(); log(f"{c['이름']}: 몸에 가까운 점 {moved_}개를 {gap * 1000:.1f}mm 로 띄움")
@@ -696,7 +697,19 @@ for c in CFG.get("몸옷", []):
     ob = bpy.data.objects.new(c["이름"], me); scn.collection.objects.link(ob)
     inner = set(keep)
     for _ in range(2): inner = {i for i in inner if all(j in inner for j in nbr[i])}
-    r = finish(ob, "몸옷", c["이름"], ["body"] * len(me.vertices), inner, c["이름"] + "_diffuse.png")
+    grp_ = "body" if c.get("팔붙임", False) or any(b_.startswith(("upperarm", "lowerarm", "wrist", "foot", "toe", "lowerleg")) for b_ in BON) else "body_noarm"
+    if grp_ == "body_noarm" and "body_noarm" not in mh.vertex_groups:   # 몸통 옷은 팔·손에 붙지 않게 (손이 허벅지 옆, 팔이 겨드랑이 옆이라 가장 가까운 몸 면으로 팔·손가락이 잡혀 다른 체형에서 옷이 날개처럼 튀어나왔음, 사용자 2026-12-13 4번 체형)
+        ARMS_ = ("upperarm", "lowerarm", "wrist", "finger", "metacarpal", "hand", "thumb")
+        vg_ = mh.vertex_groups.new(name="body_noarm")
+        vg_.add([i for i in range(len(mh.data.vertices)) if inbody[i] and not (dom[i] or "").startswith(ARMS_)], 1.0, "REPLACE")
+        _real_cache = LocationService.get_user_cache
+        LocationService.get_user_cache = staticmethod(lambda n_: _real_cache(n_ + "_noarm" if n_ == "basemesh_xref" else n_))
+        cd_ = LocationService.get_user_cache("basemesh_xref")
+        if not os.path.exists(cd_):
+            os.makedirs(cd_, exist_ok=True)
+            MeshCrossRef(mh, after_modifiers=False, build_faces_by_group_reference=True, cache_dir=cd_, write_cache=True, read_cache=False)
+        log("몸통만(팔·손 뺌) 맞춤 그룹 만듦")
+    r = finish(ob, "몸옷", c["이름"], [grp_] * len(me.vertices), inner, c["이름"] + "_diffuse.png")
     if r: results[c["이름"]] = r
 
 # ---------- 5. 치마 (그림 폭으로 종 모양 통) ----------
