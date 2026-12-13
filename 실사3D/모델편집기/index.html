@@ -150,8 +150,22 @@ async function boot(){
   for(const m of M.macros) MA[m.id]={a:m.steps.map((_,j)=>arr("m_"+m.id+"_"+j)),k:m.scale/32767,steps:m.steps};
   base=arr("body_pos"); if(!REFBASE||REFBASE.length!==base.length) REFBASE=base; cur=new Float32Array(base.length); nrm=new Float32Array(base.length);
   init3d(); buildSec(); buildTabs(); buildList(); apply(); $("msg").hidden=true; loop();
-  if(ST.hair) loadHair(ST.hair); for(const c of ST.clothes) loadCloth(c); applyMat();
+  if(ST.hair) loadHair(ST.hair); for(const c of ST.clothes) loadCloth(c); applyMat(); loadStrands();
 }
+/* 잔머리·옆 긴 가닥(사용자 2026-12-13 '모델편집기에도 헤어 적용되게'): 3D 모델의 가닥(실사3D/편집기_잔머리.py → m/N/strands.*)을 선으로, 몸 점 4개를 따라감.
+   그 모델 머리(판머리)를 쓸 때만 보이고 색은 머리색 1 */
+let STR=null;
+async function loadStrands(){ try{
+  const m=await (await fetch(D+"strands.json")).json(), bn=await b64buf(D+"strands.b64.txt");
+  const pos=arrOf(m,bn,"pos"),fi=arrOf(m,bn,"fi"),fw=arrOf(m,bn,"fw"),n=pos.length/3,np=m.npts,ix=[];
+  for(let s=0;s<n/np;s++) for(let k=0;k<np-1;k++) ix.push(s*np+k,s*np+k+1);
+  const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.BufferAttribute(new Float32Array(n*3),3)); g.setIndex(ix);
+  const line=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:new THREE.Color(ST.c1),transparent:true,opacity:0.85}));
+  line.frustumCulled=false; scene.add(line); STR={line,pos,fi,fw,n,hair:(OUTFIT&&OUTFIT.hair)||ST.hair}; strandFollow(); need=true }catch(e){} }
+function strandFollow(){ if(!STR) return; const A=STR.line.geometry.attributes.position.array,{fi,fw,pos,n}=STR;
+  for(let i=0;i<n;i++){let x=0,y=0,z=0; for(let m=0;m<4;m++){const o=fi[i*4+m]*3,w=fw[i*4+m]; x+=w*(cur[o]-base[o]);y+=w*(cur[o+1]-base[o+1]);z+=w*(cur[o+2]-base[o+2])}
+    A[i*3]=pos[i*3]+x;A[i*3+1]=pos[i*3+1]+y;A[i*3+2]=pos[i*3+2]+z}
+  STR.line.geometry.attributes.position.needsUpdate=true}
 
 const TL=new THREE.TextureLoader();
 function mkMesh(meta,bin,key,kind,pi,texUrl,follow){
@@ -219,6 +233,7 @@ function apply(){
   P.needsUpdate=Nn.needsUpdate=true;
   browUpdate();
   for(const k in parts){ if(k==="body") continue; follow(parts[k]) }
+  strandFollow();
   {const e=document.getElementById("cmNow"); if(e) e.textContent=Math.round(bodyCm())+" cm"}
   if(FR.face){calcFrames(cur); view.cy=FR[frameNow].cy}   // 키를 바꿔도 보던 곳(얼굴·상반신·전신)을 따라감
   need=true;
@@ -237,6 +252,7 @@ function loop(){
   const tx=view.cx+view.ox,ty=view.cy+view.oy,tz=view.cz+view.oz; camDist=d;
   camera.position.set(tx+d*Math.sin(view.yaw)*Math.cos(view.pitch),ty+d*Math.sin(view.pitch),tz+d*Math.cos(view.yaw)*Math.cos(view.pitch));
   camera.lookAt(tx,ty,tz); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+  if(STR){STR.line.visible=!!ST.hair&&ST.hair===STR.hair; STR.line.material.color.set(ST.c1)}
   renderer.render(scene,camera); drawGrid();
 }
 
