@@ -6,7 +6,7 @@
   겉면 그림: Poly Haven (CC0) cobblestone_floor_08(마당 돌길)·granite_tile(기단 윗면·계단)·white_sandstone_blocks_02(기단 벽), 하늘 kloofendal_48d_partly_cloudy_puresky
   좌표: 땅 0, 누각 가운데 = 원점, 정면 = -Y (앞 계단 쪽), 기단 윗면 1.6m, 2층 마루 7.35m
   사용: .bpy_venv/bin/python -I 실사3D/누각만들기.py -- <결과 앞이름> [--보기 앞,비스듬,드론,옆] [--크기 960x540] [--샘플 24]
-        [--배경 실사3D/누각/배경_바위산.jpg] [--하늘 맑음|흐림] [--저장 <누각.blend>] [--현판 <글씨, 기본 없음>] [--지붕배율 1.25] [--노출 0] [--새것 1] [--하늘돌림 250]
+        [--배경 실사3D/누각/배경_바위산.jpg] [--하늘 맑음|흐림] [--저장 <누각.blend>] [--현판 DREAMART] [--현판글꼴 <ttf>] [--지붕배율 1.25] [--노출 0] [--새것 1] [--하늘돌림 250]
 """
 import bpy, bmesh, math, os, sys, json, urllib.request
 from mathutils import Vector as V, Matrix
@@ -18,7 +18,7 @@ def opt(k, d): return a[a.index(k) + 1] if k in a else d
 W_, H_ = (int(v) for v in opt("--크기", "960x540").split("x")); SAMPLES = int(opt("--샘플", "24"))
 VIEWS = [v for v in opt("--보기", "앞,비스듬,드론,옆").split(",") if v]
 BG = opt("--배경", None); SKY = opt("--하늘", "흐림" if BG else "맑음")
-SAVE = opt("--저장", None); S = float(opt("--지붕배율", "1.25")); BOARD = opt("--현판", "")   # 글씨 없음이 기본(사용자 2026-12-13 '현판 글자는 없는 게 나을 듯')
+SAVE = opt("--저장", None); S = float(opt("--지붕배율", "1.25")); BOARD = opt("--현판", "DREAMART")   # 붓글씨로 희미하게(사용자 2026-12-13 '현판에는 DREAMART 라고 희미하게 적어줘 붓글씨 느낌'), 빈 판은 --현판 ""
 
 # ── 영화당 실측 모델을 열고 지붕만 남김 ──
 bpy.ops.wm.open_mainfile(filepath=os.path.join(HERE, "영화당", "영화당_무대_가벼움.blend"))
@@ -365,14 +365,34 @@ bpy.ops.mesh.primitive_cube_add(size=1, location=(0, BYP, BZ)); bd = bpy.context
 bd.scale = (3.3, 0.12, 1.1); bd.rotation_euler = (math.radians(-8), 0, 0); bd.data.materials.append(M_BOARD)
 bpy.ops.mesh.primitive_cube_add(size=1, location=(0, BYP + 0.02, BZ)); fr = bpy.context.object; fr.name = "현판테"
 fr.scale = (3.55, 0.1, 1.32); fr.rotation_euler = bd.rotation_euler; fr.data.materials.append(M_BRK)
-if BOARD:
-    tc = bpy.data.curves.new("현판글", "FONT"); tc.body = BOARD; tc.align_x = "CENTER"; tc.align_y = "CENTER"; tc.size = 1.5; tc.extrude = 0.015
-    tc.space_character = 1.15
-    try: tc.font = bpy.data.fonts.load("/usr/share/fonts/opentype/noto/NotoSerifCJK-Bold.ttc")
-    except Exception as e: print("글꼴 없음", e)
-    to = bpy.data.objects.new("현판글", tc); sc.collection.objects.link(to)
-    to.rotation_euler = (math.radians(90 - 8), 0, 0)
-    to.location = (0, BYP - 0.075, BZ); tc.materials.append(M_GOLD)
+if BOARD:      # 붓글씨(나눔손글씨 붓, OFL — 사용자 2026-12-13 '첫 번째 글씨 굵게')를 그림으로 굵게 그려 판 앞 얇은 판에 붙임 → 바랜 금빛, 군데군데 닳음
+    from PIL import Image as PImg, ImageDraw, ImageFont
+    import numpy as np
+    FONT = opt("--현판글꼴", "/usr/share/fonts/truetype/nanum/NanumBrush.ttf"); TW, TH = 2048, 512
+    im = PImg.new("L", (TW, TH), 0); dr = ImageDraw.Draw(im); sw = int(opt("--현판굵기", "9"))
+    fs_ = 400
+    while True:                                           # 너비 90%·높이 80% 안에 꽉 차게
+        ft = ImageFont.truetype(FONT, fs_); bb = dr.textbbox((0, 0), BOARD, font=ft, stroke_width=sw)
+        if (bb[2] - bb[0] < TW * 0.9 and bb[3] - bb[1] < TH * 0.8) or fs_ < 60: break
+        fs_ -= 10
+    while True:
+        ft2 = ImageFont.truetype(FONT, fs_ + 10); bb2 = dr.textbbox((0, 0), BOARD, font=ft2, stroke_width=sw)
+        if bb2[2] - bb2[0] >= TW * 0.9 or bb2[3] - bb2[1] >= TH * 0.8: break
+        fs_ += 10; ft, bb = ft2, bb2
+    dr.text(((TW - (bb[2] - bb[0])) / 2 - bb[0], (TH - (bb[3] - bb[1])) / 2 - bb[1]), BOARD, font=ft, fill=255, stroke_width=sw, stroke_fill=255)
+    A = np.asarray(im, np.float32) / 255; rgba = np.zeros((TH, TW, 4), np.float32); rgba[..., 0], rgba[..., 1], rgba[..., 2] = 0.62, 0.53, 0.36
+    rgba[..., 3] = A; rgba = rgba[::-1].copy()
+    ti_ = bpy.data.images.new("현판글씨", TW, TH, alpha=True); ti_.pixels.foreach_set(rgba.ravel()); ti_.pack()
+    gw = 2.9; gh = gw * TH / TW
+    bpy.ops.mesh.primitive_plane_add(size=1, location=(0, BYP - 0.065, BZ)); to = bpy.context.object; to.name = "현판글"
+    to.scale = (gw, gh, 1); to.rotation_euler = (math.radians(90 - 8), 0, 0)
+    M_INK = bpy.data.materials.new("현판글씨_바램"); M_INK.use_nodes = True; N, L = nodes(M_INK); b = N["Principled BSDF"]; b.inputs["Roughness"].default_value = 0.6
+    tx_ = N.new("ShaderNodeTexImage"); tx_.image = ti_; L.new(tx_.outputs["Color"], b.inputs["Base Color"])
+    nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 60; nz.inputs["Detail"].default_value = 6; L.new(obj_coord(M_INK), nz.inputs["Vector"])
+    mr = N.new("ShaderNodeMapRange"); mr.inputs["From Min"].default_value = 0.3; mr.inputs["From Max"].default_value = 0.48; mr.inputs["To Min"].default_value = 0.45; L.new(nz.outputs["Fac"], mr.inputs["Value"])
+    al = N.new("ShaderNodeMath"); al.operation = "MULTIPLY"; L.new(tx_.outputs["Alpha"], al.inputs[0]); L.new(mr.outputs[0], al.inputs[1])
+    al2 = N.new("ShaderNodeMath"); al2.operation = "MULTIPLY"; L.new(al.outputs[0], al2.inputs[0]); al2.inputs[1].default_value = float(opt("--현판진하기", "0.85"))
+    L.new(al2.outputs[0], b.inputs["Alpha"]); to.data.materials.append(M_INK)
 
 # ── 뒷배경: 사진을 멀리 둥근 막(270°)에 — 사진 한 장 = 90°, 양옆은 거울로 이어 붙임. 카메라에만 보이고 빛·그림자엔 안 끼어듦 ──
 def ring(name, r, z0, z1, a0, a1, seg, cy=0.0):
