@@ -225,6 +225,24 @@ if "윗옷" in CFG:
             if d.startswith("lowerarm02") and (p - bones["wrist" + d[-2:]]).length < 0.012: continue
         elif not (zlo <= p.z <= zhi): continue
         keep.add(i)
+    if c.get("목살"):   # 앞 깃 V 자 안의 맨살(그림)은 옷에서 빼서 모델의 진짜 목·가슴이 보이게 (사용자 2026-12-13 12번 목 둘레 지적)
+        rgb = np.array(IMG).astype(int); sx, sy = c["목살"]; seed = rgb[sy, sx]
+        near = (np.abs(rgb - seed).sum(-1) < 75) & mask
+        skin = np.zeros_like(near); stack = [(sy, sx)]
+        while stack:   # 씨앗(목)에서 이어진 살색만 — 금박 무늬 등 떨어진 비슷한 색은 안 잡음
+            y_, x_ = stack.pop()
+            if not (0 <= y_ < IH and 0 <= x_ < IW) or skin[y_, x_] or not near[y_, x_]: continue
+            skin[y_, x_] = True; stack += [(y_ + 1, x_), (y_ - 1, x_), (y_, x_ + 1), (y_, x_ - 1)]
+        Image.fromarray(skin.astype(np.uint8) * 255).save(os.path.join(OUT, "목살_가면.png"))
+        SHAPED.calc_normals_split() if hasattr(SHAPED, "calc_normals_split") else None
+        cut = 0
+        for i in list(keep):
+            if dom[i].startswith(("upperarm", "lowerarm", "wrist")): continue
+            n_ = (mw.to_3x3() @ SHAPED.vertices[i].normal)
+            if n_.y > -0.15: continue          # 앞을 보는 점만
+            x_, y_ = FRONT.to_img(pos[i]); xi, yi = int(round(x_)), int(round(y_))
+            if 0 <= yi < IH and 0 <= xi < IW and skin[yi, xi]: keep.discard(i); cut += 1
+        log(f"앞 깃 안 맨살 자리 {int(skin.sum())} 픽셀 → 옷 점 {cut} 개 뺌")
     bm = bmesh.new(); bm.from_mesh(mh.data)
     for v, sv in zip(bm.verts, SHAPED.vertices): v.co = mw @ sv.co
     dl = bm.verts.layers.deform.active
