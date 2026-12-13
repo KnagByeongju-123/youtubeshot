@@ -5,7 +5,7 @@
 자리: 실측 좌표로 남쪽 툇마루 가운데 (6.4, -11.5), 마루 높이 3.34m, 난간 y≈-11.8(높이 약 0.35m), 문짝 벽 y≈-11.1. 인물은 원점에 두고 건물을 옮김. 연못 물은 판 한 장
 인물: 바이올린자세.py --저장 으로 만든 자세.blend (가닥 머리 LongHair 포함). 머리색 --머리흡수 r,g,b(보라 0.85,2.4,0.45), 바람 --바람 x,y(m, 머리끝이 밀리는 양)
 사용: .bpy_venv/bin/python -I 실사3D/부용정샷.py -- <자세.blend> <결과 앞이름> [--모델 여자아나운서1] [--바람 0.06,0.015 (산들바람, 사용자 2026-12-10 — 센 바람은 0.17,0.04)] [--카메라 "x,y,z,tx,ty,tz,lens;..."] [--크기 960x540] [--샘플 32] [--얼굴빛 220]"""
-import bpy, sys, os, math, glob, numpy as np
+import bpy, sys, os, math, glob, json, numpy as np
 from mathutils import Vector as V
 a = sys.argv[sys.argv.index("--") + 1:]; pose, outp = os.path.abspath(a[0]), os.path.abspath(a[1])
 def opt(k, d): return a[a.index(k) + 1] if k in a else d
@@ -210,6 +210,37 @@ if BGP:
         ring(f"안개띠{k}", r, z0, z1, 0, 2 * math.pi, 160).data.materials.append(mm)
     print("뒷배경 사진:", os.path.basename(BGP))
 cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.collection.objects.link(cam); sc.camera = cam; cam.data.dof.use_dof = True; cam.data.dof.aperture_fstop = 4.0
+# ── 영상 모드(사용자 2026-12-13 '촬영 컷 구성 짜서 영상을 제작해줘'): --컷 <컷.json> --장폴더 <폴더> [--시작장 0 --끝장 N] → 장마다 카메라(컷 사이 보간)·연주 순간 자세(MOVE(장/fps))로 찍어 <폴더>/%04d.png, 있는 장은 건너뜀
+#    컷.json: {"fps":24,"길이":19.5,"컷":[{"시작":0,"끝":2.7,"부터":[x,y,z,tx,ty,tz,렌즈],"까지":[...],"움직임":"부드럽게|빠르게천천히|일정"} 또는 {"시작","끝","궤도":{"반지름":r,"높이":[z0,z1],"각":[a0,a1](도, 0 = 정면 -Y, + = 인물 왼쪽 +X),"표적":[x,y,z],"렌즈":[l0,l1]},"움직임":...}]}
+if opt("--컷", ""):
+    CJ = json.load(open(opt("--컷", ""), encoding="utf-8")); FPS = CJ.get("fps", 24); NFR = int(round(CJ["길이"] * FPS))
+    FD = os.path.abspath(opt("--장폴더", outp + "_장")); os.makedirs(FD, exist_ok=True)
+    def ease(u, kind):
+        u = max(0.0, min(1.0, u))
+        if kind == "빠르게천천히": return 1 - (1 - u) ** 3
+        if kind == "일정": return u
+        return u * u * (3 - 2 * u)
+    def cam_at(t):
+        cs = CJ["컷"]; c_ = next((c for c in cs if c["시작"] <= t < c["끝"]), cs[-1]); u = ease((t - c_["시작"]) / max(1e-6, c_["끝"] - c_["시작"]), c_.get("움직임", "부드럽게"))
+        if "궤도" in c_:
+            g = c_["궤도"]; an = math.radians(g["각"][0] + (g["각"][1] - g["각"][0]) * u); hz = g["높이"]; hz = hz[0] + (hz[1] - hz[0]) * u if isinstance(hz, list) else hz
+            r_ = g["반지름"]; r_ = r_[0] + (r_[1] - r_[0]) * u if isinstance(r_, list) else r_
+            ln_ = g["렌즈"]; ln_ = ln_[0] + (ln_[1] - ln_[0]) * u if isinstance(ln_, list) else ln_
+            return V((r_ * math.sin(an), -r_ * math.cos(an), hz)), V(g["표적"]), ln_
+        A_, B_ = c_["부터"], c_["까지"]; q = [A_[k] + (B_[k] - A_[k]) * u for k in range(7)]
+        return V(q[:3]), V(q[3:6]), q[6]
+    import json as _j
+    S0 = int(opt("--시작장", "0")); E0 = min(NFR - 1, int(opt("--끝장", str(NFR - 1))))
+    FR = [int(x) for x in opt("--장목록", "").split(",") if x] or range(S0, E0 + 1)   # --장목록 0,64,... = 시험으로 몇 장만
+    for f in FR:
+        fp = os.path.join(FD, "%04d.png" % f)
+        if os.path.exists(fp): continue
+        t = f / FPS; P_, T_, ln = cam_at(t)
+        if MOVE: MOVE(t)
+        bpy.context.view_layer.update()
+        cam.location = P_; cam.rotation_euler = (T_ - P_).to_track_quat("-Z", "Y").to_euler(); cam.data.lens = ln; cam.data.dof.focus_distance = (P_ - V((0, 0, 1.35))).length
+        sc.render.filepath = fp; bpy.ops.render.render(write_still=True); print("장", f, flush=True)
+    print("영상 장 끝", S0, E0); raise SystemExit(0)
 for i, c in enumerate(opt("--카메라", "0.6,-4.4,1.35,0,0,1.22,50;5.5,-13,1.6,0,2.5,2.2,28").split(";")):
     vs_ = [float(v) for v in c.split(",")]; x, y, z, tx, ty, tz, ln = vs_[:7]
     if len(vs_) > 7 and MOVE: MOVE(vs_[7]); bpy.context.view_layer.update(); print("  이 샷의 연주 시각", vs_[7], "초")   # 8번째 값 = 곡의 몇 초 순간(샷마다 다르게)
