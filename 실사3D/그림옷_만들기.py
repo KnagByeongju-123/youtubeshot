@@ -166,7 +166,7 @@ def uv_of(p, is_back, d=None, cloth=False, top=None, snap=False):
     if top is not None: y = max(y, top * vw.f)   # 깃 위(머리·목)를 옷 색으로 집지 않게
     if snap:   # 옷 가장자리(소매 옆면 등)가 그림 배경(흰색)을 집으면 몸 가운데 쪽 천 안으로 옮김
         xi, yi = int(min(vw.W - 1, max(0, x))), int(min(vw.H - 1, max(0, y)))
-        if not vw.mask[yi, xi] and y > vw.TOP + 0.1 * (vw.BOT - vw.TOP):   # 어깨 위가 그림 옷 밖이면 먼저 아래(어깨선)로 — 옆으로 가면 흰 깃 색을 집었음
+        if not vw.mask[yi, xi] and y > vw.TOP + 0.1 * (vw.BOT - vw.TOP) and not MIRROR_SNAP:   # 몸옷(거울채움)은 옆으로만 — 위아래로 옮기면 옆면이 가로 줄무늬가 됐음   # 어깨 위가 그림 옷 밖이면 먼저 아래(어깨선)로 — 옆으로 가면 흰 깃 색을 집었음
             for k in range(1, 45):
                 if yi + k < vw.H and vw.mask[yi + k, xi]:   # 테두리 안쪽으로 거울처럼 접어 넣음(테두리 한 줄에 몰면 어깨 무늬가 줄줄이 번졌음, 사용자 2026-12-13)
                     y2 = yi + 2 * k + 3; y = y2 if y2 < vw.H and vw.mask[int(y2), xi] else yi + k + 3; yi = int(y); break
@@ -174,11 +174,17 @@ def uv_of(p, is_back, d=None, cloth=False, top=None, snap=False):
             st = 1 if xi < vw.CX else -1
             for k in range(1, 80):
                 xk = xi + st * k
-                if 0 <= xk < vw.W and vw.mask[yi, xk]: x = xk + st * 5; break
+                if 0 <= xk < vw.W and vw.mask[yi, xk]:
+                    x = xk + st * 5
+                    if MIRROR_SNAP:   # 테두리 안쪽으로 거울처럼 접어 넣음 (한 자리에 몰면 옆면이 가로 줄무늬로 늘어났음, 반바지 옆)
+                        x2 = xk + st * (k + 5)
+                        if 0 <= x2 < vw.W and vw.mask[yi, int(x2)]: x = x2
+                    break
     if cloth: x = vw.clamp_cloth(x, y)
     x = min(vw.W - 1, max(0, x)); y = min(vw.H - 1, max(0, y))
     return ((x + (FRONT.W if is_back else 0)) / AW, 1 - y / AH)
 
+MIRROR_SNAP = False
 WRAP = 0.5   # 옆면 감싸기 비율: 0 = 정면에서 곧게 비춤(옆이 줄무늬로 늘어남), 1 = 둘레 길이대로 펼침
 WRAP_ARM = 0.85   # 소매는 옆면(팔 바깥쪽)이 넓게 보여 더 많이 감쌈
 def wrap_lat(l, d, rho, w=None):
@@ -401,6 +407,42 @@ if "윗옷" in CFG:
             TOPF = nx_
         log(f"위 그림 면 {sum(TOPF.values())}개")
     uvl = bm.loops.layers.uv.new("UVMap")
+    saved_ = (FRONT.mask, BACK.mask)
+    if c.get("가면열기"):   # 그림 옷 밖으로 늘어진 가는 장식(반바지 옆 사슬)을 빼고 천 자리만 → 옆면이 흰 사슬 색을 집지 않게
+        r_ = int(c["가면열기"])
+        def op_(m_): return np.array(Image.fromarray(m_.astype(np.uint8) * 255).filter(ImageFilter.MinFilter(2 * r_ + 1)).filter(ImageFilter.MaxFilter(2 * r_ + 1))) > 128
+        FRONT.mask, BACK.mask = op_(FRONT.mask), op_(BACK.mask)
+    if c.get("천채도"):   # 이 옷의 천 색(채도 높은 곳)만 가면으로 → 바로 위 레이스·맨살 색을 집지 않음 (반바지 허리)
+        for vw_ in (FRONT, BACK):
+            sat_ = Image.fromarray(np.array(vw_.img.convert("HSV"))[..., 1]).filter(ImageFilter.BoxBlur(6))   # 반짝이 천은 점마다 채도가 달라 주변 평균으로
+            th_, yl_ = c["천채도"]; low_ = np.array(sat_) <= th_; low_[int(yl_ * vw_.f):] = False   # 허리띠 위쪽 줄까지만 (가운데 사슬 장식은 남김)
+            vw_.mask = vw_.mask & ~low_
+    MIRROR_SNAP = bool(c.get("거울채움"))
+    WRAP0 = WRAP; WRAP = c.get("감싸기", WRAP)
+    def keyof_(v):
+        d_ = dom[orig[v]]; return (d_[-2:] if d_.startswith(LEG) else "T", round(v.co.z / 0.02))
+    def mapl_(v):
+        kx, ky = ctrs[keyof_(v)]
+        if keyof_(v)[0] == "T": kx = 0.0
+        l_ = v.co.x - kx; dd = v.co.y - ky; return kx, wrap_lat(l_, dd, math.hypot(l_, dd))
+    fit_ = {}
+    if c.get("옆맞춤"):   # 둘레 전체를 그림 천 폭 안에 들어가게 줄임 — 몸이 그림 옷보다 넓으면 옆면이 그림 밖(가장자리)을 집어 가로 줄무늬가 생겼음
+        ext_ = {}
+        for v in bm.verts:
+            k_ = keyof_(v); kx, m_ = mapl_(v); lo_, hi_ = ext_.get(k_, (0.0, 0.0)); ext_[k_] = (min(lo_, m_), max(hi_, m_))
+        for k_, (lo_, hi_) in ext_.items():
+            vw_ = FRONT; kx = 0.0 if k_[0] == "T" else ctrs[k_][0]
+            xi_, yi_ = vw_.to_img(V((kx, 0, k_[1] * 0.02))); yi_ = int(min(vw_.H - 1, max(0, yi_))); xi_ = int(min(vw_.W - 1, max(0, xi_)))
+            row_ = vw_.mask[yi_]
+            if not row_[xi_]: continue
+            a_ = xi_
+            while a_ > 0 and row_[a_ - 1]: a_ -= 1
+            b_ = xi_
+            while b_ < vw_.W - 1 and row_[b_ + 1]: b_ += 1
+            wl_ = abs(xi_ - a_) * vw_.S * 0.9; wr_ = abs(b_ - xi_) * vw_.S * 0.9   # 그림 x 와 몸 x 의 방향: to_img 는 x 가 커지면 그림 오른쪽
+            fl_ = min(1.0, wl_ / max(1e-6, -lo_)); fr_ = min(1.0, wr_ / max(1e-6, hi_))
+            fit_[k_] = (fl_, fr_)
+        log(f"{c['이름']}: 옆맞춤 줄인 비율 평균 {sum(min(a, b) for a, b in fit_.values()) / max(1, len(fit_)):.2f}")
     for f in bm.faces:
         is_back = f.normal.y > 0.05
         fc_ = f.calc_center_median()
@@ -490,6 +532,19 @@ for c in CFG.get("몸옷", []):
     for v in [v for v in bm.verts if not v.link_faces]: bm.verts.remove(v)
     bm.verts.ensure_lookup_table(); bm.normal_update()
     orig = {v: v.index for v in bm.verts}
+    if c.get("곧게자름"):   # 위·아래 끝을 수평으로 곧게 자름 (점 단위로 고르면 밑단·허리가 들쭉날쭉했음, 사용자 2026-12-13 '바지도 고르게')
+        for yy_, keep_up in ((c["곧게자름"][0], False), (c["곧게자름"][1], True)):
+            zc_ = z_of(yy_); before_ = set(bm.verts)
+            res_ = bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=V((0, 0, zc_)), plane_no=V((0, 0, 1)))
+            for v in bm.verts:
+                if v not in orig:   # 자른 곳에 새로 생긴 점 → 가장 가까운 원래 점의 뼈를 씀
+                    orig[v] = min((e.other_vert(v) for e in v.link_edges if e.other_vert(v) in orig), key=lambda w: (w.co - v.co).length, default=None)
+                    orig[v] = orig[orig[v]] if orig[v] is not None else 0
+            bmesh.ops.delete(bm, geom=[v for v in bm.verts if (v.co.z < zc_ - 1e-5 if keep_up else v.co.z > zc_ + 1e-5)], context="VERTS")
+            bm.verts.ensure_lookup_table()
+        for v in [v for v in bm.verts if not v.link_faces]: bm.verts.remove(v)
+        bm.normal_update(); log(f"{c['이름']}: 곧게 자름 {c['곧게자름']}")
+        zc0_, zc1_ = z_of(c["곧게자름"][1]), z_of(c["곧게자름"][0]); keep = {i for i in keep if zc0_ <= pos[i].z <= zc1_}   # 잘려 나간 곳의 몸은 지우지 않음
     bnd = {v for v in bm.verts if v.is_boundary}
     puff = c.get("부풀림", 0.005)
     nrm = {v: v.normal.copy() for v in bm.verts}
@@ -547,6 +602,20 @@ for c in CFG.get("몸옷", []):
         for (a0, b0), (a1, b1) in zip(ring, ring[1:]): bm.faces.new((a0, b0, b1, a1))
         log(f"어깨끈 x={xs}: 점 {len(pts2)}개, 길이 {sum((p - q).length for p, q in zip(pts2, pts2[1:])):.3f}m")
         bm.normal_update()
+    # 몸에 묻힌 곳 막기: 매끄럽게 펴면 볼록한 곳(엉덩이·가슴·종아리)이 몸 쪽으로 당겨져 살이 비침 → 몸 겉면에서 최소 거리만큼 다시 띄움 (사용자 2026-12-13 '옷이 몸에 들어간 곳 점검')
+    from mathutils.bvhtree import BVHTree
+    if "BODYTREE" not in globals():
+        bb_ = bmesh.new(); bb_.from_mesh(mh.data)
+        for v, sv in zip(bb_.verts, SHAPED.vertices): v.co = mw @ sv.co
+        bmesh.ops.delete(bb_, geom=[v for v in bb_.verts if not inbody[v.index]], context="VERTS")
+        BODYTREE = BVHTree.FromBMesh(bb_); bb_.free()
+    gap = c.get("최소간격", puff * 0.8); moved_ = 0
+    for v in bm.verts:
+        q, n_, _, dist_ = BODYTREE.find_nearest(v.co)
+        if q is None: continue
+        sd_ = (v.co - q).dot(n_)
+        if sd_ < gap: v.co = q + n_ * gap + (v.co - q - n_ * sd_); moved_ += 1
+    bm.normal_update(); log(f"{c['이름']}: 몸에 가까운 점 {moved_}개를 {gap * 1000:.1f}mm 로 띄움")
     # 감싸 비추기 축: 몸통 = 가운데 세로축, 다리 = 다리마다 세로축 (높이 2cm 칸마다 가운데)
     LEG = ("upperleg", "lowerleg", "foot", "toe")
     ctrs = {}
@@ -555,15 +624,74 @@ for c in CFG.get("몸옷", []):
         ctrs.setdefault(key, []).append(v.co)
     ctrs = {k: ((min(p.x for p in ps) + max(p.x for p in ps)) / 2, (min(p.y for p in ps) + max(p.y for p in ps)) / 2) for k, ps in ctrs.items()}
     uvl = bm.loops.layers.uv.new("UVMap")
+    saved_ = (FRONT.mask, BACK.mask)
+    if c.get("가면열기"):   # 그림 옷 밖으로 늘어진 가는 장식(반바지 옆 사슬)을 빼고 천 자리만 → 옆면이 흰 사슬 색을 집지 않게
+        r_ = int(c["가면열기"])
+        def op_(m_): return np.array(Image.fromarray(m_.astype(np.uint8) * 255).filter(ImageFilter.MinFilter(2 * r_ + 1)).filter(ImageFilter.MaxFilter(2 * r_ + 1))) > 128
+        FRONT.mask, BACK.mask = op_(FRONT.mask), op_(BACK.mask)
+    if c.get("천채도"):   # 이 옷의 천 색(채도 높은 곳)만 가면으로 → 바로 위 레이스·맨살 색을 집지 않음 (반바지 허리)
+        for vw_ in (FRONT, BACK):
+            sat_ = Image.fromarray(np.array(vw_.img.convert("HSV"))[..., 1]).filter(ImageFilter.BoxBlur(6))   # 반짝이 천은 점마다 채도가 달라 주변 평균으로
+            th_, yl_ = c["천채도"]; low_ = np.array(sat_) <= th_; low_[int(yl_ * vw_.f):] = False   # 허리띠 위쪽 줄까지만 (가운데 사슬 장식은 남김)
+            vw_.mask = vw_.mask & ~low_
+    MIRROR_SNAP = bool(c.get("거울채움"))
+    WRAP0 = WRAP; WRAP = c.get("감싸기", WRAP)
+    def keyof_(v):
+        d_ = dom[orig[v]]; return (d_[-2:] if d_.startswith(LEG) else "T", round(v.co.z / 0.02))
+    def mapl_(v):
+        kx, ky = ctrs[keyof_(v)]
+        if keyof_(v)[0] == "T": kx = 0.0
+        l_ = v.co.x - kx; dd = v.co.y - ky; return kx, wrap_lat(l_, dd, math.hypot(l_, dd))
+    fit_ = {}
+    if c.get("옆맞춤"):   # 둘레 전체를 그림 천 폭 안에 들어가게 줄임 — 몸이 그림 옷보다 넓으면 옆면이 그림 밖(가장자리)을 집어 가로 줄무늬가 생겼음
+        ext_ = {}
+        for v in bm.verts:
+            k_ = keyof_(v); kx, m_ = mapl_(v); lo_, hi_ = ext_.get(k_, (0.0, 0.0)); ext_[k_] = (min(lo_, m_), max(hi_, m_))
+        for k_, (lo_, hi_) in ext_.items():
+            vw_ = FRONT; kx = 0.0 if k_[0] == "T" else ctrs[k_][0]
+            xi_, yi_ = vw_.to_img(V((kx, 0, k_[1] * 0.02))); yi_ = int(min(vw_.H - 1, max(0, yi_))); xi_ = int(min(vw_.W - 1, max(0, xi_)))
+            row_ = vw_.mask[yi_]
+            if not row_[xi_]: continue
+            a_ = xi_
+            while a_ > 0 and row_[a_ - 1]: a_ -= 1
+            b_ = xi_
+            while b_ < vw_.W - 1 and row_[b_ + 1]: b_ += 1
+            wl_ = abs(xi_ - a_) * vw_.S * 0.9; wr_ = abs(b_ - xi_) * vw_.S * 0.9   # 그림 x 와 몸 x 의 방향: to_img 는 x 가 커지면 그림 오른쪽
+            fl_ = min(1.0, wl_ / max(1e-6, -lo_)); fr_ = min(1.0, wr_ / max(1e-6, hi_))
+            fit_[k_] = (fl_, fr_)
+        log(f"{c['이름']}: 옆맞춤 줄인 비율 평균 {sum(min(a, b) for a, b in fit_.values()) / max(1, len(fit_)):.2f}")
+    SIDE = c.get("옆천")   # 옆면(몸 옆을 보는 면)은 앞·뒤 그림에선 가는 띠라 무늬가 가로로 늘어남 → 뒤 그림의 천 한 곳을 옆에서 비추듯 1:1로 (사용자 2026-12-13 반바지 옆 줄무늬)
     for f in bm.faces:
         is_back = f.normal.y > 0.05
+        if SIDE and abs(f.normal.x) > SIDE["기준"]:
+            for lp in f.loops:
+                v = lp.vert; kx, ky = ctrs[keyof_(v)]
+                x_ = BACK.CX + SIDE["x"] + SIDE.get("배율", 0.6) * (v.co.y - ky) / BACK.S; y_ = BACK.to_img(v.co)[1]
+                x_ = min(BACK.W - 1, max(0, x_)); y_ = min(BACK.H - 1, max(0, y_))
+                y0_ = y_
+                for k_ in range(80):   # 천 밖(배경)이면 위로 옮김 (밑단 둥근 곳)
+                    if BACK.mask[int(y_), int(x_)]: break
+                    y_ = max(0, y_ - 1)
+                if not BACK.mask[int(y_), int(x_)]:   # 그래도 밖이면 천 가운데 쪽 같은 높이로
+                    y_ = y0_; x_ = BACK.CX + SIDE["x"]
+                    for k_ in range(120):
+                        if BACK.mask[int(y_), int(x_)]: break
+                        y_ = max(0, y_ - 1)
+                lp[uvl].uv = ((x_ + FRONT.W) / AW, 1 - y_ / AH)
+            continue
         for lp in f.loops:
             v = lp.vert; d_ = dom[orig[v]]
             kx, ky = ctrs[(d_[-2:] if d_.startswith(LEG) else "T", round(v.co.z / 0.02))]
             if not d_.startswith(LEG): kx = 0.0
             l_ = v.co.x - kx; dd = v.co.y - ky; rho = math.hypot(l_, dd)
-            q_ = V((kx + wrap_lat(l_, dd, rho), v.co.y, v.co.z))
+            m_ = wrap_lat(l_, dd, rho)
+            if fit_.get(keyof_(v)): m_ *= fit_[keyof_(v)][0 if m_ < 0 else 1]
+            q_ = V((kx + m_, v.co.y, v.co.z))
             lp[uvl].uv = uv_of(q_, is_back, None, snap=True)
+    if os.environ.get("UVDBG"):
+        rec_ = [(lp[uvl].uv.x, lp[uvl].uv.y, lp.vert.co.x, lp.vert.co.y, lp.vert.co.z, f.normal.x, f.normal.y) for f in bm.faces for lp in f.loops]
+        np.save(os.environ["UVDBG"] + c["이름"] + ".npy", np.array(rec_)); ATLAS.save(os.environ["UVDBG"] + "atlas.png")
+    FRONT.mask, BACK.mask = saved_; WRAP = WRAP0; MIRROR_SNAP = False
     me = bpy.data.meshes.new(c["이름"]); bm.to_mesh(me); bm.free()
     ob = bpy.data.objects.new(c["이름"], me); scn.collection.objects.link(ob)
     inner = set(keep)
@@ -647,6 +775,42 @@ if "치마" in CFG:
         if f.normal.dot(out) < 0: f.normal_flip()
     bm.normal_update()
     uvl = bm.loops.layers.uv.new("UVMap")
+    saved_ = (FRONT.mask, BACK.mask)
+    if c.get("가면열기"):   # 그림 옷 밖으로 늘어진 가는 장식(반바지 옆 사슬)을 빼고 천 자리만 → 옆면이 흰 사슬 색을 집지 않게
+        r_ = int(c["가면열기"])
+        def op_(m_): return np.array(Image.fromarray(m_.astype(np.uint8) * 255).filter(ImageFilter.MinFilter(2 * r_ + 1)).filter(ImageFilter.MaxFilter(2 * r_ + 1))) > 128
+        FRONT.mask, BACK.mask = op_(FRONT.mask), op_(BACK.mask)
+    if c.get("천채도"):   # 이 옷의 천 색(채도 높은 곳)만 가면으로 → 바로 위 레이스·맨살 색을 집지 않음 (반바지 허리)
+        for vw_ in (FRONT, BACK):
+            sat_ = Image.fromarray(np.array(vw_.img.convert("HSV"))[..., 1]).filter(ImageFilter.BoxBlur(6))   # 반짝이 천은 점마다 채도가 달라 주변 평균으로
+            th_, yl_ = c["천채도"]; low_ = np.array(sat_) <= th_; low_[int(yl_ * vw_.f):] = False   # 허리띠 위쪽 줄까지만 (가운데 사슬 장식은 남김)
+            vw_.mask = vw_.mask & ~low_
+    MIRROR_SNAP = bool(c.get("거울채움"))
+    WRAP0 = WRAP; WRAP = c.get("감싸기", WRAP)
+    def keyof_(v):
+        d_ = dom[orig[v]]; return (d_[-2:] if d_.startswith(LEG) else "T", round(v.co.z / 0.02))
+    def mapl_(v):
+        kx, ky = ctrs[keyof_(v)]
+        if keyof_(v)[0] == "T": kx = 0.0
+        l_ = v.co.x - kx; dd = v.co.y - ky; return kx, wrap_lat(l_, dd, math.hypot(l_, dd))
+    fit_ = {}
+    if c.get("옆맞춤"):   # 둘레 전체를 그림 천 폭 안에 들어가게 줄임 — 몸이 그림 옷보다 넓으면 옆면이 그림 밖(가장자리)을 집어 가로 줄무늬가 생겼음
+        ext_ = {}
+        for v in bm.verts:
+            k_ = keyof_(v); kx, m_ = mapl_(v); lo_, hi_ = ext_.get(k_, (0.0, 0.0)); ext_[k_] = (min(lo_, m_), max(hi_, m_))
+        for k_, (lo_, hi_) in ext_.items():
+            vw_ = FRONT; kx = 0.0 if k_[0] == "T" else ctrs[k_][0]
+            xi_, yi_ = vw_.to_img(V((kx, 0, k_[1] * 0.02))); yi_ = int(min(vw_.H - 1, max(0, yi_))); xi_ = int(min(vw_.W - 1, max(0, xi_)))
+            row_ = vw_.mask[yi_]
+            if not row_[xi_]: continue
+            a_ = xi_
+            while a_ > 0 and row_[a_ - 1]: a_ -= 1
+            b_ = xi_
+            while b_ < vw_.W - 1 and row_[b_ + 1]: b_ += 1
+            wl_ = abs(xi_ - a_) * vw_.S * 0.9; wr_ = abs(b_ - xi_) * vw_.S * 0.9   # 그림 x 와 몸 x 의 방향: to_img 는 x 가 커지면 그림 오른쪽
+            fl_ = min(1.0, wl_ / max(1e-6, -lo_)); fr_ = min(1.0, wr_ / max(1e-6, hi_))
+            fit_[k_] = (fl_, fr_)
+        log(f"{c['이름']}: 옆맞춤 줄인 비율 평균 {sum(min(a, b) for a, b in fit_.values()) / max(1, len(fit_)):.2f}")
     for f in bm.faces:
         is_back = f.normal.y > 0.05
         for lp in f.loops:   # 밑단 1.5cm 는 그림 밑단 위 색(그 아래는 배경이라 흰 띠가 됐음)
