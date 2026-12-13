@@ -1,0 +1,13 @@
+# Material definition for jjokmeori_hair
+
+name jjokmeori_hair
+ambientColor 1.0 1.0 1.0
+diffuseColor 1.0 1.0 1.0
+specularColor 0.1 0.1 0.1
+shininess 0.2
+opacity 1.0
+translucency 0.0
+
+backfaceCull False
+
+diffuseTexture jjokmeori_hair_diffuse_b5db47.png

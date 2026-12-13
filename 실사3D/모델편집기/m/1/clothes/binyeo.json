@@ -1,0 +1,1 @@
+{"name": "binyeo", "kind": "clothes", "tex": "binyeo.jpg", "arrays": {"pos": [0, 6720, "float32"], "fi": [26880, 8960, "uint32"], "fw": [62720, 8960, "float32"], "binyeo_pi": [98560, 2812, "uint32"], "binyeo_uv": [109808, 5624, "float32"], "binyeo_tri": [132304, 13428, "uint32"]}}

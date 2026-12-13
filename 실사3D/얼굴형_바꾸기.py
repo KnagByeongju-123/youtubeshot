@@ -8,6 +8,7 @@
      --머리색 0.16,0.11,0.09 (머리 그림에 곱하는 색, 기본 짙은 갈색)
    · --눈썹 "크기=0.2,아치=0.5,색=#3a2a20,진하기=0.3" (눈썹 크기·모양, 눈썹모양.py), --눈썹색 0.25,0.2,0.18 (눈썹 짙게), --피부그림 <png> (립스틱 칠한 피부 그림으로 바꿈)
    · --허리자름 <윗옷 이름>,<아래옷 이름>[,여유m]: 윗옷에 가려지는 아래옷 허리를 잘라 냄
+   · --더옷 a+b: 지금 옷은 두고 더 입힘(장신구)
    · --옷 <옷>+<신발> [--옷색 이름=r,g,b;이름=r,g,b]: 옷을 갈아입힘 (data/clothes 이름, 드레스 묶음 dress01 은 준비.sh 가 받음)
    · --시트 <폴더> <이름>: 앞·왼옆·오른옆·뒤(투명 바탕 560×1120) + 얼굴 가까이 2장(<이름>_얼굴0·1.png)
    사용(저장소 맨 위에서): BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/얼굴형_바꾸기.py -- <원본.blend> <결과.blend> [옵션]"""
@@ -108,6 +109,19 @@ if newhair:
     h = HumanService.add_mhclo_asset(f"{DATA}/hair/{newhair}/{newhair}.mhclo", b, asset_type="Hair", subdiv_levels=1, material_type="MAKESKIN")
     print("머리 입힘:", h.name if h else h)
     tint(next(o for o in bpy.data.objects if o.type == "MESH" and newhair in o.name.lower()), opt("--머리색", "0.16,0.11,0.09"))
+    # 머리카락 띄우기(사용자 2026-12-13 '머리뒤쪽 수정'): 두상·귀가 큰 모델은 살이 머리카락을 뚫고 나옴 → 몸 겉면에서 6mm 안쪽의 머리 점을 밖으로
+    from mathutils.bvhtree import BVHTree
+    ho = next(o for o in bpy.data.objects if o.type == "MESH" and newhair in o.name.lower())
+    dg_ = bpy.context.evaluated_depsgraph_get(); be = b.evaluated_get(dg_); bme = be.to_mesh()
+    bvh = BVHTree.FromPolygons([b.matrix_world @ v.co for v in bme.vertices], [p_.vertices[:] for p_ in bme.polygons])
+    be.to_mesh_clear()
+    hw, hinv = ho.matrix_world, ho.matrix_world.inverted(); moved = 0
+    for v in ho.data.vertices:
+        w_ = hw @ v.co; loc, nrm, _, dist = bvh.find_nearest(w_)
+        if loc is None: continue
+        if (w_ - loc).dot(nrm) < 0.006:
+            v.co = hinv @ (loc + nrm * 0.006); moved += 1
+    ho.data.update(); print("머리 띄움:", moved, "점")
 if opt("--눈썹색"):                                                # 눈썹이 흐리면 짙게: 눈썹 그림에 곱하는 색 (예 0.25,0.2,0.18)
     for o in bpy.data.objects:
         if o.type == "MESH" and "eyebrow" in o.name.lower():
@@ -202,13 +216,33 @@ if opt("--눈썹재질"):
     swap_mat(MESHES(lambda n: "eyebrow" in n), find_mhmat("eyebrows", opt("--눈썹재질")), "눈썹")
 if opt("--속눈썹"):
     swap_mat(MESHES(lambda n: "eyelash" in n), find_mhmat("eyelashes", opt("--속눈썹")), "속눈썹")
+def 치마_곧게(name, NA=64):
+    """그림옷_만들기.py 의 치마(고리 NA 개씩 위→아래)를 몸에 맞춘 뒤, 아래 고리가 윗고리보다 안으로 들어가지 않게 폄
+    (엉덩이가 큰 모델에서 치마가 엉덩이 모양대로 붙었음, 2026-12-13) — 가장 튀어나온 곳에서 곧게 떨어짐"""
+    o = next((o for o in bpy.data.objects if o.type == "MESH" and name.lower() in o.name.lower()), None)
+    if o is None or len(o.data.vertices) % NA: return
+    vs = o.data.vertices; NZ = len(vs) // NA
+    cx = sum(vs[j].co.x for j in range(NA)) / NA; cy = sum(vs[j].co.y for j in range(NA)) / NA
+    up = 2 if abs(vs[0].co.z - vs[-1].co.z) > abs(vs[0].co.y - vs[-1].co.y) else 1   # 위쪽 축(Z 또는 Y)
+    ax = [a_ for a_ in (0, 1, 2) if a_ != up]
+    c_ = [sum(vs[j].co[ax[0]] for j in range(NA)) / NA, sum(vs[j].co[ax[1]] for j in range(NA)) / NA]
+    for j in range(NA):
+        rmax = 0.0
+        for i in range(NZ):
+            v = vs[i * NA + j]; d0 = v.co[ax[0]] - c_[0]; d1 = v.co[ax[1]] - c_[1]; r = math.hypot(d0, d1)
+            if r < rmax and r > 1e-6:
+                k = rmax / r; v.co[ax[0]] = c_[0] + d0 * k; v.co[ax[1]] = c_[1] + d1 * k
+            rmax = max(rmax, r) + 0.0008
+    o.data.update(); print("치마 곧게:", o.name)
+
 if opt("--옷"):                                                   # --옷 <옷>+<신발>: 지금 옷·신발을 지우고 MPFB 옷(data/clothes)으로 갈아입힘 (사용자 2026-12-04 '옷은 드레스로')
     HAIRW = HAIRS + ("hair", "bun")
-    KEEP = ("body", "high-poly", "eyebrow", "eyelash", "teeth", "tongue") + HAIRW
+    KEEP = ("body", "high-poly", "eyebrow", "eyelash", "teeth", "tongue", "머리밑") + HAIRW   # 머리밑 = 두피 덮개(지우면 머리 사이로 살이 비침, 2026-12-13)
     if newhair: KEEP = KEEP + (newhair.lower(),)                   # 방금 입힌 머리는 남김 — 'cortu_straight_bangs' 처럼 이름에 hair 가 없는 머리를 옷으로 알고 지웠음(2026-12-11)
     for o in [o for o in bpy.data.objects if o.type == "MESH" and not is_hair(o) and not any(k in o.name.lower() for k in KEEP)]:
         print("옷 지움:", o.name); bpy.data.objects.remove(o)
     for m in [m for m in b.modifiers if m.type == "MASK" and m.name.startswith("Delete.")]: b.modifiers.remove(m)
+    for g_ in [g_ for g_ in b.vertex_groups if g_.name.startswith("Delete.")]: b.vertex_groups.remove(g_)   # 옛 옷의 몸 지우기 묶음도 — 남아 있으면 같은 이름 새 옷이 옛 목록을 다시 써서 V 깃 안 가슴이 뚫렸음(2026-12-13 당의)
     for c_ in opt("--옷").split("+"):                               # 옷 이름으로 clothes·eyebrows·eyelashes 폴더에서 찾음 (서버 자료 전부, 사용자 2026-12-12)
         p_ = next((f"{DATA}/{d_}/{c_}/{c_}.mhclo" for d_ in ("clothes", "eyebrows", "eyelashes") if os.path.exists(f"{DATA}/{d_}/{c_}/{c_}.mhclo")), None)
         if not p_: print("옷 없음(건너뜀):", c_); continue
@@ -217,11 +251,18 @@ if opt("--옷"):                                                   # --옷 <옷>
             for o in [o for o in bpy.data.objects if o.type == "MESH" and t_[:-1].lower() in o.name.lower() and c_.lower() not in o.name.lower()]:
                 print("원래", t_, "지움:", o.name); bpy.data.objects.remove(o)
         HumanService.add_mhclo_asset(p_, b, asset_type=t_, subdiv_levels=0 if t_ != "Clothes" else 1, material_type="MAKESKIN"); print("옷 입힘:", c_, t_)
+        if "chima" in c_.lower(): 치마_곧게(c_)
     for it in (opt("--옷색") or "").split(";"):                     # --옷색 "dress=0.5,0.1,0.15;flats=0.02,0.02,0.02" (옷 그림에 곱하는 색)
         if "=" in it:
             k_, v_ = it.split("=")
             for o in bpy.data.objects:
                 if o.type == "MESH" and k_ in o.name: tint(o, v_)
+if opt("--더옷"):                                                 # --더옷 a+b: 지금 옷은 그대로 두고 더 입힘(장신구 등) — 손으로 고친 모델(12번 잔머리)을 다시 만들지 않고 (사용자 2026-12-13 '12번에 첩지·떨잠·뒤꽂이')
+    for c_ in opt("--더옷").split("+"):
+        p_ = f"{DATA}/clothes/{c_}/{c_}.mhclo"
+        if not os.path.exists(p_): print("옷 없음(건너뜀):", c_); continue
+        if any(o.type == "MESH" and c_.lower() in o.name.lower() for o in bpy.data.objects): print("이미 입음:", c_); continue
+        HumanService.add_mhclo_asset(p_, b, asset_type="Clothes", subdiv_levels=1, material_type="MAKESKIN"); print("옷 더 입힘:", c_)
 for it in (opt("--옷재질") or "").split(";"):                      # 옷 재질은 옷을 입힌 뒤에
     if "=" in it:
         k_, v_ = [x.strip() for x in it.split("=", 1)]

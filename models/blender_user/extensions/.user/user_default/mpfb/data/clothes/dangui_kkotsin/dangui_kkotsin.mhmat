@@ -1,0 +1,13 @@
+# Material definition for dangui_kkotsin
+
+name dangui_kkotsin
+ambientColor 1.0 1.0 1.0
+diffuseColor 1.0 1.0 1.0
+specularColor 0.15 0.15 0.15
+shininess 0.2
+opacity 1.0
+translucency 0.0
+
+backfaceCull False
+
+diffuseTexture dangui_kkotsin_diffuse.png

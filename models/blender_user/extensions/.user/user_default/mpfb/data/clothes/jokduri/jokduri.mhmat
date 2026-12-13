@@ -1,0 +1,13 @@
+# Material definition for jokduri
+
+name jokduri
+ambientColor 1.0 1.0 1.0
+diffuseColor 1.0 1.0 1.0
+specularColor 0.35 0.35 0.35
+shininess 0.5
+opacity 1.0
+translucency 0.0
+
+backfaceCull False
+
+diffuseTexture jokduri_diffuse_b52ef9.png

@@ -1,0 +1,1 @@
+{"name": "dwikkoji", "kind": "clothes", "tex": "dwikkoji.jpg", "arrays": {"pos": [0, 18720, "float32"], "fi": [74880, 24960, "uint32"], "fw": [174720, 24960, "float32"], "dwikkoji_pi": [274560, 6240, "uint32"], "dwikkoji_uv": [299520, 12480, "float32"], "dwikkoji_tri": [349440, 32880, "uint32"]}}

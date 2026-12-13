@@ -1,0 +1,13 @@
+# Material definition for stage_pink_boots
+
+name stage_pink_boots
+ambientColor 1.0 1.0 1.0
+diffuseColor 1.0 1.0 1.0
+specularColor 0.1 0.1 0.1
+shininess 0.15
+opacity 1.0
+translucency 0.0
+
+backfaceCull False
+
+diffuseTexture stage_pink_boots_diffuse_90e992.png

@@ -398,15 +398,27 @@ def setup(sc, opt):
         ws = [(1 - abs(t0 + d / 2 - t) / 1.5, mi) for t0, d, mi in PIT if abs(t0 + d / 2 - t) < 1.5]
         if not ws: return 0.3
         av = sum(w * mi for w, mi in ws) / sum(w for w, _ in ws); return max(0.0, min(1.0, (av - 67) / 12))
-    def set_face(t, ln):
+    MOA = opt("--입", "자동")                                             # 연주 중 입 미세 움직임 세기(사용자 2026-12-13 '연주시 입도 미세하게 움직이는 것도' → '0.5~1.5 적당히'):
+    MOF = None if MOA == "자동" else float(MOA)                           #   자동 = 곡을 따라 0.5~1.5 (밝고 높은 대목·9.7초 물결에 크게, 조용한 대목·긴 음엔 작게), 숫자면 그 세기 고정, 0 = 끔
+    import bisect; STS = sorted(s_[0] for s_ in strokes)
+    def set_face(t, ln, tb=None):
         E = sum(bright(t + d) for d in (-0.6, -0.3, 0, 0.3, 0.6)) / 5   # 천천히 바뀌게
         wob = 0.5 + 0.5 * math.sin(2 * math.pi * t / 7.3 + 0.7)
         sm = SMILE * (0.25 + 0.65 * E) * (0.85 + 0.15 * wob) * (1 - 0.35 * ln)
+        # 입 미세 움직임: 숨 들이쉴 때 입술이 살짝 벌어짐(④ 숨쉬기와 같은 시간) · 활 바꿀 때 입술을 잠깐 지그시 · 긴 음에서 살짝 오므림 · 입꼬리가 가끔 옆으로
+        MO = MOF if MOF is not None else 0.5 + max(0.0, min(1.0, 0.6 * E + 0.4 * (0.5 + 0.5 * math.sin(2 * math.pi * t / 9.7 + 0.4)) - 0.25 * ln))
+        tb = t if tb is None else tb; inh = max(0.0, math.cos(2 * math.pi * tb / 4.0))
+        k_ = bisect.bisect(STS, t); dc = min([abs(t - STS[j]) for j in (k_ - 1, k_) if 0 <= j < len(STS)] or [9.0]); pul = math.exp(-(dc / 0.09) ** 2)
+        side = math.sin(2 * math.pi * t / 5.3 + 1.1) * (0.6 + 0.4 * math.sin(2 * math.pi * t / 11.7))
+        mouth = {"jawOpen": MO * (0.015 + 0.04 * inh * (1 - 0.6 * ln) + 0.02 * E * wob) * (1 - 0.7 * pul),
+                 "mouthPucker": MO * 0.12 * ln, "mouthRollLower": MO * (0.08 * ln + 0.05 * pul), "mouthShrugLower": MO * 0.08 * max(0.0, 0.6 - E),
+                 "mouthLeft": MO * 0.07 * max(0.0, side), "mouthRight": MO * 0.07 * max(0.0, -side)}
         val = {"mouthSmileLeft": sm, "mouthSmileRight": sm * 0.92, "cheekSquintLeft": 0.45 * sm, "cheekSquintRight": 0.42 * sm,
                "eyeSquintLeft": 0.25 * sm, "eyeSquintRight": 0.25 * sm,
                "browInnerUp": min(1, 0.55 * ln + 0.25 * E), "browOuterUpLeft": 0.3 * E, "browOuterUpRight": 0.3 * E,
                "browDownLeft": 0.3 * max(0, 0.4 - E), "browDownRight": 0.3 * max(0, 0.4 - E),
-               "mouthPressLeft": 0.35 * max(0, 0.5 - E), "mouthPressRight": 0.35 * max(0, 0.5 - E)}
+               "mouthPressLeft": 0.35 * max(0, 0.5 - E) + MO * 0.15 * pul, "mouthPressRight": 0.35 * max(0, 0.5 - E) + MO * 0.15 * pul}
+        val.update(mouth)
         for o in FACE:
             kb = o.data.shape_keys.key_blocks
             for k, v in val.items():
@@ -472,8 +484,8 @@ def setup(sc, opt):
         if tb < 0.22: blink = math.sin(math.pi * tb / 0.22)
         close = max(EYE * 0.75 * ln, blink * EYE)
         for b in ("orbicularis03.L", "orbicularis03.R"):
-            if b in pb: rot(b, Quaternion((1, 0, 0), math.radians(float(opt("--눈꺼풀각", "28"))) * close))
-        if FACE: set_face(t, ln)
+            if b in pb: rot(b, Quaternion((1, 0, 0), math.radians(float(opt("--눈꺼풀각", "-28"))) * close))
+        if FACE: set_face(t, ln, tw)
         if RBF: set_face_rb(t, ln, close)
         bpy.context.view_layer.update()
         # 가슴뼈를 따라 바이올린·왼손·활·오른손 목표를 옮김

@@ -1,0 +1,13 @@
+# Material definition for napmae_chima
+
+name napmae_chima
+ambientColor 1.0 1.0 1.0
+diffuseColor 1.0 1.0 1.0
+specularColor 0.1 0.1 0.1
+shininess 0.15
+opacity 1.0
+translucency 0.0
+
+backfaceCull False
+
+diffuseTexture napmae_chima_diffuse_95f862.png

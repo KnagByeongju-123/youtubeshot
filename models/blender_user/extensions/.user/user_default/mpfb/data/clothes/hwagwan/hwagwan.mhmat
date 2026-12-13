@@ -1,0 +1,13 @@
+# Material definition for hwagwan
+
+name hwagwan
+ambientColor 1.0 1.0 1.0
+diffuseColor 1.0 1.0 1.0
+specularColor 0.35 0.35 0.35
+shininess 0.5
+opacity 1.0
+translucency 0.0
+
+backfaceCull False
+
+diffuseTexture hwagwan_diffuse_91a9bb.png

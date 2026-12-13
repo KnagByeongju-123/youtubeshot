@@ -137,6 +137,12 @@ def store_blush(json_path, strength=1.0):
     for o in bpy.data.objects:
         if o.type != "MESH" or o.name != pts[0]["메시"]: continue
         me = o.data; n = len(me.vertices); co = np.empty(n * 3, np.float32); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3)
+        if me.shape_keys and len(me.shape_keys.key_blocks) > 1:            # 모양 키를 섞은 얼굴로 잼 — MPFB .blend 는 Basis 얼굴이 GLB(모양 키를 구운 것)보다 4~5cm 낮아 혈색이 이마에 갔음(4번, 2026-12-12)
+            kb = me.shape_keys.key_blocks; base = np.empty(n * 3, np.float32); kb[0].data.foreach_get("co", base); base = base.reshape(-1, 3); co = base.copy()
+            for k in kb[1:]:
+                if k.mute or k.value == 0: continue
+                kc = np.empty(n * 3, np.float32); k.data.foreach_get("co", kc); rk = np.empty(n * 3, np.float32); k.relative_key.data.foreach_get("co", rk)
+                co += k.value * (kc.reshape(-1, 3) - rk.reshape(-1, 3))
         vals = {"혈색": np.zeros(n, np.float32), "눈밑": np.zeros(n, np.float32)}
         for p in pts:
             d2 = ((co - np.array(p["xyz"], np.float32)) ** 2).sum(1)
@@ -227,7 +233,7 @@ def model_key(glb):
     return os.path.splitext(os.path.basename(glb))[0].split("_")[0]
 
 
-AUTO_MODELS = {"여자아나운서1", "여자아나운서2", "여자아나운서4", "여자아나운서7", "여자아나운서8", "여자아나운서10"}   # 촬영 도구가 자동으로 피부 실감을 입히는 모델 (사용자 2026-12-01 '피부 자동 적용은 1, 4 모델만', 2026-12-04 7번 더함) — 다른 모델은 원래 피부
+AUTO_MODELS = {"여자아나운서1", "여자아나운서2", "여자아나운서4", "여자아나운서7", "여자아나운서8", "여자아나운서10", "여자아나운서12"}   # 촬영 도구가 자동으로 피부 실감을 입히는 모델 (사용자 2026-12-01 '피부 자동 적용은 1, 4 모델만', 2026-12-04 7번 더함) — 다른 모델은 원래 피부
 
 
 # 살구색 피부톤 곱(모델별): 1·4번은 '피부색은 중간으로'(사용자 2026-12-05) — 원래 하얀 피부와 살구색의 가운데
@@ -421,7 +427,7 @@ def apply_all(glb, mats=None, strength=1.0, tone=1.0, blush=1.0):
         if not os.path.exists(_sc): _sc = os.path.join("실사3D", "혈색자리_눈기준.py")
         try: subprocess.run([sys.executable, "-I", _sc, glb], capture_output=True, timeout=600); print("  혈색 자리 새로 만듦:", os.path.basename(bj), os.path.exists(bj))
         except Exception as e_: print("  혈색 자리 만들기 실패:", e_)
-    if blush > 0 and os.path.exists(bj): apply_blush(blush * BLUSH_K.get(model_key(glb), 1.0), bj, mats=mats)
+    if blush > 0 and os.path.exists(bj): apply_blush(blush * BLUSH_K.get(model_key(glb), 1.0), bj, mats=mats); print(f"  혈색: {blush * BLUSH_K.get(model_key(glb), 1.0):.2f} ({os.path.basename(bj)})", flush=True)
     elif blush > 0: print("  혈색 자리 없음(", os.path.basename(bj), ") — 피부결·피부톤만")
     if model_key(glb) in BROW_K: apply_brow(BROW_K[model_key(glb)], mats=mats)
 

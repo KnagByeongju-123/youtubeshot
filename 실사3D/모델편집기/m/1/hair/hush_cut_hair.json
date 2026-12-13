@@ -1,0 +1,1 @@
+{"name": "hush_cut_hair", "kind": "hair", "tex": "hush_cut_hair.png", "arrays": {"pos": [0, 14820, "float32"], "fi": [59280, 19760, "uint32"], "fw": [138320, 19760, "float32"], "hush_cut_hair_pi": [217360, 8987, "uint32"], "hush_cut_hair_uv": [253308, 17974, "float32"], "hush_cut_hair_tri": [325204, 19917, "uint32"]}}

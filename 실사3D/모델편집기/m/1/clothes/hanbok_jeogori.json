@@ -1,0 +1,1 @@
+{"name": "hanbok_jeogori", "kind": "clothes", "tex": "hanbok_jeogori.jpg", "arrays": {"pos": [0, 5943, "float32"], "fi": [23772, 7924, "uint32"], "fw": [55468, 7924, "float32"], "hanbok_jeogori_pi": [87164, 2153, "uint32"], "hanbok_jeogori_uv": [95776, 4306, "float32"], "hanbok_jeogori_tri": [113000, 11472, "uint32"], "hide": [158888, 1531, "uint32"]}}
