@@ -1,0 +1,1 @@
+{"name": "dangui_kkotsin", "kind": "clothes", "tex": "dangui_kkotsin.jpg", "arrays": {"pos": [0, 5271, "float32"], "fi": [21084, 7028, "uint32"], "fw": [49196, 7028, "float32"], "dangui_kkotsin_pi": [77308, 1881, "uint32"], "dangui_kkotsin_uv": [84832, 3762, "float32"], "dangui_kkotsin_tri": [99880, 10056, "uint32"], "hide": [140104, 2086, "uint32"]}}
