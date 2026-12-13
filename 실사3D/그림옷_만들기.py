@@ -231,7 +231,7 @@ if "윗옷" in CFG:
             lp[uvl].uv = uv_of(v.co, is_back, dom[orig[v]])
     me = bpy.data.meshes.new(c["이름"]); bm.to_mesh(me); bm.free()
     ob = bpy.data.objects.new(c["이름"], me); scn.collection.objects.link(ob)
-    inner = set(keep)
+    inner = {i for i in keep if not (dom[i] or "").startswith("neck")}   # 목은 숨기지 않음(깃이 덮지 못한 목 뒤에 구멍이 났음)
     for _ in range(2): inner = {i for i in inner if all(j in inner for j in nbr[i])}
     r = finish(ob, "윗옷", c["이름"], ["body"] * len(me.vertices), inner, c["이름"] + "_diffuse.png")
     if r: results["윗옷"] = r

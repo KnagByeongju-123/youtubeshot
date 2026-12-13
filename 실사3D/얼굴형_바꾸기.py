@@ -108,6 +108,19 @@ if newhair:
     h = HumanService.add_mhclo_asset(f"{DATA}/hair/{newhair}/{newhair}.mhclo", b, asset_type="Hair", subdiv_levels=1, material_type="MAKESKIN")
     print("머리 입힘:", h.name if h else h)
     tint(next(o for o in bpy.data.objects if o.type == "MESH" and newhair in o.name.lower()), opt("--머리색", "0.16,0.11,0.09"))
+    # 머리카락 띄우기(사용자 2026-12-13 '머리뒤쪽 수정'): 두상·귀가 큰 모델은 살이 머리카락을 뚫고 나옴 → 몸 겉면에서 6mm 안쪽의 머리 점을 밖으로
+    from mathutils.bvhtree import BVHTree
+    ho = next(o for o in bpy.data.objects if o.type == "MESH" and newhair in o.name.lower())
+    dg_ = bpy.context.evaluated_depsgraph_get(); be = b.evaluated_get(dg_); bme = be.to_mesh()
+    bvh = BVHTree.FromPolygons([b.matrix_world @ v.co for v in bme.vertices], [p_.vertices[:] for p_ in bme.polygons])
+    be.to_mesh_clear()
+    hw, hinv = ho.matrix_world, ho.matrix_world.inverted(); moved = 0
+    for v in ho.data.vertices:
+        w_ = hw @ v.co; loc, nrm, _, dist = bvh.find_nearest(w_)
+        if loc is None: continue
+        if (w_ - loc).dot(nrm) < 0.006:
+            v.co = hinv @ (loc + nrm * 0.006); moved += 1
+    ho.data.update(); print("머리 띄움:", moved, "점")
 if opt("--눈썹색"):                                                # 눈썹이 흐리면 짙게: 눈썹 그림에 곱하는 색 (예 0.25,0.2,0.18)
     for o in bpy.data.objects:
         if o.type == "MESH" and "eyebrow" in o.name.lower():
