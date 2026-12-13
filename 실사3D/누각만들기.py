@@ -6,7 +6,7 @@
   겉면 그림: Poly Haven (CC0) cobblestone_floor_08(마당 돌길)·granite_tile(기단 윗면·계단)·white_sandstone_blocks_02(기단 벽), 하늘 kloofendal_48d_partly_cloudy_puresky
   좌표: 땅 0, 누각 가운데 = 원점, 정면 = -Y (앞 계단 쪽), 기단 윗면 1.6m, 2층 마루 7.35m
   사용: .bpy_venv/bin/python -I 실사3D/누각만들기.py -- <결과 앞이름> [--보기 앞,비스듬,드론,옆] [--크기 960x540] [--샘플 24]
-        [--배경 실사3D/누각/배경_바위산.jpg] [--하늘 맑음|흐림] [--저장 <누각.blend>] [--현판 DREAMART] [--현판글꼴 <ttf>] [--지붕배율 1.25] [--노출 0] [--새것 1] [--하늘돌림 250]
+        [--배경 실사3D/누각/배경_바위산.jpg] [--하늘 맑음|흐림] [--저장 <누각.blend>] [--현판 DREAMART] [--현판글꼴 <ttf>] [--지붕배율 1.25] [--노출 0] [--새것 1] [--눈 0 (눈 없음)] [--하늘돌림 250]
 """
 import bpy, bmesh, math, os, sys, json, urllib.request
 from mathutils import Vector as V, Matrix
@@ -442,6 +442,31 @@ if BG:
         cam_only(mm, mxm.outputs[0])
         ring(f"안개띠{k}", r, z0, z1, 0, 2 * math.pi, 160, -6.0).data.materials.append(mm)
 
+# ── 눈(사용자 2026-12-13 '누각 주변엔 눈과 돌 바닥이어야'): 위를 향한 면(바닥·지붕 기와·난간 윗면·계단·들보 윗면)에 쌓인 눈, 군데군데 돌이 드러남
+def snow(m, amt=1.0, patch=0.35, up=(0.55, 0.85), scale=0.12):
+    if not m or not m.use_nodes: return
+    N, L = nodes(m); out = next((n for n in N if n.type == "OUTPUT_MATERIAL" and n.is_active_output), None)
+    if not out or not out.inputs["Surface"].links: return
+    src = out.inputs["Surface"].links[0].from_socket
+    gm = N.new("ShaderNodeNewGeometry"); sp_ = N.new("ShaderNodeSeparateXYZ"); L.new(gm.outputs["Normal"], sp_.inputs[0])
+    nz_ = N.new("ShaderNodeMapRange"); nz_.inputs["From Min"].default_value, nz_.inputs["From Max"].default_value = up; L.new(sp_.outputs[2], nz_.inputs["Value"])
+    tc_ = N.new("ShaderNodeTexCoord"); n1 = N.new("ShaderNodeTexNoise"); n1.inputs["Scale"].default_value = scale; n1.inputs["Detail"].default_value = 8; n1.inputs["Roughness"].default_value = 0.65
+    L.new(tc_.outputs["Object"], n1.inputs["Vector"])
+    pr = N.new("ShaderNodeMapRange"); pr.interpolation_type = "SMOOTHSTEP"; pr.inputs["From Min"].default_value = patch - 0.12; pr.inputs["From Max"].default_value = patch + 0.08
+    L.new(n1.outputs["Fac"], pr.inputs["Value"])
+    f1 = N.new("ShaderNodeMath"); f1.operation = "MULTIPLY"; L.new(nz_.outputs[0], f1.inputs[0]); L.new(pr.outputs[0], f1.inputs[1])
+    f2 = N.new("ShaderNodeMath"); f2.operation = "MULTIPLY"; f2.use_clamp = True; L.new(f1.outputs[0], f2.inputs[0]); f2.inputs[1].default_value = amt
+    sb = N.new("ShaderNodeBsdfPrincipled"); sb.inputs["Base Color"].default_value = (0.86, 0.89, 0.93, 1); sb.inputs["Roughness"].default_value = 0.55
+    sb.inputs["Subsurface Weight"].default_value = 0.25; sb.inputs["Subsurface Radius"].default_value = (0.05, 0.06, 0.08)
+    n2 = N.new("ShaderNodeTexNoise"); n2.inputs["Scale"].default_value = 6; n2.inputs["Detail"].default_value = 6; L.new(tc_.outputs["Object"], n2.inputs["Vector"])
+    bp = N.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 0.25; L.new(n2.outputs["Fac"], bp.inputs["Height"]); L.new(bp.outputs[0], sb.inputs["Normal"])
+    ms = N.new("ShaderNodeMixShader"); L.new(f2.outputs[0], ms.inputs[0]); L.new(src, ms.inputs[1]); L.new(sb.outputs[0], ms.inputs[2]); L.new(ms.outputs[0], out.inputs["Surface"])
+if opt("--눈", "1") == "1":
+    snow(mg, 1.0, 0.52, (0.5, 0.8), 0.22)                                   # 마당 돌길: 눈 사이로 돌이 군데군데
+    for mm in (M_PAVE, M_STONE, M_WALLS): snow(mm, 1.0, 0.46, (0.55, 0.85), 0.25)
+    for mm in (M_GREEN, M_BRK, M_RED, M_LAT, M_WOOD, M_BOARD, M_BLOCK): snow(mm, 0.9, 0.45, (0.75, 0.95), 0.4)
+    for mm in R.data.materials: snow(mm, 1.0, 0.34, (0.35, 0.7), 0.6)       # 영화당 지붕 기와 (기와 골 사이 눈)
+
 # ── 하늘·빛 ──
 HDRN = "kloofendal_overcast_puresky" if SKY == "흐림" else "kloofendal_48d_partly_cloudy_puresky"
 HDR = os.path.join(ROOT, "models", "polyhaven", "hdri", f"{HDRN}.hdr")
@@ -456,6 +481,24 @@ bgn.inputs[1].default_value = float(opt("--하늘밝기", "1.0"))
 sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = SAMPLES; sc.cycles.use_denoising = True; sc.cycles.max_bounces = 6
 sc.render.resolution_x, sc.render.resolution_y = W_, H_; sc.render.resolution_percentage = 100
 sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"; sc.view_settings.exposure = float(opt("--노출", "0"))
+
+# ── 등불(밤에만 켬 — 실사3D/누각_시간.py 가 밝기를 바꿈, 저장 땐 꺼 둠) + 연주자 자리 ──
+M_DARK.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = (1.0, 0.55, 0.25, 1)   # 창 안 불빛(세기 0 = 꺼짐)
+M_DARK.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.0
+M_LAMP = bpy.data.materials.new("등불"); M_LAMP.use_nodes = True; N, L = nodes(M_LAMP); b = N["Principled BSDF"]
+b.inputs["Base Color"].default_value = (0.55, 0.08, 0.05, 1); b.inputs["Emission Color"].default_value = (1.0, 0.45, 0.2, 1); b.inputs["Emission Strength"].default_value = 0.0
+b.inputs["Transmission Weight"].default_value = 0.3; b.inputs["Roughness"].default_value = 0.6
+M_LAMPB = bpy.data.materials.new("등불_테"); M_LAMPB.use_nodes = True; M_LAMPB.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.03, 0.06, 0.12, 1)
+LAMPS = [((XS[i] + XS[i + 1]) / 2, -HY - 0.55, L1 - 1.05) for i in (0, 1, 3, 4)] + [(sx * (HX + 0.55), -HY - 0.55, ZB - 0.95) for sx in (-1, 1)]
+for k, (x, y, z) in enumerate(LAMPS):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=0.2, depth=0.42, location=(x, y, z)); c_ = bpy.context.object; c_.name = f"등불_{k}"
+    c_.data.materials.append(M_LAMP); bpy.ops.object.shade_smooth()
+    for dz, h in ((0.25, 0.08), (-0.25, 0.08)):
+        bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=0.23, depth=h, location=(x, y, z + dz)); t_ = bpy.context.object; t_.name = f"등불테_{k}"; t_.data.materials.append(M_LAMPB)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=0.008, depth=0.75, location=(x, y, z + 0.65)); t_ = bpy.context.object; t_.name = f"등불끈_{k}"; t_.data.materials.append(M_LAMPB)
+    lt = bpy.data.objects.new(f"등불빛_{k}", bpy.data.lights.new(f"등불빛_{k}", "POINT")); lt.data.energy = 0.0; lt.data.color = (1.0, 0.55, 0.28)
+    lt.data.shadow_soft_size = 0.15; lt.location = (x, y, z); sc.collection.objects.link(lt)
+sc.world["인물"] = (0.0, FY + 0.9, PZ)          # 연주자 자리: 가운데 비탈길 맨 위(기단 앞 가장자리 바로 안쪽), 정면 -Y
 
 if SAVE:
     for im in bpy.data.images:

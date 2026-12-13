@@ -437,7 +437,8 @@ def setup(sc, opt):
             for k, v in val.items():
                 if k in kb: kb[k].value = v
         if "Blink" in RBF[0].data.shape_keys.key_blocks and (not EYEN or EYEN.get("키")):   # 그린 눈이 아니거나 2번(키로 감음)이면 Blink 키가 있으면 그 키로
-            for o in RBF: o.data.shape_keys.key_blocks["Blink"].value = min(1.0, close) if "Blink" in o.data.shape_keys.key_blocks else 0
+            for o in RBF:                                                # 머리밑(두피 덮개)처럼 Blink 키가 없는 것은 건너뜀(2026-12-13)
+                if "Blink" in o.data.shape_keys.key_blocks: o.data.shape_keys.key_blocks["Blink"].value = min(1.0, close)
         if EYEN and EYEN["감음"]: EYEN["감음"].outputs[0].default_value = min(1.0, close)
         if EYEN and EYEN.get("젖음"): EYEN["젖음"].outputs[0].default_value = max(0.0, 1.0 - 1.6 * min(1.0, close))
         if EYEN:                                                         # 눈동자: 긴 음엔 바이올린 쪽(아래·왼쪽), 그 밖엔 1~2.5초마다 휙 옮겨 보는 눈길(사카드)
