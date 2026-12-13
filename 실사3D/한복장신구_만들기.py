@@ -3,9 +3,9 @@
    족두리(jokduri)  : 앞·뒤 그림을 육각 기둥 둘레에 감쌈(위에서 본 모양이 육각, 앞이 평평한 면). 그림에서 빈 곳(배경)은 그물도 비움
                        → 구슬·술·댕기도 그림 모양 그대로. 윗면은 위에서 본 그림. 정수리 조금 앞에 얹음
    화관(hwagwan)    : 앞 그림을 둥근 띠(앞뒤로 조금 긴 타원)에 감쌈 — 뒤 반쪽은 앞 그림을 뒤집어 씀(뒤 그림 없음)
-   첩지(cheopji)    : 그림 모양대로 오린 얇은 판(앞·뒤 두 겹), 이마 위 가르마에 눕혀 붙임(새 머리가 앞)
-   떨잠(tteoljam)   : 오린 판 하나, 앞머리 한가운데에 세워 붙임(사용자 2026-12-13 '한군데만')
-   뒤꽂이(dwikkoji) : 오린 판, 뒤통수(쪽 자리)에 세워 꽂음
+   첩지(cheopji)    : 그림 모양대로 오린 얇은 판(앞·뒤 두 겹), 정수리 앞 가르마 위에 새가 앞을 보고 섬
+   떨잠(tteoljam)   : 오린 판 하나, 모델 오른쪽 귀 위 옆머리(사용자 2026-12-13 '한군데만'·위치 사진)
+   뒤꽂이(dwikkoji) : 오린 판, 뒤에서 봐 쪽 오른쪽 위에 비스듬히(꽃 바깥 위, 핀은 쪽으로)
    크기(가로): 족두리 11cm · 화관 13cm · 첩지 5cm · 떨잠 5.5cm · 뒤꽂이 4cm (--크기 배율)
    준비(그림 자르기·가면, 처음 한 번 또는 시트를 바꾼 뒤): python3 실사3D/한복장신구_만들기.py 준비   (scipy 가 있는 파이썬)
    실행: BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/한복장신구_만들기.py -- <결과 폴더> [--만들 jokduri,hwagwan,...]
@@ -248,23 +248,22 @@ def card(bm, uvl, img_mask, at, k, width, ctr, n, up_hint, thick=0.0016, anchor=
         nf += grid(bm, uvl, m, cell, pos, lambda u, v: at.uv(k, u, v), lambda c: n * side)
     return S * (ys.max() - ys.min())
 
-if "cheopji" in MAKE:
+if "cheopji" in MAKE:   # 위치: 사용자 사진(2026-12-13 '장신구 위치') — 정수리 앞 가르마 위에 새가 앞을 보고 똑바로 섬
     cm_ = cut("ch"); at = Atlas([cm_]); bm = bmesh.new(); uvl = bm.loops.layers.uv.new("UVMap")
-    p, n = surf(V((0, -0.42, 0.9)), 0.012)
-    h = card(bm, uvl, cm_, at, 0, 0.05 * K, p, n, V((0, -1, 0.3)), anchor=0.35)
+    p, _n = surf(V((0, -0.3, 1)), 0.01)
+    h = card(bm, uvl, cm_, at, 0, 0.05 * K, p, V((0, -1, 0.1)).normalized(), V((0, 0, 1)), anchor=0.8)
     log(f"첩지: 가로 5cm 세로 {h * 100:.1f}cm, 자리 {tuple(round(x, 3) for x in p)}")
     finish(bm, "cheopji", at)
-if "tteoljam" in MAKE:
+if "tteoljam" in MAKE:   # 모델 오른쪽(-x) 귀 위 옆머리, 옆·조금 앞을 봄 (사진) — 하나만(사용자 '한군데만')
     tm_ = cut("tt"); at = Atlas([tm_]); bm = bmesh.new(); uvl = bm.loops.layers.uv.new("UVMap")
-    p, _n = surf(V((0, -0.12, 1)), 0.012)   # 앞머리 한가운데 하나 (사용자 2026-12-13 '떨잠은 한군데만') — 첩지 바로 뒤 정수리 앞에
-    n = V((0, -1, 0.12)).normalized()      # 똑바로 세워 앞을 봄(겉면 방향으로 눕히면 이마 위로 누워 첩지를 가렸음)
-    h = card(bm, uvl, tm_, at, 0, 0.055 * K, p, n, V((0, 0, 1)), anchor=0.92, cell=3)
-    log(f"떨잠(앞 가운데 하나): 가로 5.5cm 세로 {h * 100:.1f}cm, 자리 {tuple(round(x, 3) for x in p)}")
+    p, _n = surf(V((-0.85, -0.2, 0.5)), 0.014)
+    h = card(bm, uvl, tm_, at, 0, 0.055 * K, p, V((-0.85, -0.5, 0.12)).normalized(), V((0, 0, 1)), anchor=0.55, cell=3)
+    log(f"떨잠(오른쪽 귀 위 하나): 가로 5.5cm 세로 {h * 100:.1f}cm, 자리 {tuple(round(x, 3) for x in p)}")
     finish(bm, "tteoljam", at)
-if "dwikkoji" in MAKE:
+if "dwikkoji" in MAKE:   # 뒤통수, 뒤에서 봐 쪽 오른쪽 위(모델 오른쪽 -x)에 비스듬히 — 꽃은 바깥 위, 핀은 쪽 가운데로 (사진)
     wm_ = cut("dw"); at = Atlas([wm_]); bm = bmesh.new(); uvl = bm.loops.layers.uv.new("UVMap")
-    p, n = surf(V((0.18, 0.97, -0.05)), 0.014)
-    h = card(bm, uvl, wm_, at, 0, 0.04 * K, p, n, V((0.15, 0, 1)), anchor=0.3)
+    p, n = surf(V((-0.4, 0.9, -0.12)), 0.016)
+    h = card(bm, uvl, wm_, at, 0, 0.04 * K, p, n, V((-0.65, 0, 0.76)), anchor=0.3)
     log(f"뒤꽂이: 가로 4cm 세로 {h * 100:.1f}cm, 자리 {tuple(round(x, 3) for x in p)}")
     finish(bm, "dwikkoji", at)
 log("끝", OUT)
