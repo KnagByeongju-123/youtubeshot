@@ -1,1 +1,1 @@
-모델값(여자모델4번): 머리=elvs_adrienne_hair | 머리색=#1e140e,#4a2e1c,0 | 옷=stage_pink_top+stage_pink_shorts+stage_pink_boots
+모델값(여자모델4번): 머리=elvs_daisy_hair | 머리색=#2e241d,#5c4b3e,0.3 | 옷=stage_pink_top+stage_pink_shorts+stage_pink_boots
