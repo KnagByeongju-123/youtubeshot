@@ -84,7 +84,8 @@ def setup(sc, opt):
         warm = (1.0, 0.72, 0.5)
         for o, e0, c0 in people:
             o.data.energy = e0 * ppl; w = min(1.0, lamp)
-            o.data.color = tuple(c * (1 - w) + h * w for c, h in zip(c0, warm))
+            sunc = tuple(c * (0.35 + 0.65 * q) for c, q in zip(c0, scol))      # 해 색(노을이면 주황)을 인물 빛에도 — 지붕 밑이라 햇빛이 안 닿아도 노을 느낌
+            o.data.color = tuple(c * (1 - w) + h * w for c, h in zip(sunc, warm))
         sc.view_settings.exposure += expo                                  # 오르빗샷이 장마다 노출을 처음 값으로 되돌린 뒤 부름
         return expo
     print("시간 흐름 켬: 낮 → 노을 → 밤 → 새벽 → 아침", "(고정 %.2f)" % fix if fix >= 0 else "")
