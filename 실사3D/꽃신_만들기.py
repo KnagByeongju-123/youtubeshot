@@ -72,33 +72,56 @@ for e in mh.data.edges:
     x, y = e.vertices; nbr[x].append(y); nbr[y].append(x)
 
 # ---------- 신발 그물 ----------
-bm = bmesh.new(); bm.from_mesh(mh.data)
-for v, s in zip(bm.verts, SH.vertices): v.co = mw @ s.co
-dl = bm.verts.layers.deform.active
-if dl: bm.verts.layers.deform.remove(dl)
-for lay in list(bm.loops.layers.uv): bm.loops.layers.uv.remove(lay)
-for f in list(bm.faces):
-    if not all(v.index in keep for v in f.verts): bm.faces.remove(f)
-for v in [v for v in bm.verts if not v.link_faces]: bm.verts.remove(v)
-for e in [e for e in bm.edges if not e.link_faces]: bm.edges.remove(e)
-bm.normal_update()
 # 발마다 가운데(발바닥 높이 단면)
 feet = {}
 for side in (1, -1):
-    ps = [v.co for v in bm.verts if v.co.x * side > 0 and v.co.z - Z0 < 0.03]
+    ps = [pos[i] for i in keep if pos[i].x * side > 0 and pos[i].z - Z0 < 0.03]
     feet[side] = V((sum(p.x for p in ps) / len(ps), sum(p.y for p in ps) / len(ps), 0))
 def theta(p):
     c = feet[1 if p.x > 0 else -1]
     return math.atan2((p.x - c.x) * (1 if p.x > 0 else -1), -(p.y - c.y))   # 0 = 발끝, +90 = 바깥쪽 옆
-nrm = {v: v.normal.copy() for v in bm.verts}
-for v in bm.verts:
-    z = v.co.z - Z0; th = theta(v.co)
-    shoe = z < line_h(th) + 0.004
-    off = 0.0045 if shoe else 0.0018
-    if nrm[v].z < -0.5:     # 발바닥 → 밑창 두께
-        back = max(0.0, -math.cos(th))
-        v.co.z -= 0.004 + 0.004 * back
-    v.co += nrm[v] * off
+def body_part(sel, off):
+    """몸 겉면 중 sel(점 번호) 면만 떠서 off 만큼 띄운 bmesh"""
+    bm_ = bmesh.new(); bm_.from_mesh(mh.data)
+    for v, s_ in zip(bm_.verts, SH.vertices): v.co = mw @ s_.co
+    dl = bm_.verts.layers.deform.active
+    if dl: bm_.verts.layers.deform.remove(dl)
+    for lay in list(bm_.loops.layers.uv): bm_.loops.layers.uv.remove(lay)
+    for f in list(bm_.faces):
+        if not all(v.index in sel for v in f.verts): bm_.faces.remove(f)
+    for v in [v for v in bm_.verts if not v.link_faces]: bm_.verts.remove(v)
+    for e in [e for e in bm_.edges if not e.link_faces]: bm_.edges.remove(e)
+    bm_.normal_update()
+    for v in bm_.verts: v.co += v.normal * off
+    return bm_
+# ① 버선: 신 입구보다 1.2cm 아래부터 발목까지 (신 속으로 겹쳐 들어감)
+sock_sel = {i for i in keep if pos[i].z - Z0 > line_h(theta(pos[i])) - 0.012}
+bm_s = body_part(sock_sel, 0.0018)
+# ② 신: 발을 감싸는 볼록 껍질(발가락 사이가 드러나지 않는 매끈한 신 모양), 위쪽 뚜껑은 지워 입구를 냄
+bm = bmesh.new()
+for side in (1, -1):
+    hb = bmesh.new()
+    for i in keep:
+        p = pos[i]
+        if p.x * side > 0 and p.z - Z0 < line_h(theta(p)) + 0.002: hb.verts.new(p)
+    r = bmesh.ops.convex_hull(hb, input=hb.verts[:])
+    bmesh.ops.delete(hb, geom=list({g for g in r["geom_interior"] + r["geom_unused"] if isinstance(g, bmesh.types.BMVert)}), context="VERTS")
+    hb.normal_update()
+    top = [f for f in hb.faces if f.normal.z > 0.35 and all(v.co.z - Z0 > line_h(theta(v.co)) - 0.006 for v in f.verts)]
+    bmesh.ops.delete(hb, geom=top, context="FACES")
+    for _ in range(2):   # 긴 변 나누기(몸을 따라 굽을 수 있게)
+        long_ = [e for e in hb.edges if e.calc_length() > 0.012]
+        if long_: bmesh.ops.subdivide_edges(hb, edges=long_, cuts=1, use_grid_fill=False)
+        bmesh.ops.triangulate(hb, faces=hb.faces[:])
+    hb.normal_update()
+    nrm = {v: v.normal.copy() for v in hb.verts}
+    for v in hb.verts:
+        v.co += nrm[v] * 0.003
+        if v.co.z - Z0 < 0.006:   # 밑창 두께(뒤꿈치는 굽)
+            back = max(0.0, -math.cos(theta(v.co))); v.co.z -= 0.003 + 0.005 * back
+    m_ = bpy.data.meshes.new("hull"); hb.to_mesh(m_); hb.free(); bm.from_mesh(m_)
+m_ = bpy.data.meshes.new("sock"); bm_s.to_mesh(m_); bm_s.free(); bm.from_mesh(m_)
+bm.normal_update()
 uvl = bm.loops.layers.uv.new("UVMap")
 TW, TH = 2048, 1024
 for f in bm.faces:

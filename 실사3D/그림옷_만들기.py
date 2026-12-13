@@ -89,6 +89,7 @@ class View:
             mask = np.array(Image.fromarray(mask.astype(np.uint8) * 255).resize(size)) > 128
             wrists = [[x * f, y * f] for x, y in wrists]
         self.img, self.mask, self.mirror = img, mask, mirror
+        self.cloth = mask & (np.array(img.convert("HSV"))[..., 1] > 35)   # 색 있는 천(치마) 자리
         self.W, self.H = img.size
         ys_ = np.where(mask.any(1))[0]; self.TOP, self.BOT = int(ys_.min()), int(ys_.max())
         self.S = H / (self.BOT - self.TOP)
@@ -105,6 +106,13 @@ class View:
             k = (V((Wi.x, 0, Wi.z)) - V((Sh.x, 0, Sh.z))).length / (V((Wb.x, 0, Wb.z)) - V((Sh.x, 0, Sh.z))).length
             self.ARM[suf] = (Sh, a_i - a_b, k)
             log(f"{'뒤' if mirror else '앞'} 팔{suf}: 몸 {math.degrees(a_b):.1f}도 → 그림 {math.degrees(a_i):.1f}도, 길이 {k:.2f}배")
+    def clamp_cloth(self, x, y):
+        """치마 옆면이 그림의 치마 밖(배경)을 집지 않게 그 줄의 천 안쪽으로"""
+        row = self.cloth[int(min(self.H - 1, max(0, y)))]; xs = np.where(row)[0]
+        if len(xs) < 10: return x
+        cx = int(self.CX); l = xs[xs <= cx]; r = xs[xs >= cx]
+        lo = (l.min() if len(l) else cx) + 6; hi = (r.max() if len(r) else cx) - 6
+        return min(hi, max(lo, x))
     def to_img(self, p):
         return (self.CX + self.sgn * p.x / self.S, self.BOT - (p.z - Z0) / self.S)
     def warp(self, p, d):
@@ -129,9 +137,10 @@ else:                   # 뒷모습이 없으면 앞 그림(또는 끈을 지운
 # ---------- 3. 색 그림(앞 + 뒤 나란히) ----------
 AW, AH = FRONT.W + BACK.W, max(FRONT.H, BACK.H)
 ATLAS = Image.new("RGB", (AW, AH), (255, 255, 255)); ATLAS.paste(FRONT.img, (0, 0)); ATLAS.paste(BACK.img, (FRONT.W, 0))
-def uv_of(p, is_back, d=None):
+def uv_of(p, is_back, d=None, cloth=False):
     vw = BACK if is_back else FRONT
     x, y = vw.to_img(vw.warp(p, d))
+    if cloth: x = vw.clamp_cloth(x, y)
     x = min(vw.W - 1, max(0, x)); y = min(vw.H - 1, max(0, y))
     return ((x + (FRONT.W if is_back else 0)) / AW, 1 - y / AH)
 
@@ -268,7 +277,7 @@ if "치마" in CFG:
         for _ in range(2):  # 빈 칸 메우기·부드럽게
             rb = [max(rb[j], (rb[j - 1] + rb[(j + 1) % NA]) / 2) for j in range(NA)]
         t = i / (NZ - 1)
-        a_ = hw[i]; bdep = max(a_ * (0.55 + 0.30 * t), 0.0)
+        a_ = hw[i]; bdep = max(a_ * (0.75 + 0.15 * t), 0.0)
         ring = []
         for j in range(NA):
             th = -math.pi + (j + 0.5) * 2 * math.pi / NA
@@ -282,6 +291,10 @@ if "치마" in CFG:
             for j in range(NA):
                 a0 = rings[i - 1][3][j][0]; a1 = rings[i][3][j][0]; a2 = rings[i + 1][3][j][0]
                 rings[i][3][j][0] = max(a1 * 0.5 + (a0 + a2) * 0.25, rings[i][3][j][0] * 0.98)
+    # 치마는 가슴에서 곧게 떨어짐: 아래 줄은 윗줄보다 안으로 들어가지 않음(엉덩이 모양이 드러나지 않게)
+    for i in range(1, NZ):
+        for j in range(NA):
+            rings[i][3][j][0] = max(rings[i][3][j][0], rings[i - 1][3][j][0] + 0.0015)
     cy_bot = rings[-1][2]
     bm = bmesh.new(); grid = []
     for i, (z, cx, cy, ring) in enumerate(rings):
@@ -301,7 +314,8 @@ if "치마" in CFG:
     uvl = bm.loops.layers.uv.new("UVMap")
     for f in bm.faces:
         is_back = f.normal.y > 0.05
-        for lp in f.loops: lp[uvl].uv = uv_of(lp.vert.co, is_back)
+        for lp in f.loops:   # 밑단 1.5cm 는 그림 밑단 위 색(그 아래는 배경이라 흰 띠가 됐음)
+            q_ = lp.vert.co.copy(); q_.z = max(q_.z, zbot + 0.015); lp[uvl].uv = uv_of(q_, is_back, cloth=True)
     zwaist = (bones["spine05"].z + bones["spine04"].z) / 2
     me = bpy.data.meshes.new(c["이름"]); bm.to_mesh(me); bm.free()
     ob = bpy.data.objects.new(c["이름"], me); scn.collection.objects.link(ob)
