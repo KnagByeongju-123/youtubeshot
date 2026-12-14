@@ -1340,8 +1340,8 @@ def sway(t):
         rol = 4.0 + 2.0 * math.sin(2 * math.pi * t / 7.3 + 2.2)
         sg = float(opt("--집중쪽", "1"))                                  # 기타 목 쪽 돌림 방향(왼손잡이 자세면 -1)
         rot_world("Neck", mathutils.Quaternion(V((1, 0, 0)), math.radians(6.0 * F_)))
-        rot_world("Neck", mathutils.Quaternion(V((0, 0, 1)), sg * math.radians(yaw * 0.45 * F_)))
-        rot_world("Head", mathutils.Quaternion(V((0, 0, 1)), sg * math.radians(yaw * 0.55 * F_)))
+        rot_world("Neck", mathutils.Quaternion(V((0, 0, 1)), -sg * math.radians(yaw * 0.45 * F_)))   # 세상 Z 축 −쪽 = 인물 왼쪽(기타 목) — 시험에서 + 는 오른손 쪽이었음
+        rot_world("Head", mathutils.Quaternion(V((0, 0, 1)), -sg * math.radians(yaw * 0.55 * F_)))
         rot_world("Head", mathutils.Quaternion(V((1, 0, 0)), math.radians(pit * F_)))
         rot_world("Head", mathutils.Quaternion(V((0, 1, 0)), sg * math.radians(rol * F_)))
     else:
