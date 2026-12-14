@@ -13,6 +13,7 @@ photo, outdir = os.path.abspath(a[0]), os.path.abspath(a[1]); os.makedirs(outdir
 PERF = [x for x in a[2:] if "@" in x and not x.startswith("--")]
 if "--무대사진" not in a: a += ["--무대사진", photo]
 if "--앞소품" not in a: a += ["--앞소품", "0"]
+if "--사진밝기" not in a: a += ["--사진밝기", "0.5"]   # 무대 전체는 어둡게(사용자 2026-12-14) — 인물은 렘브란트 빛으로 살림
 bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene
 sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = int(opt("--샘플", "32")); sc.cycles.use_denoising = True
 W_, H_ = (int(x) for x in opt("--크기", "960x540").split("x")); sc.render.resolution_x, sc.render.resolution_y = W_, H_
@@ -60,11 +61,17 @@ def light(nm, kind, loc, aim, power, color, size=1.0, spot=None):
     if kind == "SPOT": d.spot_size = math.radians(spot or 40); d.spot_blend = 0.5; d.shadow_soft_size = 0.3
     o = bpy.data.objects.new(nm, d); sc.collection.objects.link(o); o.location = loc; o.rotation_euler = (V(aim) - V(loc)).to_track_quat("-Z", "Y").to_euler(); return o
 K = float(opt("--빛", "1.0"))
-light("앞주광", "AREA", (0.5, -3.5, 4.2), (0, 0.8, 1.0), 900 * K, (1.0, 0.86, 0.70), size=3.5)
-light("왼금빛", "SPOT", (-4.0, -1.0, 5.0), (-0.8, 1.0, 1.0), 2500 * K, (1.0, 0.75, 0.40), spot=50)
-light("오른금빛", "SPOT", (4.0, -1.0, 5.0), (0.8, 1.0, 1.0), 2500 * K, (1.0, 0.75, 0.40), spot=50)
-light("뒤보라", "SPOT", (-2.5, 4.5, 4.5), (0.3, 0.8, 1.2), 3000 * K, (0.75, 0.40, 1.0), spot=55)
-light("뒤파랑", "SPOT", (2.5, 4.5, 4.5), (-0.3, 0.8, 1.2), 3000 * K, (0.45, 0.55, 1.0), spot=55)
+# 렘브란트 조명(사용자 2026-12-14): 연주자마다 얼굴 앞 45°·위 45° 에서 좁은 키라이트(반대쪽 뺨에 삼각형 빛),
+# 반대쪽은 아주 약한 보조광(1:5 쯤) → 무대 전체를 밝히는 넓은 빛은 없앰. 키는 무대 가운데 쪽에서 옴
+RB = float(opt("--렘브란트", "1.0"))
+for r in ROOTS:
+    x, y = r.matrix_world.translation.x, r.matrix_world.translation.y
+    side = 1.0 if x < -0.3 else -1.0      # 키는 무대 가운데 쪽에서 (가운데 연주자는 카메라 왼쪽에서)
+    face = V((x, y, 1.45))
+    light(f"키_{r.name}", "SPOT", (x + side * 2.1, y - 1.6, 3.9), face, 1000 * RB, (1.0, 0.84, 0.66), spot=26)
+    light(f"보조_{r.name}", "AREA", (x - side * 2.2, y - 2.4, 1.8), face, 8 * RB, (0.85, 0.88, 1.0), size=1.5)
+light("뒤보라", "SPOT", (-2.5, 4.5, 4.5), (0.3, 0.8, 1.2), 1500 * K, (0.75, 0.40, 1.0), spot=55)
+light("뒤파랑", "SPOT", (2.5, 4.5, 4.5), (-0.3, 0.8, 1.2), 1500 * K, (0.45, 0.55, 1.0), spot=55)
 
 cam = bpy.data.objects.new("카메라", bpy.data.cameras.new("카메라")); sc.collection.objects.link(cam); sc.camera = cam; cam.data.clip_start = 0.05
 def look(loc, tgt): cam.location = loc; cam.rotation_euler = (V(tgt) - V(loc)).to_track_quat("-Z", "Y").to_euler()
@@ -74,6 +81,8 @@ for shot in opt("--샷", "정면,가까이").split(","):
     if shot == "정면": look(P0, P0 + F * 5)
     elif shot == "가까이": cam.data.lens = C_["lens"] * 1.45; look(P0, V((0, 0.8, 1.0)))
     elif shot == "다가감": look(P0 + F * 0.5, P0 + F * 5.5)
+    elif shot.startswith("상체"):                       # 상체N: N번째 연주자 허리 위(85mm)
+        t = ROOTS[int(shot[2:]) - 1].matrix_world.translation; cam.data.lens = 85; look(V((t.x * 0.8, t.y - 3.4, 1.45)), V((t.x, t.y, 1.25)))
     else: continue
     sc.render.filepath = os.path.join(outdir, f"트로트무대_{shot}.png"); bpy.ops.render.render(write_still=True); print("찍음", sc.render.filepath)
 if opt("--저장"):
