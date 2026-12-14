@@ -1343,9 +1343,14 @@ def sway(t):
         # 집중 연주(사용자 2026-12-14 참고 영상 '기타 연주 시 얼굴 움직임·표정'): 고개를 숙여 지판·손을 내려다보고(숙임 14°+목 6°) 기타 목 쪽으로 돌림(12°)·기울임(4°),
         #   박자와 상관없이 6~7초 주기로 천천히 목 쪽 ↔ 몸 쪽을 오감(±6°, 머리 자리 ±3cm 쯤), 1초 안팎의 고르지 않은 작은 끄덕임(±1.2°). 위로 고개를 드는 일은 거의 없음
         F_ = FOCUS
-        yaw = 12.0 + 6.0 * math.sin(2 * math.pi * t / 6.6 + 0.4) + 1.8 * math.sin(2 * math.pi * t / 2.3 + 1.1)
-        pit = 14.0 + 2.5 * math.sin(2 * math.pi * t / 5.1 + 1.0) + 1.2 * (math.sin(2 * math.pi * t / 1.3) + 0.6 * math.sin(2 * math.pi * t / 0.87 + 2.0))
-        rol = 4.0 + 2.0 * math.sin(2 * math.pi * t / 7.3 + 2.2)
+        #   + 참고 영상 둘째(2026-12-14): 7초 넘게 거의 가만히 있다가 가끔 ① 몰입 숙임(상체가 목 쪽 앞으로 기울고 고개를 손 가까이까지 깊이 숙였다 2초쯤 뒤 돌아옴)
+        #     ② 고개를 들고 눈을 감아 음악을 느낌 — focus_events(t) 가 둘의 세기(0~1)를 줌
+        dip, up_ = focus_events(t)
+        yaw = 12.0 + 4.0 * math.sin(2 * math.pi * t / 6.6 + 0.4) + 1.4 * math.sin(2 * math.pi * t / 2.3 + 1.1) + 6.0 * dip
+        pit = 14.0 + 2.0 * math.sin(2 * math.pi * t / 5.1 + 1.0) + 1.0 * (math.sin(2 * math.pi * t / 1.3) + 0.6 * math.sin(2 * math.pi * t / 0.87 + 2.0)) + 11.0 * dip - 12.0 * up_
+        rol = 4.0 + 2.0 * math.sin(2 * math.pi * t / 7.3 + 2.2) + 3.0 * dip
+        rot_world("Chest", mathutils.Quaternion(V((1, 0, 0)), math.radians(6.0 * dip * F_)))                 # 상체 앞으로
+        rot_world("Spine", mathutils.Quaternion(V((0, 0, 1)), -float(opt("--집중쪽", "1")) * math.radians(5.0 * dip * F_)))   # 목 쪽으로 몸을 조금 돌림
         sg = float(opt("--집중쪽", "1"))                                  # 기타 목 쪽 돌림 방향(왼손잡이 자세면 -1)
         rot_world("Neck", mathutils.Quaternion(V((1, 0, 0)), math.radians(6.0 * F_)))
         rot_world("Neck", mathutils.Quaternion(V((0, 0, 1)), -sg * math.radians(yaw * 0.45 * F_)))   # 세상 Z 축 −쪽 = 인물 왼쪽(기타 목) — 시험에서 + 는 오른손 쪽이었음
@@ -2281,7 +2286,19 @@ PUCK = (0.75, 0.5, 0.9); MS = float(opt("--입세기", "0.8"))
 # 눈 지그시 감기: 노래 중 길게 끄는 음(0.75박 이상)에서 감고 음이 바뀌면 천천히 뜸, 전주에 한 번(--악보 의 음표, 박 단위)
 NOTES_ = _json.load(open(opt("--악보", ""), encoding="utf-8")) if "--악보" in a else []
 EMO_SMILE = float(opt("--미소", "0.35"))
-FOCUS = float(opt("--집중", "0"))      # 집중 연주 얼굴(사용자 2026-12-14 참고 영상): 0 = 예전(박자 끄덕임·미소), 1 = 지판을 내려다보는 차분한 얼굴
+FOCUS = float(opt("--집중", "1" if opt("--오른손", "") == "아르페지오" else "0"))   # 집중 연주 얼굴(사용자 2026-12-14 참고 영상 둘 · '아르페지오 연주 시 적용'): 아르페지오면 기본 켬, 그 밖엔 예전(박자 끄덕임·미소). --집중 0 으로 끔
+_FE = _rnd.Random(int(opt("--깜빡씨앗", "7")) + 11); FEV = []; _tf = _FE.uniform(3.0, 6.0)
+while _tf < 600: FEV.append((_tf, "숙임" if len(FEV) % 2 == 0 else "들기", _FE.uniform(1.6, 2.4))); _tf += _FE.uniform(5.5, 8.5)   # 몰입 숙임과 고개 들기를 번갈아 6~8초 간격(두 참고 영상: 13~16초에 한두 번씩)
+def focus_events(t):
+    """집중 연주의 가끔 오는 큰 움직임 (0~1): 0.6초에 걸쳐 들어가 머물다 0.8초에 걸쳐 돌아옴"""
+    dv = uv = 0.0
+    for t0, kind, dur in FEV:
+        if t0 - 0.6 < t < t0 + dur + 0.8:
+            e = min(1.0, (t - t0 + 0.6) / 0.6, max(0.0, (t0 + dur + 0.8 - t) / 0.8)); e = e * e * (3 - 2 * e)
+            if kind == "숙임": dv = max(dv, e)
+            else: uv = max(uv, e)
+    return dv, uv
+if FOCUS > 0: print("집중 연주 얼굴 켬:", FOCUS, "큰 움직임", [(round(t0, 1), k) for t0, k, _ in FEV[:4]], flush=True)
 SONGT = _json.load(open(opt("--노래시각", ""), encoding="utf-8")) if "--노래시각" in a else []   # 노래 음절 시각 [음절, 시작, 끝] (실사3D/노래음절시각.py)
 SONG_LONG = float(opt("--긴음", "0.55"))
 def song_feel(t):
@@ -2317,8 +2334,9 @@ def face(t):
         else:
             set_shape("MouthOpen", lf[0] * MS); set_shape("MouthWide", lf[1] * MS); set_shape("MouthRound", lf[2] * MS)
     if FOCUS > 0 and LIP is None and t is not None:                     # 집중 연주 표정: 눈은 반쯤 내리깔아 손을 봄(깜빡임은 그 위에), 미소 없이 편안히 다문 입, 가끔 입술을 지그시 눌렀다 풂, 안쪽 눈썹 살짝
-        lid = 0.42 + 0.06 * math.sin(2 * math.pi * t / 4.7)
-        set_shape("Blink", max(lid * FOCUS, blink_v(t), feel_eyes(t)))
+        dip, up_ = focus_events(t)
+        lid = 0.42 + 0.06 * math.sin(2 * math.pi * t / 4.7) + 0.1 * dip
+        set_shape("Blink", max(lid * FOCUS, 0.88 * up_ * FOCUS, blink_v(t), feel_eyes(t)))          # 고개를 들 땐 눈을 감고 음악을 느낌
         set_shape("HB_07_MouthSmile", 0.04); set_shape("MouthSmile", 0.0)
         press = max(0.0, math.sin(2 * math.pi * t / 7.9 + 0.5)) ** 4
         set_shape("AU_24_LipPressor", 0.22 * press * FOCUS); set_shape("AU_01_InnerBrowRaiser", (0.10 + 0.12 * press) * FOCUS)
