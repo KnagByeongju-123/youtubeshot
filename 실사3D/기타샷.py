@@ -2233,6 +2233,10 @@ if "--저장" in a:
 if os.environ.get("DBG_HIDE"):
     for o in sc.objects:
         if o.type == "MESH" and (o.parent is not None and o.parent.type == "ARMATURE" or any(o.name.startswith(k) for k in os.environ["DBG_HIDE"].split(","))): o.hide_render = True
+if opt("--장면저장", ""):   # 인물+악기 장면을 .blend 로 (트로트무대.py 가 여러 연주자를 한 무대에 모을 때, 사용자 2026-12-14)
+    for img in bpy.data.images:
+        if img.is_dirty: img.pack()
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(opt("--장면저장", ""))); print("장면 저장", opt("--장면저장", ""))
 # ── 찍기 ──
 cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); sc.collection.objects.link(cam); sc.camera = cam
 os.makedirs(folder, exist_ok=True)
