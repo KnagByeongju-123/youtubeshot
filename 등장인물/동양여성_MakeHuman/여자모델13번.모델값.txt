@@ -1,0 +1,1 @@
+모델값(여자모델10번): 머리=learning_anime_hair | 옷=punkduck_black_cocktail_dress+scailman_gogo_platform_boots

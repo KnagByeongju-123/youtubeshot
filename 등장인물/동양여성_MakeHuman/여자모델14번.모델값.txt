@@ -1,0 +1,1 @@
+모델값(여자모델11번): 머리=littleright_bobcut_hair | 옷=toigo_camisole_dress_with_full_skirt+punkduck_female_knee_boots
