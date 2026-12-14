@@ -1,0 +1,21 @@
+# Wavefront Object Material File
+# Generated using SpeedTree tools
+
+newmtl cgaxis_models_105_11_01_Mat
+map_Kd cgaxis_models_105_11_01.png
+map_d 
+map_bump 
+bump  -bm 1
+Ns 128
+illum 2
+
+
+newmtl cgaxis_models_105_27_02_alvo_Mat
+map_Kd cgaxis_models_105_27_02_alvo.png
+map_d cgaxis_models_105_27_02_alvo_Opacity.png
+map_bump 
+bump  -bm 1
+Ns 128
+illum 2
+
+
