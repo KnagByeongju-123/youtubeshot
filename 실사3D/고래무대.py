@@ -17,6 +17,7 @@ for o in list(bpy.data.objects):
 def link(o): sc.collection.objects.link(o); return o
 def upd(): bpy.context.view_layer.update()
 PEOPLE = [o for o in bpy.data.objects if o.parent is None]   # 인물·악기(맨 위 부모들) — 함께 옮김
+BEFORE = set(bpy.data.objects)
 
 # ── 고래 몸: 길이 방향 s(0 주둥이 → 1 꼬리자루), 단면 = 초타원(폭 w, 높이 h), 등은 둥글고 배는 조금 납작
 L = float(opt("--고래길이", "13.0")); R = L * 0.155
@@ -110,11 +111,32 @@ for i in range(26):
 for sd in (-1, 1):
     w, h = prof(0.17); bpy.ops.mesh.primitive_uv_sphere_add(radius=0.07, location=(sd * w * 0.97, -L / 2 + 0.17 * L, -h * 0.25), segments=16, ring_count=10)
     e_ = bpy.context.active_object; e_.data.materials.append(KN)
+# ── 저장된 고래 모델(실사3D/고래/고래.obj — 혹등고래, TripoSR 옆모습 → 꼬리 넓힘)이 있으면 그것을 씀(사용자 2026-12-14 '고래는 … 저장되었을건데')
+MODEL = opt("--고래모델"); MODEL_TOP = None
+if MODEL:
+    for o in set(bpy.data.objects) - BEFORE: bpy.data.objects.remove(o)
+    old = set(bpy.data.objects); bpy.ops.wm.obj_import(filepath=os.path.abspath(MODEL), forward_axis="Y", up_axis="Z")
+    wm_ = next(o for o in bpy.data.objects if o not in old and o.type == "MESH")
+    wm_.rotation_euler.z = math.radians(float(opt("--고래돌림", "0")))   # 생물헤엄.py: -90 이면 머리가 -X → 여기선 머리가 -Y(인물 앞)
+    upd(); bb = [wm_.matrix_world @ V(c) for c in wm_.bound_box]
+    mn = V([min(p[i] for p in bb) for i in range(3)]); mx = V([max(p[i] for p in bb) for i in range(3)]); sc_ = L / (mx.y - mn.y); ctr = (mn + mx) / 2
+    wm_.data.transform(Matrix.Translation(-ctr * sc_) @ Matrix.Scale(sc_, 4) @ wm_.matrix_world); wm_.matrix_world = Matrix.Identity(4)
+    for p in wm_.data.polygons: p.use_smooth = True
+    mm = bpy.data.materials.new("고래그림"); mm.use_nodes = True; mb_ = mm.node_tree.nodes["Principled BSDF"]; mb_.inputs["Roughness"].default_value = 0.45
+    tx_ = mm.node_tree.nodes.new("ShaderNodeTexImage"); tx_.image = bpy.data.images.load(os.path.abspath(opt("--고래그림", os.path.join(os.path.dirname(MODEL), "texture.png"))))
+    mm.node_tree.links.new(tx_.outputs[0], mb_.inputs["Base Color"]); wm_.data.materials.clear(); wm_.data.materials.append(mm)
+    from mathutils.bvhtree import BVHTree
+    bv_ = BVHTree.FromObject(wm_, bpy.context.evaluated_depsgraph_get())
+    ys = -L / 2 + STAND_S_ * L if False else -L / 2 + float(opt("--선자리", "0.36")) * L
+    hit = bv_.ray_cast(V((0, ys, 50)), V((0, 0, -1)))
+    MODEL_TOP = hit[0] if hit[0] is not None else V((0, ys, 1.5))
+    z_ = [v.co.z for v in wm_.data.vertices]; print(f"고래 모델: 길이 {L}m, 높이 {max(z_) - min(z_):.2f}m, 설 자리 {tuple(round(c, 2) for c in MODEL_TOP)}")
 # 고래 묶음·인물 묶음: 인물은 고래 등(가장 넓은 곳) 꼭대기에 서고, 둘이 같은 각으로 기울어 날아감
 WP = link(bpy.data.objects.new("고래묶음", None)); PR = link(bpy.data.objects.new("인물묶음", None))
 for o in [o for o in bpy.data.objects if o.type == "MESH" and o.parent is None and o not in PEOPLE]: o.parent = WP
 for o in PEOPLE: o.parent = PR
 STAND_S = float(opt("--선자리", "0.36")); ws, hs = prof(STAND_S); top = V((0, -L / 2 + STAND_S * L, hs))
+if MODEL: top = MODEL_TOP
 ROT = Matrix.Rotation(math.radians(float(opt("--고래기울기", "4"))), 4, "X") @ Matrix.Rotation(math.radians(float(opt("--고래기움", "-6"))), 4, "Y")
 WP.matrix_world = ROT @ Matrix.Translation(-top + V((0, 0, -0.01))); PR.matrix_world = ROT
 upd()
