@@ -1331,11 +1331,25 @@ def sway(t):
     # 감정 실은 고개 (사용자 2026-11-29 '얼굴도 감정이 실리면 좋겠어, 고개를 앞뒤·좌우로, 눈도 감고'):
     #   소절(8박)마다 한쪽으로 천천히 기울었다 돌아옴(±6°), 박자마다 조금 깊게 끄덕(2.6°), 소절 끝 2박은 고개를 살짝 들어 여운(−4°)
     EMO = float(opt("--감정", "1.0"))
-    rot_world("Head", mathutils.Quaternion(V((0, 1, 0)), math.radians(6.0 * EMO) * math.sin(2 * math.pi * t / (8 * bt) + 0.7)))
-    rot_world("Neck", mathutils.Quaternion(V((0, 0, 1)), math.radians(4.0 * EMO) * math.sin(2 * math.pi * t / (16 * bt))))     # 천천히 좌우로 돌아봄
-    nod = max(0.0, math.cos(2 * math.pi * t / bt)) ** 3
-    pb_ = (t / bt) % 8; lift = math.sin(math.pi * min(1, max(0, (pb_ - 6) / 2))) if pb_ > 6 else 0.0
-    rot_world("Head", mathutils.Quaternion(V((1, 0, 0)), math.radians(2.6 * EMO) * nod - math.radians(4.0 * EMO) * lift))
+    if FOCUS > 0:
+        # 집중 연주(사용자 2026-12-14 참고 영상 '기타 연주 시 얼굴 움직임·표정'): 고개를 숙여 지판·손을 내려다보고(숙임 14°+목 6°) 기타 목 쪽으로 돌림(12°)·기울임(4°),
+        #   박자와 상관없이 6~7초 주기로 천천히 목 쪽 ↔ 몸 쪽을 오감(±6°, 머리 자리 ±3cm 쯤), 1초 안팎의 고르지 않은 작은 끄덕임(±1.2°). 위로 고개를 드는 일은 거의 없음
+        F_ = FOCUS
+        yaw = 12.0 + 6.0 * math.sin(2 * math.pi * t / 6.6 + 0.4) + 1.8 * math.sin(2 * math.pi * t / 2.3 + 1.1)
+        pit = 14.0 + 2.5 * math.sin(2 * math.pi * t / 5.1 + 1.0) + 1.2 * (math.sin(2 * math.pi * t / 1.3) + 0.6 * math.sin(2 * math.pi * t / 0.87 + 2.0))
+        rol = 4.0 + 2.0 * math.sin(2 * math.pi * t / 7.3 + 2.2)
+        sg = float(opt("--집중쪽", "1"))                                  # 기타 목 쪽 돌림 방향(왼손잡이 자세면 -1)
+        rot_world("Neck", mathutils.Quaternion(V((1, 0, 0)), math.radians(6.0 * F_)))
+        rot_world("Neck", mathutils.Quaternion(V((0, 0, 1)), sg * math.radians(yaw * 0.45 * F_)))
+        rot_world("Head", mathutils.Quaternion(V((0, 0, 1)), sg * math.radians(yaw * 0.55 * F_)))
+        rot_world("Head", mathutils.Quaternion(V((1, 0, 0)), math.radians(pit * F_)))
+        rot_world("Head", mathutils.Quaternion(V((0, 1, 0)), sg * math.radians(rol * F_)))
+    else:
+        rot_world("Head", mathutils.Quaternion(V((0, 1, 0)), math.radians(6.0 * EMO) * math.sin(2 * math.pi * t / (8 * bt) + 0.7)))
+        rot_world("Neck", mathutils.Quaternion(V((0, 0, 1)), math.radians(4.0 * EMO) * math.sin(2 * math.pi * t / (16 * bt))))     # 천천히 좌우로 돌아봄
+        nod = max(0.0, math.cos(2 * math.pi * t / bt)) ** 3
+        pb_ = (t / bt) % 8; lift = math.sin(math.pi * min(1, max(0, (pb_ - 6) / 2))) if pb_ > 6 else 0.0
+        rot_world("Head", mathutils.Quaternion(V((1, 0, 0)), math.radians(2.6 * EMO) * nod - math.radians(4.0 * EMO) * lift))
     if "--쳐다보기" in a:                     # 두 사람 합주: 정한 때(초 구간)에 고개를 돌려 서로 쳐다봄 (사용자 2026-11-30 '가끔씩 서로를 쳐다보는 장면')
         LW = 0.0                               #   --쳐다보기 "0.5-3.5,18-21,…" --쳐다볼쪽 1(화면 오른쪽) | -1(왼쪽), --쳐다볼각 30
         for seg_ in opt("--쳐다보기", "").split(","):
@@ -2253,6 +2267,7 @@ PUCK = (0.75, 0.5, 0.9); MS = float(opt("--입세기", "0.8"))
 # 눈 지그시 감기: 노래 중 길게 끄는 음(0.75박 이상)에서 감고 음이 바뀌면 천천히 뜸, 전주에 한 번(--악보 의 음표, 박 단위)
 NOTES_ = _json.load(open(opt("--악보", ""), encoding="utf-8")) if "--악보" in a else []
 EMO_SMILE = float(opt("--미소", "0.35"))
+FOCUS = float(opt("--집중", "0"))      # 집중 연주 얼굴(사용자 2026-12-14 참고 영상): 0 = 예전(박자 끄덕임·미소), 1 = 지판을 내려다보는 차분한 얼굴
 SONGT = _json.load(open(opt("--노래시각", ""), encoding="utf-8")) if "--노래시각" in a else []   # 노래 음절 시각 [음절, 시작, 끝] (실사3D/노래음절시각.py)
 SONG_LONG = float(opt("--긴음", "0.55"))
 def song_feel(t):
@@ -2287,6 +2302,13 @@ def face(t):
             set_shape("AA_VI_07_SS", ss * 0.7 * MS); set_shape("AA_VI_06_CH", ch * 0.7 * MS); set_shape("AA_VI_05_KK", kk * 0.5 * MS)
         else:
             set_shape("MouthOpen", lf[0] * MS); set_shape("MouthWide", lf[1] * MS); set_shape("MouthRound", lf[2] * MS)
+    if FOCUS > 0 and LIP is None and t is not None:                     # 집중 연주 표정: 눈은 반쯤 내리깔아 손을 봄(깜빡임은 그 위에), 미소 없이 편안히 다문 입, 가끔 입술을 지그시 눌렀다 풂, 안쪽 눈썹 살짝
+        lid = 0.42 + 0.06 * math.sin(2 * math.pi * t / 4.7)
+        set_shape("Blink", max(lid * FOCUS, blink_v(t), feel_eyes(t)))
+        set_shape("HB_07_MouthSmile", 0.04); set_shape("MouthSmile", 0.0)
+        press = max(0.0, math.sin(2 * math.pi * t / 7.9 + 0.5)) ** 4
+        set_shape("AU_24_LipPressor", 0.22 * press * FOCUS); set_shape("AU_01_InnerBrowRaiser", (0.10 + 0.12 * press) * FOCUS)
+        return
     SIM_ = float(opt("--심취", "0"))
     if SIM_ > 0:                                                         # 음악에 심취 (사용자 2026-12-03 '얼굴 표정이 음악에 심취'): 눈을 지그시 감고(몇 초 감았다 잠깐 뜸), 안쪽 눈썹을 살짝 올리고, 입술을 살짝 벌린 옅은 미소, 고개를 기타 쪽으로 기울임
         ph_ = 0.5 + 0.5 * math.sin(2 * math.pi * (t or 0.0) / float(opt("--심취주기", "11")) + 1.2)    # 1 = 깊이 빠짐 (천천히 오르내림)
