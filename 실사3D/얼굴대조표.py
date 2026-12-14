@@ -105,6 +105,17 @@ for nm, (i, j) in (("오른눈 가로(눈 크기)", (33, 133)), ("왼눈 가로(
     wp, wm = np.linalg.norm(LP[i] - LP[j]), np.linalg.norm(LM[i] - LM[j]); items.append(f"{nm} {100 * (wm - wp) / wp:+.1f}% (사진 {100 * wp / fh:.1f}·모델 {100 * wm / fh:.1f})")
 for n, _, _ in COLS:
     wp, wm = cp[n][1] - cp[n][0], cm[n][1] - cm[n][0]; items.append(f"{n} 폭 {100 * (wm - wp) / fh:+.1f}%")
+OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109, 10]
+def oval_w(L, y):          # 얼굴 테두리(점 찾기 윤곽)가 가로줄 y 와 만나는 두 곳 사이 폭
+    xs = []
+    for a_, b_ in zip(OVAL[:-1], OVAL[1:]):
+        (x1, y1), (x2, y2) = L[a_], L[b_]
+        if (y1 - y) * (y2 - y) <= 0 and y1 != y2: xs.append(x1 + (y - y1) * (x2 - x1) / (y2 - y1))
+    return (max(xs) - min(xs)) if len(xs) >= 2 else None
+for nm, f_ in (("얼굴 폭(눈 높이)", lambda L: (L[468][1] + L[473][1]) / 2), ("얼굴 폭(코끝 높이)", lambda L: L[1][1]),
+               ("얼굴 폭(입 높이)", lambda L: L[13][1]), ("얼굴 폭(입~턱 가운데)", lambda L: (L[13][1] + L[152][1]) / 2)):
+    wp, wm = oval_w(LP, f_(LP)), oval_w(LM, f_(LM))
+    if wp and wm: items.append(f"{nm} {100 * (wm - wp) / wp:+.1f}% (사진 {wp / np.linalg.norm(LP[473] - LP[468]):.2f}·모델 {wm / np.linalg.norm(LM[473] - LM[468]):.2f}배)")
 
 # ── ② 부위별 확대 격자
 REG = [  # 이름, 윤곽 점 묶음들, 기준점 두 개(같은 자리에 맞춤), 기준선이 놓일 높이(그림 높이 비율), 기준 두 점 사이가 차지하는 폭 비율
