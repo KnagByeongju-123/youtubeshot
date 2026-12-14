@@ -43,7 +43,7 @@ for p in PERF:
     f, xyz = p.split("@"); x, y, r = (float(v) for v in xyz.split(","))
     ROOTS.append(place(os.path.abspath(f), x, y, r))
     # 발밑 그늘: 사진은 빛을 받지 않아 그림자가 없음 → 둥글고 부드러운 어두운 판
-    bpy.ops.mesh.primitive_circle_add(vertices=48, radius=float(opt("--그늘크기", "0.75")), fill_type="TRIANGLE_FAN", location=(x, y, 0.004))
+    bpy.ops.mesh.primitive_circle_add(vertices=48, radius=float(opt("--그늘크기", "0.75")), fill_type="TRIFAN", location=(x, y, 0.004))
     sh = bpy.context.object; sh.name = "발밑그늘"; sh.scale.y = 0.7
     m = bpy.data.materials.new("그늘"); m.use_nodes = True; nt = m.node_tree; N = nt.nodes; N.clear()
     out = N.new("ShaderNodeOutputMaterial"); mix = N.new("ShaderNodeMixShader"); tr = N.new("ShaderNodeBsdfTransparent"); em = N.new("ShaderNodeEmission"); em.inputs[0].default_value = (0, 0, 0, 1)
