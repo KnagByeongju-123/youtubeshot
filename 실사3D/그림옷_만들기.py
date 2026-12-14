@@ -784,6 +784,10 @@ if "치마" in CFG:
                 cl_[y0_:y1_, :max(0, int(vw_.CX - wp_))] = False; cl_[y0_:y1_, int(vw_.CX + wp_):] = False
             vw_.cloth = cl_
     for i in range(1, NZ): hw[i] = max(hw[i], hw[i - 1])   # 치마는 아래로 갈수록 넓게(비치는 밑단을 덜 잡아 오므라졌음)
+    FULL = float(c.get("풍성", 0.35 if "chima" in c["이름"] else 0.0))   # 한복 치마는 약간 풍성하게 — 몸에 달라붙지 않게 (사용자 2026-12-14 '한복치마는 약간풍성해야하는데 몸에달라붙는 게 아닌듯')
+    if FULL > 0:                                                        #   가슴끈 바로 밑은 그대로, 아래로 갈수록 폭·앞뒤 깊이를 넓힘(밑단 1+FULL 배)
+        hw = [w_ * (1 + FULL * (i / (NZ - 1)) ** 0.8) for i, w_ in enumerate(hw)]
+        log(f"치마 풍성 {FULL}: 밑단 반폭 {hw[-1]:.3f}m")
     # 몸 단면(팔·손 빼고)
     ARMB = ("upperarm", "lowerarm", "wrist", "finger", "metacarpal", "shoulder01")
     pts = [p for p, d, ib in zip(pos, dom, inbody) if ib and d and not d.startswith(ARMB)]
@@ -800,7 +804,7 @@ if "치마" in CFG:
         for _ in range(2):  # 빈 칸 메우기·부드럽게
             rb = [max(rb[j], (rb[j - 1] + rb[(j + 1) % NA]) / 2) for j in range(NA)]
         t = i / (NZ - 1)
-        a_ = hw[i]; bdep = max(a_ * (0.75 + 0.15 * t), 0.0)
+        a_ = hw[i]; bdep = max(a_ * (0.75 + 0.15 * t + (0.1 * t if FULL > 0 else 0.0)), 0.0)
         ring = []
         for j in range(NA):
             th = -math.pi + (j + 0.5) * 2 * math.pi / NA
