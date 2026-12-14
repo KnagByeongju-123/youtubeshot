@@ -2653,12 +2653,22 @@ if VIDEO:                                                          # 장마다 �
         zc_ = -(tg_ - lc_).normalized(); upg_ = (G.matrix_world.to_3x3() @ V((0, 1, 0))).normalized(); xc_ = upg_.cross(zc_)
         if xc_.length > 1e-4: xc_ = xc_.normalized(); cam.rotation_euler = mathutils.Matrix((xc_, zc_.cross(xc_), zc_)).transposed().to_euler()
         cam.data.clip_start = 0.002; cam.data.dof.use_dof = True; cam.data.dof.focus_distance = max(0.02, (G.matrix_world @ V((0.09, 0, ZT + 0.0125)) - lc_).length); cam.data.dof.aperture_fstop = _o("통안조리개", "2.8")
+    TRT = None
+    if "--트롯표" in a:                                                  # 트로트 밴드 영상(사용자 2026-12-14): 카메라·빛은 무대 카메라표(실사3D/트롯공통.py), 투명 바탕 + 그림자 바닥
+        _TR = {}; exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "트롯공통.py"), encoding="utf-8").read(), _TR)
+        TRT = _TR["준비"](sc, cam, opt("--트롯표", ""), opt("--트롯이름", ""), os.path.abspath(folder), int(opt("--샘플", "24")))
+        N = TRT.N; i1 = min(int(opt("--끝장", str(N))), N)
     for i in ([int(x) for x in opt("--장목록", "").split(",")] if "--장목록" in a else range(i0, min(i1, N))):   # --장목록 12,40,…: 그 장들만 (확인용)
+        if TRT and os.path.exists(TRT.파일(i)): continue
         off_ = body_move(i / FPS); offc_ = off_ * float(opt("--카메라따라", "0.6")); hands(i / FPS); STAGE_ANIM and STAGE_ANIM(i / FPS); SEASON and SEASON(i / FPS); strings_vibrate(i / FPS); dust_update(i / FPS); strap_follow(); face(i / FPS); bg(i / FPS); DECO and DECO.update(i / FPS); FOREST and FOREST['update'](i / FPS); PHOTO and PHOTO['update'](i / FPS);
         if "--빛따라" in a:                                           # 걸어간 만큼 인물 조명(주광·채움·윤곽)도 따라감 (사용자 2026-12-02 숲길: 걸어 나가면 빛 밖으로 벗어나 검은 그림자처럼 보였음)
             if "_LB" not in globals(): globals()["_LB"] = {o_.name: o_.location.copy() for o_ in sc.objects if o_.type == "LIGHT" and o_.parent is None and o_.data.type != "SUN" and not o_.name.startswith("구슬빛")}
             for n_, p_ in _LB.items(): sc.objects[n_].location = p_ + V((off_.x, off_.y, 0))
         bpy.context.view_layer.update()
+        if TRT:
+            TRT.찍기(i)
+            if i % 12 == 0: print("찍음", i, "/", N, flush=True)
+            continue
         if opt("--구도", "") == "오르빗드론": l_, t_, ln_, fs_ = orbit_cam(i / FPS); apply_cam(l_ + offc_, t_ + off_, ln_, fs_)
         if opt("--구도", "") == "상체": l_, t_, ln_, fs_ = upper_cam(i / FPS); apply_cam(l_ + offc_, t_ + off_, ln_, fs_)
         if opt("--구도", "") == "손가락흐름":                           # 손가락 매크로 (macro_cam)
