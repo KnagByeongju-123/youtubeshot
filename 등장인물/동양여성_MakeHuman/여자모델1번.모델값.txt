@@ -1,1 +1,1 @@
-모델값(여자모델1번): 모양=l-eye-height1-incr=0,r-eye-height1-incr=0,l-eye-height2-incr=0,r-eye-height2-incr=0,l-eye-scale-decr=0,r-eye-scale-decr=0,l-eye-push1-out=1,r-eye-push1-out=1,l-eye-push2-out=0.8,r-eye-push2-out=0.8,l-eye-height2-decr=0.3,r-eye-height2-decr=0.3 | 눈썹=없음
+모델값(여자모델1번): 피부=등장인물/동양여성_MakeHuman/피부/여자모델1번_피부.png
