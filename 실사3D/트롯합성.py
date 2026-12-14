@@ -8,7 +8,7 @@ def opt(k, d=None): return a[a.index(k) + 1] if k in a else d
 J = json.load(open(a[0], encoding="utf-8")); root, out = a[1], a[2]
 N = J["장수"]; i0, i1 = int(opt("--시작장", "0")), min(int(opt("--끝장", str(N))), N)
 fd = os.path.splitext(out)[0] + "_장"; os.makedirs(fd, exist_ok=True)
-names = [n for n in J["연주자"] if os.path.isdir(os.path.join(root, n))]
+names = list(J["연주자"])   # 모든 연주자 층이 있어야 함 (2026-12-14: 3번 조각에서 아코디언 층이 빠진 채 합쳐져 6초쯤 아코디언이 사라졌음)
 miss = []
 for i in range(i0, i1):
     bp = os.path.join(root, "bg", f"{i:04d}.png")
@@ -23,7 +23,7 @@ for i in range(i0, i1):
         if ly.size != im.size: ly = ly.convert('RGBA').resize(im.size, Image.LANCZOS)   # 층이 카메라표 크기(640x360)로 찍혀 무대(960x540)보다 작음 (2026-12-14)
         im = Image.alpha_composite(im, ly.convert("RGBA"))
     im.convert("RGB").save(os.path.join(fd, f"{i:04d}.jpg"), quality=93)
-if miss: print("빠진 그림", len(miss), "개 — 처음 몇 개:", miss[:10])
+if miss: print("빠진 그림", len(miss), "개 — 처음 몇 개:", miss[:10]); sys.exit("층 그림이 빠져 영상을 만들지 않음 — 찍기.sh 를 다시 켜서 빠진 장을 찍은 뒤 합침")
 if "--장만" not in a:
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(J["fps"]), "-start_number", str(i0), "-i", os.path.join(fd, "%04d.jpg")]
     if opt("--곡"): cmd += ["-ss", f"{i0 / J['fps']:.4f}", "-i", opt("--곡"), "-shortest", "-c:a", "aac", "-b:a", "192k"]
