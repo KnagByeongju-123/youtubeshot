@@ -14,7 +14,7 @@ def opt(k, d=None): return a[a.index(k) + 1] if k in a else d
 BL = a[0]; RAY = float(opt("--거리", "0.012"))
 bpy.ops.wm.open_mainfile(filepath=BL)
 TOP = ("top", "shirt", "blouse", "jacket", "coat", "sweater", "vest", "camisole", "hoodie", "cardigan", "tunic")
-LOW = ("skirt", "pants", "dress", "shorts", "jeans", "trousers", "leggings")
+LOW = ("skirt", "pants", "dress", "shorts", "jeans", "trousers", "leggings")   # gown(이브닝 가운)은 넣지 않음: 넣으면 밀어내기로 윗단이 들뜸(2026-12-14 15번)
 def kind(o):
     n = o.name.lower()
     if o.name.endswith(".body"): return 0
@@ -23,7 +23,12 @@ def kind(o):
     return None
 M = [o for o in bpy.data.objects if o.type == "MESH" and kind(o) is not None]
 outer = [o for o in M if kind(o) > 0]
-if not outer: print("옷 겹침 정리: 겉옷 없음"); sys.exit(0)
+if not outer:                                           # 겉옷이 없어도 예전 옷 때 감춘 살(옷아래)은 지움 — 남으면 구멍(15번 어깨, 2026-12-14)
+    for o in bpy.data.objects:
+        if o.type == "MESH":
+            if o.modifiers.get("옷아래"): o.modifiers.remove(o.modifiers["옷아래"])
+            if o.vertex_groups.get("옷아래"): o.vertex_groups.remove(o.vertex_groups["옷아래"])
+    bpy.ops.wm.save_mainfile(filepath=BL); print("옷 겹침 정리: 겉옷 없음(예전 감춤 지움)"); sys.exit(0)
 dg = bpy.context.evaluated_depsgraph_get()
 
 # ① 옷 밀어내기(사용자 2026-12-12 11번 — 가슴 9cm 가 상의를 뚫음: 체형을 키우면 옷이 따라오지 못함)
