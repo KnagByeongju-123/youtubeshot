@@ -26,6 +26,8 @@ def 준비(sc, cam, 표, 이름, 폴더, 샘플=24, 숨김제외=()):
             o.hide_render = True
     wd = bpy.data.worlds.new("트롯세계"); sc.world = wd; wd.use_nodes = True; wd.node_tree.nodes["Background"].inputs[1].default_value = 0.05
     wd.node_tree.nodes["Background"].inputs[0].default_value = (1, 1, 1, 1)
+    if "세계" in J:                                                       # 3D 무대(안뜰무대.py): 하늘빛 [r, g, b, 세기]
+        wd.node_tree.nodes["Background"].inputs[0].default_value = tuple(J["세계"][:3]) + (1,); wd.node_tree.nodes["Background"].inputs[1].default_value = J["세계"][3]
     LO = {}
     for L in J["빛"]:
         nm = L["이름"]
