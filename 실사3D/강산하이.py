@@ -4,7 +4,7 @@
    → 셋째 장단 뒤 절반: 타악이 빠지고 바람 소리가 차오르며 장구 채 굴림이 점점 빨라짐(빌드업)
    → 장단 4~7 모두 터짐(휘모리 장구·북 몰아치기·꽹과리 세게, 시작에 임팩트) → 장단 8~9 자진모리 → 장단 10 첫 박 '덩·갱·쿵' 맺음 + 울림
    타악은 전통악기/공통.py 직접 합성 소리, 바이올린은 VSCO 2 CE 녹음(CC0)
-   사용: .supertonic_venv/bin/python 실사3D/강산하이.py <결과.mp3> [--길이 19.5]   (활 시각 = <결과>_활.json)"""
+   사용: .supertonic_venv/bin/python 실사3D/강산하이.py <결과.mp3> [--길이 19.5] [--곡 강산자진모리하이|물결자진모리하이]   (활 시각 = <결과>_활.json)"""
 import os, sys, json, shutil, subprocess
 import numpy as np, soundfile as sf
 from scipy.signal import butter, sosfilt
@@ -14,7 +14,7 @@ a = sys.argv[1:]; out = a[0]; base = os.path.splitext(out)[0]
 def opt(k, d): return a[a.index(k) + 1] if k in a else d
 SR = K.SR
 vw = base + "_바이올린.wav"
-subprocess.run([sys.executable, os.path.join(ROOT, "실사3D", "바로크샹송.py"), vw, "--곡", "강산자진모리하이"], check=True)
+subprocess.run([sys.executable, os.path.join(ROOT, "실사3D", "바로크샹송.py"), vw, "--곡", opt("--곡", "강산자진모리하이")], check=True)   # --곡 물결자진모리하이 도 (2026-12-13)
 shutil.copy(vw.replace(".wav", "_활.json"), base + "_활.json")
 v, sr = sf.read(vw); assert sr == SR; v = v if v.ndim > 1 else np.stack([v, v], 1)
 J = json.load(open(base + "_활.json", encoding="utf-8")); BAR = J["마디초"]; U = BAR / 12; NB = J["마디수"]

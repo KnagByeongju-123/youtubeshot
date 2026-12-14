@@ -1,0 +1,1 @@
+모델값(여자모델6번): 모양=chin-height-decr=0.45,head-scale-vert-decr=0.15 | 머리=culturalibre_hair_01 | 머리색=#22160f,#4a3020,0.2 | 옷=punkduck_evening_gown+elvs_knee_high_heel_boots1

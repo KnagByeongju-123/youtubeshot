@@ -72,4 +72,5 @@ if "--푸시안함" not in a:
     print("메인 푸시", "됨" if ok else "실패 — 손으로 확인")
 print("편집기 아티팩트에 올릴 파일:", " ".join([f"m/{num}/{f}" for f in ("body.json", "body.jpg", "brow.png", "eye.png", "lash.png", "presets.json")] + ["m/list.json", "m/blobs.json"]))
 print(f"  몸 자료 body.b64.txt·body.b64.2.txt 는 아티팩트 256MB 한도 때문에 자산 저장소로: .js 이름으로 복사해 asset 업로드 → 받은 /_blob/주소를 실사3D/모델편집기/m/blobs.json 의 'm/{num}/body.b64.txt'·'.2.txt' 에 적음(2026-12-12)")
+print(f"  아티팩트 파일 수 한도(512개)도 거의 찼으므로 body.json·presets.json·body.jpg·brow/eye/lash.png 도 자산으로 올리고 blobs.json 에 적음 — 아티팩트 파일로는 m/list.json·m/blobs.json 만 고침(편집기는 getB 로 읽음, 2026-12-14)")
 print("끝", NM)

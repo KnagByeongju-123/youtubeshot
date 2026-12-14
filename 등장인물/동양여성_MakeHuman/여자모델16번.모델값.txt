@@ -1,0 +1,1 @@
+모델값(여자모델6번): 머리=elvs_wavy_bob | 머리색=#2a1b12,#5a3a24,0.2 | 옷=elvs_halter_dress_long+toigo_ankle_boots_female
