@@ -1677,7 +1677,8 @@ FAN_SIGN = float(opt("--벌림방향", "1"))
 DEF_SPREAD = {"Index": 7, "Middle": 1, "Ring": -5, "Little": -10}
 CHORD_SPREAD = {"Am": {"Index": 9, "Middle": -1, "Ring": -4, "Little": -12}, "C": {"Index": 10, "Middle": 0, "Ring": -9, "Little": -14},
                 "Dm": {"Index": 8, "Middle": -2, "Ring": -10, "Little": -6}, "E7": {"Index": 9, "Middle": 0, "Ring": -3, "Little": -12},
-                "F": {"Index": 3, "Middle": 0, "Ring": -8, "Little": -12}, "G7": {"Index": 9, "Middle": 2, "Ring": -6, "Little": -13}}
+                "F": {"Index": 3, "Middle": 0, "Ring": -8, "Little": -12}, "G7": {"Index": 9, "Middle": 2, "Ring": -6, "Little": -13},
+                "G": {"Index": 9, "Middle": 2, "Ring": -6, "Little": -14}}
 CHORD_SHAPES = {"Gm": (3.0, {"Index": 0.80, "Middle": 0.85, "Ring": 0.75, "Little": 0.55}, 0.008),
                 "D7": (2.0, {"Index": 0.70, "Middle": 0.90, "Ring": 0.95, "Little": 0.70}, 0.000),
                 "Cm": (3.5, {"Index": 0.90, "Middle": 0.80, "Ring": 0.70, "Little": 0.50}, 0.004),
@@ -1691,7 +1692,8 @@ CHORD_SHAPES = {"Gm": (3.0, {"Index": 0.80, "Middle": 0.85, "Ring": 0.75, "Littl
                 "C": (2.0, {"Index": 0.80, "Middle": 0.90, "Ring": 0.95, "Little": 0.40}, 0.006),
                 "E7": (1.5, {"Index": 0.70, "Middle": 0.90, "Ring": 0.50, "Little": 0.45}, 0.000),
                 "C7": (2.5, {"Index": 0.80, "Middle": 0.90, "Ring": 0.95, "Little": 0.75}, 0.006),
-                "A7": (1.5, {"Index": 0.60, "Middle": 0.90, "Ring": 0.85, "Little": 0.45}, 0.004)}
+                "A7": (1.5, {"Index": 0.60, "Middle": 0.90, "Ring": 0.85, "Little": 0.45}, 0.004),
+                "G": (2.5, {"Index": 0.65, "Middle": 0.90, "Ring": 0.55, "Little": 0.90}, 0.002)}   # 트로트 「드림 트롯」 (2026-12-14): 열린 G — G7 과 같은 자리, 새끼가 1번 줄 3칸
 import json as _json
 CODE = _json.load(open(opt("--코드표", ""), encoding="utf-8")) if "--코드표" in a else None
 STRUM = float(opt("--긁기", "2.0")); RMODE = opt("--오른손", "스트로크"); NOTE = float(opt("--음", str(CODE["아르페지오_초당"]) if CODE else "5")); PLUCK = float(opt("--튕김", "0.7"))
