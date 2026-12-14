@@ -322,6 +322,8 @@ if len(SEQ) > 1 or "--치기사진" in a:                    # 치기마다 두 
     pose(SEQ[0])
 if opt("--영상"):   # 리듬 영상(사용자 2026-12-10 '영상테스트해줘'): 손마다 치는 자리별 자세(친 모습·든 모습)를 한 번씩 풀어 두고 프레임마다 박자에 맞춰 섞음 → 프레임 그림, mp4 는 밖에서
     BPM = float(opt("--빠르기", "100")); BEAT = 60 / BPM; BARS = int(opt("--마디", "2")); LEAD = BEAT
+    SONG = __import__("json").load(open(opt("--곡"), encoding="utf-8")) if opt("--곡") else None   # 트롯연주곡.py 의 곡.json (사용자 2026-12-14 트로트 밴드 영상)
+    if SONG: BPM = SONG["빠르기"]; BEAT = 60 / BPM; LEAD = SONG["앞"]; BARS = len(SONG["코드"])
     FPS = int(opt("--fps", "24")); sc.render.fps = FPS
     # ── 리듬(사용자 2026-12-11 '다른 리듬도 테스트'): 사건 = (박, 손, 치는 자리), 큰북 = 박 목록. 0 = 첫 박
     RHY = opt("--리듬", "8비트")
@@ -348,7 +350,16 @@ if opt("--영상"):   # 리듬 영상(사용자 2026-12-10 '영상테스트해�
                 e2, k2 = [], []; bar8(o, e2, k2, "라이드"); EV += e2 + [(o, "L", "크래시")]; KK += k2   # 크래시(왼쪽)는 왼손 — 오른손으로 치면 팔이 얼굴 앞을 가림
             else: bar8(o, EV, KK)
         EV += [(BARS * 4, "R", "라이드")]; KK += [BARS * 4]                 # 끝: 오른손 라이드(오른쪽) 세게 — 필인 끝 플로어탐 바로 옆
-    else: raise SystemExit(f"리듬 이름을 모름: {RHY} (8비트·16비트·록필)")
+    elif RHY == "트롯" and SONG:                                         # 곡.json 의 치는 박 그대로: 오른손 하이햇, 왼손 2·4박 작은북·크래시, 넘김(작은북 둘 → 탐 둘)은 두 손 번갈아
+        H_ = SONG["치는박"]; fills = {round(b_, 3) for b_ in H_["탐"]}
+        EV += [(b_, "R", "하이햇") for b_ in H_["하이햇"]]
+        for b_ in H_["작은북"]:
+            if (b_ % 4) in (3.0, 3.25): EV.append((b_, "RL"[int(round((b_ % 4 - 3) / 0.25)) % 2], "작은북"))   # 넘김 시작
+            else: EV.append((b_, "L", "작은북"))
+        for b_ in H_["탐"]: EV.append((b_, "R" if (b_ % 4) == 3.5 else "L", "탐1" if (b_ % 4) == 3.5 else "탐2"))
+        EV += [(b_, "L", "크래시") for b_ in H_["크래시"]]               # 크래시(왼쪽 위)는 왼손 — 오른손이면 팔이 얼굴 앞을 가림
+        KK += list(H_["큰북"])
+    else: raise SystemExit(f"리듬 이름을 모름: {RHY} (8비트·16비트·록필·트롯)")
     EV.sort(); END = max(e[0] for e in EV) + (2.0 if RHY == "록필" else 0)
     def hb(sd): return [f"{b}.{sd}" for b in ("upperarm01", "upperarm02", "lowerarm01", "lowerarm02", "wrist")] + [f"finger{f}-{j}.{sd}" for f in range(1, 6) for j in (1, 2, 3)]
     def grab(sd):
@@ -418,9 +429,15 @@ if opt("--영상"):   # 리듬 영상(사용자 2026-12-10 '영상테스트해�
     for b_, sd_, tg_ in EV: SND.setdefault(tg_, []).append(b_)
     import json as _js; _js.dump({"빠르기": BPM, "앞": LEAD, **{k: SND.get(k, []) for k in ("하이햇", "작은북", "큰북")}, **{k: v for k, v in SND.items() if k not in ("하이햇", "작은북", "큰북")}, "fps": FPS, "프레임수": NF, "리듬": RHY},
               open(f"{outdir}/{name}_박자.json", "w"), ensure_ascii=False)
+    TRT = None
+    if opt("--트롯표"):                                                   # 트로트 밴드 영상: 카메라·빛은 무대 카메라표(실사3D/트롯공통.py), 투명 바탕
+        _TR = {}; exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "트롯공통.py"), encoding="utf-8").read(), _TR)
+        TRT = _TR["준비"](sc, cam, opt("--트롯표"), opt("--트롯이름", "드럼"), os.path.abspath(outdir), int(opt("--샘플", "24")))
+        NF = TRT.N; f0, f1 = (int(v) for v in fr.split("-")) if fr else (0, NF - 1)
     print(f"영상: {RHY} {BPM:.0f}BPM {BARS}마디, {NF}프레임, 치기 {len(EV)}번", flush=True)
     for f in range(f0, min(f1, NF - 1) + 1):
         t = f / FPS; tb = (t - LEAD) / BEAT
+        if TRT and os.path.exists(TRT.파일(f)): continue
         for b in SPB: pb[b].matrix_basis = SP0[b]
         ST = {sd: hand_state(sd, tb) for sd in ("R", "L")}; SREL = {sd: set_hand(sd, ST[sd]) for sd in ("R", "L") if ST[sd]}
         upd(); UA = {sd: pb[f"upperarm01.{sd}"].matrix.copy() for sd in SREL}
@@ -446,6 +463,7 @@ if opt("--영상"):   # 리듬 영상(사용자 2026-12-10 '영상테스트해�
         upd()
         tip = {sd: (STICK[sd][0].matrix_world @ V((0, 0, (LF + LB) / 2))) for sd in SREL}
         print(f"  {f:04d} 박 {tb:5.2f} 몸 돌림 {yaw:+.1f}° 숙임 {lean:.1f}°  " + "  ".join(f"{sd} {ST[sd][0]}→{ST[sd][1]} w{ST[sd][2]:.2f} m{ST[sd][3]:.2f} 끝({tip[sd].x:+.2f},{tip[sd].y:+.2f},{tip[sd].z:.2f})" for sd in SREL), flush=True)
+        if TRT: TRT.찍기(f); continue
         CUT2 = (LEAD + max(1, BARS // 2) * 4 * BEAT) if opt("--컷", "1") == "2" else 1e9   # 컷 2개(사용자 2026-12-10): 앞 절반 = 앞 비스듬 다가가기, 뒤 절반 = 연주자 왼쪽 옆 허리 높이 옆 이동
         if t < CUT2:
             T1 = min(CUT2, NF / FPS); u = t / T1; u = u * u * (3 - 2 * u); cam.location = camA.lerp(camB, u); lk = lookc; cam.data.lens = float(opt("--렌즈", "35"))

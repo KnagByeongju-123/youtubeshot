@@ -842,7 +842,8 @@ def _lin(h): h = h.lstrip("#"); return tuple(((int(h[i:i + 2], 16) / 255 + 0.055
 if GCOL in PASTEL_G or GCOL.startswith("#"):                               # 칠한 파스텔 몸통(새틴 광택), 옆판은 같은 색 조금 짙게 — --기타색 민트 또는 --기타색 '#A8DEC6'
     c_ = _lin(PASTEL_G.get(GCOL, GCOL)); M_TOP = mat("파스텔앞판", c_, 0.32, coat=0.5); M_SIDE = mat("파스텔옆판", tuple(x * 0.8 for x in c_), 0.32, coat=0.5)
     for m_ in (M_TOP, M_SIDE): m_.node_tree.nodes["Principled BSDF"].inputs["Coat Roughness"].default_value = 0.12
-ELEC = opt("--기타종류", "통기타") == "전자"   # 전자기타 (사용자 2026-12-06 '기타도 배경에 어울리는 전자기타'): 얇은 통(4.5cm) 두 뿔 몸통, 픽업·손잡이, 가장자리 빛 띠
+BASS = opt("--기타종류", "통기타") == "베이스"   # 베이스 기타 (사용자 2026-12-14 트로트 반주 4인조): 전자기타 몸통을 1.12배, 목 길이 34인치(86.6cm), 줄 4개(굵고 넓게), 픽업 하나(나뉜 P형), 줄감개 한쪽 4개
+ELEC = opt("--기타종류", "통기타") in ("전자", "베이스")   # 전자기타 (사용자 2026-12-06 '기타도 배경에 어울리는 전자기타'): 얇은 통(4.5cm) 두 뿔 몸통, 픽업·손잡이, 가장자리 빛 띠
 if ELEC:
     M_CHROME = mat("크롬", (0.85, 0.86, 0.9), 0.12, 1.0); M_PUP = mat("픽업", (0.012, 0.012, 0.014), 0.35); M_PUR = mat("픽업테", (0.02, 0.02, 0.025), 0.2, coat=1.0)
     M_KNOB = mat("손잡이", (0.02, 0.02, 0.024), 0.25, 0.6)
@@ -879,6 +880,7 @@ def link(o, m=None):
     if m is not None: o.data.materials.clear(); o.data.materials.append(m)
     o.parent = G; parts.append(o); return o
 ZT = 0.05; ZFB = ZT + 0.006; NUT = 0.604; SCALE = 0.645
+if BASS: NUT, SCALE = 0.824, 0.8665                                  # 브리지(-0.0425)~너트 = 86.6cm
 half = [(-0.25, 0.0), (-0.238, 0.095), (-0.195, 0.165), (-0.12, 0.197), (-0.04, 0.178), (0.03, 0.142), (0.075, 0.137), (0.13, 0.147), (0.185, 0.14), (0.228, 0.112), (0.25, 0.06)]
 outline = half + [(x, -y) for x, y in reversed(half[1:-1])] + [(0.25, -0.06)]
 outline = half[:-1] + [(0.25, 0.06), (0.25, -0.06)] + [(x, -y) for x, y in reversed(half[1:-1])]
@@ -893,6 +895,7 @@ def flat_shape(name, pts, depth, z, m):
 E_OUT = [(-0.242, 0.0), (-0.236, 0.075), (-0.205, 0.14), (-0.14, 0.168), (-0.07, 0.15), (-0.01, 0.122), (0.06, 0.128), (0.13, 0.15), (0.185, 0.145), (0.205, 0.122),
          (0.185, 0.09), (0.155, 0.055), (0.15, 0.032), (0.25, 0.03), (0.25, -0.03), (0.15, -0.034), (0.16, -0.065), (0.2, -0.1), (0.21, -0.128), (0.18, -0.148),
          (0.12, -0.152), (0.05, -0.138), (-0.02, -0.142), (-0.09, -0.168), (-0.16, -0.172), (-0.215, -0.14), (-0.238, -0.075)]   # 전자기타 몸통(두 뿔, 위 뿔이 짧음) — 직접 그린 모양
+if BASS: E_OUT = [(x * 1.12 if x < 0.2 else x, y * 1.12 if abs(y) > 0.031 else y) for x, y in E_OUT]   # 베이스: 몸통만 크게(목 붙는 자리는 그대로)
 if ELEC: body = flat_shape("몸통", E_OUT, 0.045, ZT - 0.0225, M_TOP); body.data.materials.append(M_SIDE)
 else: body = flat_shape("몸통", outline, 0.10, 0.0, M_TOP); body.data.materials.append(M_SIDE)
 for f in body.data.polygons: f.material_index = 0 if (abs(f.normal.z) > 0.9 and f.center.z > (ZT - 0.0225 if ELEC else 0)) else 1
@@ -939,8 +942,13 @@ if not ELEC:                                                       # 통기타�
     for k in range(6): cyl(f"핀{k}", 0.0028, 0.006, (-0.058, -0.0265 + k * 0.0106, ZT + 0.0105), M_CREAM, verts=16)
 else:                                                              # 전자기타 부품: 쇠 브리지·꼬리판, 험버커 픽업 2개, 손잡이 4개, 토글 스위치, 가장자리 빛 띠
     box("전자브리지", -0.066, -0.036, 0.085, 0.085, ZT, ZT + 0.0115, M_CHROME); box("꼬리판", -0.105, -0.088, 0.09, 0.09, ZT, ZT + 0.009, M_CHROME)
-    for k in range(6): box(f"새들{k}", -0.047, -0.038, 0.007, 0.007, ZT + 0.0115, ZT + 0.0128, M_CHROME, y=-0.0265 + k * 0.0106)
-    for xc_ in (0.005, 0.118):
+    for k in range(4 if BASS else 6): box(f"새들{k}", -0.047, -0.038, 0.009 if BASS else 0.007, 0.009 if BASS else 0.007, ZT + 0.0115, ZT + 0.0128, M_CHROME, y=(-0.024 + k * 0.016) if BASS else (-0.0265 + k * 0.0106))
+    if BASS:                                                       # 나뉜 P형 픽업 하나(두 조각이 엇갈림), 조각마다 자석 4개
+        for xc_, yc_ in ((0.075, -0.016), (0.095, 0.016)):
+            box("픽업테", xc_ - 0.016, xc_ + 0.016, 0.044, 0.044, ZT, ZT + 0.004, M_PUR, y=yc_); box("픽업", xc_ - 0.012, xc_ + 0.012, 0.036, 0.036, ZT, ZT + 0.0085, M_PUP, y=yc_)
+            for k in range(2):
+                for dx_ in (-0.005, 0.005): cyl("자석", 0.0024, 0.001, (xc_ + dx_, yc_ - 0.008 + k * 0.016, ZT + 0.0088), M_CHROME, verts=12)
+    for xc_ in (() if BASS else (0.005, 0.118)):
         box("픽업테", xc_ - 0.024, xc_ + 0.024, 0.088, 0.088, ZT, ZT + 0.004, M_PUR)
         box("픽업", xc_ - 0.019, xc_ + 0.019, 0.072, 0.072, ZT, ZT + 0.0075, M_PUP)
         for k in range(6):
@@ -989,32 +997,32 @@ for yy in (-0.011, 0.011): cyl("점12", 0.003, 0.0006, (x12, yy, ZFB + 0.0002), 
 HD = bpy.data.objects.new("헤드축", None); sc.collection.objects.link(HD); HD.parent = G; HD.location = (NUT + 0.005, 0, ZFB); HD.rotation_euler = (0, math.radians(13), 0)
 hd = box("헤드", 0.0, 0.19, 0.074, 0.088, -0.015, 0.0, M_NECK); hd.parent = HD
 hd2 = box("헤드판", 0.0, 0.19, 0.074, 0.088, 0.0, 0.0012, mat("헤드판", (0.03, 0.01, 0.004), 0.55)); hd2.parent = HD
-for k in range(3):
-    xx = 0.045 + k * 0.05
-    for sgn in (-1, 1):
+for k in range(4 if BASS else 3):
+    xx = (0.035 + k * 0.042) if BASS else (0.045 + k * 0.05)
+    for sgn in ((1,) if BASS else (-1, 1)):
         p_ = cyl("줄감개기둥", 0.0035, 0.013, (xx, sgn * 0.026, 0.006), M_GOLD, verts=16); p_.parent = HD
         b_ = cyl("줄감개손잡이", 0.008, 0.006, (xx, sgn * 0.063, -0.008), M_GOLD, rot=(math.pi / 2, 0, 0), verts=24); b_.parent = HD
         s2 = cyl("줄감개축", 0.0025, 0.03, (xx, sgn * 0.048, -0.008), M_GOLD, rot=(math.pi / 2, 0, 0), verts=12); s2.parent = HD
 # 줄 6개: 새들 → 너트
 STRINGS = {}
-for k in range(6):
-    ys, yn = -0.0265 + k * 0.0106, -0.0182 + k * 0.0073
+for k in range(4 if BASS else 6):
+    ys, yn = (-0.024 + k * 0.016, -0.0165 + k * 0.011) if BASS else (-0.0265 + k * 0.0106, -0.0182 + k * 0.0073)
     p0, p1 = V((-0.0425, ys, ZT + 0.0125)), V((NUT, yn, ZFB + 0.0042)); d = p1 - p0
-    r = (0.00028, 0.00036, 0.00048, 0.00062, 0.00078, 0.00095)[k]
+    r = (0.0005, 0.00065, 0.0008, 0.00095)[k] if BASS else (0.00028, 0.00036, 0.00048, 0.00062, 0.00078, 0.00095)[k]
     if "--영상" in a and opt("--줄떨림", "on") == "on":                 # 줄 떨림용: 길이 방향으로 160마디 관 (사용자 2026-12-06 '줄 튕길 때 줄의 흔들림까지')
         NR_, NV_ = 160, 6; me_ = bpy.data.meshes.new(f"줄{k}"); vs_ = []; fs_ = []
         for i_ in range(NR_ + 1):
             for j_ in range(NV_): an_ = 2 * math.pi * j_ / NV_; vs_.append((r * math.cos(an_), r * math.sin(an_), d.length * i_ / NR_))
         for i_ in range(NR_):
             for j_ in range(NV_): fs_.append((i_ * NV_ + j_, i_ * NV_ + (j_ + 1) % NV_, (i_ + 1) * NV_ + (j_ + 1) % NV_, (i_ + 1) * NV_ + j_))
-        me_.from_pydata(vs_, [], fs_); me_.update(); o = bpy.data.objects.new(f"줄{k}", me_); sc.collection.objects.link(o); link(o, M_STR if k < 2 else M_BRONZE)
+        me_.from_pydata(vs_, [], fs_); me_.update(); o = bpy.data.objects.new(f"줄{k}", me_); sc.collection.objects.link(o); link(o, M_STR if (k < 2 or BASS) else M_BRONZE)
         for f_ in me_.polygons: f_.use_smooth = True
         o.location = p0; o.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
         Rinv_ = o.rotation_euler.to_matrix().inverted()
         STRINGS[k] = dict(o=o, v0=np.array(vs_, np.float32), u=np.repeat(np.arange(NR_ + 1) / NR_, NV_).astype(np.float32),
                           lat=np.array(Rinv_ @ V((0, 1, 0)), np.float32), nor=np.array(Rinv_ @ V((0, 0, 1)), np.float32))
     else:
-        o = cyl(f"줄{k}", r, d.length, (p0 + p1) / 2, M_STR if k < 2 else M_BRONZE, verts=8)
+        o = cyl(f"줄{k}", r, d.length, (p0 + p1) / 2, M_STR if (k < 2 or BASS) else M_BRONZE, verts=12 if BASS else 8)
         o.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
 cyl("끈단추", 0.006, 0.012, (-0.248, 0, ZT - 0.0225) if ELEC else (-0.256, 0, 0.0), M_GOLD, rot=(0, math.pi / 2, 0), verts=16)
 # 기타 놓기: 목은 인물 왼쪽(+x) 위로 TILT°, 앞판은 카메라 쪽(-y), 뒤판은 재킷 앞 1cm
@@ -2225,6 +2233,10 @@ if "--저장" in a:
 if os.environ.get("DBG_HIDE"):
     for o in sc.objects:
         if o.type == "MESH" and (o.parent is not None and o.parent.type == "ARMATURE" or any(o.name.startswith(k) for k in os.environ["DBG_HIDE"].split(","))): o.hide_render = True
+if opt("--장면저장", ""):   # 인물+악기 장면을 .blend 로 (트로트무대.py 가 여러 연주자를 한 무대에 모을 때, 사용자 2026-12-14)
+    for img in bpy.data.images:
+        if img.is_dirty: img.pack()
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(opt("--장면저장", ""))); print("장면 저장", opt("--장면저장", ""))
 # ── 찍기 ──
 cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); sc.collection.objects.link(cam); sc.camera = cam
 os.makedirs(folder, exist_ok=True)
@@ -2641,12 +2653,22 @@ if VIDEO:                                                          # 장마다 �
         zc_ = -(tg_ - lc_).normalized(); upg_ = (G.matrix_world.to_3x3() @ V((0, 1, 0))).normalized(); xc_ = upg_.cross(zc_)
         if xc_.length > 1e-4: xc_ = xc_.normalized(); cam.rotation_euler = mathutils.Matrix((xc_, zc_.cross(xc_), zc_)).transposed().to_euler()
         cam.data.clip_start = 0.002; cam.data.dof.use_dof = True; cam.data.dof.focus_distance = max(0.02, (G.matrix_world @ V((0.09, 0, ZT + 0.0125)) - lc_).length); cam.data.dof.aperture_fstop = _o("통안조리개", "2.8")
+    TRT = None
+    if "--트롯표" in a:                                                  # 트로트 밴드 영상(사용자 2026-12-14): 카메라·빛은 무대 카메라표(실사3D/트롯공통.py), 투명 바탕 + 그림자 바닥
+        _TR = {}; exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "트롯공통.py"), encoding="utf-8").read(), _TR)
+        TRT = _TR["준비"](sc, cam, opt("--트롯표", ""), opt("--트롯이름", ""), os.path.abspath(folder), int(opt("--샘플", "24")))
+        N = TRT.N; i1 = min(int(opt("--끝장", str(N))), N)
     for i in ([int(x) for x in opt("--장목록", "").split(",")] if "--장목록" in a else range(i0, min(i1, N))):   # --장목록 12,40,…: 그 장들만 (확인용)
+        if TRT and os.path.exists(TRT.파일(i)): continue
         off_ = body_move(i / FPS); offc_ = off_ * float(opt("--카메라따라", "0.6")); hands(i / FPS); STAGE_ANIM and STAGE_ANIM(i / FPS); SEASON and SEASON(i / FPS); strings_vibrate(i / FPS); dust_update(i / FPS); strap_follow(); face(i / FPS); bg(i / FPS); DECO and DECO.update(i / FPS); FOREST and FOREST['update'](i / FPS); PHOTO and PHOTO['update'](i / FPS);
         if "--빛따라" in a:                                           # 걸어간 만큼 인물 조명(주광·채움·윤곽)도 따라감 (사용자 2026-12-02 숲길: 걸어 나가면 빛 밖으로 벗어나 검은 그림자처럼 보였음)
             if "_LB" not in globals(): globals()["_LB"] = {o_.name: o_.location.copy() for o_ in sc.objects if o_.type == "LIGHT" and o_.parent is None and o_.data.type != "SUN" and not o_.name.startswith("구슬빛")}
             for n_, p_ in _LB.items(): sc.objects[n_].location = p_ + V((off_.x, off_.y, 0))
         bpy.context.view_layer.update()
+        if TRT:
+            TRT.찍기(i)
+            if i % 12 == 0: print("찍음", i, "/", N, flush=True)
+            continue
         if opt("--구도", "") == "오르빗드론": l_, t_, ln_, fs_ = orbit_cam(i / FPS); apply_cam(l_ + offc_, t_ + off_, ln_, fs_)
         if opt("--구도", "") == "상체": l_, t_, ln_, fs_ = upper_cam(i / FPS); apply_cam(l_ + offc_, t_ + off_, ln_, fs_)
         if opt("--구도", "") == "손가락흐름":                           # 손가락 매크로 (macro_cam)
