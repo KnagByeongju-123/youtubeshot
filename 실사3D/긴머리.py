@@ -591,8 +591,11 @@ def fade_cap(objs, edge=0.014):
         kd.balance()
         at = me.attributes.get("가장자리") or me.attributes.new("가장자리", "FLOAT", "POINT")
         for i, c in enumerate(co): at.data[i].value = float(min(1.0, kd.find(c)[2] / edge))
+        _col = (0.035, 0.022, 0.016, 1)                                   # 원래 덮개 색(머리색에 맞춘 받침색)이 있으면 그대로 씀
+        try: _col = tuple(next(n for n in me.materials[0].node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value)
+        except Exception: pass
         m = bpy.data.materials.new("머리밑"); m.use_nodes = True; bs = m.node_tree.nodes["Principled BSDF"]
-        bs.inputs["Base Color"].default_value = (0.035, 0.022, 0.016, 1); bs.inputs["Roughness"].default_value = 1.0; bs.inputs["Specular IOR Level"].default_value = 0.0
+        bs.inputs["Base Color"].default_value = _col; bs.inputs["Roughness"].default_value = 1.0; bs.inputs["Specular IOR Level"].default_value = 0.0
         an = m.node_tree.nodes.new("ShaderNodeAttribute"); an.attribute_name = "가장자리"; m.node_tree.links.new(an.outputs["Fac"], bs.inputs["Alpha"])
         try: m.surface_render_method = "DITHERED"
         except Exception: pass
@@ -641,3 +644,44 @@ def blow(ob, wind, t=0.0, lift=0.35, flutter=0.3):
     fl = np.sin(2 * np.pi * 1.8 * t + phase[:, None, None] + 7 * w) * flutter * amt
     disp = wl[None, None, :] * w ** 1.5 * (0.85 + 0.3 * np.sin(phase))[:, None, None] + up[None, None, :] * lift * w ** 2 + side[None, None, :] * fl * w ** 2
     ob.data.position_data.foreach_set("vector", (out + disp).reshape(-1).astype(np.float32)); ob.data.update_tag()
+
+
+def float_hair(ob, t=0.0, mode="무중력", amt=1.0, current=(0.0, 0.0, 0.0), seed=7):
+    """무중력·물속에 뜬 머리 (사용자 2026-12-11 '무중력상태라고 하면 머리카락이 중력없어 흐트러지는거야?' · '수중에도 마찬가지일거고' → '네'):
+       가닥 길이는 그대로, 뿌리 쪽(두피에 붙은 곳)은 원래 결을 따르다가 끝으로 갈수록 두피에서 나온 방향(머리 중심 → 뿌리)으로 펴져 사방으로 퍼짐 +
+       가까운 가닥끼리 같이(덩어리로) 천천히 물결침(t 초).
+       mode '무중력' = 조금 빠르고 크게 퍼짐 / '물속' = 느리고(물 저항) 덜 퍼지며 물살(current, 세상 좌표 방향·세기) 쪽으로 끌리고 아주 살짝 가라앉음.
+       amt 0~1 = 얼마나 뜨는지(0 = 원래 늘어진 머리)"""
+    if ob.name not in HAIR_BASE:
+        P = np.empty(len(ob.data.points) * 3, np.float32); ob.data.position_data.foreach_get("vector", P)
+        n_ = len(ob.data.curves); HAIR_BASE[ob.name] = (P.reshape(n_, -1, 3).astype(np.float64), np.random.default_rng(seed).uniform(0, 6.28, n_), ob.matrix_world.inverted().copy())
+    out, phase, _ = HAIR_BASE[ob.name]
+    n, NP, _ = out.shape
+    water = (mode == "물속")
+    R = ob.matrix_world.to_3x3().normalized().inverted()                  # 세상 → 머리(뼈) 좌표 방향
+    k = 1.0 / max(ob.matrix_world.to_scale()[0], 1e-9)                    # 세상 m → 머리(뼈) 좌표 단위
+    # 원래 가닥 모양은 그대로 두고 '머리에서 떨어진 곳'만 바깥으로 밀어 냄 (가닥을 뿌리에서 통째로 돌리면 긴 머리가 얼굴을 가로질렀음 — 첫 시험)
+    root = out[:, 0]; C = root.mean(0); Rh = float(np.linalg.norm(root - C, axis=1).mean()); C = C - np.array([0, 0, 1.0]) * Rh * 0.3
+    v = out - C[None, None, :]; dist = np.linalg.norm(v, axis=2, keepdims=True); dr = v / np.maximum(dist, 1e-9)
+    dr[..., 1] = np.where(dr[..., 1] < 0, dr[..., 1] * 0.1, dr[..., 1])  # 얼굴 앞(-Y)으로는 밀지 않음
+    dr[..., 2] += (0.15 if water else 1.1)                                 # 무중력은 위로 떠오름(0.45 는 거의 늘어져 보였음), 물속은 조금만
+    face = (out[..., 1] < C[1] - 0.3 * Rh) & (np.abs(out[..., 0] - C[0]) < 0.9 * Rh)   # 얼굴 앞에 늘어진 곳 → 옆으로
+    dr[..., 0] += np.where(face, np.sign(out[..., 0] - C[0] + 1e-6) * 1.2, 0)
+    dr /= np.linalg.norm(dr, axis=2, keepdims=True) + 1e-9
+    seg = np.diff(out, axis=1); L = np.linalg.norm(seg, axis=2, keepdims=True); arc = np.concatenate([np.zeros((n, 1, 1)), np.cumsum(L, axis=1)], axis=1)
+    hold = np.clip((dist - (Rh + 0.012 * k)) / (0.05 * k), 0, 1)       # 두피 가까이(1.2cm) 지나는 곳은 그대로
+    s_ = np.linspace(0, 1, NP)[None, :, None]; w = np.clip((s_ - 0.1) / 0.5, 0, 1); w = w * w * (3 - 2 * w) * np.maximum(hold, s_) * amt
+    sp = root @ np.array([23.0, 17.0, 29.0]) / k; sp2 = root @ np.array([-19.0, 31.0, 13.0]) / k             # 가까운 뿌리끼리 같은 흔들림 → 덩어리
+    ph = (sp + 0.2 * phase)[:, None, None]; ph2 = (sp2 + 0.2 * phase * 1.3)[:, None, None]
+    f = 0.12 if water else 0.25                                           # 물결 빠르기(Hz) — 물속은 물 저항으로 느리게
+    a1 = np.cross(dr, np.array([0, 0, 1.0])); a1 /= np.linalg.norm(a1, axis=2, keepdims=True) + 1e-9; a2 = np.cross(dr, a1)
+    wav = (np.sin(2 * np.pi * f * t + ph + 6.0 * s_) * a1 + np.sin(2 * np.pi * f * 0.8 * t + ph2 + 5.0 * s_) * a2) * 0.035 * k
+    push = (0.45 if water else 0.9) * arc                                # 뿌리에서 멀수록 더 밀림
+    disp = (dr * push + wav) * w
+    if water:
+        cur = np.array(R @ Vector(current)) * k; disp += cur[None, None, :] * w * s_ * 1.2
+        disp += np.array([0, 0, -0.02 * k])[None, None, :] * w * s_        # 머리카락이 물보다 조금 무거움 → 아주 살짝 가라앉음
+    pos = out + disp
+    d = np.diff(pos, axis=1); d /= np.linalg.norm(d, axis=2, keepdims=True) + 1e-9   # 가닥 길이는 그대로 (늘어나지 않게 방향만 씀)
+    new = np.concatenate([root[:, None, :], root[:, None, :] + np.cumsum(d * L, axis=1)], axis=1)
+    ob.data.position_data.foreach_set("vector", new.reshape(-1).astype(np.float32)); ob.data.update_tag()
