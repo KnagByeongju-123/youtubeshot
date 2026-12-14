@@ -19,7 +19,8 @@ for i in range(i0, i1):
         lp = os.path.join(root, n, f"{i:04d}.png")
         if not os.path.exists(lp): miss.append((n, i)); continue
         ly = Image.open(lp)
-        if ly.size != im.size: continue                                  # 화면에 없음
+        if ly.size[0] < 16: continue                                     # 4×4 빈 그림 = 화면에 없음
+        if ly.size != im.size: ly = ly.convert('RGBA').resize(im.size, Image.LANCZOS)   # 층이 카메라표 크기(640x360)로 찍혀 무대(960x540)보다 작음 (2026-12-14)
         im = Image.alpha_composite(im, ly.convert("RGBA"))
     im.convert("RGB").save(os.path.join(fd, f"{i:04d}.jpg"), quality=93)
 if miss: print("빠진 그림", len(miss), "개 — 처음 몇 개:", miss[:10])
