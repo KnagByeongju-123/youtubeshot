@@ -1,1 +1,1 @@
-모델값(여자모델1번): 모양=neck-scale-vert-decr=0,neck-scale-vert-incr=0.11 | 머리=elvs_hazel_hair | 머리색=#000000,#8511a8,0.02 | 옷=stage_hanbok_jeogori+stage_hanbok_chima+hanbok_kkotsin+elvs_flatshoe_gemmed1
+모델값(여자모델1번): 모양=neck-scale-vert-decr=0,neck-scale-vert-incr=0.11 | 머리=elvs_hazel_hair | 머리색=#000000,#8511a8,0.02 | 옷=elvs_flatshoe_gemmed1+hanran_jeogori+hanran_chima+hanbok_kkotsin
