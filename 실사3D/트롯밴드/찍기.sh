@@ -6,7 +6,7 @@ set -e
 cd "$(dirname "$0")/../.."
 S=$1; E=$2; D=실사3D/트롯밴드; O=output/트롯밴드/층; mkdir -p $O $D/조각
 export BLENDER_USER_RESOURCES=$PWD/models/blender_user
-BP=".bpy_venv/bin/python -I -u"; TB=$D/카메라표.json; SONG=$D/곡.json; SM=${샘플:-24}
+BP=".bpy_venv/bin/python -I -u"; TB=$D/카메라표.json; SONG=$D/곡.json; SM=${SAMPLE_N:-24}
 P="$D/무대/무대2_DA.png"
 pos="드럼@0,2.0,0 건반@1.35,0.1,-15 베이스@2.7,0.5,-18 일렉@-2.7,0.5,18 아코디언@-1.25,-0.2,10"
 echo "== 빈 무대 $S~$E"; $BP 실사3D/트로트무대.py -- $P $O $pos --서는거리 8.0 --크기 960x540 --샘플 12 --영상 $SONG --시작장 $S --끝장 $E > $O/bg_$S.log 2>&1
