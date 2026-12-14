@@ -49,8 +49,10 @@ def 준비(sc, cam, 표, 이름, 폴더, 샘플=24, 숨김제외=()):
 
     def 카메라(i):
         c = J["카메라"][min(i, T.N - 1)]; lo, tg = Mi @ V(c["loc"]), Mi @ V(c["tgt"])
-        cam.location = lo; cam.rotation_euler = (tg - lo).to_track_quat("-Z", "Y").to_euler(); cam.data.lens = c["lens"]
-        cam.data.dof.use_dof = False
+        from mathutils import Quaternion
+        cam.location = lo; cam.rotation_euler = ((tg - lo).to_track_quat("-Z", "Y") @ Quaternion((0, 0, 1), math.radians(c.get("롤", 0.0)))).to_euler(); cam.data.lens = c["lens"]
+        cam.data.dof.use_dof = "초점" in c                                 # 랙 포커스 컷(무대와 같은 초점·조리개)
+        if "초점" in c: cam.data.dof.focus_distance = c["초점"]; cam.data.dof.aperture_fstop = c["조리개"]
         for nm, (d, e0, c0) in LO.items():                                # 무대 빛 변화(장마다 세기·색)
             m_, col = c.get("빛", {}).get(nm, [1.0, None]); d.energy = e0 * m_; d.color = col or c0
         bpy.context.view_layer.update()
@@ -67,11 +69,48 @@ def 준비(sc, cam, 표, 이름, 폴더, 샘플=24, 숨김제외=()):
     def 빈그림(i):
         img = bpy.data.images.new("빈", 4, 4, alpha=True); img.pixels = [0.0] * 64; img.filepath_raw = 파일(i); img.file_format = "PNG"; img.save(); bpy.data.images.remove(img)
 
+    # 긴 머리 늘어짐(사용자 2026-12-14 '베이스 머리카락 바람에 날리는 듯 덜썩임'): 가닥 머리는 머리뼈에 통째로 붙어 있어
+    #   고개를 끄덕이고 기울일 때마다 긴 머리 끝이 판처럼 크게 휘둘렸음 → 두피 가까이는 머리를 따르고, 머리에서 떨어져 늘어진 곳은
+    #   (머리 자리만 따라가고) 처음 모습 그대로 아래로 늘어져 있음 + 가닥 길이는 그대로
+    import numpy as np
+    HANG = []
+    for o in sc.objects:
+        if o.type != "CURVES" or o.parent_type != "BONE" or len(o.data.curves) == 0: continue
+        n_ = len(o.data.curves); P = np.empty(len(o.data.points) * 3, np.float32); o.data.position_data.foreach_get("vector", P)
+        try: P = P.reshape(n_, -1, 3).astype(np.float64)
+        except ValueError: continue                                          # 가닥마다 점 수가 다르면 건너뜀
+        M0 = np.array(o.matrix_world); k = 1.0 / max(o.matrix_world.to_scale()[0], 1e-9)
+        root = P[:, 0]; C = root.mean(0); Rh = float(np.linalg.norm(root - C, axis=1).mean())
+        dist = np.linalg.norm(P - C[None, None, :], axis=2)
+        hold = np.clip((dist - (Rh + 0.015 * k)) / (0.08 * k), 0, 1)
+        s_ = np.linspace(0, 1, P.shape[1])[None, :]; ws = np.clip((s_ - 0.12) / 0.5, 0, 1); ws = ws * ws * (3 - 2 * ws)
+        w = (0.9 * hold * ws)[..., None]
+        L = np.linalg.norm(np.diff(P, axis=1), axis=2, keepdims=True)
+        HANG.append((o, P, M0, C, w, L))
+    if HANG: print(f"[트롯] 긴 머리 늘어짐: {sum(len(h[1]) for h in HANG)}올", flush=True)
+
+    def 머리늘어짐():
+        if not HANG: return
+        bpy.context.view_layer.update()
+        for o, P, M0, C, w, L in HANG:
+            M = np.array(o.matrix_world)
+            def tw(MM, X): return X @ MM[:3, :3].T + MM[:3, 3]
+            rig = tw(M, P); hang = tw(M0, P) + (tw(M, C[None])[0] - tw(M0, C[None])[0])
+            Pw = rig * (1 - w) + hang * w
+            d = np.diff(Pw, axis=1); d /= np.linalg.norm(d, axis=2, keepdims=True) + 1e-12
+            Lw = L * np.linalg.norm(M[:3, 0])
+            Pw = np.concatenate([Pw[:, :1], Pw[:, :1] + np.cumsum(d * Lw, axis=1)], axis=1)
+            Mi_ = np.linalg.inv(M); loc = tw(Mi_, Pw)
+            o.data.position_data.foreach_set("vector", loc.reshape(-1).astype(np.float32)); o.data.update_tag()
+        bpy.context.view_layer.update()
+
     def 찍기(i):
         """카메라를 놓고, 보이면 렌더 + 저장 → True, 이미 있거나 안 보이면 False"""
         if os.path.exists(파일(i)) and os.path.getsize(파일(i)) > 0: return False
         if not 보임(i): 빈그림(i); return False
+        머리늘어짐()
         sc.render.filepath = 파일(i); bpy.ops.render.render(write_still=True); return True
+    T.머리늘어짐 = 머리늘어짐
     T.카메라, T.보임, T.파일, T.빈그림, T.찍기 = 카메라, 보임, 파일, 빈그림, 찍기
     print(f"[트롯] {이름}: 자리 ({x}, {y}) 돌림 {r}°, {T.N}장, 빛 {sum(1 for o in sc.objects if o.type == 'LIGHT')}개", flush=True)
     return T
