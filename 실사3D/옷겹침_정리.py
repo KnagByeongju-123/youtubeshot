@@ -8,6 +8,7 @@
    사용: .bpy_venv/bin/python -I 실사3D/옷겹침_정리.py -- <모델.blend> [--거리 0.012]"""
 import bpy, sys, numpy as np
 from mathutils.bvhtree import BVHTree
+from mathutils import Vector
 from mathutils.geometry import barycentric_transform
 a = sys.argv[sys.argv.index("--") + 1:]
 def opt(k, d=None): return a[a.index(k) + 1] if k in a else d
@@ -34,7 +35,7 @@ dg = bpy.context.evaluated_depsgraph_get()
 # ① 옷 밀어내기(사용자 2026-12-12 11번 — 가슴 9cm 가 상의를 뚫음: 체형을 키우면 옷이 따라오지 못함)
 #    옷 꼭짓점에서 바깥쪽(법선)으로 쏜 선이 안쪽 겹(몸, 상의라면 하의까지)의 '안에서 밖으로 나가는 면'에 닿으면 = 옷이 살 속에 묻힘
 #    → 그 면 밖 GAP 까지 밀어냄. 미는 양은 이웃으로 퍼뜨려(천이 늘어지듯) 둘레가 계단지지 않게. 낮은 겹(하의)부터
-GAP = float(opt("--틈", "0.004")); REACH = float(opt("--밀기", "0.10"))
+GAP = float(opt("--틈", "0.004")); REACH = float(opt("--밀기", "0.10")); TILT = float(opt("--비스듬", "0.7"))   # 가장자리 살림에서 비스듬히 쏘는 정도(0.7 ≈ 35°)
 def inner_tree(objs):
     vs, ts = [], []
     for o in objs:
@@ -140,6 +141,51 @@ for s in M:
     for e in sm.edges:
         x, y = e.vertices
         if (x in hid) != (y in hid): edge.add(x if x in hid else y)
+    hid -= edge
+    # 옷 가장자리 살림 (사용자 2026-12-14 2번 '검은점삭제'): 마스크는 감춘 꼭짓점에 닿은 면을 통째로 지우는데 밑 그물 면이 2cm 쯤으로 커서,
+    #   옷 끝 근처 면이 옷 밖으로 나와 구멍(몸 속)이 검은 세모로 보였음 → 감춘 꼭짓점에 닿은 면마다 가운데·모서리 가운데·꼭짓점 쪽 점들에서 면 법선으로 쏴
+    #   하나라도 겉옷에 안 닿으면 그 면의 꼭짓점은 감추지 않음 (바뀌지 않을 때까지). MPFB 기본 감춤(Delete.옷이름)도 같은 셈
+    nmat = mw.to_3x3().inverted().transposed()
+    def face_ok(f):
+        vs = [mw @ sm.vertices[i].co for i in f.vertices]; c = sum(vs, Vector()) / len(vs)
+        n = (nmat @ f.normal).normalized()
+        if kind(s) != 0: n = outdir(c, n)
+        pts = [c] + [c.lerp(v, 0.8) for v in vs] + [c.lerp((vs[k] + vs[(k + 1) % len(vs)]) / 2, 0.9) for k in range(len(vs))]
+        t1 = n.orthogonal().normalized(); t2 = n.cross(t1)
+        dirs = [n] + [(n + TILT * t).normalized() for t in (t1, -t1, t2, -t2)]   # 법선만 보면 가슴 안쪽 비탈처럼 옆을 보는 살이 옷깃에 닿아 '덮임'이 되지만 앞에선 보임 → 비스듬히 넷 더
+        for p_ in pts:
+            for dv in dirs:
+                hit = False
+                for cc in covers:
+                    tr, opaque = TR[cc.name]
+                    loc, nrm, i, d = tr.ray_cast(p_ - n * 0.002, dv, RAY * 2.5 + 0.002)
+                    if loc is not None and opaque(loc, i): hit = True; break
+                if not hit: return False
+        return True
+    dels = [g for g in s.vertex_groups if g.name.startswith("Delete.") and any(c.name.endswith("." + g.name[7:]) for c in covers)]
+    dset = {}
+    for g in dels:
+        gi_ = g.index; dset[g.name] = {v.index for v in s.data.vertices if any(q.group == gi_ and q.weight > 0 for q in v.groups)}
+    vf = {}
+    for f in sm.polygons:
+        for i in f.vertices: vf.setdefault(i, []).append(f.index)
+    okc = {}
+    def ok(fi):
+        if fi not in okc: okc[fi] = face_ok(sm.polygons[fi])
+        return okc[fi]
+    for _ in range(6):
+        allm = hid.union(*dset.values()) if dset else set(hid); bad = set()
+        for i in allm:
+            for fi in vf.get(i, ()):
+                if not ok(fi): bad.update(sm.polygons[fi].vertices)
+        bad &= allm
+        if not bad: break
+        hid -= bad
+        for k in dset: dset[k] -= bad
+    for g in dels:
+        gi_ = g.index; keep = dset[g.name]
+        rm = [v.index for v in s.data.vertices if any(q.group == gi_ for q in v.groups) and v.index not in keep]
+        if rm: g.remove(rm); print(f"옷 가장자리 살림: {s.name} {g.name} 꼭짓점 {len(rm)}개")
     hid = sorted(hid - edge); se.to_mesh_clear()
     for m in off: m.show_viewport = True
     if not hid: continue

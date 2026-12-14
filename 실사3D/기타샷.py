@@ -2286,7 +2286,9 @@ PUCK = (0.75, 0.5, 0.9); MS = float(opt("--입세기", "0.8"))
 # 눈 지그시 감기: 노래 중 길게 끄는 음(0.75박 이상)에서 감고 음이 바뀌면 천천히 뜸, 전주에 한 번(--악보 의 음표, 박 단위)
 NOTES_ = _json.load(open(opt("--악보", ""), encoding="utf-8")) if "--악보" in a else []
 EMO_SMILE = float(opt("--미소", "0.35"))
-FOCUS = float(opt("--집중", "1" if opt("--오른손", "") == "아르페지오" else "0"))   # 집중 연주 얼굴(사용자 2026-12-14 참고 영상 둘 · '아르페지오 연주 시 적용'): 아르페지오면 기본 켬, 그 밖엔 예전(박자 끄덕임·미소). --집중 0 으로 끔
+_BPM = round(60.0 / CODE["박초"]) if CODE and CODE.get("박초") else None
+_GAM = opt("--곡느낌", "") == "감성" or (opt("--곡느낌", "") == "" and _BPM is not None and _BPM <= 100)   # 감성곡 = 느린 곡(100bpm 이하) 또는 --곡느낌 감성 (사용자 2026-12-14 '감성곡 아르페지오일때 적용')
+FOCUS = float(opt("--집중", "1" if opt("--오른손", "") == "아르페지오" and _GAM else "0"))   # 집중 연주 얼굴(사용자 2026-12-14 참고 영상 둘 · '아르페지오 연주 시 적용'): 아르페지오면 기본 켬, 그 밖엔 예전(박자 끄덕임·미소). --집중 0 으로 끔
 _FE = _rnd.Random(int(opt("--깜빡씨앗", "7")) + 11); FEV = []; _tf = _FE.uniform(3.0, 6.0)
 while _tf < 600: FEV.append((_tf, "숙임" if len(FEV) % 2 == 0 else "들기", _FE.uniform(1.6, 2.4))); _tf += _FE.uniform(5.5, 8.5)   # 몰입 숙임과 고개 들기를 번갈아 6~8초 간격(두 참고 영상: 13~16초에 한두 번씩)
 def focus_events(t):

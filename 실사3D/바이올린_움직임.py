@@ -279,7 +279,27 @@ def setup(sc, opt):
             FACE = [o for o in sc.objects if o.type == "MESH" and o.data.shape_keys and "browInnerUp" in o.data.shape_keys.key_blocks]
             print("표정 켬:", [o.name for o in FACE])
         except Exception as e_: print("표정 건너뜀:", e_)
-    SMILE = float(opt("--미소", "0.5"))
+    # 집중 연주(사용자 2026-12-14 '바이올린 연주에도 적용' — 기타 참고 영상 둘): 눈을 반쯤 내리깔아 현·손을 보고, 미소 거의 없이 차분히,
+    #   가끔 ① 몰입 숙임(상체가 앞으로 기울어 스크롤이 내려감) ↔ ② 고개 들고 눈 감기(스크롤도 올라감)를 번갈아 6~8초 간격. 턱이 악기를 받치므로 고개만 크게 숙이지 않고 몸으로
+    _bpm = None
+    if opt("--활", ""):
+        try: _bpm = float(json.load(open(opt("--활", ""), encoding="utf-8")).get("빠르기") or 0) or None
+        except Exception: _bpm = None
+    _gam = opt("--곡느낌", "") == "감성" or (opt("--곡느낌", "") == "" and _bpm is not None and _bpm <= 100)   # 감성곡 = 느린 곡(100bpm 이하) 또는 --곡느낌 감성 (사용자 2026-12-14 '감성곡일 때 적용')
+    FOC = float(opt("--집중", "1" if _gam else "0"))
+    SMILE = float(opt("--미소", "0.15" if FOC > 0 else "0.5"))
+    import random as _rnd_; _fe = _rnd_.Random(int(float(opt("--몸위상", "0")) * 100) + 18); FEV = []; _tf = _fe.uniform(3.0, 6.0)
+    while _tf < 600: FEV.append((_tf, len(FEV) % 2 == 0, _fe.uniform(1.6, 2.4))); _tf += _fe.uniform(5.5, 8.5)
+    def focus_ev(t):
+        dv = uv = 0.0
+        if FOC <= 0: return 0.0, 0.0
+        for t0, dip_, dur in FEV:
+            if t0 - 0.6 < t < t0 + dur + 0.8:
+                e = min(1.0, (t - t0 + 0.6) / 0.6, max(0.0, (t0 + dur + 0.8 - t) / 0.8)); e = e * e * (3 - 2 * e)
+                if dip_: dv = max(dv, e)
+                else: uv = max(uv, e)
+        return FOC * dv, FOC * uv
+    if FOC > 0: print("집중 연주 얼굴 켬(바이올린):", FOC, [(round(a_, 1), "숙임" if b_ else "들기") for a_, b_, _ in FEV[:4]], flush=True)
     AMP = float(opt("--활폭", "0.3")); EYE = float(opt("--눈감기", "1.0"))
     SW = float(opt("--흔들", "1.5"))                                     # 상체 흔들림 1.5배(사용자 2026-12-10 '상체도 좀 움직이면서', 예전 1.0)
     Q = 60 / 76.0; strokes = []; J = None
@@ -460,10 +480,11 @@ def setup(sc, opt):
             pb["root"].location = LEG[0] + LEG[1] @ V((dx, dy, dz))
             qw = Quaternion((0, 0, 1), BODY * math.radians(2.2) * math.sin(2 * math.pi * th / 4.8 + 1.4))
             rot("root", LEG[2].inverted() @ qw @ LEG[2])
+        dip, up_ = focus_ev(t_real)
         for i, b in enumerate(spines[::-1]):                             # spine05(허리) 먼저, spine01(가슴) 나중
             lag = 0.35 * i
             side = SW * math.radians(2.4) * math.sin(2 * math.pi * (t - lag) / 4.8)
-            fwd = SW * (math.radians(1.8) * math.sin(2 * math.pi * (t - lag) / 6.4 + 0.6) + math.radians(2.2) * ln)
+            fwd = SW * (math.radians(1.8) * math.sin(2 * math.pi * (t - lag) / 6.4 + 0.6) + math.radians(2.2) * ln) + math.radians(6.0 * dip - 3.0 * up_)
             twist = SW * math.radians(1.4) * math.sin(2 * math.pi * (t - lag) / 4.8 + 1.4)
             w_ = WAIST if b in ("spine05", "spine04") else 1.0              # 허리(아래 등뼈) 더 크게 (사용자 2026-12-04 '연주 시 허리 움직임도 조금 더')
             rot(b, Quaternion((1, 0, 0), w_ * fwd / len(spines)) @ Quaternion((0, 0, 1), w_ * side / len(spines)) @ Quaternion((0, 1, 0), w_ * twist / len(spines)))
@@ -478,12 +499,13 @@ def setup(sc, opt):
         # ③ 고개: 박자보다 느리게, 긴 음에서 조금 더 숙임
         if "head" in pb:
             hl = 0.35 * len(spines)                                      # 고개는 물결의 끝 (가슴보다 더 늦게)
-            rot("head", Quaternion((1, 0, 0), SW * (math.radians(1.2) * math.sin(2 * math.pi * (t - hl) / 6.4 + 0.6) + math.radians(1.8) * ln)) @ Quaternion((0, 0, 1), SW * math.radians(1.6) * math.sin(2 * math.pi * (t - hl) / 4.8)))
+            rot("head", Quaternion((1, 0, 0), SW * (math.radians(1.2) * math.sin(2 * math.pi * (t - hl) / 6.4 + 0.6) + math.radians(1.8) * ln) + math.radians(3.0 * dip - 5.0 * up_)) @ Quaternion((0, 0, 1), SW * math.radians(1.6) * math.sin(2 * math.pi * (t - hl) / 4.8)))
         tw = t; t = t_real                                                # tw = 몸 물결 시간(바이올린 기울임에도 씀)
         # 눈: 긴 음에서 지그시 감기 + 3~5초마다 깜빡임
         blink = 0.0; tb = t % 4.3
         if tb < 0.22: blink = math.sin(math.pi * tb / 0.22)
-        close = max(EYE * 0.75 * ln, blink * EYE)
+        lid_ = FOC * (0.35 + 0.05 * math.sin(2 * math.pi * t / 4.7)) if FOC > 0 else 0.0   # 집중: 반쯤 내리깐 눈(현·손을 봄)
+        close = max(EYE * 0.75 * ln, blink * EYE, lid_, 0.9 * up_)
         for b in ("orbicularis03.L", "orbicularis03.R"):
             if b in pb: rot(b, Quaternion((1, 0, 0), math.radians(float(opt("--눈꺼풀각", "-28"))) * close))
         if FACE: set_face(t, ln, tw)
@@ -493,7 +515,7 @@ def setup(sc, opt):
         C1 = arm.matrix_world @ pb[chest].matrix; D = C1 @ C0.inverted()
         off = bdir * (AMP * bow_pos(t))                                    # ① 활 긋기
         ln_ = long_note(t); hl = 0.35 * len(spines) + 0.2               # 몸 물결보다 조금 더 늦게
-        pitch = TILT * (math.radians(3.5) * math.sin(2 * math.pi * (tw - hl) / 6.4 + 0.6 + math.pi) + math.radians(3.0) * ln_)   # 앞으로 숙이면 스크롤이 내려감
+        pitch = TILT * (math.radians(3.5) * math.sin(2 * math.pi * (tw - hl) / 6.4 + 0.6 + math.pi) + math.radians(3.0) * ln_ - math.radians(4.0) * dip + math.radians(4.0) * up_)   # 앞으로 숙이면 스크롤이 내려감(몰입 숙임도), 고개 들면 올라감
         roll = TILT * math.radians(2.5) * math.sin(2 * math.pi * (tw - hl) / 4.8 + 0.8)
         p_ = D @ PIV; R3 = (Matrix.Rotation(pitch, 3, D.to_3x3() @ PAX) @ Matrix.Rotation(roll, 3, D.to_3x3() @ LAX)).to_4x4()
         E = Matrix.Translation(p_) @ R3 @ Matrix.Translation(-p_)
