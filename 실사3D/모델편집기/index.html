@@ -134,7 +134,7 @@ async function boot(){
     //   아직 없는 번호 = base 모델(0번) 자료·옷으로 보이고, 저장 글은 '모델값(여자모델N번·0번바탕)' → Claude 가 0번에서 N번을 만듦. 있는 모델은 outfit(입은 옷·머리·머리색)으로 시작
     const bent=BASEK?list.find(m=>m.key===BASEK):null; OUTFIT=(ent&&ent.outfit)||(bent&&bent.outfit)||null; SLOTKEY=key;
     try{XL=await (await fetch("xlib/list.json")).json()}catch(e){} XL.items=XL.items||[]; XL.poses=XL.poses||[]; XL.bundles=XL.bundles||{};
-    M=await (await fetch(D+"body.json")).json(); BIN=await b64buf(D+"body.b64.txt");
+    M=await (await getB(D+"body.json")).json(); BIN=await b64buf(D+"body.b64.txt");
     // 머리·옷이 맞춰진 기준 몸: LIB 에 ref.json 이 있으면 그것, 다른 모델의 자료를 빌리면 그 모델의 몸 (모든 MakeHuman 몸은 점 순서가 같음)
     for(const nm of ["ref","body"]){ if(nm==="body"&&LIB===D) break;
       try{const rm=await (await fetch(LIB+nm+".json")).json(), rb=await b64buf(LIB+nm+".b64.txt"); REFBASE=arrOf(rm,rb,"body_pos"); break}catch(e){} }
@@ -947,7 +947,7 @@ function sendUpdate(){ const msg=t=>{const e=$("updMsg"); if(e) e.textContent=t}
     e=>msg(e&&e.code==="claude_unavailable"?"옆에 열린 Claude 대화가 없습니다. Claude 대화에서 이 편집기를 연 뒤 다시 누르거나, 글을 복사해 붙여 넣어 주세요.":"보내지 못했습니다("+((e&&(e.code||e.message))||e)+"). 글을 복사해 붙여 넣어 주세요."))}
 
 let PRESETS=null,PFIT=null,presetSel=null,presetBusy=false;
-async function loadPresets(){ if(!PRESETS){try{PRESETS=await (await fetch("presets/list.json")).json()}catch(e){PRESETS=[]}} if(!PFIT){try{PFIT=await (await fetch(D+"presets.json")).json()}catch(e){PFIT={}}} }
+async function loadPresets(){ if(!PRESETS){try{PRESETS=await (await fetch("presets/list.json")).json()}catch(e){PRESETS=[]}} if(!PFIT){try{PFIT=await (await getB(D+"presets.json")).json()}catch(e){PFIT={}}} }
 function buildPresets(box){
   box.innerHTML='<div id="photo"><h2>얼굴형 기준 12가지</h2><p class="note">하나를 누르면 처음 얼굴에서 출발해 그 얼굴형의 비율에 맞춥니다. 마음에 안 들면 \'되돌리기\'를 누르세요.</p><div class="pgrid" id="pgrid"><p class="note">불러오는 중…</p></div>'
     +powHtml()+'<p id="phmsg" class="note" aria-live="polite"></p><p class="note">기준 그림: 제미나이로 만든 얼굴형 그림(실제 인물 아님).</p></div>';
