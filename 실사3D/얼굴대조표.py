@@ -54,13 +54,17 @@ def eye_pixels(im, L, side):
     ic = L[468 if side == 0 else 473]; x0 = int(ic[0] - 0.42 * D); x1 = int(ic[0] + 0.42 * D); y0 = int(ic[1] - 0.25 * D); y1 = int(ic[1] + 0.25 * D)
     Z = lab[y0:y1, x0:x1]; sk = np.median(np.concatenate([Z[:4].reshape(-1, 3), Z[-4:].reshape(-1, 3)]), 0)
     ch = np.hypot(Z[..., 1] - 128, Z[..., 2] - 128); skc = np.hypot(sk[1] - 128, sk[2] - 128)
-    sc = (ch < skc * 0.45) & (Z[..., 0] > sk[0] * 0.62)                       # 흰자: 색기 적고 밝음 (눈화장 그늘은 색기가 있어 빠짐)
+    sc = (ch < skc * 0.6) & (Z[..., 0] > sk[0] * 0.5)                       # 흰자: 색기 적고 밝음 (눈화장 그늘은 색기가 있어 빠짐)
     rr = np.mean([np.linalg.norm(L[k] - ic) for k in ((469, 470, 471, 472) if side == 0 else (474, 475, 476, 477))])
     yy, xx = np.mgrid[y0:y1, x0:x1]; disk = (xx - ic[0]) ** 2 + (yy - ic[1]) ** 2 < (rr * 1.08) ** 2
     m = ndimage.binary_opening(sc, iterations=1) | (disk & (Z[..., 0] < sk[0] - 30))   # + 눈동자 원 안의 어두운 곳
     lab_, n = ndimage.label(m)
-    c = lab_[int(ic[1] - y0), int(ic[0] - x0)] or 1 + np.argmax(ndimage.sum(m, lab_, range(1, n + 1)))
-    m = ndimage.binary_fill_holes(ndimage.binary_closing(lab_ == c, iterations=2))
+    keep = []                                                    # 눈동자 둘레(가로 2.6배·세로 1.1배 반지름 안)에 가운데가 있는 덩어리 = 흰자 조각들
+    for k, cm_ in enumerate(ndimage.center_of_mass(m, lab_, range(1, n + 1)), 1):
+        if (lab_ == k).sum() >= 6 and abs(cm_[1] + x0 - ic[0]) < 2.6 * rr and abs(cm_[0] + y0 - ic[1]) < 1.1 * rr: keep.append(k)
+    m = np.isin(lab_, keep) | (disk & (Z[..., 0] < sk[0] - 30))
+    m = ndimage.binary_fill_holes(ndimage.binary_closing(m, iterations=3))
+    lab_, n = ndimage.label(m); m = lab_ == 1 + np.argmax(ndimage.sum(m, lab_, range(1, n + 1)))
     xs = [x for x in range(m.shape[1]) if m[:, x].any()]
     top = np.array([(x0 + x, y0 + np.nonzero(m[:, x])[0].min()) for x in xs], float); bot = np.array([(x0 + x, y0 + np.nonzero(m[:, x])[0].max() + 1) for x in xs], float)
     return top, bot
