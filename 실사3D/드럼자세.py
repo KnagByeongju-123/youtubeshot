@@ -409,6 +409,8 @@ if opt("--영상"):   # 리듬 영상(사용자 2026-12-10 '영상테스트해�
         else: w = amp * (1 - (1 - d / down_t) ** 2)
         if not p: return (n[2], n[2], w, 1.0)
         s0 = p[0] + up_t * 0.3; m = 1.0 if d < down_t else ease((tb - s0) / max(1e-6, (n[0] - down_t) - s0))
+        if gap < 0.6 and p[2] != n[2]:                                 # 빠른 넘김(16분음표)에서 다른 북으로: 치는 사이 내내 옮겨 감 — 예전엔 1~2장 사이에 20cm 를 건너뛰어 순간이동처럼 보였음(2026-12-14)
+            m = ease((tb - p[0]) / gap)
         return (p[2], n[2], w, m)
     def set_hand(sd, st):
         a_, b_, w, m = st; Pa, Sa = blend_pose(sd, a_, w)
