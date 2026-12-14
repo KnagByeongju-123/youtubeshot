@@ -6,7 +6,8 @@
       (없으면) 모델갱신.py "모델값(여자모델N번): 피부=<그림>" → 모델·GLB·시트·편집기 자료·main 푸시
    바탕은 사진을 입히기 전 피부(models/glb/여자아나운서N.피부원본.png, 처음 입힐 때 만들어 둠) — 몇 번을 다시 입혀도 사진이 겹쳐 쌓이지 않음
    편집기 '얼굴 → 피부 꾸미기' 탭이 사진 주문 글(프롬프트)·사진 검사를 맡음
-   사용(저장소 맨 위에서): .supertonic_venv/bin/python -X utf8 실사3D/얼굴피부_입히기.py <정면 사진> --번호 N [--시험] [--사진눈썹] [--푸시안함]"""
+   사용(저장소 맨 위에서): .supertonic_venv/bin/python -X utf8 실사3D/얼굴피부_입히기.py <정면 사진> --번호 N [--시험] [--사진눈썹] [--눈썹그리기] [--푸시안함]
+   --눈썹그리기: 사진 눈썹을 두 눈동자 기준 같은 자리·크기로 피부에 그림 → 3D 눈썹은 모델값 '눈썹=없음' 으로 지움"""
 import sys, os, subprocess, shutil, base64
 from PIL import Image
 a = sys.argv[1:]
@@ -33,7 +34,7 @@ run([MPV, "-I", "실사3D/얼굴피부/점찾기.py", TASK, photo, OUT + "/model
 base = G + ".피부원본.png"
 if not os.path.exists(base): shutil.copy(OUT + "/skin_now.png", base); print("사진 입히기 전 피부를 남김:", base)
 D = "등장인물/동양여성_MakeHuman/피부"; os.makedirs(D, exist_ok=True); skin = f"{D}/여자모델{num}번_피부.png"
-run([MPV, "-I", "실사3D/얼굴피부/굽기.py", OUT, photo, base, skin] + (["--사진눈썹"] if "--사진눈썹" in a else []))
+run([MPV, "-I", "실사3D/얼굴피부/굽기.py", OUT, photo, base, skin] + [k for k in ("--사진눈썹", "--눈썹그리기") if k in a])
 Image.open(photo).convert("RGB").resize((768, 768)).save(f"{D}/여자모델{num}번_피부사진.jpg", quality=90)   # 어떤 사진으로 입혔는지 기록
 
 def strip(fs, h, dst):

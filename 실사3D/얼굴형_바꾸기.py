@@ -122,6 +122,9 @@ if newhair:
         if (w_ - loc).dot(nrm) < 0.006:
             v.co = hinv @ (loc + nrm * 0.006); moved += 1
     ho.data.update(); print("머리 띄움:", moved, "점")
+if opt("--눈썹") == "없음":                                         # 3D 눈썹 지움 — 눈썹은 피부 그림에 그림(얼굴피부_입히기.py --눈썹그리기, 사용자 2026-12-14)
+    for o in [o for o in bpy.data.objects if o.type == "MESH" and "eyebrow" in o.name.lower()]:
+        print("3D 눈썹 지움", o.name); bpy.data.objects.remove(o, do_unlink=True)
 if opt("--눈썹색"):                                                # 눈썹이 흐리면 짙게: 눈썹 그림에 곱하는 색 (예 0.25,0.2,0.18)
     for o in bpy.data.objects:
         if o.type == "MESH" and "eyebrow" in o.name.lower():
@@ -130,7 +133,7 @@ if opt("--눈썹색"):                                                # 눈썹�
             for l in [l for l in nt_.links if l.to_socket.name == "Alpha" and l.to_node.type == 'BSDF_PRINCIPLED']:
                 m_ = nt_.nodes.new('ShaderNodeMath'); m_.operation = 'MULTIPLY'; m_.use_clamp = True; m_.inputs[1].default_value = float(opt("--눈썹진하기", 1.6))
                 fs, ts = l.from_socket, l.to_socket; nt_.links.remove(l); nt_.links.new(fs, m_.inputs[0]); nt_.links.new(m_.outputs[0], ts)
-if opt("--눈썹"):                                                  # 눈썹 크기·모양·색·진하기 (모델 편집기 '눈썹' 탭, 셈은 눈썹모양.py — 편집기와 같음)
+if opt("--눈썹") and opt("--눈썹") != "없음":                       # 눈썹 크기·모양·색·진하기 (모델 편집기 '눈썹' 탭, 셈은 눈썹모양.py — 편집기와 같음)
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import 눈썹모양 as EB
     bv = EB.parse(opt("--눈썹")); Pb = mix(); MW = b.matrix_world; Pb = np.array([MW @ mathutils.Vector(p) for p in Pb])
     toE = lambda A: np.stack([A[:, 0], A[:, 2], -A[:, 1]], 1); fromE = lambda A: np.stack([A[:, 0], -A[:, 2], A[:, 1]], 1)

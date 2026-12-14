@@ -1,18 +1,34 @@
 """얼굴피부_입히기 ③ : 사진을 모델 얼굴에 비춰(눈·코·입 점을 맞춰 늘림) 피부 그림(UV)에 굽기
    사진의 그림자·빛은 빼고 바탕 피부 그림의 큰 밝기 흐름을 씀, 남은 립스틱은 사진 입술 색으로, 사진 눈썹은 지움(3D 눈썹을 씀, --사진눈썹 이면 남김)
-   사용: .mp_venv/bin/python -I 실사3D/얼굴피부/굽기.py <폴더(model_front.png·mesh.npz·lm)> <사진> <바탕 피부.png> <결과.png> [--사진눈썹]"""
+   --눈썹그리기(사용자 2026-12-14 '눈썹은 지우고 똑같이 그리는게 낫겠어'): 3D 눈썹 대신 사진 눈썹을 피부에 그림 —
+     자리·크기는 두 눈동자 기준으로 사진과 똑같이(얼굴 점 늘림을 쓰지 않음), 털 결은 사진 그대로(눈썹 지운 사진보다 어두운 만큼 = 진하기)
+   사용: .mp_venv/bin/python -I 실사3D/얼굴피부/굽기.py <폴더(model_front.png·mesh.npz·lm)> <사진> <바탕 피부.png> <결과.png> [--사진눈썹] [--눈썹그리기]"""
 import sys, numpy as np, cv2
 from scipy.spatial import Delaunay
-D, PHOTO, BASE, OUT = sys.argv[1:5]; KEEPBROW = "--사진눈썹" in sys.argv
+D, PHOTO, BASE, OUT = sys.argv[1:5]; KEEPBROW = "--사진눈썹" in sys.argv; DRAWBROW = "--눈썹그리기" in sys.argv
 m=np.load(D+"/mesh.npz"); CO,NR,TRI,TUV=m["CO"],m["NR"],m["TRI"],m["TUV"]; c=m["c"]; SC=float(m["scale"]); W=int(m["W"])
 Pm=np.load(D+"/model_front.png.lm.npy")[:,:2]; Pp=np.load(PHOTO+".lm.npy")[:,:2]
-photo=cv2.imread(PHOTO); base=cv2.imread(BASE).astype(np.float32)/255; T=base.shape[0]
+photo=cv2.imread(PHOTO); base=cv2.imread(BASE).astype(np.float32)/255; T=base.shape[0]; photo0=photo.copy()
 if not KEEPBROW:   # 사진 눈썹 지우기: 눈썹 점 둘레를 넓혀 둘레 피부로 메움
     BL=[70,63,105,66,107,55,65,52,53,46]; BR=[300,293,334,296,336,285,295,282,283,276]; bm=np.zeros(photo.shape[:2],np.uint8); iod=np.linalg.norm(Pp[468]-Pp[473])
     for B in (BL,BR): cv2.fillPoly(bm,[cv2.convexHull(Pp[B].astype(np.int32))],255)
     k=max(3,int(iod*0.09))|1; bm=cv2.dilate(bm,np.ones((k,k),np.uint8))
     photo=cv2.inpaint(photo,bm,int(iod*0.06)+3,cv2.INPAINT_TELEA); print("사진 눈썹 지움")
 photo=photo.astype(np.float32)/255
+if DRAWBROW:   # 사진 눈썹 진하기(0~1)·색: 눈썹 지운 사진보다 어두운 만큼
+    assert not KEEPBROW, "--눈썹그리기 는 --사진눈썹 과 함께 쓰지 않음"
+    Lo=cv2.cvtColor(photo0,cv2.COLOR_BGR2Lab).astype(np.float32)[...,0]; Li=cv2.cvtColor((photo*255).astype(np.uint8),cv2.COLOR_BGR2Lab).astype(np.float32)[...,0]
+    BDARK=float(sys.argv[sys.argv.index("--눈썹진하기")+1]) if "--눈썹진하기" in sys.argv else 1.0
+    dk=np.clip(Li-Lo,0,None)*(bm>0); ref=np.percentile(dk[dk>4],75) if (dk>4).sum()>50 else 30
+    BA=np.clip((dk-9)/max(ref-9,6)*BDARK,0,1); BA=cv2.GaussianBlur(BA,(0,0),0.4)
+    hair=BA>0.9; BC=np.median(photo0[hair].astype(np.float32)/255,0) if hair.sum()>30 else np.array([0.2,0.22,0.27],np.float32)
+    BC=(BC*0.6+BC.mean()*0.4)*0.7                                       # 털 색: 진한 털 평균을 조금 회색 쪽으로·더 어둡게(피부 빛에 붉게 떠 보였음)
+    BCOL=np.clip(photo0.astype(np.float32)/255*0.25+BC*0.75,0,1)        # 털 색: 사진 색 1/4 + 진한 털 평균 3/4
+    # 모델 화면 → 사진 화면: 두 눈동자를 맞추는 닮음 변환(회전·크기·옮김)
+    pm0,pm1,pp0,pp1=Pm[468],Pm[473],Pp[468],Pp[473]; vm,vp=pm1-pm0,pp1-pp0
+    z=complex(*vp)/complex(*vm); IR=np.array([[z.real,-z.imag],[z.imag,z.real]])
+    def iris_map(q): return (q-pm0)@IR.T+pp0
+    print("눈썹 그리기: 사진 눈썹 칸",int(hair.sum()),"평균색(BGR)",BC.round(2))
 OVAL=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109]
 LEYE=[33,7,163,144,145,153,154,155,133,173,157,158,159,160,161,246]; REYE=[362,382,381,380,374,373,390,249,263,466,388,387,386,385,384,398]
 def proj(p): return np.stack([((p[:,0]-c[0])/SC+0.5)*W,(0.5-(p[:,2]-c[2])/SC)*W],1)
@@ -39,6 +55,7 @@ iodm=np.linalg.norm(Pm[468]-Pm[473]); kd=max(3,int(iodm*0.14))|1
 nm=cv2.dilate(nm,np.ones((kd,kd),np.uint8)); NMASK=cv2.GaussianBlur(nm.astype(np.float32)/255,(0,0),max(2.0,iodm*0.04))
 # 피부 그림 칸 칠하기
 col=np.zeros((T,T,3),np.float32); wt=np.zeros((T,T),np.float32); nt=np.zeros((T,T),np.float32)
+bcol=np.zeros((T,T,3),np.float32); bal=np.zeros((T,T),np.float32)
 pv=proj(CO); front=-NR[:,1]
 sel=[i for i in range(len(TRI)) if (front[TRI[i]]>0.15).any() and all(0<=pv[j,0]<W and 0<=pv[j,1]<W for j in TRI[i]) and SMASK[int(pv[TRI[i]][:,1].mean()),int(pv[TRI[i]][:,0].mean())]>0]
 print("얼굴 삼각형",len(sel))
@@ -60,6 +77,11 @@ for i in sel:
     c3=cv2.remap(photo,src[:,0].reshape(-1,1),src[:,1].reshape(-1,1),cv2.INTER_LINEAR).reshape(-1,3)
     nt[P[:,1],P[:,0]]=np.maximum(nt[P[:,1],P[:,0]],NMASK[qi[:,1],qi[:,0]])
     col[P[:,1],P[:,0]]=c3; wt[P[:,1],P[:,0]]=np.maximum(wt[P[:,1],P[:,0]],w)
+    if DRAWBROW:
+        sb=iris_map(q).astype(np.float32); X_,Y_=sb[:,0].reshape(-1,1),sb[:,1].reshape(-1,1)
+        a_=cv2.remap(BA.astype(np.float32),X_,Y_,cv2.INTER_LINEAR).ravel()*np.clip((f-0.30)/0.35,0,1)
+        if (a_>0.01).any():
+            bcol[P[:,1],P[:,0]]=cv2.remap(BCOL,X_,Y_,cv2.INTER_LINEAR).reshape(-1,3); bal[P[:,1],P[:,0]]=np.maximum(bal[P[:,1],P[:,0]],a_)
 # 빛·색 맞추기: 사진의 큰 밝기 흐름(그림자)을 지우고 피부 그림의 큰 흐름으로 바꿈 (Lab, 가리개 안에서만 흐리기)
 M=(wt>0).astype(np.float32); sig=28
 def mblur(x): 
@@ -86,5 +108,7 @@ if LIP>0:
     fixb=cv2.cvtColor(fix,cv2.COLOR_Lab2BGR); r=(red*(1-wt)*LIP)[...,None]
     out=out*(1-r)+fixb*r
     print("립스틱 칸",int((red>0.5).sum()),"사진 입술색 Lab",tgt.round(1))
+if DRAWBROW:   # 피부 위에 사진 눈썹(털 결) 얹기 — 바탕 피부 밝기에 맞춰 곱하듯 어둡게
+    out=out*(1-bal[...,None])+bcol*bal[...,None]; print("눈썹 그린 칸",int((bal>0.3).sum()))
 cv2.imwrite(OUT,np.clip(out*255,0,255).astype(np.uint8))
 print("저장",OUT, "칠한 칸",int((wt>0).sum()))
