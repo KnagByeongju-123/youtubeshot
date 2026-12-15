@@ -1,6 +1,6 @@
 // 사진으로 모델 만들기 ① — 모델 편집기 '인물 분석'(격자 대조)을 브라우저에서 자동으로 돌려 사진 얼굴 비율에 맞춘 모델값 글을 만듦 (사용자 2026-12-12)
 //   격자 맞춤(anaRun, 얼굴형 포함) → 격자 3번 더 → 슬라이더 하나씩 좁혀 찾기 → 사진 비율 맞춤(runFit) → 위치 다시 → 눈썹 털 높이
-//   사용: NODE_PATH=$(npm root -g) node 실사3D/사진맞춤.cjs <얼굴 사진> <바탕 모델 번호> <결과.png> <포트> [옆모습 코끝x,y,뒤통수x,y(원본 픽셀) 또는 ''] [정수리 y(원본 픽셀)]  → <결과>.txt(모델값 글)·.png(맞춘 모델)·_ref.png(사진 격자)
+//   사용: NODE_PATH=$(npm root -g) node 실사3D/사진맞춤.cjs <얼굴 사진> <바탕 모델 번호> <결과.png> <포트> [옆모습 코끝x,y,뒤통수x,y(원본 픽셀) 또는 ''] [정수리 y(원본 픽셀) 또는 ''] [머리 너비 px 또는 'skull=0.72,jaw2=0.41'(정수리~턱=1 비율로 바로) — 선 그림은 머리 옆선·턱 윤곽을 못 찾음]  → <결과>.txt(모델값 글)·.png(맞춘 모델)·_ref.png(사진 격자)
 //   편집기 서버는 부르는 쪽(사진으로_모델만들기.py)이 띄움: python -m http.server <포트> (실사3D/모델편집기)
 const {chromium}=require('playwright');
 (async()=>{const b=await chromium.launch({args:['--use-gl=swiftshader','--enable-webgl','--ignore-gpu-blocklist']});const p=await b.newPage({viewport:{width:1400,height:900}});
@@ -10,8 +10,8 @@ await p.goto('http://localhost:'+(process.argv[5]||'8767')+'/index.html');await 
 await p.evaluate(()=>{sec="얼굴";tab="인물 분석";buildSec();buildTabs();buildList();fitPow=1});
 await p.setInputFiles('#anf',process.argv[2]);
 await p.waitForFunction(()=>ana&&ana.T,null,{timeout:300000});
-if(process.argv[6]||process.argv[7]){const iw=require('fs').readFileSync(process.argv[2]).readUInt32BE(16), v=(process.argv[6]||'').split(',').filter(x=>x!=='').map(Number), cr=process.argv[7]?Number(process.argv[7]):null;
-  await p.evaluate(([v,iw,cr])=>{const k=ana.cv.width/iw; if(cr!==null) ana.crown=cr*k; if(v.length===4) ana.side=[{x:v[0]*k,y:v[1]*k},{x:v[2]*k,y:v[3]*k}]; anaTargets()},[v,iw,cr]);
+if(process.argv[6]||process.argv[7]||process.argv[8]){const iw=require('fs').readFileSync(process.argv[2]).readUInt32BE(16), v=(process.argv[6]||'').split(',').filter(x=>x!=='').map(Number), cr=process.argv[7]?Number(process.argv[7]):null, sw=process.argv[8]||null;
+  await p.evaluate(([v,iw,cr,sw])=>{const k=ana.cv.width/iw; if(cr!==null) ana.crown=cr*k; if(v.length===4) ana.side=[{x:v[0]*k,y:v[1]*k},{x:v[2]*k,y:v[3]*k}]; if(sw!==null){const ov={}; if(sw.includes('=')) for(const kv of sw.split(',')){const [a,b]=kv.split('='); ov[a.trim()]=Number(b)} const o=anaTargets; anaTargets=function(){const T=o(); if(!sw.includes('=')) T.skull=Number(sw)*k/ana.H; Object.assign(T,ov); return T}} anaTargets()},[v,iw,cr,sw]);
   console.log('T2',JSON.stringify(await p.evaluate(()=>ana.T)))}   // 옆모습 코끝·뒤통수(원본 PNG 픽셀) → 머리 앞뒤 두께, 정수리 y(선 그림은 얼굴 속도 흰색이라 정수리를 이마에서 찾음) (사용자 2026-12-15 '정면얼굴과 측면얼굴을 그리드 활용으로')
 console.log('T',JSON.stringify(await p.evaluate(()=>({T:ana.T,V:ana.V,turn:ana.turn}))));
 const r=await p.evaluate(async()=>{ana.shape=true; anaFit=await anaRun(()=>{}); buildList(); return {f0:anaFit.f0,f1:anaFit.f1,ch:anaFit.ch.map(c=>c[0].id+' '+c[1]+'→'+c[2])}});
