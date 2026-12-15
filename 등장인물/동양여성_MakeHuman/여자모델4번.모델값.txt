@@ -1,1 +1,1 @@
-모델값(여자모델4번): 모양=l-eye-push1-in=0,r-eye-push1-in=0,l-eye-push1-out=1,r-eye-push1-out=1,l-eye-push2-in=0,r-eye-push2-in=0,l-eye-push2-out=1,r-eye-push2-out=1,l-eye-height2-decr=0,r-eye-height2-decr=0,l-eye-height2-incr=0.5,r-eye-height2-incr=0.5
+모델값(여자모델4번): 모양=head-square=0.2,chin-bones-decr=0.6,l-cheek-inner-incr=0,r-cheek-inner-incr=0,l-cheek-bones-decr=0.9,r-cheek-bones-decr=0.9,l-cheek-volume-decr=0.7,r-cheek-volume-decr=0.7
