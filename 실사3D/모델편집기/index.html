@@ -268,7 +268,7 @@ async function loadAsset(kind,key){
     if(!XB[u]) XB[u]=fetch(u).then(r=>r.text()).then(t=>JSON.parse(t.slice(4,-1))).catch(e=>{delete XB[u];throw e});
     busy("불러오는 중… "+key+" (묶음 받는 중)"); const R=(await XB[u])[key]; meta=JSON.parse(JSON.stringify(R.meta));
     const bs=atob(R.b64),u8=new Uint8Array(bs.length); for(let i=0;i<bs.length;i++)u8[i]=bs.charCodeAt(i); bin=u8.buffer; if(R.tex) meta.texUrl=R.tex }
-  else{ meta=await (await fetch(LIB+kind+"/"+key+".json")).json(); bin=await b64buf(LIB+kind+"/"+key+".b64.txt") }
+  else{ meta=await (await getB(LIB+kind+"/"+key+".json")).json(); bin=await b64buf(LIB+kind+"/"+key+".b64.txt") }
   meta.pos=arrOf(meta,bin,"pos"); meta.fi=arrOf(meta,bin,"fi"); meta.fw=arrOf(meta,bin,"fw"); meta.pi=arrOf(meta,bin,key+"_pi");
   meta.hide=meta.arrays.hide?arrOf(meta,bin,"hide"):null; meta.bin=bin; cache[k]=meta; busy(""); return meta}
 function dropPart(k){const p=parts[k]; if(!p) return; scene.remove(p.mesh); p.mesh.geometry.dispose(); p.mesh.material.dispose(); delete parts[k]}
