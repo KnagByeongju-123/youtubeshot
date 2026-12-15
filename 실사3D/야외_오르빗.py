@@ -998,6 +998,7 @@ if (WALK or DANCE or SIP or BOW) and arm is not None:
             elif fa in PB and s_ > 0:                                           # 앞으로 갈 때 팔꿈치 살짝 굽힘
                 rot_world(fa, (1, 0, 0), -0.5 * s_)
         return mathutils.Vector((0, py_, 0))
+    if "--모션" in a: exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "모션옮기기.py")).read(), "모션옮기기.py", "exec"), globals())   # 모션 캡처(100STYLE)로 걷기·뛰기 (2026-12-15)
     ROOT0 = {r.name: r.matrix_world.copy() for r in roots}
     sm2_ = lambda u: u * u * (3 - 2 * u)
     GEORGIA = "--조지아" in a      # 조지아 여성 전통무용 느낌(사용자 2026-11-26 샘플): 꼿꼿한 몸·잔걸음으로 원을 그리며 미끄러지듯, 한 팔 위로 둥글게·한 팔 옆으로, 손목을 굴림
