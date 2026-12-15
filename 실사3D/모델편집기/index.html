@@ -118,8 +118,13 @@ const MKEY="model-";
    이 브라우저에 기억된 그 모델의 바꾸던 값을 지우고(남겨 두면 새 모델 위에 예전 값이 한 번 더 얹힘), 자료를 캐시 없이 새로 받음 ── */
 const FRESH=(()=>{try{const v=sessionStorage.getItem("fresh-load"); sessionStorage.removeItem("fresh-load"); return !!v}catch(e){return false}})();
 if(FRESH){const _f=window.fetch.bind(window); window.fetch=(u,o)=>_f(u,Object.assign({cache:"reload"},o||{}))}
+/* 확인 창(confirm)은 아티팩트 화면에서 막힘(사용자 2026-12-15 화면 알림) → 같은 버튼을 5초 안에 한 번 더 누르면 실행 */
+const T2={};
+function tap2(id,el,msg){ if(T2[id]&&Date.now()-T2[id]<5000){delete T2[id];return true} T2[id]=Date.now();
+  if(el&&el.tagName==="BUTTON"){const t=el.textContent; el.textContent="한 번 더 누르면 "+msg; setTimeout(()=>{if(el.isConnected&&el.textContent.startsWith("한 번 더")) el.textContent=t},5000)}
+  else {busy("한 번 더 누르면 "+msg); setTimeout(()=>busy(""),3000)} return false}
 function freshLoad(){
-  if(!confirm("최종 불러오기\n\n"+(M?M.name:"이 모델")+"에서 바꾸던 값(갱신하지 않은 것)은 지워지고, 마지막으로 만든 모델을 새로 받아 불러옵니다. 계속할까요?")) return;
+  if(!tap2("fresh",document.activeElement,"최종 불러오기(바꾸던 값은 지워짐)")) return;
   try{ if(M) localStorage.removeItem(MKEY+M.name) }catch(e){}
   try{ sessionStorage.setItem("fresh-load","1") }catch(e){}
   location.reload()}
@@ -483,10 +488,10 @@ function userBox(kind){ // 머리·의상 탭 맨 위: 파일 고르기 + 내 �
       if(r&&r.length){ const k=r.find(x=>x.kind===kind)||r[0]; pushHist(); if(k.kind==="hair"){ST.hair=k.key;loadHair(k.key)} else if(!ST.clothes.includes(k.key)){ST.clothes.push(k.key);loadCloth(k.key)} remember(); buildList() } }
     catch(e){say("넣지 못했습니다: "+(e&&e.message||e))} };
   const ul=d.querySelector(".ulist");
-  if(Object.keys(USER[kind]).length>1){ const a=document.createElement("button"); a.className="udel"; a.textContent="내 파일 "+(kind==="hair"?"머리":"옷")+" 모두 지우기"; a.onclick=async()=>{ if(!confirm("이 브라우저에 올린 "+(kind==="hair"?"머리":"옷")+" "+Object.keys(USER[kind]).length+"개를 모두 지울까요?")) return;
+  if(Object.keys(USER[kind]).length>1){ const a=document.createElement("button"); a.className="udel"; a.textContent="내 파일 "+(kind==="hair"?"머리":"옷")+" 모두 지우기"; a.onclick=async()=>{ if(!tap2("all"+kind,a,Object.keys(USER[kind]).length+"개 모두 지움")) return;
       for(const k of Object.keys(USER[kind])){ await delUser(kind,k); if(kind==="hair"&&ST.hair===k){ST.hair="";loadHair("")} if(ST.clothes.includes(k)){ST.clothes=ST.clothes.filter(c=>c!==k);dropPart("c:"+k);updateHide()} }
       remember(); buildList() }; ul.appendChild(a) }
-  for(const x of Object.values(USER[kind])){ const b=document.createElement("button"); b.className="udel"; b.textContent="'"+x.key+"' 지우기"; b.onclick=async()=>{ if(!confirm(x.key+" 을(를) 이 브라우저에서 지울까요?")) return;
+  for(const x of Object.values(USER[kind])){ const b=document.createElement("button"); b.className="udel"; b.textContent="'"+x.key+"' 지우기"; b.onclick=async()=>{ if(!tap2("del"+kind+x.key,b,"지움")) return;
       await delUser(kind,x.key); if(kind==="hair"&&ST.hair===x.key){ST.hair="";loadHair("")} if(ST.clothes.includes(x.key)){ST.clothes=ST.clothes.filter(c=>c!==x.key);dropPart("c:"+x.key);updateHide()} remember(); buildList() }; ul.appendChild(b) }
   return d}
 let HLIST=null,CLIST=null;
