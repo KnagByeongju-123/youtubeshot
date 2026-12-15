@@ -865,7 +865,19 @@ if (WALK or DANCE or SIP or BOW) and arm is not None:
     #   발을 6cm 들어 무릎이 계단 오르듯 높이 올라감 → 3.5cm · 골반이 두 발 가운데를 따라 걸음마다 멈칫 → 처음부터 끝까지 고르게 앞으로
     #   발이 늘 평평 → 뗄 때 뒤꿈치 들고(14°) 디딜 때 앞꿈치 살짝 듦 · 몸통이 막대처럼 → 골반 좌우 돌림·기울임, 가슴은 반대로, 살짝 앞으로 숙임
     #   팔 흔들림이 거의 없음 → 크게, 앞으로 갈 때 팔꿈치 살짝 굽힘
-    LIFT = 0.035; NSTEP = int(a[a.index('--걸음수') + 1]) if '--걸음수' in a else 2; TEND = T0 + NSTEP * D1 + D3
+    LIFT = 0.035; NSTEP = int(a[a.index('--걸음수') + 1]) if '--걸음수' in a else 2
+    # --걷기값 <json>: 걷는 영상에서 잰 값(실사3D/걷기학습.py)으로 걸음 박자·보폭·발 들기·발 기울기·팔 흔들기·팔꿈치를 맞춤 (사용자 2026-12-15 '이거보고 걷기학습해줘')
+    LW = json.load(open(a[a.index("--걷기값") + 1])) if "--걷기값" in a else None
+    if LW:
+        D1 = LW["한걸음_초"]
+        if "--보폭" not in a: STEP = LW["두발목_최대간격_다리비"] * LL * float(a[a.index("--보폭비") + 1]) if "--보폭비" in a else LW["두발목_최대간격_다리비"] * LL * 0.8
+        _fb = sum(LW["한다리"]["foot"][1:4]) / 3                # 디딘 직후 발은 바닥에 평평 → 그때 잰 기울기를 0 으로 (뒤꿈치·발끝 점 치우침)
+        LW["한다리"]["foot"] = [v - _fb for v in LW["한다리"]["foot"]]
+        def lw(key, ph):                                   # 한 다리 곡선(오른발 디딤 0 → 다음 디딤 1)을 위상 ph 에서 읽음
+            v = LW["한다리"][key]; ph = ph % 1.0; j = min(int(ph * 20), 19); f_ = ph * 20 - j
+            return v[j] * (1 - f_) + v[j + 1] * f_
+        print(f"걷기값: 한 걸음 {D1}초, 보폭 {STEP:.3f}m (다리 {LL:.3f}m)")
+    TEND = T0 + NSTEP * D1 + D3
     # 걸음표: (시작, 길이, 발, 출발 y, 도착 y) — 오른발부터 번갈아, 첫 걸음은 반걸음, 마지막에 뒤 발을 모음 (--걸음수 N, 사용자 2026-11-25 카메라 쪽으로 걸어오기)
     SCHED = []
     for k_ in range(NSTEP):
@@ -875,6 +887,14 @@ if (WALK or DANCE or SIP or BOW) and arm is not None:
         segs = [(s0, d) for s0, d, f_, _, _ in SCHED if f_ == sd]
         for s0, d in segs:
             if s0 <= t <= s0 + d: return (t - s0) / d
+        return None
+    def foot_phase(sd, t):                                  # 걷기값용 이 발의 위상: 디딤 0 → 디딤 1 (흔드는 걸음 = 0.5~1), 모으는 마지막 걸음·시작 전·끝난 뒤는 None
+        sw = [(s0, d) for k_, (s0, d, f_, _, _) in enumerate(SCHED) if f_ == sd and k_ < len(SCHED) - 1]
+        for s0, d in sw:
+            if s0 <= t <= s0 + d: return 0.5 + 0.5 * (t - s0) / d
+        ends = [s0 + d for s0, d in sw if s0 + d <= t]; nxt = [s0 for s0, d in sw if s0 > t]
+        if ends and nxt: return 0.5 * (t - ends[-1]) / (nxt[0] - ends[-1])
+        if not ends and nxt and t > nxt[0] - D1: return 0.5 * (t - (nxt[0] - D1)) / D1   # 첫 걸음 직전 반 주기(다른 발이 반걸음 갈 때) — 뒤꿈치 들기 시작
         return None
     def foot_pitch(u):                                       # +면 뒤꿈치가 들림 (라디안)
         if u is None: return 0.0
@@ -916,17 +936,33 @@ if (WALK or DANCE or SIP or BOW) and arm is not None:
         # 골반 높이: 골반이 고르게 앞으로 가니 두 발 가운데가 아님 → 더 먼 발에 닿을 만큼만 낮춤 (가운데로 계산하면 너무 낮아 무릎이 굽은 채 걸었음)
         far = max(abs(py_ - fy["L"]), abs(py_ - fy["R"]))
         drop = LL - math.sqrt(max(LL * LL - far * far, 1e-6)) + 0.003 * min(1, gap / STEP)
+        if LW:                                                                   # 걷기값: 발 높이·기울기를 위상 곡선에서, 골반은 땅에 닿은 발에 닿을 만큼만 낮춤
+            LWP = {}
+            for sd in ("L", "R"):
+                ph = foot_phase(sd, t)
+                if ph is None: LWP[sd] = None; continue
+                pit_ = -math.radians(lw("foot", ph))                              # 측정: 뒤꿈치 듦 = -  → 여기선 +
+                hz = lw("heelz", ph) * LL
+                LWP[sd] = (pit_, hz * (0.75 if pit_ > 0 else 1.0), ph)
+            need = 0.0
+            for sd in ("L", "R"):
+                lift_ = LWP[sd][1] if LWP[sd] else 0.0
+                if LWP[sd] and 0.55 < LWP[sd][2] < 0.95: continue                  # 흔드는 발은 무릎을 굽혀 닿음
+                need = max(need, LL - lift_ - math.sqrt(max((0.985 * LL) ** 2 - (py_ - fy[sd]) ** 2, 1e-6)))
+            drop = max(0.0, need)
         off = mathutils.Vector((sway, py_, -drop))
         hp = PB["Hips"]; hp.matrix = mathutils.Matrix.Translation(M3i @ off) @ hp.matrix; bpy.context.view_layer.update()
         walking = 1.0 if T0 - 0.1 < t < TEND + 0.1 else 0.0
         rot_world("Hips", (0, 0, 1), -0.07 * lead * walking)                   # 골반: 앞으로 나간 다리 쪽이 앞으로 돌아감
         rot_world("Hips", (0, 1, 0), 0.03 * math.sin(math.pi * lead) * walking)  # 골반 좌우 기울임 (디딘 쪽이 올라감)
         if "Chest" in PB: rot_world("Chest", (0, 0, 1), 0.10 * lead * walking)  # 가슴은 반대로 (골반 돌림을 되돌리고 조금 더)
-        if "Spine" in PB: rot_world("Spine", (1, 0, 0), -0.05 * smoother((t - T0) / 0.3) * (1 - smoother((t - TEND) / 0.4)))   # 걸을 때 살짝 앞으로
+        if "Spine" in PB: rot_world("Spine", (1, 0, 0), (-0.015 if LW else -0.05) * smoother((t - T0) / 0.3) * (1 - smoother((t - TEND) / 0.4)))   # 걸을 때 살짝 앞으로 (걷기값: 곧은 척추)
         for sd in ("L", "R"):
             g = leg[sd]; H = MW @ PB[f"UpperLeg.{sd}"].head
             pit = foot_pitch(foot_u(sd, t))
             F = g["F0"] + mathutils.Vector((0, fy[sd], foot_lift(sd, t) + 0.14 * math.sin(max(pit, 0.0))))   # 뒤꿈치를 들면 발목도 그만큼 올라감
+            if LW and LWP[sd]:
+                pit = LWP[sd][0]; F = g["F0"] + mathutils.Vector((0, fy[sd], LWP[sd][1]))
             d = F - H; dl = min(d.length, g["L1"] + g["L2"] - 1e-4)
             if os.environ.get('WALKDBG'): print('DBG', i, sd, round(d.length, 3), round(g['L1'] + g['L2'], 3), 'H', tuple(round(v, 3) for v in H), 'F', tuple(round(v, 3) for v in F), 'drop', round(drop, 3), 'py', round(py_, 3))
             ca = (g["L1"] ** 2 + dl ** 2 - g["L2"] ** 2) / (2 * g["L1"] * dl); ang = math.acos(max(-1, min(1, ca)))
@@ -945,10 +981,17 @@ if (WALK or DANCE or SIP or BOW) and arm is not None:
             if ub not in PB: continue
             sgn = 1 if (MW @ PB[ub].head).x > 0 else -1
             s_ = sw if sd == "L" else -sw                                     # +면 앞(-y)으로
+            el_ = None
+            if LW:                                                              # 걷기값: 팔은 같은 쪽 다리와 반대 — 같은 쪽 다리 위상의 팔 곡선(측정은 같은 쪽 팔)
+                ph = foot_phase(sd, t)
+                if ph is not None and walking:
+                    s_ = -math.tan(math.radians(lw("arm", ph))) / 0.9; el_ = math.radians(lw("elbow", ph))   # 앞 = -y (걷는 쪽)
+                else: s_ = 0.0
             tgt = (MW @ PB[ub].head) + mathutils.Vector((sgn * CH_U, -0.03 + s_ * 0.9, -1.0))
             set_world_aim(ub, lambda sd=sd: MW @ PB[f"ForeArm.{sd}"].head, tgt)
             fa = f"ForeArm.{sd}"
-            if fa in PB and s_ > 0:                                             # 앞으로 갈 때 팔꿈치 살짝 굽힘
+            if fa in PB and el_ is not None: rot_world(fa, (1, 0, 0), -el_)        # 팔꿈치 굽힘(측정 각도 그대로)
+            elif fa in PB and s_ > 0:                                           # 앞으로 갈 때 팔꿈치 살짝 굽힘
                 rot_world(fa, (1, 0, 0), -0.5 * s_)
         return mathutils.Vector((0, py_, 0))
     ROOT0 = {r.name: r.matrix_world.copy() for r in roots}
