@@ -81,7 +81,10 @@ for b in PB: b.matrix_basis = base[b.name]
 bpy.context.view_layer.update()
 _TFD0 = {sd: ((MW @ PB[f"Toes.{sd}"].head) - (MW @ PB[f"Foot.{sd}"].head)).normalized() for sd in ("L", "R")}
 _ANK0 = {sd: (MW @ PB[f"Foot.{sd}"].head).z for sd in ("L", "R")}
-_SANK0 = min(_REST["LeftAnkle"].z, _REST["RightAnkle"].z)
+_AKS = sorted(min(f_["LeftAnkle"].z, f_["RightAnkle"].z) for f_ in _J)
+_SANK0 = _AKS[len(_AKS) // 20]                                  # 원본에서 발을 딛고 선 발목 높이 (전체 장의 아래 5%) — 쉬는 자세 값은 자료마다 틀린 것이 있음(135_07 은 -8cm)
+_SWR0 = _SANK0 - 0.04                                           # 손바닥을 땅에 짚을 때 손목 높이 (88_07 측전에서 잼: 발목보다 약 4cm 낮음)
+_TWR0 = min(_ANK0.values()) - 0.04 * _S                         # 같은 것을 우리 모델 높이로
 _ON = lambda t: min(1.0, max(0.0, t / 0.4))                    # 시작 0.4초 동안 차렷에서 모션으로 (첫 장이 갑자기 튀지 않게)
 
 def walk(i):
@@ -116,11 +119,6 @@ def walk(i):
         q = _FD0[sd].rotation_difference((j[f"{nm}Toe"] - j[f"{nm}Ankle"]).normalized())
         F = MW @ PB[f"Foot.{sd}"].head
         set_world_aim(f"Foot.{sd}", lambda sd=sd: MW @ PB[f"Toes.{sd}"].head, F + q @ _TFD0[sd])
-    # 발이 땅에 닿게: 원본에서 낮은 발목이 쉴 때보다 얼마나 떴는지 × 비율 = 우리 낮은 발목 높이 → 골반을 위아래로 맞춤 (다리는 다시 겨눔 없이 통째로)
-    want = (min(j["LeftAnkle"].z, j["RightAnkle"].z) - _SANK0) * _S
-    have = min((MW @ PB[f"Foot.{sd}"].head).z - _ANK0[sd] for sd in ("L", "R"))
-    if abs(want - have) > 1e-4:
-        hp.matrix = mathutils.Matrix.Translation(M3i @ V((0, 0, want - have))) @ hp.matrix; bpy.context.view_layer.update()
     for sd, nm in (("L", "Left"), ("R", "Right")):
         ub, fa, hb_ = f"UpperArm.{sd}", f"ForeArm.{sd}", f"Hand.{sd}"
         if ub not in PB or fa not in PB or hb_ not in PB: continue
@@ -129,5 +127,12 @@ def walk(i):
         set_world_aim(ub, lambda fa=fa: MW @ PB[fa].head, e_)
         E_ = MW @ PB[fa].head
         set_world_aim(fa, lambda hb_=hb_: MW @ PB[hb_].head, E_ + (j[f"{nm}Wrist"] - j[f"{nm}Elbow"]).normalized() * 0.3)
+    # 땅에 닿게: 원본에서 가장 낮은 곳(발목, 또는 측전·물구나무에서 손목)이 땅에서 얼마나 떴는지 × 비율 = 우리 모델의 가장 낮은 곳 → 골반을 위아래로 맞춤
+    #   (예전엔 발목만 봐서 거꾸로 설 때 손이 땅에서 떠 있었음, 2026-12-15 측전 시험)
+    want = min(min(j["LeftAnkle"].z, j["RightAnkle"].z) - _SANK0, min(j["LeftWrist"].z, j["RightWrist"].z) - _SWR0) * _S
+    have = min(min((MW @ PB[f"Foot.{sd}"].head).z - _ANK0[sd] for sd in ("L", "R")),
+               min((MW @ PB[f"Hand.{sd}"].head).z - _TWR0 for sd in ("L", "R") if f"Hand.{sd}" in PB))
+    if abs(want - have) > 1e-4:
+        hp.matrix = mathutils.Matrix.Translation(M3i @ V((0, 0, want - have))) @ hp.matrix; bpy.context.view_layer.update()
     return V((off.x, off.y, 0))
 print("모션: walk 를 모션 캡처로 바꿈")
