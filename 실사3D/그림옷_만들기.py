@@ -38,7 +38,7 @@ def log(*a): print("[그림옷]", *a, flush=True)
 def make_human(h):
     for o in list(bpy.data.objects): bpy.data.objects.remove(o)
     info = HumanService._create_default_human_info_dict()
-    info["phenotype"].update({"gender": 0.0, "weight": 0.45, "proportions": 0.6, "height": h})
+    info["phenotype"].update({"gender": CFG.get("성별", 0.0), "weight": CFG.get("몸무게", 0.45), "proportions": 0.6 if CFG.get("성별", 0.0) < 0.5 else 0.5, "height": h})   # 남자 옷: "성별": 1.0 (사용자 2026-12-15 남자 앵커 정장)
     st = HumanService.get_default_deserialization_settings(); st["subdiv_levels"] = 0
     HumanService.deserialize_from_dict(info, st)
     mh = next(o for o in bpy.data.objects if o.type == "MESH" and o.name == "Human")
