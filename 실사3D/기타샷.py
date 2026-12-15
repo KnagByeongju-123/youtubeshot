@@ -1045,6 +1045,12 @@ if gap:
     print(f"  기타 앞뒤 맞춤 {min(gap) * 100:+.1f}cm")
 def GW(x, y, z): return G.matrix_world @ V((x, y, z))
 def GD(x, y, z): return (Mg @ V((x, y, z))).normalized()     # 방향 (크기 배율과 무관)
+if "--기타저장" in a:   # 기타만 .blend 로 저장하고 끝 (사용자 2026-12-15 '기타를 어깨에 메고 걸어가는 게 나을듯' — 야외_오르빗.py --기타메기 가 불러 등에 멤). 로컬 축은 위 '기타' 설명 그대로
+    _keep = {G} | {o for o in sc.objects if o.parent is G or (o.parent and o.parent.parent is G)}
+    for _o in list(sc.objects):
+        if _o not in _keep: bpy.data.objects.remove(_o, do_unlink=True)
+    G.matrix_world = mathutils.Matrix.Identity(4); bpy.ops.outliner.orphans_purge(do_recursive=True)
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(opt("--기타저장", "")), compress=True); print("기타 저장", opt("--기타저장", ""), len(_keep)); sys.exit(0)
 # ── 자세 ──
 bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="POSE")
 MW = arm.matrix_world; MWi = MW.inverted(); PB = arm.pose.bones
