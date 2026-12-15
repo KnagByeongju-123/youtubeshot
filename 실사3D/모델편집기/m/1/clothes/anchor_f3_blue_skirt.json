@@ -1,0 +1,1 @@
+{"name": "anchor_f3_blue_skirt", "kind": "clothes", "tex": "anchor_f3_blue_skirt.jpg", "arrays": {"pos": [0, 9216, "float32"], "fi": [36864, 12288, "uint32"], "fw": [86016, 12288, "float32"], "anchor_f3_blue_skirt_pi": [135168, 3168, "uint32"], "anchor_f3_blue_skirt_uv": [147840, 6336, "float32"], "anchor_f3_blue_skirt_tri": [173184, 18048, "uint32"]}}

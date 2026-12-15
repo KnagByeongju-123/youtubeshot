@@ -1,0 +1,13 @@
+# Material definition for anchor_f3_blue_skirt
+
+name anchor_f3_blue_skirt
+ambientColor 1.0 1.0 1.0
+diffuseColor 1.0 1.0 1.0
+specularColor 0.1 0.1 0.1
+shininess 0.15
+opacity 1.0
+translucency 0.0
+
+backfaceCull False
+
+diffuseTexture anchor_f3_blue_skirt_diffuse_d30ba6.png
