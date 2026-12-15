@@ -3,7 +3,7 @@
    블렌더 없이 numpy 로 바로 계산(glTF 노드 TRS + 애니메이션 LINEAR/STEP, 회전은 nlerp 아닌 slerp). 좌표는 블렌더로 불러온 것과 같게(Z 위: x, -z, y)
    사용: .supertonic_venv/bin/python -I 실사3D/모션_압축.py <skeleton 폴더 또는 glb…> <결과 폴더>
    npz: pos (프레임, 19, 3) int16 mm, rest (19, 3) int16 mm, names, fps=24"""
-import sys, os, json, struct, glob
+import sys, os, re, json, struct, glob
 import numpy as np
 
 NEED = ["Hips", "Chest", "Neck", "Head", "Head_end", "LeftShoulder", "RightShoulder", "LeftElbow", "RightElbow", "LeftWrist", "RightWrist",
@@ -98,7 +98,7 @@ if __name__ == "__main__":
     tot = 0
     for f in fs:
         nm = os.path.basename(f).replace("_skeleton.glb", "").replace(".glb", "")
-        nm = nm.split("-")[0] if nm[:3].isdigit() and "_" in nm[:4] else nm            # CMU: 127_25-run-jump-over → 127_25
+        nm = nm.split("-")[0] if re.match(r"^\d+_\d+-", nm) else nm            # CMU: 127_25-run-jump-over → 127_25, 88_01-backflip → 88_01
         o = os.path.join(dst, nm + ".npz")
         if os.path.exists(o): continue
         tot += convert(f, o)
