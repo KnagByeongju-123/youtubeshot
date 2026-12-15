@@ -424,7 +424,10 @@ function thumbGrid(box,items,kind,isOn,onPick){
 const USER={hair:{},clothes:{}}, ULAST={}; let UDBP=null, ULOADED=null, HELP=null;
 function udb(){return UDBP||(UDBP=new Promise((ok,no)=>{const r=indexedDB.open("모델편집기_내파일",1); r.onupgradeneeded=()=>r.result.createObjectStore("a",{keyPath:"id"}); r.onsuccess=()=>ok(r.result); r.onerror=()=>no(r.error)}))}
 async function udbDo(mode,fn){const d=await udb(); return new Promise((ok,no)=>{const t=d.transaction("a",mode),q=fn(t.objectStore("a")); t.oncomplete=()=>ok(q&&q.result); t.onerror=()=>no(t.error)})}
-function loadUser(){return ULOADED||(ULOADED=(async()=>{try{for(const x of await udbDo("readonly",st=>st.getAll())) USER[x.kind][x.key]=x}catch(e){}})())}
+function loadUser(){return ULOADED||(ULOADED=(async()=>{try{for(const x of await udbDo("readonly",st=>st.getAll())) USER[x.kind][x.key]=x}catch(e){}
+  // 사용자 2026-12-15 '의상 내 파일도 지워줘': 한 번만 의상 내 파일을 모두 지움(그 뒤 새로 올린 것은 남음)
+  try{ if(!localStorage.getItem("uclear-clothes-20261215")){ for(const k of Object.keys(USER.clothes)) await udbDo("readwrite",st=>st.delete("clothes/"+k)); USER.clothes={}; localStorage.setItem("uclear-clothes-20261215","1") } }catch(e){}
+})())}
 function userItems(kind){return Object.values(USER[kind]).map(x=>({key:x.key,user:true,thumbUrl:x.thumb?(x.thumbUrl||(x.thumbUrl=URL.createObjectURL(x.thumb))):null}))}
 async function helpers(){ if(HELP) return HELP; HELP={first:1e9,pos:new Float32Array(0)};
   try{const m=await (await fetch(LIB+"helper.json")).json(), b=await b64buf(LIB+"helper.b64.txt"); HELP={first:m.first,pos:arrOf(m,b,"hpos")}}catch(e){} return HELP}
