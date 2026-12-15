@@ -7,7 +7,7 @@
    이 사진은 실제 사람이 아니라 AI 로 만든 얼굴만 씀(실제 사람을 본뜨지 않음). 비율만 맞추고 사진을 그대로 붙이지 않음(피부 결·색만)
    사용(저장소 맨 위에서): .supertonic_venv/bin/python -X utf8 실사3D/사진으로_모델만들기.py <얼굴 사진> --번호 N
         [--바탕 0] [--머리 rehmanpolanski_hair_bun_brown] [--머리색 #1e140e,#4a2e1c,0.25] [--옷 toigo_keyhole_neck_dress+toigo_flats]
-        [--피부없음] [--맞춤만](모델값 글까지만) [--푸시안함]
+        [--옆 코끝x,y,뒤통수x,y](정면·옆모습 시트: 옆모습 두 점 픽셀 → 머리 앞뒤 두께도) [--정수리 y](선 그림: 정수리 높이 픽셀) [--피부없음] [--맞춤만](모델값 글까지만) [--푸시안함]
    여러 장 동시에: ①은 포트를 달리해(--포트) 함께 돌려도 되지만, ③④는 git 커밋이 겹치므로 한 장씩 차례로"""
 import sys, os, re, subprocess, time
 a = sys.argv[1:]
@@ -23,7 +23,7 @@ def run(cmd, **k): print("▶", " ".join(cmd)[:200], flush=True); subprocess.run
 srv = subprocess.Popen([sys.executable, "-m", "http.server", port], cwd="실사3D/모델편집기", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 try:
     time.sleep(1); npm = subprocess.run(["npm", "root", "-g"], capture_output=True, text=True).stdout.strip()
-    run(["node", "실사3D/사진맞춤.cjs", photo, base, f"{ROOT}/{OUT}/맞춤.png", port], env=dict(os.environ, NODE_PATH=npm))
+    run(["node", "실사3D/사진맞춤.cjs", photo, base, f"{ROOT}/{OUT}/맞춤.png", port] + [opt("--옆", "")] + ([opt("--정수리")] if opt("--정수리") else []), env=dict(os.environ, NODE_PATH=npm))
 finally: srv.terminate()
 txt = open(f"{OUT}/맞춤.txt", encoding="utf-8").read().strip()
 
