@@ -26,8 +26,40 @@ P, LP = norm(*load(ph)); M, LM = norm(*load(mo))
 import os
 _nl = os.path.join(os.path.dirname(mo), "model_front_nolash.png")     # 찍기.py --속눈썹숨김 으로 찍은 그림(같은 카메라)
 MN = norm(Image.open(_nl).convert("RGB"), np.load(mo + ".lm.npy")[:, :2])[0] if os.path.exists(_nl) else None
+_em = os.path.join(os.path.dirname(mo), "model_front_eyemask.png")   # 찍기.py --눈마스크: 눈알만 흰색 = 눈 뜬 모양 그대로 (눈 기준, 2026-12-15)
+MK = norm(Image.open(_em).convert("RGB"), np.load(mo + ".lm.npy")[:, :2])[0] if os.path.exists(_em) else None
+if MK is not None and MN is None: MN = M
 
 from scipy import ndimage
+
+def drawing_eye(im, L, side):
+    """선 그림(흑백 스케치) 샘플의 눈 뜬 곳 = 눈꺼풀 선 안쪽의 흰 곳 + 눈동자 — 모델(흰자+눈동자 오리기)과 같은 기준으로 재려고.
+       선 그림에선 점 찾기가 굵은 속눈썹 선·눈꼬리 날개까지 눈으로 잡아 눈이 길게 나옴 (사용자 2026-12-15 '기준을 만들어야겠어')"""
+    import cv2
+    g = cv2.cvtColor(np.asarray(im), cv2.COLOR_RGB2GRAY).astype(float); D = np.linalg.norm(L[473] - L[468])
+    ic = L[468 if side == 0 else 473]; x0 = int(ic[0] - 0.42 * D); x1 = int(ic[0] + 0.42 * D); y0 = int(ic[1] - 0.25 * D); y1 = int(ic[1] + 0.25 * D)
+    Z = g[y0:y1, x0:x1]; rr = np.mean([np.linalg.norm(L[k] - ic) for k in ((469, 470, 471, 472) if side == 0 else (474, 475, 476, 477))])
+    yy, xx = np.mgrid[y0:y1, x0:x1]; disk = (xx - ic[0]) ** 2 + (yy - ic[1]) ** 2 < (rr * 1.05) ** 2
+    light = (Z > 170) & ~disk
+    lab_, n = ndimage.label(light)
+    keep = set()
+    for dx in (-1.6, -1.3, 1.3, 1.6):                          # 눈동자 양옆 흰자 자리에서 시작
+        px, py = int(ic[0] + dx * rr) - x0, int(ic[1]) - y0
+        if 0 <= px < Z.shape[1] and lab_[py, px]: keep.add(lab_[py, px])
+    m = np.isin(lab_, list(keep))
+    if not keep or m[0].any() or m[-1].any() or m[:, 0].any() or m[:, -1].any(): return None     # 선이 열려 바깥으로 샘 → 점 찾기로
+    m = ndimage.binary_fill_holes(m | disk)
+    m = ndimage.binary_opening(m, iterations=1)
+    lab_, n = ndimage.label(m); m = lab_ == 1 + np.argmax(ndimage.sum(m, lab_, range(1, n + 1)))
+    # 눈동자 원이 눈꺼풀 선 밖으로 나온 곳은 뺌(위·아래 선에 가려진 부분)
+    cols = [x for x in range(m.shape[1]) if m[:, x].any()]
+    top = np.array([(x0 + x, y0 + np.nonzero(m[:, x])[0].min()) for x in cols], float); bot = np.array([(x0 + x, y0 + np.nonzero(m[:, x])[0].max() + 1) for x in cols], float)
+    return top, bot
+
+def is_drawing(im):
+    a = np.asarray(im.convert("HSV")).astype(float)
+    return float(np.median(a[..., 1])) < 12
+PDRAW = is_drawing(P)
 def brow_edges(im, L, side):
     """눈썹 점(MediaPipe)은 눈썹뼈를 따라가 실제 털과 어긋남 → 눈 위 어두운 털 부분을 직접 찾아 윗선·아랫선(x마다)을 돌려줌"""
     g = np.asarray(im.convert("L")).astype(float); D = np.linalg.norm(L[473] - L[468])
@@ -47,7 +79,17 @@ def brow_edges(im, L, side):
     k = 5; sm = lambda a: np.c_[a[:, 0], np.convolve(np.pad(a[:, 1], k, mode="edge"), np.ones(2 * k + 1) / (2 * k + 1), "valid")]
     return sm(top), sm(bot)
 
+def eye_mask(L, side):
+    """눈 마스크 그림(눈알만 흰색)에서 그 눈의 윗선·아랫선"""
+    D = np.linalg.norm(L[473] - L[468]); ic = L[468 if side == 0 else 473]
+    x0 = int(ic[0] - 0.45 * D); x1 = int(ic[0] + 0.45 * D); y0 = int(ic[1] - 0.25 * D); y1 = int(ic[1] + 0.25 * D)
+    m = np.asarray(MK)[y0:y1, x0:x1, 0] > 128
+    lab_, n = ndimage.label(m); m = lab_ == 1 + np.argmax(ndimage.sum(m, lab_, range(1, n + 1)))
+    xs = [x for x in range(m.shape[1]) if m[:, x].any()]
+    return (np.array([(x0 + x, y0 + np.nonzero(m[:, x])[0].min()) for x in xs], float), np.array([(x0 + x, y0 + np.nonzero(m[:, x])[0].max() + 1) for x in xs], float))
+
 def eye_pixels(im, L, side):
+    if MK is not None: return eye_mask(L, side)
     """속눈썹 숨긴 모델 그림에서 눈 뜬 곳(흰자+눈동자)을 바로 오려 윗선·아랫선을 돌려줌 — 3D 그림에선 점 찾기가 눈 끝을 엉뚱하게 잡음"""
     import cv2
     lab = cv2.cvtColor(np.asarray(im), cv2.COLOR_RGB2LAB).astype(float); D = np.linalg.norm(L[473] - L[468])
@@ -180,6 +222,11 @@ def panel(nm, groups, ref, ay, span):
     if EYE:                                                     # 사진 = 점 찾기 윤곽(사진에선 정확), 모델 = 그림에서 오린 윤곽
         side = 0 if nm == "오른눈" else 1
         pt = smooth([tp_(LP[i]) for i in groups[0]]); pb = smooth([tp_(LP[i]) for i in groups[1]])
+        de = drawing_eye(P, LP, side) if PDRAW else None
+        if de is not None:                                     # 선 그림: 점 찾기 대신 선 안쪽 흰 곳(모델과 같은 기준)
+            pt, pb = [np.array([tp_(q) for q in e]) for e in de]; k_ = 3
+            pt = np.c_[pt[:, 0], np.convolve(np.pad(pt[:, 1], k_, mode="edge"), np.ones(2 * k_ + 1) / (2 * k_ + 1), "valid")]
+            pb = np.c_[pb[:, 0], np.convolve(np.pad(pb[:, 1], k_, mode="edge"), np.ones(2 * k_ + 1) / (2 * k_ + 1), "valid")]
         mt, mb = [np.array([tm_(q) for q in e]) for e in eye_pixels(MN, LM, side)]
         k = 3; sm1 = lambda a: np.c_[a[:, 0], np.convolve(np.pad(a[:, 1], k, mode="edge"), np.ones(2 * k + 1) / (2 * k + 1), "valid")]
         mt, mb = sm1(mt), sm1(mb)
