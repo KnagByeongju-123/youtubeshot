@@ -483,6 +483,9 @@ function userBox(kind){ // 머리·의상 탭 맨 위: 파일 고르기 + 내 �
       if(r&&r.length){ const k=r.find(x=>x.kind===kind)||r[0]; pushHist(); if(k.kind==="hair"){ST.hair=k.key;loadHair(k.key)} else if(!ST.clothes.includes(k.key)){ST.clothes.push(k.key);loadCloth(k.key)} remember(); buildList() } }
     catch(e){say("넣지 못했습니다: "+(e&&e.message||e))} };
   const ul=d.querySelector(".ulist");
+  if(Object.keys(USER[kind]).length>1){ const a=document.createElement("button"); a.className="udel"; a.textContent="내 파일 "+(kind==="hair"?"머리":"옷")+" 모두 지우기"; a.onclick=async()=>{ if(!confirm("이 브라우저에 올린 "+(kind==="hair"?"머리":"옷")+" "+Object.keys(USER[kind]).length+"개를 모두 지울까요?")) return;
+      for(const k of Object.keys(USER[kind])){ await delUser(kind,k); if(kind==="hair"&&ST.hair===k){ST.hair="";loadHair("")} if(ST.clothes.includes(k)){ST.clothes=ST.clothes.filter(c=>c!==k);dropPart("c:"+k);updateHide()} }
+      remember(); buildList() }; ul.appendChild(a) }
   for(const x of Object.values(USER[kind])){ const b=document.createElement("button"); b.className="udel"; b.textContent="'"+x.key+"' 지우기"; b.onclick=async()=>{ if(!confirm(x.key+" 을(를) 이 브라우저에서 지울까요?")) return;
       await delUser(kind,x.key); if(kind==="hair"&&ST.hair===x.key){ST.hair="";loadHair("")} if(ST.clothes.includes(x.key)){ST.clothes=ST.clothes.filter(c=>c!==x.key);dropPart("c:"+x.key);updateHide()} remember(); buildList() }; ul.appendChild(b) }
   return d}
@@ -497,7 +500,7 @@ async function buildHair(box){
   $("nohair").onclick=()=>{pushHist();ST.hair="";loadHair("");remember();buildList()};
   if(!HLIST){try{HLIST=await (await fetch(LIB+"hair/list.json")).json()}catch(e){HLIST=[]}} await loadUser();
   const hg=$("hgrid"); if(!hg) return; hg.textContent=""; box.insertBefore(userBox("hair"),box.firstChild);
-  thumbGrid(hg,userItems("hair").concat(HLIST,XL.items.filter(x=>x.kind==="hair")),"hair",k=>ST.hair===k,k=>{pushHist();ST.hair=k;loadHair(k);remember();buildList()})}
+  thumbGrid(hg,userItems("hair").concat(HLIST),"hair",k=>ST.hair===k,k=>{pushHist();ST.hair=k;loadHair(k);remember();buildList()})}
 const CTABS=["드레스","상의","하의","신발","한복 낱개","한 벌·정장","속옷","모자","안경","장갑","장신구","가면","소품·장비","몸 부위(뿔·꼬리·날개)","눈썹 모양","속눈썹 모양","만화","기타"];
 function catOf(k){const x=XL.items.find(i=>i.key===k); if(x) return x.cat; for(const c in CCAT) if(CCAT[c].test(k)) return c; return ""}
 const CCAT={"드레스":/dress|kimono|suit/,"상의":/shirt|top|sweater|bodice|tank|tube/,"하의":/pants|shorts|skirt/,"신발":/boot|shoe|flat|t-bar|booties/,"장신구":/binyeo|jokduri|hwagwan|cheopji|tteoljam|dwikkoji/};
