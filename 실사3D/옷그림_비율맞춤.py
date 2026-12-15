@@ -60,6 +60,14 @@ for name, A, X in (("원본", AF, XF), ("뒤원본", AB, XB)):
 for name, A, X in (("가면", AF, XF), ("뒤가면", AB, XB)):
     warp(Image.open(os.path.join(D, name + ".png")).convert("L"), A, X, "near").save(os.path.join(D, name + "_맞춤.png"))
 
+# 옷 바깥(흰 배경)을 가장 가까운 옷 색으로 채움 — 몸이 그림 옷보다 조금 넓은 곳(어깨 위 등)이 흰 배경을 집어 흰 얼룩이 났음
+from scipy import ndimage
+for name, mk in (("원본", "가면"), ("뒤원본", "뒤가면")):
+    im = np.array(Image.open(os.path.join(D, name + "_맞춤.png")).convert("RGB")); m = np.array(Image.open(os.path.join(D, mk + "_맞춤.png"))) > 128
+    m = ndimage.binary_erosion(m, iterations=3)   # 가장자리 한두 줄은 배경과 섞인 색이라 빼고
+    _, (iy, ix) = ndimage.distance_transform_edt(~m, return_indices=True)
+    Image.fromarray(im[iy, ix]).save(os.path.join(D, name + "_맞춤.png"))
+
 C = json.load(open(os.path.join(D, "설정.json"), encoding="utf-8"))
 fy = lambda y: int(round(new_y(y, AF))); by = lambda y: int(round(new_y(y, AB)))
 fx = lambda x: int(round(x * PPM / XF)); bx = lambda x: int(round(x * PPM / XB))

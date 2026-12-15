@@ -257,6 +257,8 @@ if "윗옷" in CFG:
     c = CFG["윗옷"]
     zlo, zhi = z_of(c["밑단"]), z_of(c["깃"])
     BON = ("spine01", "spine02", "spine03", "spine04", "breast", "clavicle", "shoulder01", "upperarm", "lowerarm", "neck01")
+    if c.get("엉덩이"):   # 정장 윗옷처럼 엉덩이까지 덮는 옷 — 저고리용 뼈 목록엔 허리 아래가 없어 배꼽에서 잘렸음 (사용자 2026-12-15 앵커 정장)
+        BON = BON + ("spine05", "pelvis", "upperleg01", "root")
     keep = set()
     for i, (p, d, ib) in enumerate(zip(pos, dom, inbody)):
         if not (ib and d and d.startswith(BON)): continue
