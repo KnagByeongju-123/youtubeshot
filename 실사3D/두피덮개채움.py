@@ -16,7 +16,7 @@ bev = body.evaluated_get(dg); bme = bev.to_mesh(); bw = body.matrix_world; R = b
 V = [bw @ v.co for v in bme.vertices]; N = [(R @ v.normal).normalized() for v in bme.vertices]
 headV = [v for v in V if v.z > hz]; ztop = max(v.z for v in headV)
 xs = sorted(v.x for v in headV); xc = xs[len(xs) // 2]
-TOP, EAR, SIDE = opt("--꼭대기", 0.055), opt("--귀위", 0.03), opt("--관자놀이", 0.025)
+TOP, EAR, SIDE = opt("--꼭대기", 0.055), opt("--귀위", 0.03), opt("--관자놀이", 0.025); SIDE2 = opt("--관자놀이가림", 0.055)
 earz = hz + 0.06 - EAR                                                     # 판머리_가닥 의 귀 높이(머리뼈 + 6cm) 에서 3cm 아래
 import numpy as np
 from mathutils.kdtree import KDTree
@@ -41,7 +41,8 @@ for p in bme.polygons:
     c = bw @ p.center; n = (R @ p.normal).normalized()
     if c.z < earz: continue
     deep = TOP + SIDE * min(1.0, max(0.0, (abs(c.x - xc) - 0.025) / 0.03))    # 이마 가운데는 얕게, 관자놀이 쪽(가운데서 2.5~5.5cm)은 더 깊게 — 1번 관자놀이 위 틈
-    if (c.z > ztop - deep and True) or (n.y > 0.05 and c.z > earz + 0.01): faces.append(p.vertices[:])   # 꼭대기 / 옆·뒤(앞을 안 봄 — 귀 앞 관자놀이 살은 빼기)
+    deep2 = TOP + SIDE2 * min(1.0, max(0.0, (abs(c.x - xc) - 0.025) / 0.03))  # 가닥이 앞을 가리는 관자놀이는 더 깊게(1번 오른쪽 관자놀이 그늘, 사용자 2026-12-15 '여기만 수정')
+    if c.z > ztop - deep or (c.z > ztop - deep2 and hidden(c, n)) or (n.y > 0.05 and c.z > earz + 0.01): faces.append(p.vertices[:])   # 꼭대기 / 옆·뒤(앞을 안 봄 — 귀 앞 관자놀이 살은 빼기)
 used = sorted({i for f in faces for i in f}); ix = {v: k for k, v in enumerate(used)}
 me = bpy.data.meshes.new("머리밑_채움"); me.from_pydata([tuple(V[i] + N[i] * 0.0004) for i in used], [], [tuple(ix[i] for i in f) for f in faces]); me.update()
 for pg in me.polygons: pg.use_smooth = True
