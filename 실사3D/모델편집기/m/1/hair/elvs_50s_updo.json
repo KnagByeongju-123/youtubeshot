@@ -1,0 +1,1 @@
+{"name": "elvs_50s_updo", "kind": "hair", "tex": "elvs_50s_updo.png", "arrays": {"pos": [0, 4116, "float32"], "fi": [16464, 5488, "uint32"], "fw": [38416, 5488, "float32"], "elvs_50s_updo_pi": [60368, 2043, "uint32"], "elvs_50s_updo_uv": [68540, 4086, "float32"], "elvs_50s_updo_tri": [84884, 8031, "uint32"]}}

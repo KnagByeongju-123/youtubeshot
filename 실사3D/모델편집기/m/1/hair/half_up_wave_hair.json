@@ -1,0 +1,1 @@
+{"name": "half_up_wave_hair", "kind": "hair", "tex": "half_up_wave_hair.png", "arrays": {"pos": [0, 18762, "float32"], "fi": [75048, 25016, "uint32"], "fw": [175112, 25016, "float32"], "half_up_wave_hair_pi": [275176, 10407, "uint32"], "half_up_wave_hair_uv": [316804, 20814, "float32"], "half_up_wave_hair_tri": [400060, 25401, "uint32"]}}

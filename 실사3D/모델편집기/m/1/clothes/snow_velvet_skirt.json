@@ -1,0 +1,1 @@
+{"name": "snow_velvet_skirt", "kind": "clothes", "tex": "snow_velvet_skirt.jpg", "arrays": {"pos": [0, 9216, "float32"], "fi": [36864, 12288, "uint32"], "fw": [86016, 12288, "float32"], "snow_velvet_skirt_pi": [135168, 3170, "uint32"], "snow_velvet_skirt_uv": [147848, 6340, "float32"], "snow_velvet_skirt_tri": [173208, 18048, "uint32"]}}

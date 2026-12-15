@@ -1,0 +1,1 @@
+{"name": "long_waves_hair", "kind": "hair", "tex": "long_waves_hair.png", "arrays": {"pos": [0, 18798, "float32"], "fi": [75192, 25064, "uint32"], "fw": [175448, 25064, "float32"], "long_waves_hair_pi": [275704, 12988, "uint32"], "long_waves_hair_uv": [327656, 25976, "float32"], "long_waves_hair_tri": [431560, 28143, "uint32"]}}

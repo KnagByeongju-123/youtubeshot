@@ -1,0 +1,1 @@
+{"name": "long_curly_perm_hair", "kind": "hair", "tex": "long_curly_perm_hair.png", "arrays": {"pos": [0, 9798, "float32"], "fi": [39192, 13064, "uint32"], "fw": [91448, 13064, "float32"], "long_curly_perm_hair_pi": [143704, 7074, "uint32"], "long_curly_perm_hair_uv": [172000, 14148, "float32"], "long_curly_perm_hair_tri": [228592, 18078, "uint32"]}}

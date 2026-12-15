@@ -1,0 +1,1 @@
+{"name": "medium_layered_hair", "kind": "hair", "tex": "medium_layered_hair.png", "arrays": {"pos": [0, 8076, "float32"], "fi": [32304, 10768, "uint32"], "fw": [75376, 10768, "float32"], "medium_layered_hair_pi": [118448, 4481, "uint32"], "medium_layered_hair_uv": [136372, 8962, "float32"], "medium_layered_hair_tri": [172220, 10713, "uint32"]}}

@@ -1,0 +1,1 @@
+{"name": "leaf_cut_hair", "kind": "hair", "tex": "leaf_cut_hair.png", "arrays": {"pos": [0, 2595, "float32"], "fi": [10380, 3460, "uint32"], "fw": [24220, 3460, "float32"], "leaf_cut_hair_pi": [38060, 1416, "uint32"], "leaf_cut_hair_uv": [43724, 2832, "float32"], "leaf_cut_hair_tri": [55052, 3150, "uint32"]}}

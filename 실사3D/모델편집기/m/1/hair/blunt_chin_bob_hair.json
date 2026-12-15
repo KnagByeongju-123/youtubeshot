@@ -1,0 +1,1 @@
+{"name": "blunt_chin_bob_hair", "kind": "hair", "tex": "blunt_chin_bob_hair.png", "arrays": {"pos": [0, 4530, "float32"], "fi": [18120, 6040, "uint32"], "fw": [42280, 6040, "float32"], "blunt_chin_bob_hair_pi": [66440, 2735, "uint32"], "blunt_chin_bob_hair_uv": [77380, 5470, "float32"], "blunt_chin_bob_hair_tri": [99260, 8574, "uint32"]}}

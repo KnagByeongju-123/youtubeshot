@@ -1,0 +1,1 @@
+{"name": "pixie_hair", "kind": "hair", "tex": "pixie_hair.png", "arrays": {"pos": [0, 5265, "float32"], "fi": [21060, 7020, "uint32"], "fw": [49140, 7020, "float32"], "pixie_hair_pi": [77220, 3687, "uint32"], "pixie_hair_uv": [91968, 7374, "float32"], "pixie_hair_tri": [121464, 10032, "uint32"]}}

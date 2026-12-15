@@ -1,0 +1,1 @@
+{"name": "bob_bangs_hair", "kind": "hair", "tex": "bob_bangs_hair.png", "arrays": {"pos": [0, 7995, "float32"], "fi": [31980, 10660, "uint32"], "fw": [74620, 10660, "float32"], "bob_bangs_hair_pi": [117260, 5090, "uint32"], "bob_bangs_hair_uv": [137620, 10180, "float32"], "bob_bangs_hair_tri": [178340, 14928, "uint32"]}}

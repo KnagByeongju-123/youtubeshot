@@ -1,0 +1,1 @@
+{"name": "low_braid_hair", "kind": "hair", "tex": "low_braid_hair.png", "arrays": {"pos": [0, 13479, "float32"], "fi": [53916, 17972, "uint32"], "fw": [125804, 17972, "float32"], "low_braid_hair_pi": [197692, 8401, "uint32"], "low_braid_hair_uv": [231296, 16802, "float32"], "low_braid_hair_tri": [298504, 16554, "uint32"]}}
