@@ -870,7 +870,8 @@ if (WALK or DANCE or SIP or BOW) and arm is not None:
     LW = json.load(open(a[a.index("--걷기값") + 1])) if "--걷기값" in a else None
     if LW:
         D1 = LW["한걸음_초"]
-        if "--보폭" not in a: STEP = LW["두발목_최대간격_다리비"] * LL * float(a[a.index("--보폭비") + 1]) if "--보폭비" in a else LW["두발목_최대간격_다리비"] * LL * 0.8
+        if "--걸음초" in a: D1 = float(a[a.index("--걸음초") + 1])          # 한 걸음 시간을 바꿈 (뛰기.json 은 실제 조깅 0.35초로 적어 둠)
+        if "--보폭" not in a: STEP = LW["두발목_최대간격_다리비"] * LL * (float(a[a.index("--보폭비") + 1]) if "--보폭비" in a else LW.get("보폭비", 0.8))
         _fb = sum(LW["한다리"]["foot"][1:4]) / 3                # 디딘 직후 발은 바닥에 평평 → 그때 잰 기울기를 0 으로 (뒤꿈치·발끝 점 치우침)
         LW["한다리"]["foot"] = [v - _fb for v in LW["한다리"]["foot"]]
         def lw(key, ph):                                   # 한 다리 곡선(오른발 디딤 0 → 다음 디딤 1)을 위상 ph 에서 읽음
@@ -950,13 +951,16 @@ if (WALK or DANCE or SIP or BOW) and arm is not None:
                 if LWP[sd] and 0.55 < LWP[sd][2] < 0.95: continue                  # 흔드는 발은 무릎을 굽혀 닿음
                 need = max(need, LL - lift_ - math.sqrt(max((0.985 * LL) ** 2 - (py_ - fy[sd]) ** 2, 1e-6)))
             drop = max(0.0, need)
+        if LW and LW.get("튀기_m") and foot_phase("R", t) is not None and foot_phase("L", t) is not None:   # 뛰기: 디딘 발 위에서 가장 낮고, 차고 나간 뒤 가장 높음(발이 잠깐 다 뜸)
+            drop -= LW["튀기_m"] * math.cos(4 * math.pi * (foot_phase("R", t) - 0.4))
+        if LW and LW.get("낮춤_m"): drop += LW["낮춤_m"] * min(1.0, max(0.0, (t - T0 + 0.2) / 0.3, 0.0)) * (1.0 if t < TEND else max(0.0, 1 - (t - TEND) / 0.4))               # 뛰기: 골반을 낮춰 디딘 무릎이 굽게
         off = mathutils.Vector((sway, py_, -drop))
         hp = PB["Hips"]; hp.matrix = mathutils.Matrix.Translation(M3i @ off) @ hp.matrix; bpy.context.view_layer.update()
         walking = 1.0 if T0 - 0.1 < t < TEND + 0.1 else 0.0
         rot_world("Hips", (0, 0, 1), -0.07 * lead * walking)                   # 골반: 앞으로 나간 다리 쪽이 앞으로 돌아감
         rot_world("Hips", (0, 1, 0), 0.03 * math.sin(math.pi * lead) * walking)  # 골반 좌우 기울임 (디딘 쪽이 올라감)
         if "Chest" in PB: rot_world("Chest", (0, 0, 1), 0.10 * lead * walking)  # 가슴은 반대로 (골반 돌림을 되돌리고 조금 더)
-        if "Spine" in PB: rot_world("Spine", (1, 0, 0), (-0.015 if LW else -0.05) * smoother((t - T0) / 0.3) * (1 - smoother((t - TEND) / 0.4)))   # 걸을 때 살짝 앞으로 (걷기값: 곧은 척추)
+        if "Spine" in PB: rot_world("Spine", (1, 0, 0), (math.radians(LW.get("숙임_도", 2.0)) if LW else -0.05) * smoother((t - T0) / 0.3) * (1 - smoother((t - TEND) / 0.4)))   # 걸을 때 살짝 앞으로 (걷기값: 곧은 척추) — 옛 값 -0.05 는 실제로는 뒤로 젖힘(2026-12-15 옆 시험에서 머리가 골반 뒤), 걷기값은 + 가 앞
         for sd in ("L", "R"):
             g = leg[sd]; H = MW @ PB[f"UpperLeg.{sd}"].head
             pit = foot_pitch(foot_u(sd, t))
