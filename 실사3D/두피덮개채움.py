@@ -10,7 +10,10 @@ if "머리밑_채움" in bpy.data.objects: bpy.data.objects.remove(bpy.data.obje
 cover = bpy.data.objects.get("머리밑_보충") or bpy.data.objects.get("머리밑")
 if cover is None or "LongHair" not in bpy.data.objects: print("가닥 머리·머리밑 덮개가 없어 건너뜀"); sys.exit(0)
 arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")
-body = max((o for o in bpy.data.objects if o.type == "MESH" and o.parent == arm and "머리밑" not in o.name), key=lambda o: len(o.data.vertices))
+_ms = [o for o in bpy.data.objects if o.type == "MESH" and o.parent == arm and "머리밑" not in o.name and len(o.data.vertices) > 5000]
+_top = lambda o: max((o.matrix_world @ mathutils.Vector(b)).z for b in o.bound_box)
+_tt = max(_top(o) for o in _ms)
+body = max((o for o in _ms if _top(o) > _tt - 0.03), key=lambda o: len(o.data.vertices))   # 머리 꼭대기까지 닿는 몸 — 점이 많은 드레스를 몸으로 잘못 골랐음(7번 2026-12-15)
 hb = next(b for b in ("head", "Head") if b in arm.pose.bones); hz = (arm.matrix_world @ arm.pose.bones[hb].head).z
 bev = body.evaluated_get(dg); bme = bev.to_mesh(); bw = body.matrix_world; R = bw.to_3x3()
 V = [bw @ v.co for v in bme.vertices]; N = [(R @ v.normal).normalized() for v in bme.vertices]
