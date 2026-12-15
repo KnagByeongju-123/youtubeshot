@@ -109,7 +109,7 @@ def fix_layers():
                 v.co=Mi@p
         o.data.update(); print("겹침 고침:",s,n)
     for m in off: m.show_viewport=True
-if "+" in suit or extra.get("겹침고치기"): fix_layers()
+if extra.get("겹침고치기", "+" in suit): fix_layers()   # 그림옷(앵커 정장 등)은 이미 몸에 맞아 "겹침고치기": false — 켜면 어깨·허리가 부풀고 허리에 틈
 # 표정(ARKit 얼굴 움직임 faceunits01, CC0): "표정":{"eyeSquintLeft":0.4,...} 또는 "표정":"미소눈" (사용자 2026-12-03 '눈은 미소띤 눈으로')
 #   Left 로 끝나는 이름은 Right 도 같은 값. 속눈썹·눈썹·이도 같이 움직이게 interpolate
 EXPR={"미소눈":{"eyeSquintLeft":0.45,"cheekSquintLeft":0.4,"eyeBlinkLeft":0.12}}
