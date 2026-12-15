@@ -64,6 +64,8 @@ def _frame(x_, up_):                                           # 옆(x)·위(z) 
     return mathutils.Matrix((x_, y_, z_)).transposed()
 def _hipsR(j): return _frame(j["LeftHip"] - j["RightHip"], j["Chest"] - j["Hips"])
 def _chestR(j): return _frame(j["LeftShoulder"] - j["RightShoulder"], j["Neck"] - j["Chest"])
+_HEADK = float(a[a.index("--모션고개") + 1]) if "--모션고개" in a else 0.3
+_LOOK = float(a[a.index("--모션시선") + 1]) if "--모션시선" in a else 0.6   # 머리가 앞으로 숙은 각도의 이만큼을 목에서 되돌림
 _HR0 = _hipsR(_REST); _CR0 = _chestR(_REST)
 _FD0 = {sd: (_REST[f"{nm}Toe"] - _REST[f"{nm}Ankle"]).normalized() for sd, nm in (("L", "Left"), ("R", "Right"))}
 _HD0 = (_REST["Head_end"] - _REST["Neck"]).normalized()
@@ -95,7 +97,11 @@ def walk(i):
     if "Chest" in PB: rot_world_q("Chest", half)
     if "Head" in PB:
         cur = DC @ _HD0; tgt = (j["Head_end"] - j["Neck"]).normalized()
-        rot_world_q("Head", cur.rotation_difference(tgt))
+        rot_world_q("Head", mathutils.Quaternion().slerp(cur.rotation_difference(tgt), _HEADK))   # 원본 고개 움직임은 일부만 — 그대로면 땅을 보듯 숙였음 (2026-12-15)
+        if "Neck" in PB:                                            # 몸을 숙인 만큼 목에서 고개를 들어 시선은 앞으로
+            fw = (MW @ PB["Head"].tail) - (MW @ PB["Head"].head); fw.x = 0
+            pitch = math.atan2(-fw.y, fw.z) if fw.length > 1e-6 else 0.0
+            rot_world_q("Neck", mathutils.Quaternion(V((1, 0, 0)), -_LOOK * pitch))   # X 축 + 는 앞으로 숙임
     for sd, nm in (("L", "Left"), ("R", "Right")):
         H = MW @ PB[f"UpperLeg.{sd}"].head
         g = leg[sd]
