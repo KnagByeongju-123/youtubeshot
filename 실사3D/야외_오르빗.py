@@ -960,7 +960,7 @@ if (WALK or DANCE or SIP or BOW) and arm is not None:
         rot_world("Hips", (0, 0, 1), -0.07 * lead * walking)                   # 골반: 앞으로 나간 다리 쪽이 앞으로 돌아감
         rot_world("Hips", (0, 1, 0), 0.03 * math.sin(math.pi * lead) * walking)  # 골반 좌우 기울임 (디딘 쪽이 올라감)
         if "Chest" in PB: rot_world("Chest", (0, 0, 1), 0.10 * lead * walking)  # 가슴은 반대로 (골반 돌림을 되돌리고 조금 더)
-        if "Spine" in PB: rot_world("Spine", (1, 0, 0), (math.radians(LW.get("숙임_도", 2.0)) if LW else -0.05) * smoother((t - T0) / 0.3) * (1 - smoother((t - TEND) / 0.4)))   # 걸을 때 살짝 앞으로 (걷기값: 곧은 척추) — 옛 값 -0.05 는 실제로는 뒤로 젖힘(2026-12-15 옆 시험에서 머리가 골반 뒤), 걷기값은 + 가 앞
+        if "Spine" in PB: rot_world("Spine", (1, 0, 0), (-math.radians(LW.get("숙임_도", 2.0)) if LW else -0.05) * smoother((t - T0) / 0.3) * (1 - smoother((t - TEND) / 0.4)))   # 걸을 때 살짝 앞으로 (걷기값: 곧은 척추) — 걷기값 숙임_도는 - 방향으로 돌림(2026-12-15 + 로 바꿨더니 사용자 '뛰기 몸 각도는 반대로')
         for sd in ("L", "R"):
             g = leg[sd]; H = MW @ PB[f"UpperLeg.{sd}"].head
             pit = foot_pitch(foot_u(sd, t))

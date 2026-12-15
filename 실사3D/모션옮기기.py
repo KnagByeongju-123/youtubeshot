@@ -1,6 +1,6 @@
 # 모션 캡처(100STYLE 등 BVH 식 뼈대 GLB)를 우리 인물에 옮김 — 야외_오르빗.py 가 --모션 <뼈대.glb> 일 때 exec 로 불러 walk(i) 를 바꿈
 # (사용자 2026-12-15 '100STYLE 받아서 걷기 뛰기 테스트해줘'. 100STYLE: Ian Mason, CC BY 4.0 — 설명란에 출처)
-#   --모션 models/100style/Neutral_FR_skeleton.glb [--모션시작 <초>(없으면 가장 곧게 가는 구간을 찾음)] [--모션배속 1.0]
+#   --모션 실사3D/모션/100style/Neutral_FR.npz (또는 원본 models/100style/skeleton/Neutral_FR_skeleton.glb) [--모션시작 <초>(없으면 가장 곧게 가는 구간을 찾음)] [--모션배속 1.0]
 #   뼈 이름: Hips·Chest~Chest4·Neck·Head(_end)·Left/RightCollar·Shoulder·Elbow·Wrist·Hip·Knee·Ankle·Toe(_end) (100STYLE skeleton/)
 # 방법: 원본 관절 '위치'를 프레임마다 미리 재 둠(곧게 가는 구간을 -y 로 돌림) → 우리 인물은 차렷 자세에서
 #   골반: 높이·앞뒤 이동(다리 길이 비율로 줄임) + 골반 방향(양 엉덩관절·허리), 허리·가슴: 어깨선·등 방향(반씩 나눠 굽힘), 고개: 목→머리 방향,
@@ -9,20 +9,30 @@ import bpy, mathutils, math
 V = mathutils.Vector
 _MP = a[a.index("--모션") + 1]
 _SPD = float(a[a.index("--모션배속") + 1]) if "--모션배속" in a else 1.0
-_before = set(bpy.data.objects)
-bpy.ops.import_scene.gltf(filepath=_MP)
-_new = [o for o in bpy.data.objects if o not in _before]
-_SA = next(o for o in _new if o.type == "ARMATURE")
-_SP = _SA.pose.bones; _SFPS = bpy.context.scene.render.fps
-_act = _SA.animation_data.action; _F0, _F1 = _act.frame_range
 _NEED = ["Hips", "Chest", "Neck", "Head", "Head_end", "LeftShoulder", "RightShoulder", "LeftElbow", "RightElbow", "LeftWrist", "RightWrist",
          "LeftHip", "RightHip", "LeftKnee", "RightKnee", "LeftAnkle", "RightAnkle", "LeftToe", "RightToe"]
 _sc = bpy.context.scene
-def _grab(fr):
-    _sc.frame_set(int(fr), subframe=fr - int(fr)); bpy.context.view_layer.update()
-    return {n: _SA.matrix_world @ _SP[n].head for n in _NEED}
-# 쉴 때(T 자세) 관절
-_REST = {n: _SA.matrix_world @ _SA.data.bones[n].head_local for n in _NEED}
+if _MP.endswith(".npz"):                                       # 압축한 관절 위치(실사3D/모션_압축.py, 깃 main 에 있음) — 블렌더로 불러오지 않아 빠름
+    import numpy as np
+    _Z = np.load(_MP); _ZN = list(_Z["names"]); _ZP = _Z["pos"].astype(float) / 1000.0; _ZF = float(_Z["fps"])
+    _REST = {n: V(_Z["rest"][_ZN.index(n)] / 1000.0) for n in _NEED}
+    _F0, _F1, _SFPS = 0.0, float(len(_ZP) - 1), _ZF
+    def _grab(fr):
+        k = int(fr); f_ = fr - k; k1 = min(k + 1, len(_ZP) - 1); k = min(k, len(_ZP) - 1)
+        return {n: V(_ZP[k, _ZN.index(n)] * (1 - f_) + _ZP[k1, _ZN.index(n)] * f_) for n in _NEED}
+    _new = []
+else:
+    _before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=_MP)
+    _new = [o for o in bpy.data.objects if o not in _before]
+    _SA = next(o for o in _new if o.type == "ARMATURE")
+    _SP = _SA.pose.bones; _SFPS = bpy.context.scene.render.fps
+    _act = _SA.animation_data.action; _F0, _F1 = _act.frame_range
+    def _grab(fr):
+        _sc.frame_set(int(fr), subframe=fr - int(fr)); bpy.context.view_layer.update()
+        return {n: _SA.matrix_world @ _SP[n].head for n in _NEED}
+    # 쉴 때(T 자세) 관절
+    _REST = {n: _SA.matrix_world @ _SA.data.bones[n].head_local for n in _NEED}
 # 곧게 가는 구간 찾기 (0.25초마다 골반 자리)
 _NF = int(opt["--장수"]) if "--장수" in a else 192
 _DUR = _NF / 24.0 * _SPD + 0.5
