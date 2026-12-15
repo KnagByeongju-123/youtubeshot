@@ -46,10 +46,13 @@ else:
         if d.length < 0.5 * _DUR: continue
         dev = max(abs((p - seg[0]).cross(d.normalized()).z) for p in seg)   # 곧은 선에서 벗어난 거리
         if best is None or dev < best[0]: best = (dev, k)
+    if best is None: best = (0.0, 0); _ts = _ts or [0.0]           # 짧은 클립(점프·공중돌기 등)은 처음부터
     _T0 = _ts[best[1]]; print(f"모션: 가장 곧은 구간 {_T0:.1f}초부터 {_DUR:.1f}초 (선에서 최대 {best[0]*100:.0f}cm 벗어남)")
 # 프레임마다 원본 관절 위치를 재 둠
 _J = [_grab((_T0 + i / 24.0 * _SPD) * _SFPS) for i in range(_NF + 1)]
 _d = _J[-1]["Hips"] - _J[0]["Hips"]; _d.z = 0
+if _d.length < 1.0 or "--모션몸방향" in a:                    # 제자리 동작(공중돌기·물구나무 등): 처음 몸이 보는 쪽을 -y 로
+    _x0 = _J[0]["LeftHip"] - _J[0]["RightHip"]; _d = V((_x0.y, -_x0.x, 0))      # 왼 엉덩이 쪽(+x)이면 앞은 -y
 _RZ = mathutils.Matrix.Rotation(-math.pi / 2 - math.atan2(_d.y, _d.x), 3, 'Z')   # 원본 진행 방향 → -y
 _O = _J[0]["Hips"].copy(); _O.z = 0
 _J = [{n: _RZ @ (p - _O) for n, p in fr.items()} for fr in _J]
@@ -98,7 +101,7 @@ def walk(i):
     if "Head" in PB:
         cur = DC @ _HD0; tgt = (j["Head_end"] - j["Neck"]).normalized()
         rot_world_q("Head", mathutils.Quaternion().slerp(cur.rotation_difference(tgt), _HEADK))   # 원본 고개 움직임은 일부만 — 그대로면 땅을 보듯 숙였음 (2026-12-15)
-        if "Neck" in PB:                                            # 몸을 숙인 만큼 목에서 고개를 들어 시선은 앞으로
+        if "Neck" in PB and _hipsR(j).col[2].z > 0.8:                # 몸을 숙인 만큼 목에서 고개를 들어 시선은 앞으로 (서 있을 때만 — 공중돌기·물구나무에선 원본 그대로)
             fw = (MW @ PB["Head"].tail) - (MW @ PB["Head"].head); fw.x = 0
             pitch = math.atan2(-fw.y, fw.z) if fw.length > 1e-6 else 0.0
             rot_world_q("Neck", mathutils.Quaternion(V((1, 0, 0)), -_LOOK * pitch))   # X 축 + 는 앞으로 숙임

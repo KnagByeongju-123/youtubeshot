@@ -8,6 +8,9 @@ import numpy as np
 
 NEED = ["Hips", "Chest", "Neck", "Head", "Head_end", "LeftShoulder", "RightShoulder", "LeftElbow", "RightElbow", "LeftWrist", "RightWrist",
         "LeftHip", "RightHip", "LeftKnee", "RightKnee", "LeftAnkle", "RightAnkle", "LeftToe", "RightToe"]
+CMU = {"Hips": "root", "Chest": "upperback", "Neck": "lowerneck", "Head": "head", "Head_end": "head_end",
+       "LeftShoulder": "lhumerus", "RightShoulder": "rhumerus", "LeftElbow": "lradius", "RightElbow": "rradius", "LeftWrist": "lwrist", "RightWrist": "rwrist",
+       "LeftHip": "lfemur", "RightHip": "rfemur", "LeftKnee": "ltibia", "RightKnee": "rtibia", "LeftAnkle": "lfoot", "RightAnkle": "rfoot", "LeftToe": "ltoes", "RightToe": "rtoes"}
 CT = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 NC = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
 
@@ -50,6 +53,8 @@ def lerp_sample(times, vals, t):
 def convert(path, out, fps=24):
     js, acc = load(path); nodes = js["nodes"]
     name2i = {n.get("name"): i for i, n in enumerate(nodes)}
+    if "Hips" not in name2i and "root" in name2i:              # CMU 모션 캡처(ASF 뼈 이름, 허깅페이스 codepawl/cmu-mocap-glb) → 100STYLE 이름으로
+        for k, v in CMU.items(): name2i[k] = name2i[v]
     parent = {}
     for i, n in enumerate(nodes):
         for c in n.get("children", []): parent[c] = i
@@ -93,6 +98,7 @@ if __name__ == "__main__":
     tot = 0
     for f in fs:
         nm = os.path.basename(f).replace("_skeleton.glb", "").replace(".glb", "")
+        nm = nm.split("-")[0] if nm[:3].isdigit() and "_" in nm[:4] else nm            # CMU: 127_25-run-jump-over → 127_25
         o = os.path.join(dst, nm + ".npz")
         if os.path.exists(o): continue
         tot += convert(f, o)
