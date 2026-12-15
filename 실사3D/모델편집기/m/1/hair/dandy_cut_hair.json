@@ -1,0 +1,1 @@
+{"name": "dandy_cut_hair", "kind": "hair", "tex": "dandy_cut_hair.png", "arrays": {"pos": [0, 5265, "float32"], "fi": [21060, 7020, "uint32"], "fw": [49140, 7020, "float32"], "dandy_cut_hair_pi": [77220, 3589, "uint32"], "dandy_cut_hair_uv": [91576, 7178, "float32"], "dandy_cut_hair_tri": [120288, 10032, "uint32"]}}

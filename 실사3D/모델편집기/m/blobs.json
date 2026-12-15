@@ -236,5 +236,14 @@
  "m/1/clothes/anchor_m3_blue_jacket.json": "/_blob/bc8b498863ff6467b4482a01cc6f0824",
  "m/1/clothes/anchor_m3_blue_pants.b64.txt": "/_blob/847130f7715a4831562ffccdd6982d7e",
  "m/1/clothes/anchor_m3_blue_pants.jpg": "/_blob/a07f0ec041722bacc74750b334aeda9d",
- "m/1/clothes/anchor_m3_blue_pants.json": "/_blob/052408dfde53003d5fd47470cde20db2"
+ "m/1/clothes/anchor_m3_blue_pants.json": "/_blob/052408dfde53003d5fd47470cde20db2",
+ "m/1/hair/dandy_cut_hair.b64.txt": "/_blob/fe6cb0aa8e48b09ab2a126a317ee3e6a",
+ "m/1/hair/dandy_cut_hair.json": "/_blob/cf361bd8f27e2c1ea76364db5dd6083a",
+ "m/1/hair/dandy_cut_hair.png": "/_blob/a4fed6b60528bbe842c2349d337368c0",
+ "m/1/hair/guile_cut_hair.b64.txt": "/_blob/2d3a77f163fe5fb7e43c3ad4371b82c1",
+ "m/1/hair/guile_cut_hair.json": "/_blob/f623c44736a238305827280e761842ed",
+ "m/1/hair/guile_cut_hair.png": "/_blob/cdee25817a99765d6d4bcc19e689d3c5",
+ "m/1/hair/side_part_anchor_hair.b64.txt": "/_blob/c3e470f1920d3dc5a339807aebe393eb",
+ "m/1/hair/side_part_anchor_hair.json": "/_blob/dd22d6e8de06c5f0d0da20e074c552c5",
+ "m/1/hair/side_part_anchor_hair.png": "/_blob/d1c293e4e2529328b9ea003879bf6de2"
 }

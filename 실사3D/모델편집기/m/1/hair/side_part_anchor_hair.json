@@ -1,0 +1,1 @@
+{"name": "side_part_anchor_hair", "kind": "hair", "tex": "side_part_anchor_hair.png", "arrays": {"pos": [0, 2595, "float32"], "fi": [10380, 3460, "uint32"], "fw": [24220, 3460, "float32"], "side_part_anchor_hair_pi": [38060, 1608, "uint32"], "side_part_anchor_hair_uv": [44492, 3216, "float32"], "side_part_anchor_hair_tri": [57356, 3150, "uint32"]}}

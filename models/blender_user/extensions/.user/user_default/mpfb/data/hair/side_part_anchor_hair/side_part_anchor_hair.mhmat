@@ -1,0 +1,15 @@
+# Material definition for side_part_anchor_hair
+
+name side_part_anchor_hair
+ambientColor 1.0 1.0 1.0
+diffuseColor 1.0 1.0 1.0
+specularColor 0.2 0.2 0.2
+shininess 0.2
+opacity 1.0
+translucency 0.0
+
+transparent True
+alphaToCoverage True
+backfaceCull False
+
+diffuseTexture side_part_anchor_hair_diffuse_ab8df0.png
