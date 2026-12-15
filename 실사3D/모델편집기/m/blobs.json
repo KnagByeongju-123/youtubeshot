@@ -266,5 +266,21 @@
  "m/6/presets.json": "/_blob/df579cf86494252f77d1d880dc74621b",
  "m/7/body.json": "/_blob/13a4edfb64f27188a4b8fec2a1906f53",
  "m/7/body.jpg": "/_blob/0f74e12fff3f413ab7b96547042b9154",
- "m/7/presets.json": "/_blob/7bbf88fd01b0cdd92179fc0272cb5f08"
+ "m/7/presets.json": "/_blob/7bbf88fd01b0cdd92179fc0272cb5f08",
+ "m/1/hair/layered_bob_hair.b64.txt": "/_blob/a6e0f93aea300ed3290b72fb4ece0960",
+ "m/1/hair/layered_bob_hair.json": "/_blob/f8e30b45f1481e3f8829b6b6c2854797",
+ "m/1/hair/layered_bob_hair.png": "/_blob/b5186a5d6a1a044c0e1a448779260b84",
+ "m/1/hair/short_bob_fullbang_hair.b64.txt": "/_blob/b5266822f9e05657d8be5fd36a47dc25",
+ "m/1/hair/short_bob_fullbang_hair.json": "/_blob/bdae46c312855a9c9342770cf36ee09e",
+ "m/1/hair/short_bob_fullbang_hair.png": "/_blob/becb2f863aa88846cb64b2f977f6a1f7",
+ "m/1/hair/sleek_high_ponytail_hair.b64.txt": "/_blob/fda5572b70c8acdfe9cab41d312d3656",
+ "m/1/hair/sleek_high_ponytail_hair.json": "/_blob/15abf60ea8965a35b7a8c8c6232de6f4",
+ "m/1/hair/sleek_high_ponytail_hair.png": "/_blob/c12462c59eebf400ab878b0008ab9d05",
+ "m/1/hair/textured_pixie_hair.b64.txt": "/_blob/eabba22395fc2d2637b5fc2cde5c18b2",
+ "m/1/hair/textured_pixie_hair.json": "/_blob/4e49171e743d17ac9345d5657ad603d1",
+ "m/1/hair/textured_pixie_hair.png": "/_blob/a4988231639bf89147ebd54a28cc2b7d",
+ "m/1/hair/short_bob_fullbang_hair_t.jpg": "/_blob/d13f298f9628903c4b3f0104447fb7c2",
+ "m/1/hair/textured_pixie_hair_t.jpg": "/_blob/4dbef9cdcf6b01e0376d6d53ac6241bd",
+ "m/1/hair/sleek_high_ponytail_hair_t.jpg": "/_blob/52937539c87ac35d04e012a04657cc09",
+ "m/1/hair/layered_bob_hair_t.jpg": "/_blob/951265ce13e04edb2b8d7c1f7d164b2b"
 }

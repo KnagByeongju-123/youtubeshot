@@ -1,0 +1,1 @@
+{"name": "layered_bob_hair", "kind": "hair", "tex": "layered_bob_hair.png", "arrays": {"pos": [0, 8076, "float32"], "fi": [32304, 10768, "uint32"], "fw": [75376, 10768, "float32"], "layered_bob_hair_pi": [118448, 4720, "uint32"], "layered_bob_hair_uv": [137328, 9440, "float32"], "layered_bob_hair_tri": [175088, 10713, "uint32"]}}
