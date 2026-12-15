@@ -1,1 +1,1 @@
-모델값(여자모델1번): 피부=등장인물/동양여성_MakeHuman/피부/여자모델1번_피부.png
+모델값(여자모델1번): 모양=l-eye-trans-in=0,r-eye-trans-in=0,l-eye-trans-out=0.43,r-eye-trans-out=0.43 | 머리=elvs_50s_updo | 머리색=#000000,#8511a8,0.02 | 옷=elvs_flatshoe_gemmed1+hanran_jeogori+hanran_chima+hanbok_kkotsin
