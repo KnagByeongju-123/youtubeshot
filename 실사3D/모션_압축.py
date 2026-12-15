@@ -93,8 +93,9 @@ def convert(path, out, fps=24):
     return F
 
 if __name__ == "__main__":
-    src, dst = sys.argv[1], sys.argv[2]; os.makedirs(dst, exist_ok=True)
-    fs = sorted(glob.glob(os.path.join(src, "*.glb"))) if os.path.isdir(src) else [src]
+    srcs, dst = sys.argv[1:-1], sys.argv[-1]; os.makedirs(dst, exist_ok=True)
+    fs = []
+    for src in srcs: fs += sorted(glob.glob(os.path.join(src, "*.glb"))) if os.path.isdir(src) else [src]
     tot = 0
     for f in fs:
         nm = os.path.basename(f).replace("_skeleton.glb", "").replace(".glb", "")
