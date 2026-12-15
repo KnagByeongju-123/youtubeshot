@@ -227,6 +227,32 @@ TIP_GAP = float(a[a.index('--손끝간격') + 1]) if '--손끝간격' in a else 
 MIC_F = (0.30, 0.45, 0.85); MIC_CURL = 1.25; FIST = float(a[a.index('--주먹') + 1]) if '--주먹' in a else 0.32   # 주먹 = 마디마다 굽힘(라디안)
 CH_U, CH_F = (float(v) for v in (a[a.index('--팔벌림') + 1] if '--팔벌림' in a else '0.12,0.10').split(','))   # 차렷 팔이 몸에서 떨어진 정도(위팔,아래팔)
 arm = next((o for o in objs if o.type == "ARMATURE"), None)
+# ── 겉옷 정리(--겉옷정리, 사용자 2026-12-15 사진 '옷 수정후 촬영'): 재킷 밑단이 다리 뼈를 따라가 걸을 때 뿔처럼 삐져나오고, 재킷 안 치마 윗부분이 재킷을 뚫어 검은 틈이 보였음
+#   ① 윗옷(jacket·coat·blazer·cardigan) 다리 뼈 무게 → 같은 쪽 골반(pelvis)·허리(spine05) 로 옮김  ② 치마·바지에서 윗옷 밑단보다 4cm 넘게 위(윗옷 안에 숨는 곳)는 지움
+if "--겉옷정리" in a and arm is not None:
+    import bmesh as _bm
+    _TOP = [o for o in objs if o.type == "MESH" and any(w in o.name.lower() for w in ("jacket", "coat", "blazer", "cardigan"))]
+    _LOW = [o for o in objs if o.type == "MESH" and any(w in o.name.lower() for w in ("skirt", "pants", "trousers", "jeans"))]
+    _hem = None
+    for o in _TOP:
+        G_ = {g.name: g for g in o.vertex_groups}
+        for sd in "LR":
+            dst = G_.get(f"pelvis.{sd}") or G_.get("spine05") or o.vertex_groups.new(name="Hips")
+            for src_n in (f"UpperLeg.{sd}", f"upperleg02.{sd}", f"LowerLeg.{sd}"):
+                src = G_.get(src_n)
+                if src is None: continue
+                for v in o.data.vertices:
+                    for g in v.groups:
+                        if g.group == src.index and g.weight > 0: dst.add([v.index], g.weight, "ADD"); src.remove([v.index]); break
+        z_ = min((o.matrix_world @ v.co).z for v in o.data.vertices); _hem = z_ if _hem is None else min(_hem, z_)
+    if _hem is not None:
+        cut = _hem + 0.04 * (max((o.matrix_world @ v.co).z for o in _TOP for v in o.data.vertices) - _hem) / 0.59   # 4cm(윗옷 길이 0.59 기준 비율)
+        for o in _LOW:
+            bm_ = _bm.new(); bm_.from_mesh(o.data); mw_ = o.matrix_world
+            dv = [v for v in bm_.verts if (mw_ @ v.co).z > cut]
+            _bm.ops.delete(bm_, geom=dv, context="VERTS"); bm_.to_mesh(o.data); bm_.free(); o.data.update()
+            print("겉옷 정리: 치마/바지", o.name, "지운 점", len(dv))
+    print("겉옷 정리: 윗옷", [o.name for o in _TOP], "밑단", None if _hem is None else round(_hem, 3))
 SHRUG = float(a[a.index('--어깨들기') + 1]) if '--어깨들기' in a else 0.7    # 팔을 들 때 어깨 뼈가 같이 드는 비율 (어깨 뼈가 있는 모델만, glb_어깨뼈.py)
 def shrug(sd, arm_dir_world):
     """어깨 뼈(Shoulder.L/R)를 팔 방향 쪽으로 '팔이 수평 아래 50° 를 넘어 든 만큼 × SHRUG' 돌림 — 어깨선이 팔과 이어지게"""

@@ -1,5 +1,5 @@
 """MIDI 가락을 기타 연주곡(멜로디 + 아르페지오 반주)으로 합성 — 카플러스-스트롱 줄 튕김 + 몸통 울림 + 약한 잔향 (사용자 2026-11-29 '연주곡을 줘', 「위스키다르 가는 길」)
-   사용: python 실사3D/기타연주곡.py <가락.mid> <결과.wav> [--빠르기 84] [--트랙 1] [--북 국악|다르부카|없음] [--북크기 0.8] [--분위기 보통|슬픔] [--이조 -5] [--멜로디 0.45] [--기타 고급(기본)|보통 (줄 소리)] [--기타울림 고급(기본)|보통 (몸통 울림)]
+   사용: python 실사3D/기타연주곡.py <가락.mid> <결과.wav> [--빠르기 84] [--트랙 1] [--북 국악|다르부카|없음] [--북크기 0.8] [--분위기 보통|슬픔] [--이조 -5] [--조 장조(D장조 밝은 화음)] [--멜로디 0.45] [--기타 고급(기본)|보통 (줄 소리)] [--기타울림 고급(기본)|보통 (몸통 울림)]
    마디(2박)마다 가락 음과 가장 잘 맞는 화음을 골라(G단조 근처) 베이스-화음 8분음표 아르페지오로 깜"""
 import sys
 import numpy as np
@@ -44,10 +44,13 @@ for s, e, n in notes:
     put(s * BEAT + max(0, lag), pluck(hz(n), min((e - s) * BEAT + (1.2 if SAD else 0.6), 3.5 if SAD else 2.5), (0.5 if SAD else 0.55) * (MEL if s >= 16 else 1.0), 0.18 if SAD else 0.35))   # 전주(16박 전)는 그대로
 # 반주: 2박 마디마다 화음 고르기
 CH = {"Gm": [55, 58, 62], "Cm": [48, 51, 55], "D7": [50, 54, 57, 60], "Eb": [51, 55, 58], "F": [53, 57, 60], "Bb": [46, 50, 53]}
+HOME = "Gm"
+if opt("--조", "") == "장조":   # D장조 밝은 화음(사용자 2026-12-15 거리 걷기 배경음 — 기본 화음표는 G단조뿐이라 밝은 곡이 어둡게 들림)
+    CH = {"D": [50, 54, 57], "G": [55, 59, 62], "A7": [45, 49, 52, 55], "Bm": [47, 50, 54], "Em": [52, 55, 59]}; HOME = "D"
 CHORD_LOG = []
 for bar in range(int(np.ceil(END / 2))):
     b0 = bar * 2; pcs = [n % 12 for s, e, n in notes if b0 <= s < b0 + 2 for _ in range(max(1, int((e - s) * 4)))]
-    best = max(CH, key=lambda c: sum(p in [(x + TP) % 12 for x in CH[c]] for p in pcs) + (0.5 if c == "Gm" else 0))
+    best = max(CH, key=lambda c: sum(p in [(x + TP) % 12 for x in CH[c]] for p in pcs) + (0.5 if c == HOME else 0))
     CHORD_LOG.append({"시작초": round(b0 * BEAT, 3), "코드": best})
     tones = [x + TP for x in CH[best]]
     if TP < -2: tones = [x + 12 if x < 45 else x for x in tones]        # 너무 낮아지면 한 옥타브 올림
