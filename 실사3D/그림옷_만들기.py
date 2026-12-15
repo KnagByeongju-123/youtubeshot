@@ -569,6 +569,33 @@ for c in CFG.get("몸옷", []):
     for v in bm.verts: v.co += nrm[v] * (puff * (0.6 if v in bnd else 1.0))
     for _ in range(2):
         bmesh.ops.smooth_vert(bm, verts=[v for v in bm.verts if v not in bnd], factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    if c.get("곧은다리"):   # 정장 바지: 허리·엉덩이는 윗옷 안에 얇게(부풀림), 다리는 허벅지 굵기에서 곧게 떨어지게 — 몸 따라 붙으면 쫄바지(사용자 2026-12-15 '바지가 외투보다 큼')
+        g_ = c["곧은다리"]; zcr = z_of(g_.get("가랑이", 1000)); taper = g_.get("좁힘", 0.25); ramp = g_.get("이어짐", 0.06)
+        legv = [v for v in bm.verts if v.co.z < zcr]
+        zmin = min((v.co.z for v in legv), default=zcr)
+        cen, rad = {}, {}
+        for v in legv:
+            k = (v.co.x > 0, round(v.co.z / 0.02)); cen.setdefault(k, []).append(v.co.copy())
+        for k, ps in cen.items():
+            cx = sum(p.x for p in ps) / len(ps); cy = sum(p.y for p in ps) / len(ps); cen[k] = (cx, cy)
+            rad[k] = max(math.hypot(p.x - cx, p.y - cy) for p in ps)
+        rtop = {}
+        for sd in (False, True):
+            ks = sorted([k for k in rad if k[0] == sd and k[1] * 0.02 < zcr - 0.03], key=lambda k: -k[1])[:3]
+            rtop[sd] = sum(rad[k] for k in ks) / len(ks) if ks else 0.08
+        n_ = 0
+        for v in legv:
+            if v in bnd and v.co.z > zcr - 0.02: continue
+            k = (v.co.x > 0, round(v.co.z / 0.02)); cx, cy = cen[k]
+            t_ = (zcr - v.co.z) / max(1e-6, zcr - zmin); w_ = min(1.0, (zcr - v.co.z) / ramp)
+            tgt = rtop[k[0]] * (1 - taper * t_) * g_.get("배율", 0.95)
+            dx, dy = v.co.x - cx, v.co.y - cy; r_ = math.hypot(dx, dy)
+            if r_ < 1e-6 or r_ >= tgt: continue
+            if v.co.x * (v.co.x - cx) < 0 and v.co.z > zcr - 0.25: tgt = r_ + (tgt - r_) * 0.3   # 안쪽 허벅지(두 다리 사이)는 조금만 — 다리끼리 겹침
+            s_ = 1 + (tgt / r_ - 1) * w_; v.co.x = cx + dx * s_; v.co.y = cy + dy * s_; n_ += 1
+        for _ in range(2):
+            bmesh.ops.smooth_vert(bm, verts=[v for v in legv if v not in bnd], factor=0.4, use_axis_x=True, use_axis_y=True, use_axis_z=False)
+        bm.normal_update(); log(f"{c['이름']}: 곧은 다리 점 {n_}개 (가랑이 z {zcr:.3f}, 허벅지 반지름 {rtop[False]:.3f}/{rtop[True]:.3f})")
     if c.get("발가락덮기"):   # 부츠: 발·발가락 점을 발마다 볼록 껍질(감싼 모양) 위로 옮겨 발가락 골이 없는 신발 앞코로
         from mathutils.bvhtree import BVHTree
         for sd in (".L", ".R"):
