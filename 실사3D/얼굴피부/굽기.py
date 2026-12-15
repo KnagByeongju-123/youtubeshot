@@ -57,7 +57,12 @@ nm=cv2.dilate(nm,np.ones((kd,kd),np.uint8)); NMASK=cv2.GaussianBlur(nm.astype(np
 col=np.zeros((T,T,3),np.float32); wt=np.zeros((T,T),np.float32); nt=np.zeros((T,T),np.float32)
 bcol=np.zeros((T,T,3),np.float32); bal=np.zeros((T,T),np.float32)
 pv=proj(CO); front=-NR[:,1]
-sel=[i for i in range(len(TRI)) if (front[TRI[i]]>0.15).any() and all(0<=pv[j,0]<W and 0<=pv[j,1]<W for j in TRI[i]) and SMASK[int(pv[TRI[i]][:,1].mean()),int(pv[TRI[i]][:,0].mean())]>0]
+if DRAWBROW:   # 눈썹 자리(모델 화면): 얼굴 테두리 가리개 밖으로 나간 눈썹 꼬리도 그리게(얼굴이 갸름하면 꼬리가 잘렸음)
+    BAd=cv2.dilate((BA>0.02).astype(np.uint8),np.ones((15,15),np.uint8))
+    def inbrow(q):
+        sb=iris_map(np.asarray(q,float)[None])[0]; x,y=int(sb[0]),int(sb[1])
+        return 0<=y<BAd.shape[0] and 0<=x<BAd.shape[1] and BAd[y,x]>0
+sel=[i for i in range(len(TRI)) if (front[TRI[i]]>0.15).any() and all(0<=pv[j,0]<W and 0<=pv[j,1]<W for j in TRI[i]) and (SMASK[int(pv[TRI[i]][:,1].mean()),int(pv[TRI[i]][:,0].mean())]>0 or (DRAWBROW and inbrow(pv[TRI[i]].mean(0))))]
 print("얼굴 삼각형",len(sel))
 for i in sel:
     uv=TUV[i]*(T-1); uv[:,1]=(T-1)-uv[:,1]
@@ -79,7 +84,7 @@ for i in sel:
     col[P[:,1],P[:,0]]=c3; wt[P[:,1],P[:,0]]=np.maximum(wt[P[:,1],P[:,0]],w)
     if DRAWBROW:
         sb=iris_map(q).astype(np.float32); X_,Y_=sb[:,0].reshape(-1,1),sb[:,1].reshape(-1,1)
-        a_=cv2.remap(BA.astype(np.float32),X_,Y_,cv2.INTER_LINEAR).ravel()*np.clip((f-0.30)/0.35,0,1)
+        a_=cv2.remap(BA.astype(np.float32),X_,Y_,cv2.INTER_LINEAR).ravel()*np.clip((f-0.05)/0.25,0,1)
         if (a_>0.01).any():
             bcol[P[:,1],P[:,0]]=cv2.remap(BCOL,X_,Y_,cv2.INTER_LINEAR).reshape(-1,3); bal[P[:,1],P[:,0]]=np.maximum(bal[P[:,1],P[:,0]],a_)
 # 빛·색 맞추기: 사진의 큰 밝기 흐름(그림자)을 지우고 피부 그림의 큰 흐름으로 바꿈 (Lab, 가리개 안에서만 흐리기)
