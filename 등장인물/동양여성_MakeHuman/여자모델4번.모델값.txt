@@ -1,1 +1,1 @@
-모델값(여자모델4번): 모양=l-eye-trans-in=0,r-eye-trans-in=0,l-eye-trans-out=1,r-eye-trans-out=1,l-ear-trans-backward=0.6,r-ear-trans-backward=0.6
+모델값(여자모델4번): 모양=l-eye-push1-in=0,r-eye-push1-in=0,l-eye-push1-out=1,r-eye-push1-out=1,l-eye-push2-in=0,r-eye-push2-in=0,l-eye-push2-out=1,r-eye-push2-out=1,l-eye-height2-decr=0,r-eye-height2-decr=0,l-eye-height2-incr=0.5,r-eye-height2-incr=0.5
