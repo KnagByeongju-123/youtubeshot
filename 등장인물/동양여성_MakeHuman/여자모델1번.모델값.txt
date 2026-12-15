@@ -1,1 +1,1 @@
-모델값(여자모델1번): 모양=chin-width-decr=0,chin-bones-decr=0.3,chin-height-decr=0,forehead-temple-decr=1,l-cheek-bones-decr=1,r-cheek-bones-decr=1,l-eye-push2-out=1,r-eye-push2-out=1,head-scale-horiz-decr=0.7,l-eye-trans-out=1,r-eye-trans-out=1,chin-width-incr=1,l-cheek-inner-incr=1,r-cheek-inner-incr=1,chin-height-incr=0.3,head-square=0.3,l-eye-scale-incr=0.5,r-eye-scale-incr=0.5,l-eye-height2-decr=0.45,r-eye-height2-decr=0.45
+모델값(여자모델1번): 피부=등장인물/동양여성_MakeHuman/피부/여자모델1번_피부.png
