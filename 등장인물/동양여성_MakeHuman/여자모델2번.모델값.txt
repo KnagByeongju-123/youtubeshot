@@ -1,1 +1,1 @@
-모델값(여자모델2번): 머리색=#2e2e2e,#0000ff,0.05
+모델값(여자모델2번): 모양=head-scale-vert-decr=0,head-scale-vert-incr=0.33,head-fat-decr=0,head-fat-incr=0.2,head-oval=0.25,head-round=0.22 | 머리=bob_bangs_hair | 머리색=#2e2e2e,#0000ff,0.05 | 옷=toigo_ballet_flats+elvs_double_handkerchief_halter_dress
