@@ -131,7 +131,7 @@ def _cr(ts, ks, t):  # 키 사이를 부드럽게(캣멀롬)
     p0, p1, p2, p3 = (Vector(ks[max(i - 1, 0)]), Vector(ks[i]), Vector(ks[i + 1]), Vector(ks[min(i + 2, len(ks) - 1)]))
     return 0.5 * ((2 * p1) + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (-p0 + 3 * p1 - 3 * p2 + p3) * u ** 3)
 SHIPS = []
-FOLLOW = '--따라가기' in A; TT = float(opt('--따라가기', '0'))
+FOLLOW = '--따라가기' in A; TT = float(opt('--따라가기', opt('--초', '0')))   # --초 = 컷 안의 시각(우주선들도 이 시각에 맞춰 날아감)
 def yaw_of(d): return math.atan2(d.x, -d.y)          # 우주선 머리 = 자료의 -Y 쪽(위에서 내려다보고 확인: 엔진 불꽃이 +Y)
 # 주인공 우주선(노란 제트)의 10초 길: 입구 낮게 → 오른쪽 책장 옆 → 떠오름 → 왼쪽 나선 계단 위 → 달빛 창으로
 HEROP = [(0.0, (0.0, 1.5, 1.9)), (2.5, (2.6, 8.0, 2.5)), (5.0, (0.8, 14.0, 4.8)), (7.5, (-2.8, 19.5, 6.4)), (10.0, (0.0, 27.0, 5.6))]
@@ -189,6 +189,12 @@ if FOLLOW:                                                                      
     cp = hp - fw * 3.4 + Vector((0, 0, 0.9)); look = hp + fw * 1.5 + Vector((0, 0, 0.1))
     cam.location = cp + Vector((0.01 * math.sin(TT * 23), 0, 0.01 * math.sin(TT * 19))); cam.rotation_euler = (look - cam.location).to_track_quat('-Z', 'Y').to_euler()
     cd.lens = float(opt('--렌즈', '20')); cd.clip_start = 0.05
+CUT = int(opt('--컷', '0'))
+if CUT == 1:                                                                               # 컷1 크레인 업(4초): 바닥 책 더미 앞 → 위로 솟으며 도서관 전체가 드러남
+    u = max(0.0, min(1.0, TT / 4.0)); u = u * u * (3 - 2 * u)
+    pos = Vector((0.3, 1.9, 0.32)).lerp(Vector((0.2, 0.2, 6.8)), u); look = Vector((0.42, 3.25, 0.32)).lerp(Vector((0.0, 22.0, 4.6)), u)
+    cam.location = pos; cam.rotation_euler = (look - pos).to_track_quat('-Z', 'Y').to_euler()
+    cd.lens = 18 + 4 * u; cd.clip_start = 0.02; cd.dof.use_dof = True; cd.dof.aperture_fstop = 1.8 + 6 * u; cd.dof.focus_distance = (look - pos).length if u > 0.3 else 1.3
 if '--꿀벌' in A:
     t = float(opt('--꿀벌', '0')); ts = [k[0] for k in BEE]
     pos = _cr(ts, [k[1] for k in BEE], t); look = _cr(ts, [k[2] for k in BEE], t)
