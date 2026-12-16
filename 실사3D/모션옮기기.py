@@ -211,3 +211,91 @@ if "--모션돌담" in a:
     bpy.ops.object.select_all(action="DESELECT")
     for o in _sel0: o.select_set(True)
     bpy.context.view_layer.objects.active = _act0
+
+# ── 공중 발판 (--모션발판): 바닥 없이 하늘에 뜬 벽돌을 딛고 건너감 (사용자 2026-12-16 '바닥은 공중이고 공중에 떠 있는 벽돌을 딛고 건너가는 테스트')
+#   원본에서 발이 땅에 닿아 멈춘 때(발목이 땅에서 5cm 안, 느림)를 한 걸음씩 묶어 → 그 발자국 밑에 벽돌 덩어리, 윗면 = 땅 높이(0)
+#   그림자 받는 바닥은 지우고, 주변 아래쪽에 떠 있는 벽돌 몇 개(깊이감) — --발판재질 red_brick_03(기본, Poly Haven CC0)
+if "--모션발판" in a:
+    import random as _rnd
+    _rnd.seed(11); _act0 = bpy.context.view_layer.objects.active; _sel0 = list(bpy.context.selected_objects)
+    if "fl" in globals() and fl is not None and fl.name in bpy.data.objects: bpy.data.objects.remove(fl, do_unlink=True)
+    _H0 = MW @ PB["Hips"].head
+    _wp = lambda p: V((_H0.x + p.x * _S, _H0.y + p.y * _S, 0))
+    _steps = []
+    for nm in ("Left", "Right"):
+        run = []
+        for i_ in range(len(_J)):
+            p0 = _J[max(0, i_ - 1)][f"{nm}Ankle"]; p1 = _J[min(len(_J) - 1, i_ + 1)][f"{nm}Ankle"]
+            v_ = p1 - p0; v_.z = 0
+            on = (_J[i_][f"{nm}Ankle"].z - _SANK0) < 0.05 and v_.length * 12 < 0.5
+            if on: run.append(i_)
+            if (not on or i_ == len(_J) - 1) and run:
+                if len(run) >= 2:
+                    c = sum(((_J[k][f"{nm}Ankle"] + _J[k][f"{nm}Toe"]) / 2 for k in run), V((0, 0, 0))) / len(run)
+                    d = _J[run[len(run) // 2]][f"{nm}Toe"] - _J[run[len(run) // 2]][f"{nm}Ankle"]
+                    _steps.append((_wp(c), math.atan2(d.y, d.x), run[0], run[-1]))
+                run = []
+    _mn = a[a.index("--발판재질") + 1] if "--발판재질" in a else "red_brick_03"
+    _td = os.path.join(ROOT, "models", "polyhaven", "_tex", _mn); os.makedirs(_td, exist_ok=True); _tx = {}; _ff = None
+    for k_ in ("Diffuse", "nor_gl", "Rough"):
+        p_ = os.path.join(_td, f"{k_}_1k.jpg")
+        if not os.path.exists(p_):
+            _ff = _ff or json.load(urllib.request.urlopen(urllib.request.Request(f"https://api.polyhaven.com/files/{_mn}", headers={"User-Agent": "asset-fetcher/1.0"})))
+            open(p_, "wb").write(urllib.request.urlopen(urllib.request.Request(_ff[k_]["1k"]["jpg"]["url"], headers={"User-Agent": "asset-fetcher/1.0"})).read())
+        _tx[k_] = p_
+    _bm = bpy.data.materials.new("벽돌발판"); _bm.use_nodes = True; _nt = _bm.node_tree; _bs = _nt.nodes["Principled BSDF"]
+    _tc = _nt.nodes.new("ShaderNodeTexCoord"); _mp = _nt.nodes.new("ShaderNodeMapping"); _mp.inputs["Scale"].default_value = (1.0, 1.0, 1.0)
+    _nt.links.new(_tc.outputs["Object"], _mp.inputs[0]); _im = {}
+    for k_ in ("Diffuse", "nor_gl", "Rough"):
+        n_ = _nt.nodes.new("ShaderNodeTexImage"); n_.image = bpy.data.images.load(_tx[k_]); n_.projection = "BOX"; n_.projection_blend = 0.15
+        if k_ != "Diffuse": n_.image.colorspace_settings.name = "Non-Color"
+        _nt.links.new(_mp.outputs[0], n_.inputs[0]); _im[k_] = n_
+    _oi = _nt.nodes.new("ShaderNodeObjectInfo"); _hs = _nt.nodes.new("ShaderNodeHueSaturation")
+    _mr = _nt.nodes.new("ShaderNodeMapRange"); _mr.inputs["To Min"].default_value = 0.75; _mr.inputs["To Max"].default_value = 1.05
+    _nt.links.new(_oi.outputs["Random"], _mr.inputs["Value"]); _nt.links.new(_mr.outputs[0], _hs.inputs["Value"])
+    _nt.links.new(_im["Diffuse"].outputs["Color"], _hs.inputs["Color"]); _nt.links.new(_hs.outputs[0], _bs.inputs["Base Color"])
+    _nt.links.new(_im["Rough"].outputs["Color"], _bs.inputs["Roughness"])
+    _nm = _nt.nodes.new("ShaderNodeNormalMap"); _nm.inputs["Strength"].default_value = 1.0
+    _nt.links.new(_im["nor_gl"].outputs["Color"], _nm.inputs["Color"]); _nt.links.new(_nm.outputs[0], _bs.inputs["Normal"])
+    _ntex = bpy.data.textures.new("벽돌울퉁", "CLOUDS"); _ntex.noise_scale = 0.1
+    def _brick(loc, yaw, L=0.36, W=0.3, T=0.3, tilt=0.0):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(loc.x, loc.y, loc.z - T / 2)); b_ = bpy.context.object; b_.name = "발판"
+        b_.scale = (L, W, T); bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        b_.rotation_euler = (_rnd.uniform(-tilt, tilt), _rnd.uniform(-tilt, tilt), yaw)
+        bv = b_.modifiers.new("둥글게", "BEVEL"); bv.width = 0.02; bv.segments = 2
+        sd_ = b_.modifiers.new("잘게", "SUBSURF"); sd_.levels = sd_.render_levels = 1; sd_.subdivision_type = "SIMPLE"
+        dp = b_.modifiers.new("깨진결", "DISPLACE"); dp.texture = _ntex; dp.strength = 0.02; dp.texture_coords = "GLOBAL"
+        b_.data.materials.append(_bm); return b_
+    _pads = [(_brick(p_, yaw + _rnd.uniform(-0.12, 0.12)), r0, r1) for p_, yaw, r0, r1 in _steps]
+    ys = [st[0].y for st in _steps] or [0.0]; xs = [st[0].x for st in _steps] or [0.0]
+    _deco = []
+    for k in range(int(a[a.index("--떠있는벽돌") + 1]) if "--떠있는벽돌" in a else 18):     # 주변 아래쪽에 떠 있는 벽돌(깊이감)
+        loc = V((sum(xs) / len(xs) + _rnd.choice((-1, 1)) * _rnd.uniform(1.5, 7), _rnd.uniform(min(ys) - 4, max(ys) + 4), _rnd.uniform(-7, 0.8)))
+        _deco.append((_brick(loc, _rnd.uniform(0, 6.28), *(_rnd.uniform(0.3, 0.7), _rnd.uniform(0.25, 0.5), _rnd.uniform(0.15, 0.35)), tilt=0.5), _rnd.uniform(0, 6.28), _rnd.uniform(0.25, 0.5)))
+    # 스프링 쿠션 (사용자 2026-12-16 '벽돌에 딛고 설 때 조금의 쿠션이 작용 — 스프링처럼'): 발이 올라오면 벽돌이 --발판쿠션(기본 5cm)만큼
+    #   눌리며 살짝 출렁이고, 발이 떠나면 통통 튀며 제자리로(감쇠 진동 2.5Hz). 인물도 디딘 벽돌이 눌린 만큼 함께 내려감
+    _CA = float(a[a.index("--발판쿠션") + 1]) if "--발판쿠션" in a else 0.05
+    _w = 2 * math.pi * 2.5; _z = 0.28; _NFJ = len(_J)
+    _disp = []
+    for ob, r0, r1 in _pads:
+        x_, v_, out = 0.0, 0.0, []
+        for i_ in range(_NFJ):
+            tgt = -_CA if r0 - 1 <= i_ <= r1 else 0.0
+            for _ in range(8):
+                dt = 1 / 24 / 8; acc = -_w * _w * (x_ - tgt) - 2 * _z * _w * v_; v_ += acc * dt; x_ += v_ * dt
+            out.append(x_)
+        _disp.append(out)
+    _PZ = [ob.location.z for ob, _, _ in _pads]; _DZ = [ob.location.z for ob, _, _ in _deco]
+    _walk_m = walk
+    def walk(i):
+        r_ = _walk_m(i); k_ = min(i, _NFJ - 1)
+        for n_, (ob, r0, r1) in enumerate(_pads): ob.location.z = _PZ[n_] + _disp[n_][k_]
+        for n_, (ob, ph, am) in enumerate(_deco): ob.location.z = _DZ[n_] + 0.06 * math.sin(i / 24 * am * 2 * math.pi + ph)   # 둥실둥실
+        on = [_disp[n_][k_] for n_, (ob, r0, r1) in enumerate(_pads) if r0 - 1 <= k_ <= r1]
+        if on:
+            dz = min(on); hp_ = PB["Hips"]; hp_.matrix = mathutils.Matrix.Translation(M3i @ V((0, 0, dz))) @ hp_.matrix; bpy.context.view_layer.update()
+        return r_
+    print(f"모션: 공중 발판 {len(_steps)}개(쿠션 {_CA * 100:.0f}cm) + 떠 있는 벽돌, 바닥 없음")
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in _sel0: o.select_set(True)
+    bpy.context.view_layer.objects.active = _act0
