@@ -1306,20 +1306,54 @@ def face(i):
 # ── 상대 인물(--상대 <움직이는.glb> --상대자리 x,y [--상대방향 도]): 따로 --애니저장 으로 만든 움직이는 인물을 같은 장면에 넣음 (2026-12-16 '상대방도 넣어서 맞고 쓰러지게')
 #   상대는 -y 를 보고 만들어졌다고 보고, 방향을 안 주면 (0,0)(주인공 자리)을 보게 돌림. 장마다 sc.frame_set 으로 상대 움직임이 흘러감
 OPP = None
-if "--상대" in a:
-    _b4 = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=os.path.abspath(a[a.index("--상대") + 1]))
-    OPP = [o for o in bpy.data.objects if o not in _b4]
-    _ox, _oy = (float(v) for v in (a[a.index("--상대자리") + 1] if "--상대자리" in a else "0,1.2").split(","))
-    _oth = math.radians(float(a[a.index("--상대방향") + 1])) if "--상대방향" in a else math.atan2(-_oy, -_ox) + math.pi / 2
-    for o in OPP:
-        if o.parent is None: o.matrix_world = mathutils.Matrix.Translation((_ox, _oy, 0)) @ mathutils.Matrix.Rotation(_oth, 4, "Z") @ o.matrix_world
-    if "--상대맞는장" in a:                                         # 이 장에서 상대 골반이 상대자리에 오게 통째로 옮김 (걸어오는 상대 — 2026-12-16 좀비)
-        _fh = int(a[a.index("--상대맞는장") + 1]); sc.frame_set(_fh); bpy.context.view_layer.update()
-        _oa = next(o for o in OPP if o.type == "ARMATURE"); _hb = _oa.pose.bones.get("Hips") or _oa.pose.bones[0]
-        _hw = _oa.matrix_world @ _hb.head; _dv = mathutils.Vector((_ox - _hw.x, _oy - _hw.y, 0))
-        for o in OPP:
+KNOCK = []                 # 맞은 상대 밀려남(--넉백 0.9 m): 맞는 장부터 0.5초 동안 주인공 반대쪽으로 미끄러지듯 (2026-12-16 쓰러진 좀비 위에 주인공이 서 있었음)
+KB = float(a[a.index("--넉백") + 1]) if "--넉백" in a else 0.9
+def opp_knock(i):
+    for roots_, m0_, d_, fh_ in KNOCK:
+        u_ = min(1.0, max(0.0, (i - fh_) / 12.0)); e_ = 1 - (1 - u_) ** 3
+        for o in roots_:
+            try: o.matrix_world = mathutils.Matrix.Translation(d_ * (KB * e_)) @ m0_[o.name]
+            except ReferenceError: pass                                  # 지운 그물(뼈를 안 따르는 것)
+# 여러 상대(--상대들 "<glb>|<맞는 장>|<맞히는 곳 발L·발R·손L·손R>;..."): 맞는 장에 주인공을 그 자세로 놓고 맞히는 곳(발끝·주먹) 위치를 재서,
+#   상대 골반이 그 앞 12cm(주인공 골반 → 맞는 곳 방향)에 오게 놓고 주인공 쪽을 보게 돌림 (2026-12-16 '좀비 여러 마리가 차례로')
+if "--상대들" in a and arm is not None:
+    _specs = [x.split("|") for x in a[a.index("--상대들") + 1].split(";") if x.strip()]
+    _bone = {"발L": "Toes.L", "발R": "Toes.R", "손L": "Hand.L", "손R": "Hand.R"}
+    OPP = []
+    for _gl, _fh, _pt in _specs:
+        _fh = int(_fh); sc.frame_set(_fh); walk(_fh); bpy.context.view_layer.update()
+        _pb = arm.pose.bones.get(_bone[_pt]) or arm.pose.bones[_bone[_pt].replace("Toes", "Foot")]
+        _hp = arm.matrix_world @ (_pb.tail if _pt.startswith("손") else _pb.head); _hh = arm.matrix_world @ arm.pose.bones["Hips"].head
+        _dir = mathutils.Vector((_hp.x - _hh.x, _hp.y - _hh.y, 0)).normalized()
+        _tg = mathutils.Vector((_hp.x, _hp.y, 0)) + _dir * 0.12
+        _b4 = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=os.path.abspath(_gl)); _new = [o for o in bpy.data.objects if o not in _b4]
+        _th = math.atan2(-_dir.y, -_dir.x) + math.pi / 2                  # 상대(-y 를 보고 만듦)가 주인공 쪽(-_dir)을 보게
+        for o in _new:
+            if o.parent is None: o.matrix_world = mathutils.Matrix.Rotation(_th, 4, "Z") @ o.matrix_world
+        bpy.context.view_layer.update()
+        _oa = next(o for o in _new if o.type == "ARMATURE"); _ohb = _oa.pose.bones.get("Hips") or _oa.pose.bones[0]
+        _ow = _oa.matrix_world @ _ohb.head; _dv = mathutils.Vector((_tg.x - _ow.x, _tg.y - _ow.y, 0))
+        for o in _new:
             if o.parent is None: o.matrix_world = mathutils.Matrix.Translation(_dv) @ o.matrix_world
-        sc.frame_set(0); print(f"상대: {_fh}장에 골반이 ({_ox}, {_oy}) 에 오게 {_dv.length:.2f}m 옮김")
+        OPP += _new
+        KNOCK.append(([o for o in _new if o.parent is None], {o.name: o.matrix_world.copy() for o in _new if o.parent is None}, _dir.copy(), _fh))
+        print(f"상대들: {_gl.split('/')[-1]} — {_fh}장 {_pt} 위치 ({_hp.x:.2f}, {_hp.y:.2f}, {_hp.z:.2f}) → 골반 ({_tg.x:.2f}, {_tg.y:.2f}), 방향 {math.degrees(_th):.0f}도")
+    sc.frame_set(0)
+if "--상대" in a or OPP:
+    if "--상대" in a:
+        _b4 = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=os.path.abspath(a[a.index("--상대") + 1]))
+        OPP = [o for o in bpy.data.objects if o not in _b4]
+        _ox, _oy = (float(v) for v in (a[a.index("--상대자리") + 1] if "--상대자리" in a else "0,1.2").split(","))
+        _oth = math.radians(float(a[a.index("--상대방향") + 1])) if "--상대방향" in a else math.atan2(-_oy, -_ox) + math.pi / 2
+        for o in OPP:
+            if o.parent is None: o.matrix_world = mathutils.Matrix.Translation((_ox, _oy, 0)) @ mathutils.Matrix.Rotation(_oth, 4, "Z") @ o.matrix_world
+        if "--상대맞는장" in a:                                         # 이 장에서 상대 골반이 상대자리에 오게 통째로 옮김 (걸어오는 상대 — 2026-12-16 좀비)
+            _fh = int(a[a.index("--상대맞는장") + 1]); sc.frame_set(_fh); bpy.context.view_layer.update()
+            _oa = next(o for o in OPP if o.type == "ARMATURE"); _hb = _oa.pose.bones.get("Hips") or _oa.pose.bones[0]
+            _hw = _oa.matrix_world @ _hb.head; _dv = mathutils.Vector((_ox - _hw.x, _oy - _hw.y, 0))
+            for o in OPP:
+                if o.parent is None: o.matrix_world = mathutils.Matrix.Translation(_dv) @ o.matrix_world
+            sc.frame_set(0); print(f"상대: {_fh}장에 골반이 ({_ox}, {_oy}) 에 오게 {_dv.length:.2f}m 옮김")
     for o in list(OPP):                                             # 뼈를 따라 움직이지 않는 그물(머리밑_보충·Icosphere 등)은 제자리에 떠 보이므로 뺌
         if o.type == "MESH" and ((not any(m.type == "ARMATURE" for m in o.modifiers) and o.parent_type != "BONE") or ("--상대좀비" in a and o.name.startswith("머리밑"))):   # 좀비는 머리밑(두피 덮개)도 뺌 — 가닥 머리 없이 떠 보였음
             OPP.remove(o); bpy.data.objects.remove(o, do_unlink=True)
@@ -1373,11 +1407,11 @@ if "--상대" in a:
                 else: hs_.inputs["Color"].default_value = (0.25, 0.22, 0.2, 1)
                 nt_.links.new(hs_.outputs[0], bs_.inputs[key_])
         print("상대: 좀비 피부")
-    print(f"상대: {len(OPP)} 개 물체, 자리 ({_ox}, {_oy}), 방향 {math.degrees(_oth):.0f}도")
+    print(f"상대: {len(OPP)} 개 물체")
 os.makedirs(folder, exist_ok=True)
 if "--찍점" in a:      # 검사용: 화면 점(x,y) 아래에 무엇이 있는지 (물체·재질·겉면 그림 좌표)
     px, py = (float(v) for v in a[a.index("--찍점") + 1].split(","))
-    fi_ = int(opt["--미리보기"] or 0); sc.frame_set(fi_); WHO[0] = walk(fi_); place(fi_, WHO[0] * FOLLOW); face(fi_); hair_wind(fi_); bpy.context.view_layer.update()   # 입 모양까지 그 장면대로
+    fi_ = int(opt["--미리보기"] or 0); sc.frame_set(fi_); opp_knock(fi_); WHO[0] = walk(fi_); place(fi_, WHO[0] * FOLLOW); face(fi_); hair_wind(fi_); bpy.context.view_layer.update()   # 입 모양까지 그 장면대로
     dg = bpy.context.evaluated_depsgraph_get(); fr = cam.data.view_frame(scene=sc)
     tr, br, bl, tl = [cam.matrix_world @ v for v in fr]; u, v = px / W_, py / H_
     tgt = tl + (tr - tl) * u + (bl - tl) * v; o = cam.matrix_world.translation; d = (tgt - o).normalized()
@@ -1414,7 +1448,7 @@ if "--애니저장" in a:   # 찍지 않고, 장면마다 뼈 자세·인물 자
                               export_force_sampling=True, export_morph=True, export_skins=True, export_image_format="AUTO", export_animation_mode="SCENE")
     print("움직이는 GLB:", dst_, os.path.getsize(dst_) // 1024, "KB,", N, "장면"); sys.exit(0)
 for i in frames:
-    if OPP: sc.frame_set(i)
+    if OPP: sc.frame_set(i); opp_knock(i)
     set_xf(i); who = walk(i); WHO[0] = who; place(i, who * FOLLOW); face(i); hair_wind(i)     # 카메라는 인물을 반쯤 따라감 (나머지는 인물이 다가오는 느낌, --따라감 1.0 이면 끝까지 — 길게 달릴 때)
     sc.render.filepath = os.path.join(os.path.abspath(folder), f"f{i:04d}.png"); bpy.ops.render.render(write_still=True)
 print("찍음:", len(list(frames)), "장 →", folder)

@@ -43,26 +43,31 @@ if _MP.endswith(".npz"):                                       # 압축한 관�
         _ZP = np.array(_out)
         print(f"모션: 이어 달리기 — 한 주기 {_i / _ZF:.2f}~{_j / _ZF:.2f}초({_L}장, 한 주기 {np.linalg.norm(_D):.2f}m), 자세 차이 {_c * 100:.1f}cm, {_k}번 되풀이 → {len(_ZP) / _ZF:.1f}초")
     if "--모션이어" in a:
-        # 두 동작 잇기(사용자 2026-12-16 '좀비가 걸어오다가 맞고 쓰러지게'): --모션이어 <둘째.npz>,<첫째 자를 초>,<둘째 시작 초>
-        #   첫째(예: 104_03 걷기)를 자를 초까지 → 둘째(예: 90_18 넘어짐)를 시작 초부터. 둘째는 골반 자리·몸 방향·땅 높이를 첫째 끝에 맞춰 옮기고 0.25초 동안 섞음
-        _p2, _ca, _cb = a[a.index("--모션이어") + 1].split(",")
-        _Z2 = np.load(_p2); _ZN2 = list(_Z2["names"]); _P2 = _Z2["pos"].astype(float) / 1000.0
-        _P2 = _P2[:, [_ZN2.index(n) for n in _ZN], :]
-        _ia = int(float(_ca) * _ZF); _ib = int(float(_cb) * _ZF); _NB = int(0.25 * _ZF)
+        # 동작 잇기(사용자 2026-12-16 '좀비가 걸어오다가 맞고 쓰러지게'·'여러 마리가 차례로 와서 각각 다른 동작으로'):
+        #   --모션이어 "<둘째.npz>,<앞 동작 자를 초>,<둘째 시작 초>;<셋째.npz>,<둘째 자를 초>,<셋째 시작 초>;..." — 자를 초는 그 앞 동작 자체의 시간
+        #   다음 동작은 골반 자리·몸 방향·땅 높이를 앞 동작 끝에 맞춰 옮기고 0.25초 동안 섞음
         _hi = _ZN.index("Hips"); _lh, _rh = _ZN.index("LeftHip"), _ZN.index("RightHip"); _la, _ra = _ZN.index("LeftAnkle"), _ZN.index("RightAnkle")
         def _yaw(P, k): v_ = P[k, _lh] - P[k, _rh]; return math.atan2(v_[1], v_[0])
-        _rot = _yaw(_ZP, _ia) - _yaw(_P2, _ib); _c, _s_ = math.cos(_rot), math.sin(_rot)
-        _Rm = np.array([[_c, -_s_, 0], [_s_, _c, 0], [0, 0, 1]])
-        _g1 = np.percentile(np.minimum(_ZP[:, _la, 2], _ZP[:, _ra, 2]), 5); _g2 = np.percentile(np.minimum(_P2[:, _la, 2], _P2[:, _ra, 2]), 5)
-        _Q = (_P2 - _P2[_ib, _hi]) @ _Rm.T; _o_ = _ZP[_ia, _hi].copy(); _o_[2] = _P2[_ib, _hi, 2] - _g2 + _g1
-        _Q = _Q + _o_
-        _out = [_ZP[k] for k in range(_ia - _NB)]
-        for k in range(_NB):
-            w_ = (k + 1) / (_NB + 1); w_ = w_ * w_ * (3 - 2 * w_)
-            _out.append(_ZP[min(_ia - _NB + k, len(_ZP) - 1)] * (1 - w_) + _Q[min(_ib - _NB + k, len(_Q) - 1) if _ib >= _NB else k] * w_)
-        _out += [_Q[k] for k in range(_ib, len(_Q))]
-        _ZP = np.array(_out)
-        print(f"모션: 잇기 — 첫째 {_ca}초까지 + {_p2.split('/')[-1]} {_cb}초부터 (방향 {math.degrees(_rot):.0f}도 돌림) → {len(_ZP) / _ZF:.1f}초")
+        _off = 0; _NB = int(0.25 * _ZF)
+        for _seg in a[a.index("--모션이어") + 1].split(";"):
+            _p2, _ca, _cb = _seg.split(",")
+            _Z2 = np.load(_p2); _ZN2 = list(_Z2["names"]); _P2 = _Z2["pos"].astype(float) / 1000.0
+            _P2 = _P2[:, [_ZN2.index(n) for n in _ZN], :]
+            _ia = int(float(_ca) * _ZF) + _off; _ib = int(float(_cb) * _ZF)
+            _rot = _yaw(_ZP, _ia) - _yaw(_P2, _ib); _c, _s_ = math.cos(_rot), math.sin(_rot)
+            _Rm = np.array([[_c, -_s_, 0], [_s_, _c, 0], [0, 0, 1]])
+            _g1 = np.percentile(np.minimum(_ZP[:, _la, 2], _ZP[:, _ra, 2]), 5); _g2 = np.percentile(np.minimum(_P2[:, _la, 2], _P2[:, _ra, 2]), 5)
+            _Q = (_P2 - _P2[_ib, _hi]) @ _Rm.T; _o_ = _ZP[min(_ia, len(_ZP) - 1), _hi].copy(); _o_[2] = _P2[_ib, _hi, 2] - _g2 + _g1
+            _Q = _Q + _o_
+            _out = [_ZP[k] for k in range(_ia - _NB)]
+            for k in range(_NB):
+                w_ = (k + 1) / (_NB + 1); w_ = w_ * w_ * (3 - 2 * w_)
+                _out.append(_ZP[min(_ia - _NB + k, len(_ZP) - 1)] * (1 - w_) + _Q[max(0, _ib - _NB + k)] * w_)
+            _out += [_Q[k] for k in range(_ib, len(_Q))]
+            _ZP = np.array(_out); _off = _ia - _ib
+            print(f"모션: 잇기 — {_ca}초에 자르고 {_p2.split('/')[-1]} {_cb}초부터 (방향 {math.degrees(_rot):.0f}도 돌림) → {len(_ZP) / _ZF:.1f}초")
+    if "--모션끝" in a:                                         # 마지막 동작 자체의 이 초에서 멈춤(그 뒤는 마지막 자세 그대로) — 넘어진 뒤 다시 일어나는 자료(85_15)
+        _ZP = _ZP[:int(float(a[a.index("--모션끝") + 1]) * _ZF) + (_off if "--모션이어" in a else 0) + 1]
     _F0, _F1, _SFPS = 0.0, float(len(_ZP) - 1), _ZF
     def _grab(fr):
         k = int(fr); f_ = fr - k; k1 = min(k + 1, len(_ZP) - 1); k = min(k, len(_ZP) - 1)
