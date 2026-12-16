@@ -307,7 +307,7 @@ if "--옷속살보임" not in a:
         if n1 < n0: print(f"옷 이음매 붙임: {c_.name} 점 {n0} → {n1}")
     # 옷이 몸과 똑같이 움직이게: 옷의 뼈 무게를 바로 밑 몸 면에서 옮겨 받음(가장 가까운 면 보간) — 원래 무게로는 팔을 앞으로 뻗을 때
     #   소매·어깨 뒤가 팔과 다르게 움직여 팔 살이 옷을 뚫고 나왔음 (2026-12-16). 옷은 그대로 몸에서 떠 있는 만큼 떠서 따라감
-    if "--옷무게그대로" not in a:
+    if "--옷무게그대로" not in a and "--애니저장" not in a:     # 움직이는 GLB 로 내보낼 때는 끔 — 옮긴 무게·띄움·구김펴기가 저장되며 패거리3 허리 옷이 X 자로 찢어졌음 (2026-12-16)
         for c_ in _cl:
             for vg in list(c_.vertex_groups):
                 if vg.name not in _body.vertex_groups: continue
