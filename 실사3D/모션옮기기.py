@@ -136,3 +136,78 @@ def walk(i):
         hp.matrix = mathutils.Matrix.Translation(M3i @ V((0, 0, want - have))) @ hp.matrix; bpy.context.view_layer.update()
     return V((off.x, off.y, 0))
 print("모션: walk 를 모션 캡처로 바꿈")
+
+# ── 장애물 돌담 (--모션돌담): 원본 동작에서 장애물 자리를 재서 돌을 쌓음 (사용자 2026-12-16 '돌담 같은 것을 뛰어넘고 딛고 다니는 테스트')
+#   · 딛는 동작(127_33~36 run-over 등): 땅보다 15cm 넘게 높은 곳에 멈춘 발 → 그 발자국들을 덮는 돌담, 윗면 = 디딘 발목 높이
+#   · 뛰어넘기(127_25~28): 골반이 가장 높은 곳 아래, 높이 = 그 위를 지나는 발목 중 가장 낮은 높이 - 12cm
+if "--모션돌담" in a:
+    import random as _rnd
+    _rnd.seed(7); _act0 = bpy.context.view_layer.objects.active; _sel0 = [o for o in bpy.context.selected_objects]
+    _H0 = MW @ PB["Hips"].head
+    _wp = lambda p: V((_H0.x + p.x * _S, _H0.y + p.y * _S, 0))          # 원본 자리 → 우리 세상 자리 (골반 옮기는 것과 같은 계산)
+    _pl = []
+    for i_ in range(1, len(_J) - 1):
+        for nm in ("Left", "Right"):
+            p0, p1 = _J[i_ - 1][f"{nm}Ankle"], _J[i_ + 1][f"{nm}Ankle"]
+            v_ = (p1 - p0); v_.z = 0
+            hh = _J[i_][f"{nm}Ankle"].z - _SANK0
+            if hh > 0.15 and v_.length * 12 < 0.8: _pl.append((_J[i_][f"{nm}Ankle"], hh))
+    if len(_pl) >= 3:
+        ys = sorted(p.y for p, _ in _pl); xs = sorted(p.x for p, _ in _pl); hs = sorted(h for _, h in _pl)
+        _top = hs[len(hs) // 2] * _S; _y0, _y1 = ys[0] - 0.12, ys[-1] + 0.12; _xc = xs[len(xs) // 2]; _kind = "딛기"
+    else:
+        k_ = max(range(len(_J)), key=lambda i_: _J[i_]["Hips"].z)
+        yc = _J[k_]["Hips"].y; _xc = _J[k_]["Hips"].x
+        lows = [f_[f"{nm}Ankle"].z - _SANK0 for f_ in _J for nm in ("Left", "Right") if abs(f_[f"{nm}Ankle"].y - yc) < 0.2]
+        _top = max(0.3, min(lows) - 0.12) * _S if lows else 0.5; _y0, _y1 = yc - 0.2, yc + 0.2; _kind = "뛰어넘기"
+    _c0 = _wp(V((_xc, _y0, 0))); _c1 = _wp(V((_xc, _y1, 0)))
+    WY0, WY1 = min(_c0.y, _c1.y), max(_c0.y, _c1.y); WXC = _c0.x
+    WLEN = float(a[a.index("--돌담길이") + 1]) if "--돌담길이" in a else 4.0
+    print(f"모션: 돌담({_kind}) y {WY0:.2f}~{WY1:.2f}m 두께 {WY1 - WY0:.2f}m 높이 {_top:.2f}m 길이 {WLEN}m")
+    # 재질: Poly Haven rock_boulder_dry (CC0), 돌마다 상자 투영 + 밝기 조금씩 다르게
+    _td = os.path.join(ROOT, "models", "polyhaven", "_tex", "rock_boulder_dry"); os.makedirs(_td, exist_ok=True); _tx = {}; _ff = None
+    for k_ in ("Diffuse", "nor_gl", "Rough"):
+        p_ = os.path.join(_td, f"{k_}_1k.jpg")
+        if not os.path.exists(p_):
+            _ff = _ff or json.load(urllib.request.urlopen(urllib.request.Request("https://api.polyhaven.com/files/rock_boulder_dry", headers={"User-Agent": "asset-fetcher/1.0"})))
+            open(p_, "wb").write(urllib.request.urlopen(urllib.request.Request(_ff[k_]["1k"]["jpg"]["url"], headers={"User-Agent": "asset-fetcher/1.0"})).read())
+        _tx[k_] = p_
+    _sm = bpy.data.materials.new("돌담"); _sm.use_nodes = True; _nt = _sm.node_tree; _bs = _nt.nodes["Principled BSDF"]
+    _tc = _nt.nodes.new("ShaderNodeTexCoord"); _mp = _nt.nodes.new("ShaderNodeMapping"); _mp.inputs["Scale"].default_value = (1.6, 1.6, 1.6)
+    _nt.links.new(_tc.outputs["Object"], _mp.inputs[0])
+    _im = {}
+    for k_ in ("Diffuse", "nor_gl", "Rough"):
+        n_ = _nt.nodes.new("ShaderNodeTexImage"); n_.image = bpy.data.images.load(_tx[k_]); n_.projection = "BOX"; n_.projection_blend = 0.3
+        if k_ != "Diffuse": n_.image.colorspace_settings.name = "Non-Color"
+        _nt.links.new(_mp.outputs[0], n_.inputs[0]); _im[k_] = n_
+    _oi = _nt.nodes.new("ShaderNodeObjectInfo"); _hs = _nt.nodes.new("ShaderNodeHueSaturation")
+    _mr = _nt.nodes.new("ShaderNodeMapRange"); _mr.inputs["To Min"].default_value = 0.28; _mr.inputs["To Max"].default_value = 0.6
+    _nt.links.new(_oi.outputs["Random"], _mr.inputs["Value"]); _nt.links.new(_mr.outputs[0], _hs.inputs["Value"])
+    _nt.links.new(_im["Diffuse"].outputs["Color"], _hs.inputs["Color"]); _nt.links.new(_hs.outputs[0], _bs.inputs["Base Color"])
+    _nt.links.new(_im["Rough"].outputs["Color"], _bs.inputs["Roughness"])
+    _nm = _nt.nodes.new("ShaderNodeNormalMap"); _nm.inputs["Strength"].default_value = 1.0
+    _nt.links.new(_im["nor_gl"].outputs["Color"], _nm.inputs["Color"]); _nt.links.new(_nm.outputs[0], _bs.inputs["Normal"])
+    # 돌 쌓기: 줄마다 높이 13~20cm, 길이 22~45cm, 앞뒤 두 겹(두께가 얇으면 한 겹), 맨 위는 납작한 덮개돌 — 윗면이 _top 에 맞게
+    _ntex = bpy.data.textures.new("돌울퉁", "CLOUDS"); _ntex.noise_scale = 0.09; _ntex.noise_depth = 2
+    _depth = WY1 - WY0; _rows = max(2, round(_top / 0.17)); _rh = _top / _rows
+    _lay = 1 if _depth < 0.45 else max(2, round(_depth / 0.35))
+    for r_ in range(_rows):
+        z0 = r_ * _rh
+        for l_ in range(_lay):
+            dy = _depth / _lay; yc_ = WY0 + dy * (l_ + 0.5)
+            x_ = WXC - WLEN / 2 + _rnd.uniform(0, 0.2) * (r_ % 2)
+            while x_ < WXC + WLEN / 2:
+                ln = _rnd.uniform(0.18, 0.42); ln = min(ln, WXC + WLEN / 2 - x_)
+                if ln < 0.08: break
+                h_ = _rh * _rnd.uniform(0.92, 1.05) if r_ < _rows - 1 else _rh
+                bpy.ops.mesh.primitive_cube_add(size=1, location=(x_ + ln / 2, yc_ + _rnd.uniform(-0.02, 0.02), z0 + h_ / 2))
+                st = bpy.context.object; st.name = "돌"; st.scale = (ln * 0.97, dy * _rnd.uniform(0.9, 1.0), h_ * 0.97)
+                bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)   # 모서리 둥글기가 돌 크기와 상관없이 고르게
+                st.rotation_euler = (_rnd.uniform(-0.04, 0.04), _rnd.uniform(-0.04, 0.04), _rnd.uniform(-0.05, 0.05))
+                bv = st.modifiers.new("둥글게", "BEVEL"); bv.width = min(0.05, h_ * 0.3); bv.segments = 2
+                sd_ = st.modifiers.new("잘게", "SUBSURF"); sd_.levels = sd_.render_levels = 2
+                dp = st.modifiers.new("울퉁불퉁", "DISPLACE"); dp.texture = _ntex; dp.strength = 0.05; dp.texture_coords = "GLOBAL"
+                st.data.materials.append(_sm); x_ += ln
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in _sel0: o.select_set(True)
+    bpy.context.view_layer.objects.active = _act0
