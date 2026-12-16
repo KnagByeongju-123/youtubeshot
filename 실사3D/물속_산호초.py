@@ -58,12 +58,80 @@ m.node_tree.links.new(at.outputs['Color'], b.inputs['Base Color']); b.inputs['Ro
 sm.inputs['Material'].default_value = m
 reef.modifiers.new('점', 'NODES').node_group = gn
 ext = P.max(0) - P.min(0); top = float(np.percentile(P[:, 2], 98))
+L = max(ext[0], ext[1]) * 3
+
+# ── 모래 바닥 (사용자 2026-12-16 '모래 바닥이랑 물고기 넣어줘'): Poly Haven coast_sand_01(CC0), 산호초 밑동이 살짝 묻히게 ──
+SAND = 'models/polyhaven/coast_sand_01/textures/coast_sand_01_'
+bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 0, float(opt('--모래높이', '0.08')))); sd = bpy.context.object; sd.name = '모래'; sd.scale = (L * 5, L * 5, 1)   # 아주 넓게 → 끝이 물 안개 속으로 사라짐
+sm_ = bpy.data.materials.new('모래'); sm_.use_nodes = True; SN = sm_.node_tree.nodes; SL = sm_.node_tree.links; sb = SN['Principled BSDF']
+tc = SN.new('ShaderNodeTexCoord'); mpn = SN.new('ShaderNodeMapping'); mpn.inputs['Scale'].default_value = (0.6, 0.6, 0.6)   # 1.7m 마다 무늬 되풀이
+SL.new(tc.outputs['Object'], mpn.inputs['Vector']); mpn.inputs['Scale'].default_value = (L * 5 / 1.7, L * 5 / 1.7, 1)
+def _tx(nm, nonc=False):
+    t = SN.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(SAND + nm); SL.new(mpn.outputs[0], t.inputs['Vector'])
+    if nonc: t.image.colorspace_settings.name = 'Non-Color'
+    return t
+dif = _tx('diff_1k.jpg'); hs_ = SN.new('ShaderNodeHueSaturation'); hs_.inputs['Saturation'].default_value = 0.8; hs_.inputs['Value'].default_value = 0.75
+SL.new(dif.outputs['Color'], hs_.inputs['Color']); SL.new(hs_.outputs['Color'], sb.inputs['Base Color'])
+SL.new(_tx('rough_1k.exr', True).outputs['Color'], sb.inputs['Roughness'])
+nm_ = SN.new('ShaderNodeNormalMap'); SL.new(_tx('nor_gl_1k.exr', True).outputs['Color'], nm_.inputs['Color']); SL.new(nm_.outputs['Normal'], sb.inputs['Normal'])
+sd.data.materials.append(sm_)
+# 모래 물결 언덕: 판을 잘게 나눠 노이즈로 살짝 높낮이 (가장자리로 갈수록 조금 낮아져 멀리서 끝이 안 보이게)
+sd.modifiers.new('나눔', 'SUBSURF').levels = 0
+bpy.context.view_layer.objects.active = sd; bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.subdivide(number_cuts=120); bpy.ops.object.mode_set(mode='OBJECT')
+sd.modifiers.remove(sd.modifiers['나눔'])
+_rng = np.random.default_rng(5); _ph = _rng.uniform(0, 6.28, 6)
+for v in sd.data.vertices:
+    x, y = v.co.x * sd.scale[0], v.co.y * sd.scale[1]; r_ = math.hypot(x, y)
+    v.co.z = (0.05 * math.sin(x * 1.3 + _ph[0]) * math.sin(y * 0.9 + _ph[1]) + 0.12 * math.sin(x * 0.31 + y * 0.17 + _ph[2]) + 0.08 * math.sin(y * 0.4 + _ph[3]))
+bpy.ops.object.shade_smooth()
+
+# ── 물고기 (Quaternius Animated Fish Pack, CC0): 떼 지어 헤엄치는 물고기 + 산호 가까이 흰동가리 ──
+FISH = 'models/받은자료/물고기_Quaternius/Animated Fish Pack by @Quaternius/Blends/'
+def _load_fish(fn):
+    with bpy.data.libraries.load(FISH + fn + '.blend') as (src, dst): dst.objects = src.objects
+    ar = next(o for o in dst.objects if o.type == 'ARMATURE'); mh = next(o for o in dst.objects if o.type == 'MESH')
+    for m in mh.data.materials:
+        if not m or not m.use_nodes: continue
+        nt = m.node_tree
+        for n_ in [n_ for n_ in nt.nodes if n_.type == 'BSDF_DIFFUSE']:
+            if any(x.type == 'BSDF_PRINCIPLED' for x in nt.nodes):
+                for l in n_.outputs[0].links:
+                    if l.to_node.type == 'OUTPUT_MATERIAL': nt.nodes.remove(l.to_node)
+                nt.nodes.remove(n_)
+        for n_ in nt.nodes:
+            if n_.type == 'OUTPUT_MATERIAL': n_.target = 'ALL'; n_.is_active_output = True
+        for n_ in nt.nodes:
+            if n_.type == 'BSDF_PRINCIPLED': n_.inputs['Roughness'].default_value = 0.35
+    return ar, mh
+def put_fish(tpl, loc, yaw, s, frame):
+    ar0, mh0 = tpl; ar = ar0.copy(); mh = mh0.copy(); sc.collection.objects.link(ar); sc.collection.objects.link(mh)
+    ar.animation_data_create(); ar.animation_data.action = ar0.animation_data.action if ar0.animation_data else None
+    if ar.animation_data.action:   # 물고기마다 꼬리 젓는 때가 다르게: 동작을 NLA 조각으로 넣고 시작을 엇갈림
+        act = ar.animation_data.action; ar.animation_data.action = None
+        tr_ = ar.animation_data.nla_tracks.new(); st = tr_.strips.new('헤엄', int(act.frame_range[0]), act); st.repeat = 50; st.frame_start = -frame
+    mh.parent = ar
+    for md in mh.modifiers:
+        if md.type == 'ARMATURE': md.object = ar
+    ar.location = loc; ar.rotation_euler = (0, 0, yaw); ar.scale = (s, s, s); return ar
+NF = int(opt('--물고기', '30'))
+if NF > 0:
+    TF = {k: _load_fish(k) for k in ('Fish1', 'Fish2', 'Fish3')}
+    rng = np.random.default_rng(11)
+    sch = Vector(tuple(float(x) for x in opt('--물고기떼', '-4.0,-1.6,3.6').split(',')))     # 떼 가운데
+    yaw0 = math.radians(float(opt('--떼방향', '200')))
+    for i in range(NF):                                                   # 떼: 한 방향으로, 납작한 구름 모양
+        o_ = Vector((rng.normal(0, 1.1), rng.normal(0, 0.7), rng.normal(0, 0.35)))
+        put_fish(TF['Fish2' if i % 3 else 'Fish1'], sch + o_, yaw0 + rng.normal(0, 0.12), 0.022 * rng.uniform(0.8, 1.15), int(rng.integers(0, 40)))
+    for i in range(max(3, NF // 5)):                                      # 흰동가리: 산호 위 가까이, 제각각
+        x_, y_ = rng.uniform(-2.5, 3), rng.uniform(-2.5, 2.5)
+        put_fish(TF['Fish3'], (x_, y_, top * rng.uniform(0.5, 1.0) + 0.15), rng.uniform(0, 6.28), 0.014 * rng.uniform(0.8, 1.2), int(rng.integers(0, 40)))
+    sc.frame_set(12)
 
 # ── 물속: 푸른 물 안개 + 위에서 드는 햇빛 ──
 w = bpy.data.worlds.new('물'); sc.world = w; w.use_nodes = True
 w.node_tree.nodes['Background'].inputs['Color'].default_value = (0.0, 0.05, 0.09, 1); w.node_tree.nodes['Background'].inputs['Strength'].default_value = 1.0
 L = max(ext[0], ext[1]) * 3
-bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, top + 2)); vb = bpy.context.object; vb.name = '물'; vb.scale = (L, L, top * 2 + 12)
+bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, top + 2)); vb = bpy.context.object; vb.name = '물'; vb.scale = (L * 5, L * 5, top * 2 + 12)   # 모래 끝까지 물 안개
 vm = bpy.data.materials.new('물'); vm.use_nodes = True; VN = vm.node_tree.nodes; VN.remove(VN['Principled BSDF'])
 vo = VN.new('ShaderNodeVolumePrincipled'); vo.inputs['Color'].default_value = (0.25, 0.75, 0.85, 1); vo.inputs['Density'].default_value = float(opt('--물안개', '0.06'))
 vo.inputs['Absorption Color'].default_value = (0.55, 0.85, 0.9, 1); vo.inputs['Anisotropy'].default_value = 0.6
@@ -72,16 +140,63 @@ vb.visible_shadow = False
 sun = bpy.data.objects.new('햇빛', bpy.data.lights.new('햇빛', 'SUN')); sc.collection.objects.link(sun)
 sun.data.energy = 6; sun.data.color = (0.85, 0.97, 1.0); sun.rotation_euler = (math.radians(18), math.radians(8), 0)
 # 물결 그림자(빛 무늬): 물 위에 얇은 판, 구멍 난 노이즈로 햇빛을 걸러 바닥에 일렁이는 무늬
-bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 0, top + 6)); cp = bpy.context.object; cp.name = '물결빛'; cp.scale = (L, L, 1)
+bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 0, top + 6)); cp = bpy.context.object; cp.name = '물결빛'; cp.scale = (L * 5, L * 5, 1)
 cm = bpy.data.materials.new('물결빛'); cm.use_nodes = True; CN = cm.node_tree.nodes; CL = cm.node_tree.links; CN.remove(CN['Principled BSDF'])
-vr = CN.new('ShaderNodeTexVoronoi'); vr.feature = 'DISTANCE_TO_EDGE'; vr.inputs['Scale'].default_value = 1.2 * L / 10
-cr_ = CN.new('ShaderNodeValToRGB'); cr_.color_ramp.elements[0].position = 0.0; cr_.color_ramp.elements[1].position = 0.08
+vr = CN.new('ShaderNodeTexVoronoi'); vr.feature = 'DISTANCE_TO_EDGE'; vr.inputs['Scale'].default_value = 0.9 * L * 5   # 1.1m 쯤 크기의 빛 그물
+cr_ = CN.new('ShaderNodeValToRGB'); cr_.color_ramp.elements[0].position = 0.0; cr_.color_ramp.elements[1].position = 0.045
+# 빛 그물이 바둑판·타일처럼 반듯하지 않게: 좌표를 노이즈로 일그러뜨림 (2026-12-16 첫 시험이 금 간 타일처럼 보였음)
+tcc = CN.new('ShaderNodeTexCoord'); nz = CN.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 0.35 * L * 5 / 10; nz.inputs['Detail'].default_value = 3
+mxv = CN.new('ShaderNodeVectorMath'); mxv.operation = 'MULTIPLY_ADD'; mxv.inputs[1].default_value = (0.006, 0.006, 0.006)
+CL.new(tcc.outputs['Generated'], nz.inputs['Vector']); CL.new(nz.outputs['Color'], mxv.inputs[0]); CL.new(tcc.outputs['Generated'], mxv.inputs[2]); CL.new(mxv.outputs[0], vr.inputs['Vector'])
 tr = CN.new('ShaderNodeBsdfTransparent'); hb = CN.new('ShaderNodeHoldout'); mx = CN.new('ShaderNodeMixShader')
 lp = CN.new('ShaderNodeLightPath'); mx2 = CN.new('ShaderNodeMixShader')
-CL.new(vr.outputs['Distance'], cr_.inputs['Fac']); CL.new(cr_.outputs['Color'], mx.inputs[0]); CL.new(tr.outputs[0], mx.inputs[1]); CL.new(hb.outputs[0], mx.inputs[2])
+CL.new(vr.outputs['Distance'], cr_.inputs['Fac'])
+# 빛을 완전히 막지 않고 칸 안쪽은 반쯤만 막음(그물 줄은 밝게) — 완전히 막으면 칸이 어두워 금 간 타일처럼 보였음
+cr_.color_ramp.elements[0].color = (1, 1, 1, 1); cr_.color_ramp.elements[1].color = (0.42, 0.42, 0.42, 1); cr_.color_ramp.elements[1].position = 0.07
+tr2 = CN.new('ShaderNodeBsdfTransparent'); CL.new(cr_.outputs['Color'], tr2.inputs['Color']); mx.inputs[0].default_value = 1.0; CL.new(tr2.outputs[0], mx.inputs[2])
 CL.new(lp.outputs['Is Shadow Ray'], mx2.inputs[0]); CL.new(tr.outputs[0], mx2.inputs[1]); CL.new(mx.outputs[0], mx2.inputs[2])
 CL.new(mx2.outputs[0], CN['Material Output'].inputs['Surface']); cp.data.materials.append(cm)
 cp.visible_camera = False; cp.visible_glossy = False; cp.visible_diffuse = False
+
+
+# ── 인물이 헤엄침 (사용자 2026-12-16 '여자모델1이 물속에서 헤엄치는 테스트샷'): --인물 <glb> [--인물위치 x,y,z] [--인물방향 도] ──
+#   몸을 엎드려 눕히고(머리 = 헤엄쳐 가는 쪽) 한 팔은 앞으로 쭉, 한 팔은 몸 옆으로 당기고, 다리는 번갈아 차는 자세, 머리카락은 물속에 뜸(긴머리.float_hair '물속')
+HERO = None
+if '--인물' in A:
+    import os
+    HERE = os.path.dirname(os.path.abspath(__file__)); glb = os.path.abspath(opt('--인물', ''))
+    before = set(sc.objects); bpy.ops.import_scene.gltf(filepath=glb); objs = [o for o in sc.objects if o not in before]
+    arm = next(o for o in objs if o.type == 'ARMATURE')
+    for o in objs:
+        if o.name.startswith('Icosphere'): o.hide_render = True
+    _hp = os.path.join(HERE, '긴머리.py'); _hs = {'__file__': _hp}; exec(open(_hp, encoding='utf-8').read(), _hs)
+    HAIR = _hs['add_long_hair'](glb, [o for o in objs if o.type == 'MESH' and not o.name.startswith('Icosphere')], arm)
+    _sk = {}; exec(open(os.path.join(HERE, '피부실감.py'), encoding='utf-8').read().split('# ---- ' + '시험 촬영')[0], _sk)
+    _sk['apply_all'](glb, mats={m for o in objs if o.type == 'MESH' for m in o.data.materials if m})
+    PB = {b.name.lower(): b for b in arm.pose.bones}
+    def aim(nm, d):                                                    # 뼈를 (서 있는 몸 기준) 방향 d 로 돌림
+        pb = PB.get(nm.lower())
+        if pb is None: print('  뼈 없음', nm); return
+        bpy.context.view_layer.update(); M_ = pb.matrix.copy(); h_ = M_.translation.copy()
+        q = (pb.tail - pb.head).rotation_difference(Vector(d).normalized())
+        pb.matrix = Matrix.Translation(h_) @ q.to_matrix().to_4x4() @ Matrix.Translation(-h_) @ M_; bpy.context.view_layer.update()
+    # 서 있는 몸 기준: 얼굴 = -Y, 왼쪽(.L) = +X, 머리 = +Z → 나중에 몸을 눕히면 +Z 가 헤엄쳐 가는 쪽
+    POSE = [('Spine', (0, 0.06, 1)), ('Chest', (0, 0.10, 1)), ('Neck', (0, 0.25, 1)), ('Head', (0, 0.32, 1)),
+            ('UpperArm.R', (-0.18, -0.12, 1)), ('ForeArm.R', (-0.08, -0.18, 1)), ('Hand.R', (-0.05, -0.22, 1)),
+            ('UpperArm.L', (0.30, 0.18, -1)), ('ForeArm.L', (0.18, 0.32, -1)), ('Hand.L', (0.12, 0.4, -1)),
+            ('UpperLeg.L', (0.07, -0.22, -1)), ('LowerLeg.L', (0.05, 0.12, -1)), ('Foot.L', (0.02, 0.55, -1)),
+            ('UpperLeg.R', (-0.07, 0.18, -1)), ('LowerLeg.R', (-0.05, 0.45, -1)), ('Foot.R', (-0.02, 0.9, -1))]
+    for nm, d in POSE: aim(nm, d)
+    if HAIR is not None: _hs['float_hair'](HAIR, t=float(opt('--시각', '3.0')), mode='물속', amt=1.0, current=(0, 0.12, 0.03))
+    tilt = math.radians(float(opt('--몸기울기', '78'))); yaw = math.radians(float(opt('--인물방향', '0')))
+    arm.rotation_mode = 'XYZ'; arm.rotation_euler = (tilt, 0, yaw); bpy.context.view_layer.update()
+    hip = PB.get('hips') or arm.pose.bones[0]; want = Vector(tuple(float(x) for x in opt('--인물위치', '0.6,0.2,2.3').split(',')))
+    arm.location += want - arm.matrix_world @ hip.head; bpy.context.view_layer.update(); HERO = arm.matrix_world @ hip.head
+    # 얼굴이 아래를 보므로 밑에서 받쳐 주는 약한 빛(모래·산호에서 되비친 빛 흉내)
+    fl = bpy.data.objects.new('되비침', bpy.data.lights.new('되비침', 'AREA')); sc.collection.objects.link(fl)
+    fl.data.energy = float(opt('--되비침', '60')); fl.data.size = 3; fl.data.color = (0.75, 0.95, 1.0); fl.location = HERO + Vector((0, -0.6, -1.6))
+    fl.rotation_euler = (HERO - fl.location).to_track_quat('-Z', 'Y').to_euler(); fl.visible_camera = False
+    print('인물 엉덩이', [round(x, 2) for x in HERO])
 
 # ── 카메라 ──
 cd = bpy.data.cameras.new('카메라'); cd.lens = float(opt('--렌즈', '24')); cd.clip_end = 500; cam = bpy.data.objects.new('카메라', cd); sc.collection.objects.link(cam); sc.camera = cam
