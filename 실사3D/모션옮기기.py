@@ -82,12 +82,15 @@ if _d.length < 1.0 or "--모션몸방향" in a:                    # 제자리 �
 _RZ = mathutils.Matrix.Rotation(-math.pi / 2 - math.atan2(_d.y, _d.x), 3, 'Z')   # 원본 진행 방향 → -y
 _O = _J[0]["Hips"].copy(); _O.z = 0
 _J = [{n: _RZ @ (p - _O) for n, p in fr.items()} for fr in _J]
+if "--모션대기" in a:                                        # 처음 자세로 이만큼(초) 서 있다가 시작 — 상대와 맞추기(맞는 순간) (2026-12-16 액션 상대)
+    _J = [_J[0]] * int(float(a[a.index("--모션대기") + 1]) * 24) + _J
 print(f"모션: {_MP.split('/')[-1]} 원본 {_d.length / (_NF / 24.0):.2f}m/초 ({_SPD}배속), 시작 {_T0:.1f}초")
 for o in _new: bpy.data.objects.remove(o, do_unlink=True)
 _sc.frame_set(0)
 
 _SLEG = (_REST["LeftHip"].z - _REST["LeftAnkle"].z)
 _TLEG = LL; _S = _TLEG / _SLEG                                  # 다리 길이 비율로 이동·높이를 줄임
+print(f"모션: 크기 비율 {_S:.3f}")
 def _frame(x_, up_):                                           # 옆(x)·위(z) 방향으로 돌림 행렬
     x_ = x_.normalized(); y_ = up_.cross(x_).normalized(); z_ = x_.cross(y_).normalized()
     return mathutils.Matrix((x_, y_, z_)).transposed()
