@@ -2,12 +2,13 @@
    눈(eye 메시) 자리를 재서, 눈 앞(눈썹 위 ~ 눈 아래)을 지나는 가닥만 골라 그 가닥이 흘러가던 쪽(바깥)으로 눈꼬리 밖까지 밀어 냄.
    미는 양은 눈썹 위부터 서서히 커짐(이마 위 뿌리·가르마는 그대로) → 관자놀이 쪽으로 쓸어 넘긴 모양. 몸(이마·볼)을 뚫지 않게 살 밖으로 꺼냄.
    자리 값은 머리뼈 뿌리 기준 m (가닥머리.npz 그대로). blend 의 LongHair 와 npz 를 함께 고침.
-   사용: .bpy_venv/bin/python -I 실사3D/가닥앞머리넘김.py -- <원본.blend> <원본.npz> <결과.blend> <결과.npz> [--여유 0.012] [--위 0.045] [--아래 0.03] [--받침색 r,g,b]"""
+   사용: .bpy_venv/bin/python -I 실사3D/가닥앞머리넘김.py -- <원본.blend> <원본.npz> <결과.blend> <결과.npz> [--여유 0.012] [--위 0.045] [--아래 0.03] [--받침색 r,g,b] [--볼만(이마 앞머리는 두고 볼 앞 가닥만, 그때 --위 0.0 쯤)]"""
 import bpy, sys, numpy as np, mathutils
 from mathutils.bvhtree import BVHTree
 a = sys.argv[sys.argv.index("--") + 1:]; src, npz_in, dst, npz_out = a[:4]
 def opt(k, d): return float(a[a.index(k) + 1]) if k in a else d
 MARGIN, UP, DOWN = opt("--여유", 0.012), opt("--위", 0.045), opt("--아래", 0.03)
+CHEEK = "--볼만" in a     # 이마 앞머리는 그대로, 눈 아래 볼 앞을 지나는 가닥만 (사용자 2026-12-16 1번 '얼굴쪽 머리카락 정리' — 이마까지 넘기면 두피 덮개가 드러났음)
 z = np.load(npz_in); P = z["pts"].astype(np.float64); n, NP, _ = P.shape; rng = np.random.default_rng(7)
 bpy.ops.wm.open_mainfile(filepath=src)
 hair = bpy.data.objects["LongHair"]; arm = hair.parent; bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get()
@@ -29,7 +30,7 @@ XT = xo + MARGIN                                                        # 이 �
 out = P.copy(); nt = 0
 for i in range(n):
     p = out[i]
-    cov = (p[:, 2] > ze - DOWN) & (p[:, 2] < ze + 0.025) & (np.abs(p[:, 0]) < XT) & (p[:, 1] < yf + 0.02)
+    cov = (p[:, 2] > ze - DOWN) & (p[:, 2] < (ze - 0.012 if CHEEK else ze + 0.025)) & (np.abs(p[:, 0]) < XT) & (p[:, 1] < yf + 0.02)
     if not cov.any(): continue
     sd = np.sign(p[cov, 0].mean() - p[0, 0]) or np.sign(p[cov, 0].mean()) or 1.0   # 가닥이 흘러가던 쪽
     need = XT - (p[cov, 0] * sd).min()
@@ -49,8 +50,11 @@ for i in range(n):
 print(f"옆으로 넘긴 가닥 {nt}올 / {n}")
 # 얼굴 위에서 끝나는 짧은 조각 지움(사용자 2026-12-11 '조각이 남음' — 이마 가르마 옆·볼·목 앞에 짧은 털 뭉치)
 e = out[:, -1]; Ls = np.linalg.norm(np.diff(out, axis=1), axis=2).sum(1)
-face = (np.abs(e[:, 0]) < XT + 0.035) & (e[:, 2] > ze - 0.075) & (e[:, 2] < ze + 0.07) & (e[:, 1] < yf + 0.035)
+face = (np.abs(e[:, 0]) < XT + 0.035) & (e[:, 2] > ze - 0.075) & (e[:, 2] < (ze - 0.012 if CHEEK else ze + 0.07)) & (e[:, 1] < yf + 0.035)
 neck = (Ls < 0.06) & (e[:, 2] < ze - 0.09) & (np.abs(e[:, 0]) < 0.075)
+if CHEEK:   # 볼만: 밀면 볼 옆에 뭉쳤음(2026-12-16) → 볼 앞(눈 바깥선 + 1cm 안, 눈 아래 ~ 턱 위)을 지나는 가닥은 뺌
+    q = P; inb = (q[:, :, 2] > ze - 0.095) & (q[:, :, 2] < ze - 0.012) & (np.abs(q[:, :, 0]) < xo + 0.01) & (q[:, :, 1] < yf + 0.03)
+    face = face | inb.any(1); out = P.copy()   # 미는 것은 쓰지 않음
 keep = ~(face | neck); print(f"얼굴 위 조각 {int(face.sum())}올 · 목 앞 짧은 조각 {int(neck.sum())}올 지움")
 
 if "--받침색" in a:                                                     # 두피 덮개(머리밑) 색을 보이는 머리색에 맞춤 — 가르마 사이로 비침

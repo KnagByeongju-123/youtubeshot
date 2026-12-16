@@ -4,7 +4,7 @@
      lowerarm01→ForeArm, wrist→Hand, finger1-1~3→Thumb1~3, finger2→Index, 3→Middle, 4→Ring, 5→Little,
      upperleg01→UpperLeg, lowerleg01→LowerLeg, foot→Foot, toe1-1→Toes  (나머지 뼈 — 비틀림 뼈 upperarm02 등 — 는 그대로 따라감)
    자세는 처음 모양(A 자세)으로 되돌려 내보냄
-   사용: .bpy_venv/bin/python -I 실사3D/MPFB_촬영용.py <인물.blend> <결과.glb> [--표정키]
+   사용: .bpy_venv/bin/python -I 실사3D/MPFB_촬영용.py <인물.blend> <결과.glb> [--표정키] [--ARKit전부(ARKit 52가지 이름 그대로도, Audio2Face 용)]
    --표정키 (사용자 2026-12-04 '얼굴표정과 자연스러운 움직임, 눈 깜빡임도'): MPFB 얼굴 움직임(ARKit faceunits01, CC0)을 얼굴·눈썹·속눈썹·이·혀에 넣고
      촬영 도구가 쓰는 이름(Rocketbox 와 같은 이름)으로 묶어 굳힘: Blink·HB_07_MouthSmile·AU_06_CheekRaiser·AU_01_InnerBrowRaiser·AU_25_LipsPart·
      MouthOpen·MouthWide·MouthRound·AU_18_LipPuckerer·AU_22_LipFunneler·AK_32_MouthFunnel·AU_24_LipPressor·AU_10_UpperLipRaiser(윗입술 올림)
@@ -56,6 +56,16 @@ FACE = {"Blink": {"eyeBlinkLeft": 1, "eyeBlinkRight": 1},
         "MouthRound": {"mouthFunnel": 0.6, "jawOpen": 0.15}, "AU_18_LipPuckerer": {"mouthPucker": 1}, "AU_22_LipFunneler": {"mouthFunnel": 1},
         "AK_32_MouthFunnel": {"mouthFunnel": 0.7}, "AU_24_LipPressor": {"mouthPressLeft": 0.8, "mouthPressRight": 0.8},
         "AU_10_UpperLipRaiser": {"mouthUpperUpLeft": 0.7, "mouthUpperUpRight": 0.7}}   # 윗입술 올림 → 말할 때 윗니가 보이게 (사용자 2026-12-09 '아랫 이빨만 보임')
+ARKIT52 = ["eyeBlinkLeft", "eyeLookDownLeft", "eyeLookInLeft", "eyeLookOutLeft", "eyeLookUpLeft", "eyeSquintLeft", "eyeWideLeft",
+           "eyeBlinkRight", "eyeLookDownRight", "eyeLookInRight", "eyeLookOutRight", "eyeLookUpRight", "eyeSquintRight", "eyeWideRight",
+           "jawForward", "jawLeft", "jawRight", "jawOpen", "mouthClose", "mouthFunnel", "mouthPucker", "mouthLeft", "mouthRight",
+           "mouthSmileLeft", "mouthSmileRight", "mouthFrownLeft", "mouthFrownRight", "mouthDimpleLeft", "mouthDimpleRight",
+           "mouthStretchLeft", "mouthStretchRight", "mouthRollLower", "mouthRollUpper", "mouthShrugLower", "mouthShrugUpper",
+           "mouthPressLeft", "mouthPressRight", "mouthLowerDownLeft", "mouthLowerDownRight", "mouthUpperUpLeft", "mouthUpperUpRight",
+           "browDownLeft", "browDownRight", "browInnerUp", "browOuterUpLeft", "browOuterUpRight", "cheekPuff", "cheekSquintLeft",
+           "cheekSquintRight", "noseSneerLeft", "noseSneerRight", "tongueOut"]
+if "--ARKit전부" in a:   # --표정키 와 함께: ARKit 52가지를 이름 그대로 표정키로도 굳힘 → Audio2Face(실사3D/오디오투페이스.py) 값을 그대로 넣음 (2026-12-16)
+    FACE.update({n: {n: 1.0} for n in ARKIT52})
 if "--옷벗기" in a:
     KEEP = ("body", "high-poly", "eyebrow", "eyelash", "teeth", "tongue", "bob", "hair", "ponytail", "braid", "short0", "long0", "afro")
     for o in [o for o in bpy.data.objects if o.type == "MESH" and not any(k in o.name.lower() for k in KEEP)]:
