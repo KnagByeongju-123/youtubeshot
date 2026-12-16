@@ -1476,6 +1476,7 @@ if "--찍점" in a:      # 검사용: 화면 점(x,y) 아래에 무엇이 있는
         o = loc + d * 1e-4
     sys.exit(0)
 frames = [int(opt["--미리보기"])] if opt["--미리보기"] else range(int(opt["--시작장"]), N if int(opt["--끝장"]) < 0 else int(opt["--끝장"]))
+if "--간격" in a: frames = list(frames)[::int(a[a.index("--간격") + 1])]   # --간격 8: 8장마다 한 장만 (시험 컷용)
 if "--애니저장" in a:   # 찍지 않고, 장면마다 뼈 자세·인물 자리·모양 키를 기록해 움직이는 GLB 로 내보냄 (사용자 2026-11-26 조지아 춤 'GLB로 저장')
     dst_ = os.path.abspath(a[a.index("--애니저장") + 1]); sc.render.fps = 24; sc.frame_start = 0; sc.frame_end = N - 1
     keep_ = [o for o in objs if o.type in ("ARMATURE", "MESH") and o.name != "Icosphere"]
