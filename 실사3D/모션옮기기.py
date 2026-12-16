@@ -280,20 +280,27 @@ if "--모션발판" in a:
     for ob, r0, r1 in _pads:
         x_, v_, out = 0.0, 0.0, []
         for i_ in range(_NFJ):
-            tgt = -_CA if r0 - 1 <= i_ <= r1 else 0.0
+            ld = r0 - 1 <= i_ <= r1
+            tgt = -_CA * min(1.0, (i_ - r0 + 2) / 6) if ld else 0.0              # 디딜 때 무게가 0.25초에 걸쳐 천천히 실림 (사용자 2026-12-16 '딛고 설 때 부드럽게')
+            zz = 0.75 if ld else _z                                               # 딛는 동안은 출렁임 거의 없이 스르륵, 떼면 통통
             for _ in range(8):
-                dt = 1 / 24 / 8; acc = -_w * _w * (x_ - tgt) - 2 * _z * _w * v_; v_ += acc * dt; x_ += v_ * dt
+                dt = 1 / 24 / 8; acc = -_w * _w * (x_ - tgt) - 2 * zz * _w * v_; v_ += acc * dt; x_ += v_ * dt
             out.append(x_)
         _disp.append(out)
+    # 인물이 내려가는 양: 디딘 벽돌들 눌림의 평균을 앞뒤 0.2초로 고르게 (발 바꿀 때 몸이 툭 떨어지거나 튀지 않게)
+    _raw = []
+    for k_ in range(_NFJ):
+        on_ = [_disp[n_][k_] for n_, (ob, r0, r1) in enumerate(_pads) if r0 - 1 <= k_ <= r1]
+        _raw.append(sum(on_) / len(on_) if on_ else 0.0)
+    _BD = [sum(_raw[max(0, k_ - 2):k_ + 3]) / len(_raw[max(0, k_ - 2):k_ + 3]) for k_ in range(_NFJ)]
     _PZ = [ob.location.z for ob, _, _ in _pads]; _DZ = [ob.location.z for ob, _, _ in _deco]
     _walk_m = walk
     def walk(i):
         r_ = _walk_m(i); k_ = min(i, _NFJ - 1)
         for n_, (ob, r0, r1) in enumerate(_pads): ob.location.z = _PZ[n_] + _disp[n_][k_]
         for n_, (ob, ph, am) in enumerate(_deco): ob.location.z = _DZ[n_] + 0.06 * math.sin(i / 24 * am * 2 * math.pi + ph)   # 둥실둥실
-        on = [_disp[n_][k_] for n_, (ob, r0, r1) in enumerate(_pads) if r0 - 1 <= k_ <= r1]
-        if on:
-            dz = min(on); hp_ = PB["Hips"]; hp_.matrix = mathutils.Matrix.Translation(M3i @ V((0, 0, dz))) @ hp_.matrix; bpy.context.view_layer.update()
+        if abs(_BD[k_]) > 1e-5:
+            dz = _BD[k_]; hp_ = PB["Hips"]; hp_.matrix = mathutils.Matrix.Translation(M3i @ V((0, 0, dz))) @ hp_.matrix; bpy.context.view_layer.update()
         return r_
     print(f"모션: 공중 발판 {len(_steps)}개(쿠션 {_CA * 100:.0f}cm) + 떠 있는 벽돌, 바닥 없음")
     bpy.ops.object.select_all(action="DESELECT")
