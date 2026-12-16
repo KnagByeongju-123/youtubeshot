@@ -130,7 +130,7 @@ def _cr(ts, ks, t):  # 키 사이를 부드럽게(캣멀롬)
     u = (t - ts[i]) / (ts[i + 1] - ts[i]); u = u * u * (3 - 2 * u)
     p0, p1, p2, p3 = (Vector(ks[max(i - 1, 0)]), Vector(ks[i]), Vector(ks[i + 1]), Vector(ks[min(i + 2, len(ks) - 1)]))
     return 0.5 * ((2 * p1) + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (-p0 + 3 * p1 - 3 * p2 + p3) * u ** 3)
-SHIPS = []
+SHIPS = []; KS = []
 FOLLOW = '--따라가기' in A; TT = float(opt('--따라가기', opt('--초', '0')))   # --초 = 컷 안의 시각(우주선들도 이 시각에 맞춰 날아감)
 def yaw_of(d): return math.atan2(d.x, -d.y)          # 우주선 머리 = 자료의 -Y 쪽(위에서 내려다보고 확인: 엔진 불꽃이 +Y)
 # 주인공 우주선(노란 제트)의 10초 길: 입구 낮게 → 오른쪽 책장 옆 → 떠오름 → 왼쪽 나선 계단 위 → 달빛 창으로
@@ -195,6 +195,14 @@ if CUT == 1:                                                                    
     pos = Vector((0.3, 1.9, 0.32)).lerp(Vector((0.2, 0.2, 6.8)), u); look = Vector((0.42, 3.25, 0.32)).lerp(Vector((0.0, 22.0, 4.6)), u)
     cam.location = pos; cam.rotation_euler = (look - pos).to_track_quat('-Z', 'Y').to_euler()
     cd.lens = 18 + 4 * u; cd.clip_start = 0.02; cd.dof.use_dof = True; cd.dof.aperture_fstop = 1.8 + 6 * u; cd.dof.focus_distance = (look - pos).length if u > 0.3 else 1.3
+if CUT == 3 and KS:                                                                       # 컷3 꿀벌 시점(3초): 펼친 책 위를 스치고, 앞에서 오던 우주선이 머리 위로 쌩 지나감
+    u = max(0.0, min(1.0, TT / 3.0))
+    pos = Vector((0.25, 6.45, 1.63)).lerp(Vector((1.25, 8.7, 1.78)), u); look = Vector((0.8, 7.6, 1.5)).lerp(Vector((1.7, 10.2, 1.85)), u)
+    pos += Vector((0.005 * math.sin(TT * 157), 0.004 * math.sin(TT * 131 + 1), 0.02 * math.sin(TT * 7.3) + 0.005 * math.sin(TT * 173)))
+    cam.location = pos; cam.rotation_euler = (look - pos).to_track_quat('-Z', 'Y').to_euler(); cam.rotation_euler.rotate_axis('Z', 0.1 * math.sin(TT * 2.1))
+    cd.lens = 14; cd.clip_start = 0.01; cd.dof.use_dof = True; cd.dof.focus_distance = 0.35 + 0.3 * u; cd.dof.aperture_fstop = 1.4
+    (kc, L) = KS[1]; f = L / max(kc[1].x, kc[1].y); sp = Vector((0.75, 7.6 + 6.0 * (1.5 - TT), 2.35))   # 초속 6m 로 다가와 1.5초에 머리 위
+    place(kc, sp, (0.05, 0.25, 0.0), f); point(sp + Vector((0, 1.4, 0)), 150, (0.5, 0.7, 1.0), 0.3)
 if '--꿀벌' in A:
     t = float(opt('--꿀벌', '0')); ts = [k[0] for k in BEE]
     pos = _cr(ts, [k[1] for k in BEE], t); look = _cr(ts, [k[2] for k in BEE], t)
