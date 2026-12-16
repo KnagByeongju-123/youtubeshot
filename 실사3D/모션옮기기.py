@@ -16,6 +16,32 @@ if _MP.endswith(".npz"):                                       # 압축한 관�
     import numpy as np
     _Z = np.load(_MP); _ZN = list(_Z["names"]); _ZP = _Z["pos"].astype(float) / 1000.0; _ZF = float(_Z["fps"])
     _REST = {n: V(_Z["rest"][_ZN.index(n)] / 1000.0) for n in _NEED}
+    if "--모션반복" in a:
+        # 이어 달리기(사용자 2026-12-16 '달리기 동작 여러 개 이어 붙여서 길게 달리게'): --모션반복 <찾을 시작초>,<끝초>
+        #   그 구간에서 자세가 처음과 가장 같아지는 한 주기(두 걸음, 0.5~1초)를 찾아 → 처음부터 주기 시작까지는 원본 그대로(출발·가속),
+        #   그 뒤는 주기를 되풀이하며 한 주기만큼씩 앞으로 옮김. 이음매는 자세 차이를 주기 동안 조금씩 나눠 맞춰 툭 튀지 않게
+        _wa, _wb = (int(float(v) * _ZF) for v in a[a.index("--모션반복") + 1].split(","))
+        _hi = _ZN.index("Hips"); _rel = _ZP - _ZP[:, _hi:_hi + 1, :]
+        best = None
+        for i_ in range(_wa, _wb):
+            for L_ in range(int(0.5 * _ZF), int(1.0 * _ZF) + 1):
+                j_ = i_ + L_
+                if j_ + 1 >= min(_wb + 1, len(_ZP)): break
+                c_ = np.abs(_rel[i_] - _rel[j_]).mean() + abs(_ZP[i_, _hi, 2] - _ZP[j_, _hi, 2]) + 0.5 * np.abs((_rel[i_ + 1] - _rel[i_]) - (_rel[j_ + 1] - _rel[j_])).mean()
+                if best is None or c_ < best[0]: best = (c_, i_, j_)
+        _c, _i, _j = best; _L = _j - _i
+        _D = _ZP[_j, _hi].copy() - _ZP[_i, _hi].copy(); _D[2] = 0.0
+        _dlt = _rel[_i] - _rel[_j]; _dz = _ZP[_i, _hi, 2] - _ZP[_j, _hi, 2]
+        _need = int((float(a[a.index("--모션시작") + 1]) if "--모션시작" in a else 0) * _ZF) + int((int(opt["--장수"]) if "--장수" in a else 192) * _SPD) + int(_ZF * 2)
+        _out = [_ZP[k] for k in range(_i)]; _k = 0
+        while len(_out) < _need:
+            for t_ in range(_L):
+                f_ = _ZP[_i + t_].copy(); w_ = t_ / _L
+                f_ = f_ + _dlt * w_ + _D * _k; f_[:, 2] += _dz * w_
+                _out.append(f_)
+            _k += 1
+        _ZP = np.array(_out)
+        print(f"모션: 이어 달리기 — 한 주기 {_i / _ZF:.2f}~{_j / _ZF:.2f}초({_L}장, 한 주기 {np.linalg.norm(_D):.2f}m), 자세 차이 {_c * 100:.1f}cm, {_k}번 되풀이 → {len(_ZP) / _ZF:.1f}초")
     _F0, _F1, _SFPS = 0.0, float(len(_ZP) - 1), _ZF
     def _grab(fr):
         k = int(fr); f_ = fr - k; k1 = min(k + 1, len(_ZP) - 1); k = min(k, len(_ZP) - 1)

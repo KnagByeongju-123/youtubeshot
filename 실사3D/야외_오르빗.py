@@ -783,6 +783,7 @@ if "--카페카메라" in a:   # 노천카페: 비스듬한 앞에서 천천히 
 if "--트래킹오르빗" in a:   # 전진 트래킹(정면에서 곧게 다가감) → 멈추지 않고 인물 둘레를 돎 (사용자 2026-11-24)
     # 180° 까지, 전진은 점점 빠르게 → 돌기는 빠르게 시작해 배경이 바뀐 뒤 천천히 멈춤 (사용자 2026-11-24)
     GAMECAM_KEYS = [(0.0, 0, 7.0, 1.55, 1.25, 35), (2.6, 0, 2.7, 1.45, 1.3, 40, "점점빠르게"), (6.0, 180, 2.7, 1.5, 1.3, 40, "점점느리게"), (9.0, 180, 2.7, 1.5, 1.3, 40)]
+FOLLOW = float(a[a.index("--따라감") + 1]) if "--따라감" in a else 0.6
 def place(i, who=None):
     s = i / max(1, N - 1); s = s * s * (3 - 2 * s); th = a0 + (a1 - a0) * s
     r_ = R + (R1 - R) * s; lk = LOOK + (LOOK1 - LOOK) * s; hc = HC + (HC1 - HC) * s
@@ -1305,7 +1306,7 @@ def face(i):
 os.makedirs(folder, exist_ok=True)
 if "--찍점" in a:      # 검사용: 화면 점(x,y) 아래에 무엇이 있는지 (물체·재질·겉면 그림 좌표)
     px, py = (float(v) for v in a[a.index("--찍점") + 1].split(","))
-    fi_ = int(opt["--미리보기"] or 0); sc.frame_set(fi_); WHO[0] = walk(fi_); place(fi_, WHO[0] * 0.6); face(fi_); hair_wind(fi_); bpy.context.view_layer.update()   # 입 모양까지 그 장면대로
+    fi_ = int(opt["--미리보기"] or 0); sc.frame_set(fi_); WHO[0] = walk(fi_); place(fi_, WHO[0] * FOLLOW); face(fi_); hair_wind(fi_); bpy.context.view_layer.update()   # 입 모양까지 그 장면대로
     dg = bpy.context.evaluated_depsgraph_get(); fr = cam.data.view_frame(scene=sc)
     tr, br, bl, tl = [cam.matrix_world @ v for v in fr]; u, v = px / W_, py / H_
     tgt = tl + (tr - tl) * u + (bl - tl) * v; o = cam.matrix_world.translation; d = (tgt - o).normalized()
@@ -1342,6 +1343,6 @@ if "--애니저장" in a:   # 찍지 않고, 장면마다 뼈 자세·인물 자
                               export_force_sampling=True, export_morph=True, export_skins=True, export_image_format="AUTO", export_animation_mode="SCENE")
     print("움직이는 GLB:", dst_, os.path.getsize(dst_) // 1024, "KB,", N, "장면"); sys.exit(0)
 for i in frames:
-    set_xf(i); who = walk(i); WHO[0] = who; place(i, who * 0.6); face(i); hair_wind(i)     # 카메라는 인물을 반쯤 따라감 (나머지는 인물이 다가오는 느낌)
+    set_xf(i); who = walk(i); WHO[0] = who; place(i, who * FOLLOW); face(i); hair_wind(i)     # 카메라는 인물을 반쯤 따라감 (나머지는 인물이 다가오는 느낌, --따라감 1.0 이면 끝까지 — 길게 달릴 때)
     sc.render.filepath = os.path.join(os.path.abspath(folder), f"f{i:04d}.png"); bpy.ops.render.render(write_still=True)
 print("찍음:", len(list(frames)), "장 →", folder)
