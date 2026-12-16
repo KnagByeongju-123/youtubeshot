@@ -9,6 +9,7 @@
          [--크기 640x360] [--카메라 "0,-0.75,1.47,0,0,1.45,50"] [--입세기 0.5] [--입속 100,16,28|없음(입 안 그물이 있는 모델, 여자아나운서1)] [--내밀기 0.85,0.8,0.6]
          [--시작 0.5] [--나누기 2] [--샘플 6] [--장소 kloofendal_48d_partly_cloudy_puresky] [--소리마디] [--시각 <음절시각.json>] [--입방식 15|3|auto]
          [--영상입 <말하는영상.mp4> [--영상입세기 1.0]]  (A안: MuseTalk 등 말하는 얼굴 영상의 입 움직임을 매 순간 따라 함 — 음절 시각·입 모양 표를 안 씀)
+         [--a2f [--a2f세기 1.0] [--감정 joy=0.3]]  (NVIDIA Audio2Face-3D: 목소리만 보고 ARKit 52가지 얼굴 움직임 — 모델 GLB 에 ARKit 키 필요: MPFB_촬영용.py --표정키 --ARKit전부)
          [--표 <표>]  (기본 = LatentSync 에게서 배운 실사3D/입모양표_LS.json, 사용자 결정 2026-11-28. 학습 전 값으로 찍으려면 --표 실사3D/입모양표.json — 학습용 3D 는 이것으로)
          [--애니저장 <출력.glb>]   (영상 대신, 입·눈 움직임을 기록한 움직이는 GLB 로 저장)
          [--자세 모음] [--추가 "--인사 1.9"]  (야외_오르빗.py 에 그대로 넘길 옵션, 예: 말한 뒤 고개 숙여 인사) [--길이 <초>] (영상 전체 길이, 말이 끝난 뒤 동작이 이어질 때)
@@ -37,14 +38,23 @@ print(f"소리 {dur:.1f}초")
 tim = os.path.join(work, "시각.json")
 VID = opt("--영상입", None)     # A안(2026-12-09): 말하는 얼굴 영상(MuseTalk 등)의 입 움직임을 그대로 따라 함 → ①② 대신 실사3D/영상입_따라하기.py
 lip = os.path.join(work, "입.json")
-if VID:
+A2F = "--a2f" in a              # Audio2Face(2026-12-16): 목소리만 보고 ARKit 52가지 얼굴 움직임 → 모델에 ARKit 키가 있어야(MPFB_촬영용.py --표정키 --ARKit전부)
+if A2F:
+    raw = os.path.join(work, "a2f.json")
+    run([PY_ST, "-X", "utf8", os.path.join(HERE, "오디오투페이스.py"), audio, raw] + (["--감정", opt("--감정", "")] if "--감정" in a else []))
+    d = json.load(open(raw)); g = float(opt("--a2f세기", "1.0"))
+    order = sorted(range(len(d["names"])), key=lambda k: d["names"][k] != "jawOpen")     # 첫 칸 = 입 벌림(고개 끄덕임 세기에 쓰임)
+    pad = [[0.0] * len(order)] * int(round(START * 24))
+    json.dump({"fps": 24, "names": [d["names"][k] for k in order],
+               "frames": pad + [[min(1.0, f[k] * g) for k in order] for f in d["frames"]]}, open(lip, "w"))
+elif VID:
     run([os.path.join(ROOT, "models/musetalk/.venv/bin/python"), "-I", os.path.join(HERE, "영상입_따라하기.py"), os.path.abspath(VID), lip, "--시작", str(START)]
         + (["--세기", opt("--영상입세기", "1.0")] if "--영상입세기" in a else []))
 elif "--시각" in a: shutil.copy(os.path.abspath(opt("--시각", "")), tim)          # 이미 재 둔 음절 시각을 씀 (받아쓰기 모델 1.3GB 를 못 받을 때 — 디스크 부족 2026-11-27)
 elif "--소리마디" in a: run([PY_ST, os.path.join(HERE, "소리마디_시각.py"), audio, "".join(c for c in text if "가" <= c <= "힣"), tim])
-else: run([PY_SD, "-X", "utf8", os.path.join(HERE, "발음시각.py"), audio, text, tim])
+else: run([PY_SD, "-X", "utf8", os.path.join(HERE, "발음시각.py"), audio, text, tim])  # (A2F·영상입이면 위에서 끝)
 # ② 입 모양 값
-if not VID: run([PY_ST, os.path.join(ROOT, "애니3D/입모양_프레임.py"), tim, lip, "--소리", audio, "--표", os.path.abspath(opt("--표", os.path.join(HERE, "입모양표_LS.json") if os.path.exists(os.path.join(HERE, "입모양표_LS.json")) else os.path.join(HERE, "입모양표.json"))), "--시작", str(START)])
+if not VID and not A2F: run([PY_ST, os.path.join(ROOT, "애니3D/입모양_프레임.py"), tim, lip, "--소리", audio, "--표", os.path.abspath(opt("--표", os.path.join(HERE, "입모양표_LS.json") if os.path.exists(os.path.join(HERE, "입모양표_LS.json")) else os.path.join(HERE, "입모양표.json"))), "--시작", str(START)])
 # ③ 촬영
 if MODE == "auto": MODE = "15" if b"AA_VI_11_E" in open(glb, "rb").read() else "3"
 N = int(math.ceil(max(dur + START + 0.6, LEN) * 24))

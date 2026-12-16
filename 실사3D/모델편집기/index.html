@@ -118,8 +118,13 @@ const MKEY="model-";
    이 브라우저에 기억된 그 모델의 바꾸던 값을 지우고(남겨 두면 새 모델 위에 예전 값이 한 번 더 얹힘), 자료를 캐시 없이 새로 받음 ── */
 const FRESH=(()=>{try{const v=sessionStorage.getItem("fresh-load"); sessionStorage.removeItem("fresh-load"); return !!v}catch(e){return false}})();
 if(FRESH){const _f=window.fetch.bind(window); window.fetch=(u,o)=>_f(u,Object.assign({cache:"reload"},o||{}))}
+/* 확인 창(confirm)은 아티팩트 화면에서 막힘(사용자 2026-12-15 화면 알림) → 같은 버튼을 5초 안에 한 번 더 누르면 실행 */
+const T2={};
+function tap2(id,el,msg){ if(T2[id]&&Date.now()-T2[id]<5000){delete T2[id];return true} T2[id]=Date.now();
+  if(el&&el.tagName==="BUTTON"){const t=el.textContent; el.textContent="한 번 더 누르면 "+msg; setTimeout(()=>{if(el.isConnected&&el.textContent.startsWith("한 번 더")) el.textContent=t},5000)}
+  else {busy("한 번 더 누르면 "+msg); setTimeout(()=>busy(""),3000)} return false}
 function freshLoad(){
-  if(!confirm("최종 불러오기\n\n"+(M?M.name:"이 모델")+"에서 바꾸던 값(갱신하지 않은 것)은 지워지고, 마지막으로 만든 모델을 새로 받아 불러옵니다. 계속할까요?")) return;
+  if(!tap2("fresh",document.activeElement,"최종 불러오기(바꾸던 값은 지워짐)")) return;
   try{ if(M) localStorage.removeItem(MKEY+M.name) }catch(e){}
   try{ sessionStorage.setItem("fresh-load","1") }catch(e){}
   location.reload()}
@@ -419,7 +424,10 @@ function thumbGrid(box,items,kind,isOn,onPick){
 const USER={hair:{},clothes:{}}, ULAST={}; let UDBP=null, ULOADED=null, HELP=null;
 function udb(){return UDBP||(UDBP=new Promise((ok,no)=>{const r=indexedDB.open("모델편집기_내파일",1); r.onupgradeneeded=()=>r.result.createObjectStore("a",{keyPath:"id"}); r.onsuccess=()=>ok(r.result); r.onerror=()=>no(r.error)}))}
 async function udbDo(mode,fn){const d=await udb(); return new Promise((ok,no)=>{const t=d.transaction("a",mode),q=fn(t.objectStore("a")); t.oncomplete=()=>ok(q&&q.result); t.onerror=()=>no(t.error)})}
-function loadUser(){return ULOADED||(ULOADED=(async()=>{try{for(const x of await udbDo("readonly",st=>st.getAll())) USER[x.kind][x.key]=x}catch(e){}})())}
+function loadUser(){return ULOADED||(ULOADED=(async()=>{try{for(const x of await udbDo("readonly",st=>st.getAll())) USER[x.kind][x.key]=x}catch(e){}
+  // 사용자 2026-12-15 '의상 내 파일도 지워줘': 한 번만 의상 내 파일을 모두 지움(그 뒤 새로 올린 것은 남음)
+  try{ if(!localStorage.getItem("uclear-clothes-20261215")){ for(const k of Object.keys(USER.clothes)) await udbDo("readwrite",st=>st.delete("clothes/"+k)); USER.clothes={}; localStorage.setItem("uclear-clothes-20261215","1") } }catch(e){}
+})())}
 function userItems(kind){return Object.values(USER[kind]).map(x=>({key:x.key,user:true,thumbUrl:x.thumb?(x.thumbUrl||(x.thumbUrl=URL.createObjectURL(x.thumb))):null}))}
 async function helpers(){ if(HELP) return HELP; HELP={first:1e9,pos:new Float32Array(0)};
   try{const m=await (await fetch(LIB+"helper.json")).json(), b=await b64buf(LIB+"helper.b64.txt"); HELP={first:m.first,pos:arrOf(m,b,"hpos")}}catch(e){} return HELP}
@@ -483,7 +491,10 @@ function userBox(kind){ // 머리·의상 탭 맨 위: 파일 고르기 + 내 �
       if(r&&r.length){ const k=r.find(x=>x.kind===kind)||r[0]; pushHist(); if(k.kind==="hair"){ST.hair=k.key;loadHair(k.key)} else if(!ST.clothes.includes(k.key)){ST.clothes.push(k.key);loadCloth(k.key)} remember(); buildList() } }
     catch(e){say("넣지 못했습니다: "+(e&&e.message||e))} };
   const ul=d.querySelector(".ulist");
-  for(const x of Object.values(USER[kind])){ const b=document.createElement("button"); b.className="udel"; b.textContent="'"+x.key+"' 지우기"; b.onclick=async()=>{ if(!confirm(x.key+" 을(를) 이 브라우저에서 지울까요?")) return;
+  if(Object.keys(USER[kind]).length>1){ const a=document.createElement("button"); a.className="udel"; a.textContent="내 파일 "+(kind==="hair"?"머리":"옷")+" 모두 지우기"; a.onclick=async()=>{ if(!tap2("all"+kind,a,Object.keys(USER[kind]).length+"개 모두 지움")) return;
+      for(const k of Object.keys(USER[kind])){ await delUser(kind,k); if(kind==="hair"&&ST.hair===k){ST.hair="";loadHair("")} if(ST.clothes.includes(k)){ST.clothes=ST.clothes.filter(c=>c!==k);dropPart("c:"+k);updateHide()} }
+      remember(); buildList() }; ul.appendChild(a) }
+  for(const x of Object.values(USER[kind])){ const b=document.createElement("button"); b.className="udel"; b.textContent="'"+x.key+"' 지우기"; b.onclick=async()=>{ if(!tap2("del"+kind+x.key,b,"지움")) return;
       await delUser(kind,x.key); if(kind==="hair"&&ST.hair===x.key){ST.hair="";loadHair("")} if(ST.clothes.includes(x.key)){ST.clothes=ST.clothes.filter(c=>c!==x.key);dropPart("c:"+x.key);updateHide()} remember(); buildList() }; ul.appendChild(b) }
   return d}
 let HLIST=null,CLIST=null;
@@ -497,7 +508,7 @@ async function buildHair(box){
   $("nohair").onclick=()=>{pushHist();ST.hair="";loadHair("");remember();buildList()};
   if(!HLIST){try{HLIST=await (await fetch(LIB+"hair/list.json")).json()}catch(e){HLIST=[]}} await loadUser();
   const hg=$("hgrid"); if(!hg) return; hg.textContent=""; box.insertBefore(userBox("hair"),box.firstChild);
-  thumbGrid(hg,userItems("hair").concat(HLIST,XL.items.filter(x=>x.kind==="hair")),"hair",k=>ST.hair===k,k=>{pushHist();ST.hair=k;loadHair(k);remember();buildList()})}
+  thumbGrid(hg,userItems("hair").concat(HLIST),"hair",k=>ST.hair===k,k=>{pushHist();ST.hair=k;loadHair(k);remember();buildList()})}
 const CTABS=["드레스","상의","하의","신발","한복 낱개","한 벌·정장","속옷","모자","안경","장갑","장신구","가면","소품·장비","몸 부위(뿔·꼬리·날개)","눈썹 모양","속눈썹 모양","만화","기타"];
 function catOf(k){const x=XL.items.find(i=>i.key===k); if(x) return x.cat; for(const c in CCAT) if(CCAT[c].test(k)) return c; return ""}
 const CCAT={"드레스":/dress|kimono|suit/,"상의":/shirt|top|sweater|bodice|tank|tube/,"하의":/pants|shorts|skirt/,"신발":/boot|shoe|flat|t-bar|booties/,"장신구":/binyeo|jokduri|hwagwan|cheopji|tteoljam|dwikkoji/};

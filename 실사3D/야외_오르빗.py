@@ -95,6 +95,13 @@ if "--무대blend" in a:     # 블렌더 무대 파일(예: 실사3D/인정전�
         if _o.parent is None: _o.parent = _par
     _mv = [float(v) for v in (a[a.index("--무대옮김") + 1] if "--무대옮김" in a else "0,0").split(",")]
     _par.rotation_euler = (0, 0, _m.radians(float(a[a.index("--무대돌림") + 1]) if "--무대돌림" in a else 0)); _par.location = (_mv[0], _mv[1], 0)
+    if "--무대자리" in a:      # --무대자리 x,y,각도[,크기]: 무대 원본 좌표의 그 점이 인물 자리(원점)에 오고, 원본에서 그 각도(도, x축에서 반시계) 쪽이 인물 뒤(+Y) — 크기 = 무대 배율(비스트로는 원본이 실제의 약 1.8배라 0.55) (2026-12-15 '1번 거리를 걷는 영상샷')
+        _z = [float(v) for v in a[a.index("--무대자리") + 1].split(",")]; _s = _z[3] if len(_z) > 3 else 1.0; _r = _m.radians(90 - _z[2])
+        _par.scale = (_s, _s, _s); _par.rotation_euler = (0, 0, _r)
+        _cx, _cy = _s * _z[0], _s * _z[1]; _par.location = (-(_cx * _m.cos(_r) - _cy * _m.sin(_r)), -(_cx * _m.sin(_r) + _cy * _m.cos(_r)), 0)
+        bpy.context.view_layer.update(); _dg = bpy.context.evaluated_depsgraph_get()
+        _h = sc.ray_cast(_dg, mathutils.Vector((0, 0, 1.5)), mathutils.Vector((0, 0, -1)))   # 인물 자리 땅 높이를 0 으로
+        if _h[0]: _par.location.z -= _h[1].z; print("무대 땅 높이 맞춤", round(_h[1].z, 3), _h[4].name)
     fl.hide_render = True; print("무대:", a[a.index("--무대blend") + 1], "물체", len(_dst.objects))
 
 # ── 인물 ──
@@ -220,6 +227,32 @@ TIP_GAP = float(a[a.index('--손끝간격') + 1]) if '--손끝간격' in a else 
 MIC_F = (0.30, 0.45, 0.85); MIC_CURL = 1.25; FIST = float(a[a.index('--주먹') + 1]) if '--주먹' in a else 0.32   # 주먹 = 마디마다 굽힘(라디안)
 CH_U, CH_F = (float(v) for v in (a[a.index('--팔벌림') + 1] if '--팔벌림' in a else '0.12,0.10').split(','))   # 차렷 팔이 몸에서 떨어진 정도(위팔,아래팔)
 arm = next((o for o in objs if o.type == "ARMATURE"), None)
+# ── 겉옷 정리(--겉옷정리, 사용자 2026-12-15 사진 '옷 수정후 촬영'): 재킷 밑단이 다리 뼈를 따라가 걸을 때 뿔처럼 삐져나오고, 재킷 안 치마 윗부분이 재킷을 뚫어 검은 틈이 보였음
+#   ① 윗옷(jacket·coat·blazer·cardigan) 다리 뼈 무게 → 같은 쪽 골반(pelvis)·허리(spine05) 로 옮김  ② 치마·바지에서 윗옷 밑단보다 4cm 넘게 위(윗옷 안에 숨는 곳)는 지움
+if "--겉옷정리" in a and arm is not None:
+    import bmesh as _bm
+    _TOP = [o for o in objs if o.type == "MESH" and any(w in o.name.lower() for w in ("jacket", "coat", "blazer", "cardigan"))]
+    _LOW = [o for o in objs if o.type == "MESH" and any(w in o.name.lower() for w in ("skirt", "pants", "trousers", "jeans"))]
+    _hem = None
+    for o in _TOP:
+        G_ = {g.name: g for g in o.vertex_groups}
+        for sd in "LR":
+            dst = G_.get(f"pelvis.{sd}") or G_.get("spine05") or o.vertex_groups.new(name="Hips")
+            for src_n in (f"UpperLeg.{sd}", f"upperleg02.{sd}", f"LowerLeg.{sd}"):
+                src = G_.get(src_n)
+                if src is None: continue
+                for v in o.data.vertices:
+                    for g in v.groups:
+                        if g.group == src.index and g.weight > 0: dst.add([v.index], g.weight, "ADD"); src.remove([v.index]); break
+        z_ = min((o.matrix_world @ v.co).z for v in o.data.vertices); _hem = z_ if _hem is None else min(_hem, z_)
+    if _hem is not None:
+        cut = _hem + 0.04 * (max((o.matrix_world @ v.co).z for o in _TOP for v in o.data.vertices) - _hem) / 0.59   # 4cm(윗옷 길이 0.59 기준 비율)
+        for o in _LOW:
+            bm_ = _bm.new(); bm_.from_mesh(o.data); mw_ = o.matrix_world
+            dv = [v for v in bm_.verts if (mw_ @ v.co).z > cut]
+            _bm.ops.delete(bm_, geom=dv, context="VERTS"); bm_.to_mesh(o.data); bm_.free(); o.data.update()
+            print("겉옷 정리: 치마/바지", o.name, "지운 점", len(dv))
+    print("겉옷 정리: 윗옷", [o.name for o in _TOP], "밑단", None if _hem is None else round(_hem, 3))
 SHRUG = float(a[a.index('--어깨들기') + 1]) if '--어깨들기' in a else 0.7    # 팔을 들 때 어깨 뼈가 같이 드는 비율 (어깨 뼈가 있는 모델만, glb_어깨뼈.py)
 def shrug(sd, arm_dir_world):
     """어깨 뼈(Shoulder.L/R)를 팔 방향 쪽으로 '팔이 수평 아래 50° 를 넘어 든 만큼 × SHRUG' 돌림 — 어깨선이 팔과 이어지게"""
@@ -730,6 +763,78 @@ def place(i, who=None):
         d = HP - cam.location; cam.rotation_euler = d.to_track_quat("-Z", "Y").to_euler(); return
     d = mathutils.Vector((0, 0, LOOK)) - cam.location; cam.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
 
+# ── 어깨 내리기(--어깨내림 <도>, 사용자 2026-12-15 '어깨가 위로 불룩한데 좀 낮춰줘'): 빗장뼈(clavicle)를 앞뒤 축으로 돌려 어깨 끝을 내림 — 팔·옷 어깨선이 같이 내려감 ──
+if "--어깨내림" in a and arm is not None:
+    _dn = math.radians(float(a[a.index("--어깨내림") + 1])); bpy.context.view_layer.update()
+    for _sd, _sg in (("L", 1), ("R", -1)):
+        _pb = arm.pose.bones.get(f"clavicle.{_sd}")
+        if _pb is None: continue
+        _MW = arm.matrix_world; _R = (_MW.inverted().to_3x3() @ mathutils.Matrix.Rotation(_sg * _dn, 3, "Y") @ _MW.to_3x3()).to_4x4()
+        _pb.matrix = mathutils.Matrix.Translation(_pb.head) @ _R @ mathutils.Matrix.Translation(-_pb.head) @ _pb.matrix; bpy.context.view_layer.update()
+    print("어깨 내림", a[a.index("--어깨내림") + 1], "도")
+# ── 기타를 등에 메기(--기타메기 <기타.blend>, 사용자 2026-12-15 '기타를 어깨에 메고 걸어가는 게 나을듯') ──
+#   기타.blend = 기타샷.py --기타저장 결과(로컬 x = 꼬리→머리, z = 앞판). 등 뒤에 앞판이 바깥으로, 목은 왼어깨 뒤로 비스듬히 솟음,
+#   끈은 목 뒤꿈치 → 왼어깨 위 → 가슴을 비스듬히 가로질러 → 오른 허리 옆 → 꼬리 단추. 기타·끈은 가슴 뼈(Chest)에 붙어 함께 움직임
+#   --기타기울기 30(도, 세로에서) --기타높이 0.88(몸통 가운데 높이 m, 키 1.62 기준 비율로 맞춤)
+if "--기타메기" in a and arm is not None:
+    bpy.context.view_layer.update(); _V = mathutils.Vector
+    with bpy.data.libraries.load(os.path.abspath(a[a.index("--기타메기") + 1]), link=False) as (_src, _dst): _dst.objects = list(_src.objects)
+    for _o in _dst.objects: bpy.context.collection.objects.link(_o)
+    GT = next(_o for _o in _dst.objects if _o.name.startswith("기타") and _o.parent is None)
+    _hk = float(opt["--키"]) / 1.62
+    _body = [o for o in objs if o.type == "MESH" and o.name != "Icosphere" and not o.hide_render]
+    _dg = bpy.context.evaluated_depsgraph_get()
+    def _hit(org, d):                                   # 인물(몸·옷)에만 맞는 광선 — 가장 가까운 것
+        best = None
+        for o in _body:
+            mi = o.matrix_world.inverted(); oo = mi @ _V(org); dd = (mi.to_3x3() @ _V(d)).normalized()
+            ok, loc, nrm, _i = o.evaluated_get(_dg).ray_cast(oo, dd)
+            if ok:
+                w = o.matrix_world @ loc
+                if best is None or (w - _V(org)).length < (best - _V(org)).length: best = w
+        return best
+    tilt = math.radians(float(a[a.index("--기타기울기") + 1]) if "--기타기울기" in a else 30.0); zc = (float(a[a.index("--기타높이") + 1]) if "--기타높이" in a else 0.88) * _hk
+    # 등 기울기에 맞춤(2026-12-15: 엉덩이에만 닿고 위가 등에서 떠 옆에서 보면 틈이 났음) — 엉덩이 높이와 어깨뼈 높이의 등 겉면을 잇는 판에 기타 뒤판을 댐
+    def _by(z_): return max((_hit((x_, 0.8, z_), (0, -1, 0)) or _V((0, -1, 0))).y for x_ in (-0.08, 0, 0.08))
+    _HB = 0.42 * _hk; _bl = _by(zc); _bh = _by(zc + _HB); _back = _bl
+    up_ = _V((0, _bh - _bl, _HB)).normalized(); za = _V((0, up_.z, -up_.y))            # 앞판 = 등판에 수직, 바깥(+Y)
+    xa = (_V((1, 0, 0)) * math.sin(tilt) + up_ * math.cos(tilt)).normalized(); ya = za.cross(xa)
+    cen = _V((-0.07 * _hk, _bl, zc)) + za * (0.05 + 0.015)          # 기타 뒤판(z=-0.05)이 등에서 1.5cm, 몸통은 오른 엉덩이 쪽으로 조금 (참조 그림)
+    print("기타 등판: 엉덩이", round(_bl, 3), "어깨뼈", round(_bh, 3))
+    _RG = mathutils.Matrix((xa, ya, za)).transposed().to_4x4(); GT.matrix_world = mathutils.Matrix.Translation(cen) @ _RG
+    bpy.context.view_layer.update(); GW = GT.matrix_world.copy()
+    # 끈 점들
+    heel = GW @ _V((0.25, 0.0, -0.02)); tail = GW @ _V((-0.262, 0.0, 0.0))
+    shp = arm.matrix_world @ arm.pose.bones["UpperArm.L"].head; _top = _hit((shp.x - 0.04, shp.y, shp.z + 0.5), (0, 0, -1))
+    pts = [heel]
+    _OFF = 0.014                                                   # 끈이 옷 겉에서 뜨는 거리 (1.2cm 는 곡선이 모서리를 깎아 어깨를 뚫었음, 2026-12-15)
+    _sc = _V((shp.x - 0.05, shp.y, shp.z - 0.06))                  # 왼어깨 둘레: 뒤(+Y) → 위 → 앞(-Y) 로 20° 마다 겉면 점
+    for _deg in range(10, 171, 20):
+        _d = _V((0, math.cos(math.radians(_deg)), math.sin(math.radians(_deg))))
+        _h = _hit(_sc + _d * 0.6, -_d)
+        if _h: pts.append(_h + _d * _OFF)
+    hipR = arm.matrix_world @ arm.pose.bones["UpperLeg.R"].head
+    for u in (0.12, 0.25, 0.38, 0.5, 0.62, 0.75, 0.88):                              # 가슴 앞: 왼어깨 앞 → 오른 허리
+        x_ = (shp.x - 0.06) * (1 - u) + (hipR.x - 0.04) * u; z_ = (shp.z - 0.06) * (1 - u) + (hipR.z + 0.12) * u
+        h_ = _hit((x_, -0.8, z_), (0, 1, 0))
+        if h_: pts.append(h_ + _V((0, -_OFF, 0)))
+    _side = _hit((-0.8, 0.0, hipR.z + 0.12), (1, 0, 0))
+    if _side: pts.append(_side + _V((-_OFF, 0.02, 0)))
+    pts.append(tail)
+    cu = bpy.data.curves.new("기타끈", "CURVE"); cu.dimensions = "3D"; cu.bevel_depth = 0.005; cu.bevel_resolution = 2; cu.resolution_u = 8
+    sp = cu.splines.new("NURBS"); sp.points.add(len(pts) - 1); sp.use_endpoint_u = True; sp.order_u = 3   # 점을 촘촘히 → 곡선이 점 사이에서 몸 안으로 덜 들어감
+    for p_, q_ in zip(sp.points, pts): p_.co = (q_.x, q_.y, q_.z, 1)
+    ST_ = bpy.data.objects.new("기타끈", cu); bpy.context.collection.objects.link(ST_)
+    _ms = next((m for m in bpy.data.materials if m.name.startswith("가죽끈")), None)
+    _ms = None                                                     # 끈은 밝은 갈색 가죽(어두운 재킷 위에서도 보이게)
+    if _ms is None:
+        _ms = bpy.data.materials.new("가죽끈"); _ms.use_nodes = True; _b = _ms.node_tree.nodes["Principled BSDF"]
+        _b.inputs["Base Color"].default_value = (0.22, 0.10, 0.04, 1); _b.inputs["Roughness"].default_value = 0.5
+    cu.materials.append(_ms)
+    for _o in (GT, ST_):
+        mw_ = _o.matrix_world.copy(); _o.parent = arm; _o.parent_type = "BONE"; _o.parent_bone = "Chest"; bpy.context.view_layer.update(); _o.matrix_world = mw_
+    print("기타 메기: 등", round(_back, 3), "끈 점", len(pts))
+
 # ── 걷기(--걷기): 인물이 카메라 쪽(-y)으로 두어 걸음 걸어와 멈춤, 카메라는 뒤로 빠지며 돎 (사용자 결정 2026-11-23) ──
 #   발 자리를 시간마다 정하고(오른발 → 왼발 → 오른발을 모음), 골반은 두 발 가운데, 다리는 두 마디 IK(무릎은 앞으로), 발은 바닥과 평평하게.
 #   팔은 걷는 동안 반대쪽 다리와 함께 앞뒤로 조금 흔듦
@@ -760,7 +865,20 @@ if (WALK or DANCE or SIP or BOW) and arm is not None:
     #   발을 6cm 들어 무릎이 계단 오르듯 높이 올라감 → 3.5cm · 골반이 두 발 가운데를 따라 걸음마다 멈칫 → 처음부터 끝까지 고르게 앞으로
     #   발이 늘 평평 → 뗄 때 뒤꿈치 들고(14°) 디딜 때 앞꿈치 살짝 듦 · 몸통이 막대처럼 → 골반 좌우 돌림·기울임, 가슴은 반대로, 살짝 앞으로 숙임
     #   팔 흔들림이 거의 없음 → 크게, 앞으로 갈 때 팔꿈치 살짝 굽힘
-    LIFT = 0.035; NSTEP = int(a[a.index('--걸음수') + 1]) if '--걸음수' in a else 2; TEND = T0 + NSTEP * D1 + D3
+    LIFT = 0.035; NSTEP = int(a[a.index('--걸음수') + 1]) if '--걸음수' in a else 2
+    # --걷기값 <json>: 걷는 영상에서 잰 값(실사3D/걷기학습.py)으로 걸음 박자·보폭·발 들기·발 기울기·팔 흔들기·팔꿈치를 맞춤 (사용자 2026-12-15 '이거보고 걷기학습해줘')
+    LW = json.load(open(a[a.index("--걷기값") + 1])) if "--걷기값" in a else None
+    if LW:
+        D1 = LW["한걸음_초"]
+        if "--걸음초" in a: D1 = float(a[a.index("--걸음초") + 1])          # 한 걸음 시간을 바꿈 (뛰기.json 은 실제 조깅 0.35초로 적어 둠)
+        if "--보폭" not in a: STEP = LW["두발목_최대간격_다리비"] * LL * (float(a[a.index("--보폭비") + 1]) if "--보폭비" in a else LW.get("보폭비", 0.8))
+        _fb = sum(LW["한다리"]["foot"][1:4]) / 3                # 디딘 직후 발은 바닥에 평평 → 그때 잰 기울기를 0 으로 (뒤꿈치·발끝 점 치우침)
+        LW["한다리"]["foot"] = [v - _fb for v in LW["한다리"]["foot"]]
+        def lw(key, ph):                                   # 한 다리 곡선(오른발 디딤 0 → 다음 디딤 1)을 위상 ph 에서 읽음
+            v = LW["한다리"][key]; ph = ph % 1.0; j = min(int(ph * 20), 19); f_ = ph * 20 - j
+            return v[j] * (1 - f_) + v[j + 1] * f_
+        print(f"걷기값: 한 걸음 {D1}초, 보폭 {STEP:.3f}m (다리 {LL:.3f}m)")
+    TEND = T0 + NSTEP * D1 + D3
     # 걸음표: (시작, 길이, 발, 출발 y, 도착 y) — 오른발부터 번갈아, 첫 걸음은 반걸음, 마지막에 뒤 발을 모음 (--걸음수 N, 사용자 2026-11-25 카메라 쪽으로 걸어오기)
     SCHED = []
     for k_ in range(NSTEP):
@@ -770,6 +888,14 @@ if (WALK or DANCE or SIP or BOW) and arm is not None:
         segs = [(s0, d) for s0, d, f_, _, _ in SCHED if f_ == sd]
         for s0, d in segs:
             if s0 <= t <= s0 + d: return (t - s0) / d
+        return None
+    def foot_phase(sd, t):                                  # 걷기값용 이 발의 위상: 디딤 0 → 디딤 1 (흔드는 걸음 = 0.5~1), 모으는 마지막 걸음·시작 전·끝난 뒤는 None
+        sw = [(s0, d) for k_, (s0, d, f_, _, _) in enumerate(SCHED) if f_ == sd and k_ < len(SCHED) - 1]
+        for s0, d in sw:
+            if s0 <= t <= s0 + d: return 0.5 + 0.5 * (t - s0) / d
+        ends = [s0 + d for s0, d in sw if s0 + d <= t]; nxt = [s0 for s0, d in sw if s0 > t]
+        if ends and nxt: return 0.5 * (t - ends[-1]) / (nxt[0] - ends[-1])
+        if not ends and nxt and t > nxt[0] - D1: return 0.5 * (t - (nxt[0] - D1)) / D1   # 첫 걸음 직전 반 주기(다른 발이 반걸음 갈 때) — 뒤꿈치 들기 시작
         return None
     def foot_pitch(u):                                       # +면 뒤꿈치가 들림 (라디안)
         if u is None: return 0.0
@@ -811,17 +937,36 @@ if (WALK or DANCE or SIP or BOW) and arm is not None:
         # 골반 높이: 골반이 고르게 앞으로 가니 두 발 가운데가 아님 → 더 먼 발에 닿을 만큼만 낮춤 (가운데로 계산하면 너무 낮아 무릎이 굽은 채 걸었음)
         far = max(abs(py_ - fy["L"]), abs(py_ - fy["R"]))
         drop = LL - math.sqrt(max(LL * LL - far * far, 1e-6)) + 0.003 * min(1, gap / STEP)
+        if LW:                                                                   # 걷기값: 발 높이·기울기를 위상 곡선에서, 골반은 땅에 닿은 발에 닿을 만큼만 낮춤
+            LWP = {}
+            for sd in ("L", "R"):
+                ph = foot_phase(sd, t)
+                if ph is None: LWP[sd] = None; continue
+                pit_ = -math.radians(lw("foot", ph))                              # 측정: 뒤꿈치 듦 = -  → 여기선 +
+                hz = lw("heelz", ph) * LL
+                LWP[sd] = (pit_, hz * (0.75 if pit_ > 0 else 1.0), ph)
+            need = 0.0
+            for sd in ("L", "R"):
+                lift_ = LWP[sd][1] if LWP[sd] else 0.0
+                if LWP[sd] and 0.55 < LWP[sd][2] < 0.95: continue                  # 흔드는 발은 무릎을 굽혀 닿음
+                need = max(need, LL - lift_ - math.sqrt(max((0.985 * LL) ** 2 - (py_ - fy[sd]) ** 2, 1e-6)))
+            drop = max(0.0, need)
+        if LW and LW.get("튀기_m") and foot_phase("R", t) is not None and foot_phase("L", t) is not None:   # 뛰기: 디딘 발 위에서 가장 낮고, 차고 나간 뒤 가장 높음(발이 잠깐 다 뜸)
+            drop -= LW["튀기_m"] * math.cos(4 * math.pi * (foot_phase("R", t) - 0.4))
+        if LW and LW.get("낮춤_m"): drop += LW["낮춤_m"] * min(1.0, max(0.0, (t - T0 + 0.2) / 0.3, 0.0)) * (1.0 if t < TEND else max(0.0, 1 - (t - TEND) / 0.4))               # 뛰기: 골반을 낮춰 디딘 무릎이 굽게
         off = mathutils.Vector((sway, py_, -drop))
         hp = PB["Hips"]; hp.matrix = mathutils.Matrix.Translation(M3i @ off) @ hp.matrix; bpy.context.view_layer.update()
         walking = 1.0 if T0 - 0.1 < t < TEND + 0.1 else 0.0
         rot_world("Hips", (0, 0, 1), -0.07 * lead * walking)                   # 골반: 앞으로 나간 다리 쪽이 앞으로 돌아감
         rot_world("Hips", (0, 1, 0), 0.03 * math.sin(math.pi * lead) * walking)  # 골반 좌우 기울임 (디딘 쪽이 올라감)
         if "Chest" in PB: rot_world("Chest", (0, 0, 1), 0.10 * lead * walking)  # 가슴은 반대로 (골반 돌림을 되돌리고 조금 더)
-        if "Spine" in PB: rot_world("Spine", (1, 0, 0), -0.05 * smoother((t - T0) / 0.3) * (1 - smoother((t - TEND) / 0.4)))   # 걸을 때 살짝 앞으로
+        if "Spine" in PB: rot_world("Spine", (1, 0, 0), (-math.radians(LW.get("숙임_도", 2.0)) if LW else -0.05) * smoother((t - T0) / 0.3) * (1 - smoother((t - TEND) / 0.4)))   # 걸을 때 살짝 앞으로 (걷기값: 곧은 척추) — 걷기값 숙임_도는 - 방향으로 돌림(2026-12-15 + 로 바꿨더니 사용자 '뛰기 몸 각도는 반대로')
         for sd in ("L", "R"):
             g = leg[sd]; H = MW @ PB[f"UpperLeg.{sd}"].head
             pit = foot_pitch(foot_u(sd, t))
             F = g["F0"] + mathutils.Vector((0, fy[sd], foot_lift(sd, t) + 0.14 * math.sin(max(pit, 0.0))))   # 뒤꿈치를 들면 발목도 그만큼 올라감
+            if LW and LWP[sd]:
+                pit = LWP[sd][0]; F = g["F0"] + mathutils.Vector((0, fy[sd], LWP[sd][1]))
             d = F - H; dl = min(d.length, g["L1"] + g["L2"] - 1e-4)
             if os.environ.get('WALKDBG'): print('DBG', i, sd, round(d.length, 3), round(g['L1'] + g['L2'], 3), 'H', tuple(round(v, 3) for v in H), 'F', tuple(round(v, 3) for v in F), 'drop', round(drop, 3), 'py', round(py_, 3))
             ca = (g["L1"] ** 2 + dl ** 2 - g["L2"] ** 2) / (2 * g["L1"] * dl); ang = math.acos(max(-1, min(1, ca)))
@@ -840,12 +985,20 @@ if (WALK or DANCE or SIP or BOW) and arm is not None:
             if ub not in PB: continue
             sgn = 1 if (MW @ PB[ub].head).x > 0 else -1
             s_ = sw if sd == "L" else -sw                                     # +면 앞(-y)으로
+            el_ = None
+            if LW:                                                              # 걷기값: 팔은 같은 쪽 다리와 반대 — 같은 쪽 다리 위상의 팔 곡선(측정은 같은 쪽 팔)
+                ph = foot_phase(sd, t)
+                if ph is not None and walking:
+                    s_ = -math.tan(math.radians(lw("arm", ph))) / 0.9; el_ = math.radians(lw("elbow", ph))   # 앞 = -y (걷는 쪽)
+                else: s_ = 0.0
             tgt = (MW @ PB[ub].head) + mathutils.Vector((sgn * CH_U, -0.03 + s_ * 0.9, -1.0))
             set_world_aim(ub, lambda sd=sd: MW @ PB[f"ForeArm.{sd}"].head, tgt)
             fa = f"ForeArm.{sd}"
-            if fa in PB and s_ > 0:                                             # 앞으로 갈 때 팔꿈치 살짝 굽힘
+            if fa in PB and el_ is not None: rot_world(fa, (1, 0, 0), -el_)        # 팔꿈치 굽힘(측정 각도 그대로)
+            elif fa in PB and s_ > 0:                                           # 앞으로 갈 때 팔꿈치 살짝 굽힘
                 rot_world(fa, (1, 0, 0), -0.5 * s_)
         return mathutils.Vector((0, py_, 0))
+    if "--모션" in a: exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "모션옮기기.py")).read(), "모션옮기기.py", "exec"), globals())   # 모션 캡처(100STYLE)로 걷기·뛰기 (2026-12-15)
     ROOT0 = {r.name: r.matrix_world.copy() for r in roots}
     sm2_ = lambda u: u * u * (3 - 2 * u)
     GEORGIA = "--조지아" in a      # 조지아 여성 전통무용 느낌(사용자 2026-11-26 샘플): 꼿꼿한 몸·잔걸음으로 원을 그리며 미끄러지듯, 한 팔 위로 둥글게·한 팔 옆으로, 손목을 굴림

@@ -1,0 +1,1 @@
+{"name": "half_up_topknot_hair", "kind": "hair", "tex": "half_up_topknot_hair.png", "arrays": {"pos": [0, 17595, "float32"], "fi": [70380, 23460, "uint32"], "fw": [164220, 23460, "float32"], "half_up_topknot_hair_pi": [258060, 8833, "uint32"], "half_up_topknot_hair_uv": [293392, 17666, "float32"], "half_up_topknot_hair_tri": [364056, 26862, "uint32"]}}
