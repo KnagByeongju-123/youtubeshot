@@ -6,7 +6,7 @@
 cd "$(dirname "$0")/../../../.." || exit 1
 N=$1; T=실사3D/비스트로/영상/살사; O=/tmp/살사/$N; mkdir -p $O/기타 $O/춤 $O/합
 read S E M W < <(python3 -c "import json;c=json.load(open('$T/컷표.json',encoding='utf-8'))[$N-1];print(c['시작'],c['끝'],c['춤'],c['춤시작'])")
-L=$((E-S)); SIZE=${크기:-640x360}; SAMP=${샘플:-8}
+L=$((E-S)); SIZE=${SIZE:-640x360}; SAMP=${SAMP:-8}
 first_missing(){ local d=$1 a=$2 b=$3 k; for ((k=a;k<b;k++)); do [ -f $d/f$(printf %04d $k).png ] || { echo $k; return; }; done; echo $b; }
 G0=$(first_missing $O/기타 $S $E); D0=$(first_missing $O/춤 $S $E)
 echo "조각 $N: 장 $S~$((E-1)) ($L장) 기타 $G0부터, 춤 $D0부터"
