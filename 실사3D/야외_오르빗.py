@@ -102,6 +102,12 @@ if "--무대blend" in a:     # 블렌더 무대 파일(예: 실사3D/인정전�
         bpy.context.view_layer.update(); _dg = bpy.context.evaluated_depsgraph_get()
         _h = sc.ray_cast(_dg, mathutils.Vector((0, 0, 1.5)), mathutils.Vector((0, 0, -1)))   # 인물 자리 땅 높이를 0 으로
         if _h[0]: _par.location.z -= _h[1].z; print("무대 땅 높이 맞춤", round(_h[1].z, 3), _h[4].name)
+        if "--무대자리옮김" in a:  # --무대자리옮김 x,y: 무대자리 점이 (x,y) 에 오게 무대를 더 옮김 — 인물은 원점 그대로(다른 사람 자리 기준 옆에 세우기, 2026-12-16 살사 + 기타 연주자)
+            _mo = [float(v) for v in a[a.index("--무대자리옮김") + 1].split(",")]; _par.location.x += _mo[0]; _par.location.y += _mo[1]
+    if "--그림자무대" in a:     # 무대는 그림자만 받는 투명판(배경 투명) — 다른 도구로 찍은 무대 그림 위에 인물만 겹칠 때 발밑 그림자가 남게 (2026-12-16)
+        sc.render.film_transparent = True
+        for _o in _dst.objects:
+            if _o is not None and _o.type == "MESH": _o.is_shadow_catcher = True
     fl.hide_render = True; print("무대:", a[a.index("--무대blend") + 1], "물체", len(_dst.objects))
 # 밤·비 (사용자 2026-12-16 '쓸쓸히 비오는 파리 밤거리를 걸어가는 영상샷' · '무대는 3D무대'): --밤 = 하늘을 어두운 남색으로, 무대의 빛나는 재질(가로등·등불·줄전구)을 켜고 그 자리마다 따뜻한 점빛
 #   --비 = 바닥(돌길·보도·콘크리트) 재질을 젖은 듯 어둡고 반들반들하게 + 카메라 둘레에 떨어지는 빗줄기(아래 RAIN, 장면마다 내려감)

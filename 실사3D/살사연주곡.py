@@ -87,6 +87,18 @@ def bass(m, t, g=1.0, dur=None):                                    # 뜯는 베
     w = np.sin(2 * np.pi * f * tt) + 0.45 * np.exp(-tt * 9) * np.sin(4 * np.pi * f * tt) + 0.2 * np.exp(-tt * 16) * np.sin(6 * np.pi * f * tt)
     s = np.tanh(1.4 * w * env)[:, None].repeat(2, 1); add(s, t, 0.55 * g)
 
+GUIT = "--기타없음" not in a                                     # 나일론 기타(사용자 2026-12-16 '기타 연주도 옆에' — 화면 속 연주자와 맞춤): 8분음표 아르페지오, 카플러스-스트롱 줄 튕김
+_kc = {}
+def guitar(m, t, g=1.0, dur=0.9):
+    f = 440 * 2 ** ((m - 69) / 12); n = int(dur * SR); Np = max(2, int(round(SR / f)))
+    key = (m, n)
+    if key not in _kc:
+        buf = rng.uniform(-1, 1, Np); buf = np.convolve(buf, [0.5, 0.5], "same"); out_ = np.zeros(n); dec = 0.997 - 0.000002 * f
+        for k_ in range(n):                                          # 줄을 평균 내며 되먹임
+            v = buf[k_ % Np]; out_[k_] = v; buf[k_ % Np] = dec * 0.5 * (v + buf[(k_ + 1) % Np])
+        out_ = np.convolve(out_, np.exp(-np.arange(int(0.004 * SR)) / (0.0012 * SR)), "same")   # 나무 몸통 울림(짧게)
+        out_ *= np.minimum(1, np.linspace(0, 40, n)); _kc[key] = out_ / max(1e-6, np.abs(out_).max())
+    s = _kc[key][:, None].repeat(2, 1); add(s, t + rng.normal(0, 0.004), 0.30 * g, 0.35)
 # ── 화음·가락 ──
 CH = [("A", "m"), ("D", "m"), ("G", ""), ("C", ""), ("F", ""), ("D", "m"), ("E", "7"), ("E", "7")]
 def tones(ch):
@@ -144,6 +156,9 @@ for b in range(NB):
             mel = v[(k * 2 + b) % len(v)]; lo = v[(k + 1) % len(v)] - 12
             g = 0.32 if s == "피아노" else 0.24
             piano(mel, t + k * E, g, E * 0.9, -0.1); piano(mel - 12, t + k * E, g * 0.8, E * 0.9, -0.1); piano(lo, t + k * E, g * 0.55, E * 0.9, -0.1)
+    if GUIT and s != "쉼":                                          # 기타: 밑음(낮게) - 화음 음들 위아래로 8분음표 (가락 구간은 조금 작게)
+        lo_ = near(root, 40); up_ = sorted(near(x, 52) for x in tn)[:3]; seq = [lo_, up_[0], up_[1], up_[2], up_[1], up_[0], up_[1], up_[2]]
+        for k, m in enumerate(seq): guitar(m, t + k * E, (0.9 if k == 0 else 0.65) * (0.75 if s == "가락" else 1.0), 0.9)
     if s == "가락":                                                 # 피아노 오른손 가락(옥타브)
         bb = (b - (12 if b < 20 else 22)) % 8; tm = bb * 4
         for (st, nm, du) in MEL:

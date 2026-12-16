@@ -3014,6 +3014,10 @@ if VIDEO:                                                          # 장마다 �
                 if o_.type in ("LIGHT", "CAMERA") or o_.name.startswith(("배경막", "Plane", "안개", "그림벽")): continue
                 o_.hide_render = True
         if "--카메라옆" in a: cam.location.x += float(opt("--카메라옆", "0"))   # 두 사람 합주(사용자 2026-11-30 '여자아나운서 1·2 기타 합주'): 사람마다 따로 찍고 카메라만 옆으로(방향은 그대로) → 합치면 나란히 선 모습
+        if "--고정카메라" in a:                                         # 카메라를 이 자리에 고정: x,y,z,보는x,보는y,보는z[,렌즈] (사용자 2026-12-16 '기타 연주도 옆에' — 야외_오르빗 춤과 같은 카메라로 찍어 겹침)
+            v7_ = [float(q) for q in opt("--고정카메라", "").split(",")]; cam.location = V(v7_[:3])
+            cam.rotation_euler = (V(v7_[3:6]) - cam.location).to_track_quat("-Z", "Y").to_euler()
+            if len(v7_) > 6: cam.data.lens = v7_[6]
         if "--조리개" in a and opt("--구도", "") not in ("오르빗드론", "상체", "영화"):   # 망원·밝은 조리개로 배경 흐림 (사용자 2026-11-30 '렌즈 85mm f1.8 배경 아웃포커싱'): 초점은 인물 얼굴 깊이
             cam.data.dof.use_dof = True; cam.data.dof.aperture_fstop = float(opt("--조리개", "1.8"))
             cam.data.dof.focus_distance = abs((W("Head") - cam.location).dot(cam.matrix_world.to_3x3() @ V((0, 0, -1))))
