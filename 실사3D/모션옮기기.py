@@ -163,6 +163,10 @@ def walk(i):
                min((MW @ PB[f"Hand.{sd}"].head).z - _TWR0 for sd in ("L", "R") if f"Hand.{sd}" in PB))
     if abs(want - have) > 1e-4:
         hp.matrix = mathutils.Matrix.Translation(M3i @ V((0, 0, want - have))) @ hp.matrix; bpy.context.view_layer.update()
+    # 누운·엎드린 자세: 골반·가슴·목·머리 관절이 땅에서 10cm 아래로 내려가면 그만큼 올림 (90_18 은 매트에 넘어져 몸이 파묻혀 등·머리가 땅 밑으로 잘렸음, 2026-12-16)
+    low_ = min((MW @ PB[n_].head).z for n_ in ("Hips", "Spine", "Chest", "Neck", "Head") if n_ in PB)
+    if low_ < 0.10:
+        hp.matrix = mathutils.Matrix.Translation(M3i @ V((0, 0, 0.10 - low_))) @ hp.matrix; bpy.context.view_layer.update()
     return V((off.x, off.y, 0))
 print("모션: walk 를 모션 캡처로 바꿈")
 
