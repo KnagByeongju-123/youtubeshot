@@ -125,6 +125,21 @@ def _chestR(j): return _frame(j["LeftShoulder"] - j["RightShoulder"], j["Neck"] 
 _HEADK = float(a[a.index("--모션고개") + 1]) if "--모션고개" in a else 0.3
 _LOOK = float(a[a.index("--모션시선") + 1]) if "--모션시선" in a else 0.6   # 머리가 앞으로 숙은 각도의 이만큼을 목에서 되돌림
 _HR0 = _hipsR(_REST); _CR0 = _chestR(_REST)
+_ARM2 = None
+if "--팔모션" in a:
+    # 팔만 다른 동작에서(사용자 2026-12-16 《주머니 속의 손》 '주머니에 손 넣은 채 발차기'): --팔모션 <npz>[,<시작초>]
+    #   그 동작의 팔 마디 방향을 골반 기준으로 재 둠(주머니는 바지에 붙어 있으니) → 본 동작의 골반 방향에 맞춰 돌려 씀. 짧으면 되풀이
+    import numpy as np
+    _ap = a[a.index("--팔모션") + 1].split(","); _AZ = np.load(_ap[0]); _AN = list(_AZ["names"]); _AP = _AZ["pos"].astype(float) / 1000.0; _AF = float(_AZ["fps"])
+    _AT0 = float(_ap[1]) if len(_ap) > 1 else 1.0
+    _AS = LL / ((_AZ["rest"][_AN.index("LeftHip")][2] - _AZ["rest"][_AN.index("LeftAnkle")][2]) / 1000.0)   # 팔 동작 자료 자신의 크기 비율
+    _ARM2 = []
+    for i_ in range(_NF + 1 + (int(float(a[a.index("--모션대기") + 1]) * 24) if "--모션대기" in a else 0)):
+        k_ = int((_AT0 + i_ / 24.0) * _AF) % len(_AP)
+        g_ = {n: V(_AP[k_, _AN.index(n)]) for n in ("LeftHip", "RightHip", "Hips", "Chest", "LeftShoulder", "RightShoulder", "LeftElbow", "RightElbow", "LeftWrist", "RightWrist")}
+        Ri_ = _hipsR(g_).inverted()
+        _ARM2.append({nm: (Ri_ @ (g_[f"{nm}Wrist"] - g_["Hips"]), Ri_ @ (g_[f"{nm}Elbow"] - g_[f"{nm}Shoulder"]).normalized()) for nm in ("Left", "Right")})   # 손목 자리(골반에서)·팔꿈치 방향
+    print(f"모션: 팔은 {_ap[0].split('/')[-1]} {_AT0}초부터 (골반 기준)")
 _FD0 = {sd: (_REST[f"{nm}Toe"] - _REST[f"{nm}Ankle"]).normalized() for sd, nm in (("L", "Left"), ("R", "Right"))}
 _HD0 = (_REST["Head_end"] - _REST["Neck"]).normalized()
 def rot_world_q(name, q):
@@ -178,10 +193,23 @@ def walk(i):
         ub, fa, hb_ = f"UpperArm.{sd}", f"ForeArm.{sd}", f"Hand.{sd}"
         if ub not in PB or fa not in PB or hb_ not in PB: continue
         S_ = MW @ PB[ub].head
-        e_ = S_ + (j[f"{nm}Elbow"] - j[f"{nm}Shoulder"]).normalized() * 0.3
+        if _ARM2 is not None:
+            # 손목을 주머니 자리(골반 기준)에 두고 두 마디 IK — 몸을 크게 숙여도(돌려차기) 손이 주머니에 남게
+            _R2 = _hipsR(j); _w2, _e2 = _ARM2[min(i, len(_ARM2) - 1)][nm]
+            T_ = (MW @ PB["Hips"].head) + (_R2 @ _w2) * _AS
+            L1_ = ((MW @ PB[fa].head) - S_).length; L2_ = ((MW @ PB[hb_].head) - (MW @ PB[fa].head)).length
+            dv = T_ - S_; dl = min(max(dv.length, 1e-4), (L1_ + L2_) * 0.999); dn = dv.normalized()
+            ca = (L1_ * L1_ + dl * dl - L2_ * L2_) / (2 * L1_ * dl); ca = min(1.0, max(-1.0, ca))
+            pole = _R2 @ _e2; pole = (pole - dn * pole.dot(dn))
+            pole = pole.normalized() if pole.length > 1e-4 else V((0, 1, 0))
+            ud_ = (dn * ca + pole * math.sqrt(1 - ca * ca)).normalized()
+            fd_ = (S_ + dn * dl - (S_ + ud_ * L1_)).normalized()
+        else:
+            ud_, fd_ = (j[f"{nm}Elbow"] - j[f"{nm}Shoulder"]).normalized(), (j[f"{nm}Wrist"] - j[f"{nm}Elbow"]).normalized()
+        e_ = S_ + ud_ * 0.3
         set_world_aim(ub, lambda fa=fa: MW @ PB[fa].head, e_)
         E_ = MW @ PB[fa].head
-        set_world_aim(fa, lambda hb_=hb_: MW @ PB[hb_].head, E_ + (j[f"{nm}Wrist"] - j[f"{nm}Elbow"]).normalized() * 0.3)
+        set_world_aim(fa, lambda hb_=hb_: MW @ PB[hb_].head, E_ + fd_ * 0.3)
     # 땅에 닿게: 원본에서 가장 낮은 곳(발목, 또는 측전·물구나무에서 손목)이 땅에서 얼마나 떴는지 × 비율 = 우리 모델의 가장 낮은 곳 → 골반을 위아래로 맞춤
     #   (예전엔 발목만 봐서 거꾸로 설 때 손이 땅에서 떠 있었음, 2026-12-15 측전 시험)
     want = min(min(j["LeftAnkle"].z, j["RightAnkle"].z) - _SANK0, min(j["LeftWrist"].z, j["RightWrist"].z) - _SWR0) * _S
