@@ -180,6 +180,50 @@ if "--긴머리끔" not in a:
     _hp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "긴머리.py"); _hs = {"__file__": _hp}; exec(open(_hp, encoding="utf-8").read(), _hs)
     HAIR = _hs["add_long_hair"](os.path.abspath(glb), [o for o in objs if o.type == "MESH" and not o.name.startswith("Icosphere")], next(o for o in objs if o.type == "ARMATURE"))
 else: HAIR = None
+# 비에 젖음(--비 일 때 기본, --젖음끔 이면 끔 — 사용자 2026-12-16 '비에 머리가 젖으면 좋은데'):
+#   가닥 머리 = 몇십 올씩 뭉쳐(젖으면 다발로 붙음) 끝으로 갈수록 더 모이고, 색은 어둡게·윤기는 반들반들
+#   피부 = 얇은 물막(코팅) 반사, 옷 = 물 먹어 조금 어둡게(청바지는 더), 비치게 하지는 않음
+if "--비" in a and "--젖음끔" not in a:
+    import numpy as _np
+    if HAIR is not None:
+        _hc = HAIR.data; _NC = len(_hc.curves); _NP = len(_hc.points) // max(_NC, 1)
+        _P = _np.zeros(len(_hc.points) * 3, _np.float32); _hc.position_data.foreach_get("vector", _P); _P = _P.reshape(_NC, _NP, 3).astype(_np.float64)
+        _rg = _np.random.default_rng(5); _K = max(8, _NC // int(a[a.index("--젖은다발") + 1]) if "--젖은다발" in a else _NC // 30)
+        _gi = _rg.choice(_NC, _K, replace=False); _roots = _P[:, 0, :]
+        _near = _np.argmin(((_roots[:, None, :] - _roots[None, _gi, :]) ** 2).sum(-1), axis=1)
+        _t = _np.linspace(0, 1, _NP) ** 0.7 * float(a[a.index("--젖은뭉침") + 1]) if "--젖은뭉침" in a else _np.linspace(0, 1, _NP) ** 0.7 * 0.7
+        _G = _P[_gi[_near]]                                             # 각 올이 따라갈 다발 중심 올
+        _P2 = _P + (_G - _P) * _t[None, :, None]
+        _hc.position_data.foreach_set("vector", _P2.reshape(-1).astype(_np.float32))
+        if HAIR.name in _hs.get("HAIR_BASE", {}):
+            _b = _hs["HAIR_BASE"][HAIR.name]; _hs["HAIR_BASE"][HAIR.name] = (_P2.copy(),) + tuple(_b[1:])
+        for _m in HAIR.data.materials:
+            for _n in (_m.node_tree.nodes if _m and _m.node_tree else []):
+                if _n.type != "BSDF_HAIR_PRINCIPLED": continue
+                _n.inputs["Roughness"].default_value *= 0.45
+                if "Radial Roughness" in _n.inputs: _n.inputs["Radial Roughness"].default_value = 0.22
+                if "Reflection" in _n.inputs: _n.inputs["Reflection"].default_value = 0.6
+                if _n.parametrization == "COLOR": _n.inputs["Color"].default_value = tuple(c * 0.5 for c in _n.inputs["Color"].default_value[:3]) + (1,)
+                elif _n.parametrization == "MELANIN": _n.inputs["Melanin"].default_value = min(1.0, _n.inputs["Melanin"].default_value + 0.08)
+        print(f"젖은 머리: {_NC}올 → 다발 {_K}개")
+    for _o in objs:
+        if _o.type != "MESH": continue
+        _nm = _o.name.lower()
+        for _m in _o.data.materials:
+            _b = next((n for n in (_m.node_tree.nodes if _m and _m.node_tree else []) if n.type == "BSDF_PRINCIPLED"), None)
+            if _b is None or any(k in _nm for k in ("eye", "lash", "teeth", "tongue", "high-poly", "brow")): continue
+            if "body" in _nm:                                           # 피부: 물막
+                if "Coat Weight" in _b.inputs: _b.inputs["Coat Weight"].default_value = 0.35; _b.inputs["Coat Roughness"].default_value = 0.12
+            elif "머리밑" in _o.name: pass
+            else:                                                       # 옷: 물 먹어 어둡게
+                _k = 0.62 if any(k in _nm for k in ("pants", "jean", "denim")) else 0.86
+                _bc = _b.inputs["Base Color"]; _nt = _m.node_tree
+                if _bc.is_linked:
+                    _dk = _nt.nodes.new("ShaderNodeMix"); _dk.data_type = "RGBA"; _dk.blend_type = "MULTIPLY"; _dk.inputs["Factor"].default_value = 1.0
+                    _nt.links.new(_bc.links[0].from_socket, _dk.inputs[6]); _dk.inputs[7].default_value = (_k, _k, _k, 1); _nt.links.new(_dk.outputs[2], _bc)
+                else: _bc.default_value = tuple(c * _k for c in _bc.default_value[:3]) + (1,)
+                if not _b.inputs["Roughness"].is_linked: _b.inputs["Roughness"].default_value *= 0.8
+    print("비에 젖음: 피부 물막·옷 어둡게")
 if "--실감" not in a or a[a.index("--실감") + 1] != "0":                # 눈알 반짝임(사용자 2026-12-10 '수정체 반짝임 추가', 바이올린_움직임.py 와 같은 방법): MakeHuman 진짜 눈알(high-poly) 재질이 무광 → 투명 코팅으로 촉촉하게
     for o_ in bpy.context.scene.objects:
         if o_.type != "MESH" or not any(k in o_.name.lower() for k in ("high-poly", "eyeball", ".eye")) or any(k in o_.name.lower() for k in ("brow", "lash")): continue
