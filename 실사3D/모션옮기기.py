@@ -272,10 +272,10 @@ if "--모션발판" in a:
     for k in range(int(a[a.index("--떠있는벽돌") + 1]) if "--떠있는벽돌" in a else 18):     # 주변 아래쪽에 떠 있는 벽돌(깊이감)
         loc = V((sum(xs) / len(xs) + _rnd.choice((-1, 1)) * _rnd.uniform(1.5, 7), _rnd.uniform(min(ys) - 4, max(ys) + 4), _rnd.uniform(-7, 0.8)))
         _deco.append((_brick(loc, _rnd.uniform(0, 6.28), *(_rnd.uniform(0.3, 0.7), _rnd.uniform(0.25, 0.5), _rnd.uniform(0.15, 0.35)), tilt=0.5), _rnd.uniform(0, 6.28), _rnd.uniform(0.25, 0.5)))
-    # 스프링 쿠션 (사용자 2026-12-16 '벽돌에 딛고 설 때 조금의 쿠션이 작용 — 스프링처럼'): 발이 올라오면 벽돌이 --발판쿠션(기본 5cm)만큼
-    #   눌리며 살짝 출렁이고, 발이 떠나면 통통 튀며 제자리로(감쇠 진동 2.5Hz). 인물도 디딘 벽돌이 눌린 만큼 함께 내려감
-    _CA = float(a[a.index("--발판쿠션") + 1]) if "--발판쿠션" in a else 0.05
-    _w = 2 * math.pi * 2.5; _z = 0.28; _NFJ = len(_J)
+    # 스프링 쿠션 (사용자 2026-12-16 '벽돌에 딛고 설 때 조금의 쿠션이 작용 — 스프링처럼'): 발이 올라오면 벽돌이 --발판쿠션(기본 8cm)만큼
+    #   눌리며 살짝 출렁이고, 발이 떠나면 통통 튀며 제자리로(감쇠 진동 1.8Hz — 사용자 2026-12-16 "8cm 로 더 세게, 부드럽게"). 인물도 디딘 벽돌이 눌린 만큼 함께 내려감
+    _CA = float(a[a.index("--발판쿠션") + 1]) if "--발판쿠션" in a else 0.08
+    _w = 2 * math.pi * 1.8; _z = 0.35; _NFJ = len(_J)
     _disp = []
     for ob, r0, r1 in _pads:
         x_, v_, out = 0.0, 0.0, []
