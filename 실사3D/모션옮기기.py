@@ -16,6 +16,32 @@ if _MP.endswith(".npz"):                                       # 압축한 관�
     import numpy as np
     _Z = np.load(_MP); _ZN = list(_Z["names"]); _ZP = _Z["pos"].astype(float) / 1000.0; _ZF = float(_Z["fps"])
     _REST = {n: V(_Z["rest"][_ZN.index(n)] / 1000.0) for n in _NEED}
+    if "--모션반복" in a:
+        # 이어 달리기(사용자 2026-12-16 '달리기 동작 여러 개 이어 붙여서 길게 달리게'): --모션반복 <찾을 시작초>,<끝초>
+        #   그 구간에서 자세가 처음과 가장 같아지는 한 주기(두 걸음, 0.5~1초)를 찾아 → 처음부터 주기 시작까지는 원본 그대로(출발·가속),
+        #   그 뒤는 주기를 되풀이하며 한 주기만큼씩 앞으로 옮김. 이음매는 자세 차이를 주기 동안 조금씩 나눠 맞춰 툭 튀지 않게
+        _wa, _wb = (int(float(v) * _ZF) for v in a[a.index("--모션반복") + 1].split(","))
+        _hi = _ZN.index("Hips"); _rel = _ZP - _ZP[:, _hi:_hi + 1, :]
+        best = None
+        for i_ in range(_wa, _wb):
+            for L_ in range(int(0.5 * _ZF), int(1.0 * _ZF) + 1):
+                j_ = i_ + L_
+                if j_ + 1 >= min(_wb + 1, len(_ZP)): break
+                c_ = np.abs(_rel[i_] - _rel[j_]).mean() + abs(_ZP[i_, _hi, 2] - _ZP[j_, _hi, 2]) + 0.5 * np.abs((_rel[i_ + 1] - _rel[i_]) - (_rel[j_ + 1] - _rel[j_])).mean()
+                if best is None or c_ < best[0]: best = (c_, i_, j_)
+        _c, _i, _j = best; _L = _j - _i
+        _D = _ZP[_j, _hi].copy() - _ZP[_i, _hi].copy(); _D[2] = 0.0
+        _dlt = _rel[_i] - _rel[_j]; _dz = _ZP[_i, _hi, 2] - _ZP[_j, _hi, 2]
+        _need = int((float(a[a.index("--모션시작") + 1]) if "--모션시작" in a else 0) * _ZF) + int((int(opt["--장수"]) if "--장수" in a else 192) * _SPD) + int(_ZF * 2)
+        _out = [_ZP[k] for k in range(_i)]; _k = 0
+        while len(_out) < _need:
+            for t_ in range(_L):
+                f_ = _ZP[_i + t_].copy(); w_ = t_ / _L
+                f_ = f_ + _dlt * w_ + _D * _k; f_[:, 2] += _dz * w_
+                _out.append(f_)
+            _k += 1
+        _ZP = np.array(_out)
+        print(f"모션: 이어 달리기 — 한 주기 {_i / _ZF:.2f}~{_j / _ZF:.2f}초({_L}장, 한 주기 {np.linalg.norm(_D):.2f}m), 자세 차이 {_c * 100:.1f}cm, {_k}번 되풀이 → {len(_ZP) / _ZF:.1f}초")
     if "--모션이어" in a:
         # 동작 잇기(사용자 2026-12-16 '좀비가 걸어오다가 맞고 쓰러지게'·'여러 마리가 차례로 와서 각각 다른 동작으로'):
         #   --모션이어 "<둘째.npz>,<앞 동작 자를 초>,<둘째 시작 초>;<셋째.npz>,<둘째 자를 초>,<셋째 시작 초>;..." — 자를 초는 그 앞 동작 자체의 시간
@@ -99,6 +125,21 @@ def _chestR(j): return _frame(j["LeftShoulder"] - j["RightShoulder"], j["Neck"] 
 _HEADK = float(a[a.index("--모션고개") + 1]) if "--모션고개" in a else 0.3
 _LOOK = float(a[a.index("--모션시선") + 1]) if "--모션시선" in a else 0.6   # 머리가 앞으로 숙은 각도의 이만큼을 목에서 되돌림
 _HR0 = _hipsR(_REST); _CR0 = _chestR(_REST)
+_ARM2 = None
+if "--팔모션" in a:
+    # 팔만 다른 동작에서(사용자 2026-12-16 《주머니 속의 손》 '주머니에 손 넣은 채 발차기'): --팔모션 <npz>[,<시작초>]
+    #   그 동작의 팔 마디 방향을 골반 기준으로 재 둠(주머니는 바지에 붙어 있으니) → 본 동작의 골반 방향에 맞춰 돌려 씀. 짧으면 되풀이
+    import numpy as np
+    _ap = a[a.index("--팔모션") + 1].split(","); _AZ = np.load(_ap[0]); _AN = list(_AZ["names"]); _AP = _AZ["pos"].astype(float) / 1000.0; _AF = float(_AZ["fps"])
+    _AT0 = float(_ap[1]) if len(_ap) > 1 else 1.0
+    _AS = LL / ((_AZ["rest"][_AN.index("LeftHip")][2] - _AZ["rest"][_AN.index("LeftAnkle")][2]) / 1000.0)   # 팔 동작 자료 자신의 크기 비율
+    _ARM2 = []
+    for i_ in range(_NF + 1 + (int(float(a[a.index("--모션대기") + 1]) * 24) if "--모션대기" in a else 0)):
+        k_ = int((_AT0 + i_ / 24.0) * _AF) % len(_AP)
+        g_ = {n: V(_AP[k_, _AN.index(n)]) for n in ("LeftHip", "RightHip", "Hips", "Chest", "LeftShoulder", "RightShoulder", "LeftElbow", "RightElbow", "LeftWrist", "RightWrist")}
+        Ri_ = _hipsR(g_).inverted()
+        _ARM2.append({nm: (Ri_ @ (g_[f"{nm}Wrist"] - g_["Hips"]), Ri_ @ (g_[f"{nm}Elbow"] - g_[f"{nm}Shoulder"]).normalized()) for nm in ("Left", "Right")})   # 손목 자리(골반에서)·팔꿈치 방향
+    print(f"모션: 팔은 {_ap[0].split('/')[-1]} {_AT0}초부터 (골반 기준)")
 _FD0 = {sd: (_REST[f"{nm}Toe"] - _REST[f"{nm}Ankle"]).normalized() for sd, nm in (("L", "Left"), ("R", "Right"))}
 _HD0 = (_REST["Head_end"] - _REST["Neck"]).normalized()
 def rot_world_q(name, q):
@@ -152,10 +193,23 @@ def walk(i):
         ub, fa, hb_ = f"UpperArm.{sd}", f"ForeArm.{sd}", f"Hand.{sd}"
         if ub not in PB or fa not in PB or hb_ not in PB: continue
         S_ = MW @ PB[ub].head
-        e_ = S_ + (j[f"{nm}Elbow"] - j[f"{nm}Shoulder"]).normalized() * 0.3
+        if _ARM2 is not None:
+            # 손목을 주머니 자리(골반 기준)에 두고 두 마디 IK — 몸을 크게 숙여도(돌려차기) 손이 주머니에 남게
+            _R2 = _hipsR(j); _w2, _e2 = _ARM2[min(i, len(_ARM2) - 1)][nm]
+            T_ = (MW @ PB["Hips"].head) + (_R2 @ _w2) * _AS
+            L1_ = ((MW @ PB[fa].head) - S_).length; L2_ = ((MW @ PB[hb_].head) - (MW @ PB[fa].head)).length
+            dv = T_ - S_; dl = min(max(dv.length, 1e-4), (L1_ + L2_) * 0.999); dn = dv.normalized()
+            ca = (L1_ * L1_ + dl * dl - L2_ * L2_) / (2 * L1_ * dl); ca = min(1.0, max(-1.0, ca))
+            pole = _R2 @ _e2; pole = (pole - dn * pole.dot(dn))
+            pole = pole.normalized() if pole.length > 1e-4 else V((0, 1, 0))
+            ud_ = (dn * ca + pole * math.sqrt(1 - ca * ca)).normalized()
+            fd_ = (S_ + dn * dl - (S_ + ud_ * L1_)).normalized()
+        else:
+            ud_, fd_ = (j[f"{nm}Elbow"] - j[f"{nm}Shoulder"]).normalized(), (j[f"{nm}Wrist"] - j[f"{nm}Elbow"]).normalized()
+        e_ = S_ + ud_ * 0.3
         set_world_aim(ub, lambda fa=fa: MW @ PB[fa].head, e_)
         E_ = MW @ PB[fa].head
-        set_world_aim(fa, lambda hb_=hb_: MW @ PB[hb_].head, E_ + (j[f"{nm}Wrist"] - j[f"{nm}Elbow"]).normalized() * 0.3)
+        set_world_aim(fa, lambda hb_=hb_: MW @ PB[hb_].head, E_ + fd_ * 0.3)
     # 땅에 닿게: 원본에서 가장 낮은 곳(발목, 또는 측전·물구나무에서 손목)이 땅에서 얼마나 떴는지 × 비율 = 우리 모델의 가장 낮은 곳 → 골반을 위아래로 맞춤
     #   (예전엔 발목만 봐서 거꾸로 설 때 손이 땅에서 떠 있었음, 2026-12-15 측전 시험)
     want = min(min(j["LeftAnkle"].z, j["RightAnkle"].z) - _SANK0, min(j["LeftWrist"].z, j["RightWrist"].z) - _SWR0) * _S

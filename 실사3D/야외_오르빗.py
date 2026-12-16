@@ -102,7 +102,64 @@ if "--무대blend" in a:     # 블렌더 무대 파일(예: 실사3D/인정전�
         bpy.context.view_layer.update(); _dg = bpy.context.evaluated_depsgraph_get()
         _h = sc.ray_cast(_dg, mathutils.Vector((0, 0, 1.5)), mathutils.Vector((0, 0, -1)))   # 인물 자리 땅 높이를 0 으로
         if _h[0]: _par.location.z -= _h[1].z; print("무대 땅 높이 맞춤", round(_h[1].z, 3), _h[4].name)
+        if "--무대자리옮김" in a:  # --무대자리옮김 x,y: 무대자리 점이 (x,y) 에 오게 무대를 더 옮김 — 인물은 원점 그대로(다른 사람 자리 기준 옆에 세우기, 2026-12-16 살사 + 기타 연주자)
+            _mo = [float(v) for v in a[a.index("--무대자리옮김") + 1].split(",")]; _par.location.x += _mo[0]; _par.location.y += _mo[1]
+    if "--그림자무대" in a:     # 무대는 그림자만 받는 투명판(배경 투명) — 다른 도구로 찍은 무대 그림 위에 인물만 겹칠 때 발밑 그림자가 남게 (2026-12-16)
+        sc.render.film_transparent = True
+        for _o in _dst.objects:
+            if _o is not None and _o.type == "MESH": _o.is_shadow_catcher = True
     fl.hide_render = True; print("무대:", a[a.index("--무대blend") + 1], "물체", len(_dst.objects))
+# 밤·비 (사용자 2026-12-16 '쓸쓸히 비오는 파리 밤거리를 걸어가는 영상샷' · '무대는 3D무대'): --밤 = 하늘을 어두운 남색으로, 무대의 빛나는 재질(가로등·등불·줄전구)을 켜고 그 자리마다 따뜻한 점빛
+#   --비 = 바닥(돌길·보도·콘크리트) 재질을 젖은 듯 어둡고 반들반들하게 + 카메라 둘레에 떨어지는 빗줄기(아래 RAIN, 장면마다 내려감)
+if "--밤" in a:
+    _sky = [float(v) for v in (a[a.index("--밤하늘") + 1] if "--밤하늘" in a else "0.010,0.016,0.032").split(",")]
+    for _b in (b_cam, b_lit):
+        for _l in list(_b.inputs["Color"].links): nt.links.remove(_l)
+        _b.inputs["Color"].default_value = (*_sky, 1)
+    b_lit.inputs["Strength"].default_value = float(a[a.index("--세상빛") + 1]) if "--세상빛" in a else 1.0
+    _em = float(a[a.index("--등세기") + 1]) if "--등세기" in a else 10.0
+    _LAMPM = ("Emissive_StreetLight", "LanternEmissive", "Spotlight_Glass_Emissive", "Spotlight_Emissive", "MASTER_Light_Bulb")
+    for _m in bpy.data.materials:
+        if not _m.node_tree: continue
+        for _n in _m.node_tree.nodes:
+            if _n.type == "BSDF_PRINCIPLED" and (_n.inputs["Emission Color"].is_linked or "Emissive" in _m.name):
+                _n.inputs["Emission Strength"].default_value = _em
+                if not _n.inputs["Emission Color"].is_linked and "Emissive" in _m.name: _n.inputs["Emission Color"].default_value = (1.0, 0.7, 0.4, 1)
+    _pw = float(a[a.index("--등빛") + 1]) if "--등빛" in a else 40.0; _nl = 0
+    for _o in list(bpy.context.scene.objects):
+        if _o.type != "MESH" or not any(s.material and s.material.name in _LAMPM for s in _o.material_slots): continue
+        _c = sum((_o.matrix_world @ mathutils.Vector(b) for b in _o.bound_box), mathutils.Vector()) / 8
+        if _c.length > 60: continue
+        _L = bpy.data.lights.new("등", "POINT"); _L.energy = _pw; _L.color = (1.0, 0.64, 0.32); _L.shadow_soft_size = 0.08
+        _lo = bpy.data.objects.new("등", _L); _lo.location = _c - mathutils.Vector((0, 0, 0.15)); bpy.context.scene.collection.objects.link(_lo); _nl += 1
+    print("밤: 등", _nl, "개")
+if "--비" in a:
+    _GND = ("Pavement", "Cobblestone", "Concrete", "Curb", "Asphalt", "Road", "Ground", "Street")
+    _nw = 0
+    for _m in bpy.data.materials:
+        if not _m.node_tree or not any(k.lower() in _m.name.lower() for k in _GND): continue
+        for _n in _m.node_tree.nodes:
+            if _n.type != "BSDF_PRINCIPLED": continue
+            _nt = _m.node_tree
+            _r = _n.inputs["Roughness"]
+            _src = _r.links[0].from_socket if _r.is_linked else None
+            _mul = _nt.nodes.new("ShaderNodeMath"); _mul.operation = "MULTIPLY"; _mul.use_clamp = True
+            if _src: _nt.links.new(_src, _mul.inputs[0])
+            else: _mul.inputs[0].default_value = _r.default_value
+            # 물웅덩이: 큰 무늬로 군데군데 더 반들반들
+            _tc = _nt.nodes.new("ShaderNodeTexCoord"); _no = _nt.nodes.new("ShaderNodeTexNoise"); _no.inputs["Scale"].default_value = 0.35; _no.inputs["Detail"].default_value = 3
+            _nt.links.new(_tc.outputs["Object"], _no.inputs["Vector"])
+            _rp = _nt.nodes.new("ShaderNodeMapRange"); _rp.inputs["From Min"].default_value = 0.45; _rp.inputs["From Max"].default_value = 0.6
+            _rp.inputs["To Min"].default_value = 0.35; _rp.inputs["To Max"].default_value = 0.06
+            _nt.links.new(_no.outputs["Fac"], _rp.inputs["Value"]); _nt.links.new(_rp.outputs["Result"], _mul.inputs[1])
+            _nt.links.new(_mul.outputs[0], _r)
+            _bc = _n.inputs["Base Color"]
+            if _bc.is_linked:
+                _dk = _nt.nodes.new("ShaderNodeMix"); _dk.data_type = "RGBA"; _dk.blend_type = "MULTIPLY"; _dk.inputs["Factor"].default_value = 1.0
+                _nt.links.new(_bc.links[0].from_socket, _dk.inputs[6]); _dk.inputs[7].default_value = (0.55, 0.55, 0.58, 1); _nt.links.new(_dk.outputs[2], _bc)
+            else: _bc.default_value = tuple(c * 0.55 for c in _bc.default_value[:3]) + (1,)
+            _nw += 1
+    print("비: 젖은 바닥 재질", _nw)
 
 # ── 인물 ──
 before = set(bpy.data.objects)
@@ -129,6 +186,50 @@ if "--긴머리끔" not in a:
     _hp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "긴머리.py"); _hs = {"__file__": _hp}; exec(open(_hp, encoding="utf-8").read(), _hs)
     HAIR = _hs["add_long_hair"](os.path.abspath(glb), [o for o in objs if o.type == "MESH" and not o.name.startswith("Icosphere")], next(o for o in objs if o.type == "ARMATURE"))
 else: HAIR = None
+# 비에 젖음(--비 일 때 기본, --젖음끔 이면 끔 — 사용자 2026-12-16 '비에 머리가 젖으면 좋은데'):
+#   가닥 머리 = 몇십 올씩 뭉쳐(젖으면 다발로 붙음) 끝으로 갈수록 더 모이고, 색은 어둡게·윤기는 반들반들
+#   피부 = 얇은 물막(코팅) 반사, 옷 = 물 먹어 조금 어둡게(청바지는 더), 비치게 하지는 않음
+if "--비" in a and "--젖음끔" not in a:
+    import numpy as _np
+    if HAIR is not None:
+        _hc = HAIR.data; _NC = len(_hc.curves); _NP = len(_hc.points) // max(_NC, 1)
+        _P = _np.zeros(len(_hc.points) * 3, _np.float32); _hc.position_data.foreach_get("vector", _P); _P = _P.reshape(_NC, _NP, 3).astype(_np.float64)
+        _rg = _np.random.default_rng(5); _K = max(8, _NC // int(a[a.index("--젖은다발") + 1]) if "--젖은다발" in a else _NC // 30)
+        _gi = _rg.choice(_NC, _K, replace=False); _roots = _P[:, 0, :]
+        _near = _np.argmin(((_roots[:, None, :] - _roots[None, _gi, :]) ** 2).sum(-1), axis=1)
+        _t = _np.linspace(0, 1, _NP) ** 0.7 * float(a[a.index("--젖은뭉침") + 1]) if "--젖은뭉침" in a else _np.linspace(0, 1, _NP) ** 0.7 * 0.7
+        _G = _P[_gi[_near]]                                             # 각 올이 따라갈 다발 중심 올
+        _P2 = _P + (_G - _P) * _t[None, :, None]
+        _hc.position_data.foreach_set("vector", _P2.reshape(-1).astype(_np.float32))
+        if HAIR.name in _hs.get("HAIR_BASE", {}):
+            _b = _hs["HAIR_BASE"][HAIR.name]; _hs["HAIR_BASE"][HAIR.name] = (_P2.copy(),) + tuple(_b[1:])
+        for _m in HAIR.data.materials:
+            for _n in (_m.node_tree.nodes if _m and _m.node_tree else []):
+                if _n.type != "BSDF_HAIR_PRINCIPLED": continue
+                _n.inputs["Roughness"].default_value *= 0.45
+                if "Radial Roughness" in _n.inputs: _n.inputs["Radial Roughness"].default_value = 0.22
+                if "Reflection" in _n.inputs: _n.inputs["Reflection"].default_value = 0.6
+                if _n.parametrization == "COLOR": _n.inputs["Color"].default_value = tuple(c * 0.5 for c in _n.inputs["Color"].default_value[:3]) + (1,)
+                elif _n.parametrization == "MELANIN": _n.inputs["Melanin"].default_value = min(1.0, _n.inputs["Melanin"].default_value + 0.08)
+        print(f"젖은 머리: {_NC}올 → 다발 {_K}개")
+    for _o in objs:
+        if _o.type != "MESH": continue
+        _nm = _o.name.lower()
+        for _m in _o.data.materials:
+            _b = next((n for n in (_m.node_tree.nodes if _m and _m.node_tree else []) if n.type == "BSDF_PRINCIPLED"), None)
+            if _b is None or any(k in _nm for k in ("eye", "lash", "teeth", "tongue", "high-poly", "brow")): continue
+            if "body" in _nm:                                           # 피부: 물막
+                if "Coat Weight" in _b.inputs: _b.inputs["Coat Weight"].default_value = 0.35; _b.inputs["Coat Roughness"].default_value = 0.12
+            elif "머리밑" in _o.name: pass
+            else:                                                       # 옷: 물 먹어 어둡게
+                _k = 0.62 if any(k in _nm for k in ("pants", "jean", "denim")) else 0.86
+                _bc = _b.inputs["Base Color"]; _nt = _m.node_tree
+                if _bc.is_linked:
+                    _dk = _nt.nodes.new("ShaderNodeMix"); _dk.data_type = "RGBA"; _dk.blend_type = "MULTIPLY"; _dk.inputs["Factor"].default_value = 1.0
+                    _nt.links.new(_bc.links[0].from_socket, _dk.inputs[6]); _dk.inputs[7].default_value = (_k, _k, _k, 1); _nt.links.new(_dk.outputs[2], _bc)
+                else: _bc.default_value = tuple(c * _k for c in _bc.default_value[:3]) + (1,)
+                if not _b.inputs["Roughness"].is_linked: _b.inputs["Roughness"].default_value *= 0.8
+    print("비에 젖음: 피부 물막·옷 어둡게")
 if "--실감" not in a or a[a.index("--실감") + 1] != "0":                # 눈알 반짝임(사용자 2026-12-10 '수정체 반짝임 추가', 바이올린_움직임.py 와 같은 방법): MakeHuman 진짜 눈알(high-poly) 재질이 무광 → 투명 코팅으로 촉촉하게
     for o_ in bpy.context.scene.objects:
         if o_.type != "MESH" or not any(k in o_.name.lower() for k in ("high-poly", "eyeball", ".eye")) or any(k in o_.name.lower() for k in ("brow", "lash")): continue
@@ -149,15 +250,62 @@ if "--인물방향" in a:     # 인물을 제자리에서 돌림(도, + = 화면
     Rz_ = mathutils.Matrix.Rotation(math.radians(float(a[a.index("--인물방향") + 1])), 4, "Z")
     for r in roots: r.matrix_world = Rz_ @ r.matrix_world
     bpy.context.view_layer.update()
+def BODY_OF(ms):   # 몸 그물 고르기: 이름이 .body 인 것 먼저, 없으면 점이 가장 많은 것 — 굽 높은 부츠(점 23,358)가 몸(11,829)보다 많아 부츠를 몸으로 골라 머리가 상자처럼 찌그러졌음 (2026-12-16 살사 드레스)
+    ms = list(ms); bd_ = [o for o in ms if o.name.lower().endswith(".body") or o.name.lower() == "body"]
+    return max(bd_ or ms, key=lambda o: len(o.data.vertices))
 # ── 옷 속 살 숨기기(기본 켬, --옷속살보임 이면 끔, 사용자 2026-12-16 '상의 팔목·어깨 사이 빈틈이 생겨서 살이 보임'):
 #   옷이 성긴 그물(티셔츠 1,151점)이라 팔을 앞으로 뻗으면 어깨 뒤·소매 이음매로 몸 살이 뚫고 나왔음 → 옷에 완전히 덮인 몸 면은 투명하게
 #   (몸에서 바깥으로 쏜 빛이 10cm 안에서 옷에 닿거나 3cm 안에 옷이 있고, 그 자리가 옷 끝(소매·목·밑단)에서 3cm 넘게 안쪽일 때). 점은 지우지 않음(표정·입 모양이 점 번호를 씀)
+# 바지 허리 올리기(--바지올림 0.05 m, 사용자 2026-12-16 '바지가 너무 내려온 것 같은데. 엉덩이가 보일 듯'): 바지 윗단 10cm 를 위로 늘이고(맨 위가 가장 많이),
+#   올린 점은 몸 겉면에서 7mm 떨어지게 붙임(허리가 엉덩이보다 가늘어 그대로 올리면 떠 있음) — 무게(뼈 따라 움직임)는 그대로
+if "--바지올림" in a:
+    from mathutils.bvhtree import BVHTree as _BVH
+    _up = float(a[a.index("--바지올림") + 1])
+    _ms_ = [o for o in objs if o.type == "MESH" and o.name != "Icosphere"]
+    _bd = BODY_OF(_ms_)
+    _dg = bpy.context.evaluated_depsgraph_get()
+    import bmesh as _bmesh2
+    _bb = _bmesh2.new(); _bb.from_mesh(_bd.data); _bb.transform(_bd.matrix_world); _tree = _BVH.FromBMesh(_bb); _bb.free()
+    for _o in _ms_:
+        if not any(k in _o.name.lower() for k in ("pants", "jean", "trouser")): continue
+        _mw = _o.matrix_world; _mi = _mw.inverted()
+        _W = [_mw @ v.co for v in _o.data.vertices]; _zt = max(p.z for p in _W); _band = 0.10; _n = 0
+        for v, p in zip(_o.data.vertices, _W):
+            if p.z < _zt - _band: continue
+            f = 1 - (_zt - p.z) / _band; q = p + mathutils.Vector((0, 0, _up * f))
+            hit = _tree.find_nearest(q)
+            if hit[0] is not None:
+                q = hit[0] + hit[1].normalized() * 0.007 if (q - hit[0]).length > 0.007 or (q - hit[0]).dot(hit[1]) < 0 else q
+            v.co = _mi @ q; _n += 1
+        _o.data.update(); print(f"바지 허리 올림: {_o.name} 점 {_n}개, 최대 {_up * 100:.0f}cm")
+# 젖은 옷 달라붙음(--옷달라붙음 0.7, 사용자 2026-12-16 '티셔츠도 달라붙게'): 윗옷 점을 몸 겉면 쪽으로 끌어 몸에서 4mm 만 떨어지게(0.7 = 그 거리의 70% 만큼),
+#   바지 윗단과 겹치는 아랫부분은 바지 바깥(1.2cm)에 두어 바지를 뚫지 않게 — 비치게 하지는 않음(모양만)
+if "--옷달라붙음" in a:
+    from mathutils.bvhtree import BVHTree as _BVH3
+    import bmesh as _bmesh3
+    _k3 = float(a[a.index("--옷달라붙음") + 1])
+    _ms3 = [o for o in objs if o.type == "MESH" and o.name != "Icosphere"]
+    _bd3 = BODY_OF(_ms3)
+    _b3 = _bmesh3.new(); _b3.from_mesh(_bd3.data); _b3.transform(_bd3.matrix_world); _t3 = _BVH3.FromBMesh(_b3); _b3.free()
+    _pt = [o for o in _ms3 if any(k in o.name.lower() for k in ("pants", "jean", "trouser"))]
+    _ptop = max(((o.matrix_world @ v.co).z for o in _pt for v in o.data.vertices), default=-9)
+    for _o in _ms3:
+        if not any(k in _o.name.lower() for k in ("shirt", "blouse", "_top", "tank")) or "teeth" in _o.name.lower(): continue
+        _mw = _o.matrix_world; _mi = _mw.inverted(); _n = 0
+        for v in _o.data.vertices:
+            p = _mw @ v.co; hit = _t3.find_nearest(p)
+            if hit[0] is None: continue
+            off = 0.012 if p.z < _ptop + 0.01 else 0.004
+            d = (p - hit[0]).dot(hit[1].normalized())
+            if d <= off: continue
+            v.co = _mi @ (p - hit[1].normalized() * (d - off) * _k3); _n += 1
+        _o.data.update(); print(f"옷 달라붙음: {_o.name} 점 {_n}개 ({_k3})")
 if "--옷속살보임" not in a:
     from mathutils.bvhtree import BVHTree
     from mathutils.kdtree import KDTree
     import bmesh as _bmesh
     _ms = [o for o in objs if o.type == "MESH" and o.name != "Icosphere"]
-    _body = max(_ms, key=lambda o: len(o.data.vertices))
+    _body = BODY_OF(_ms)
     _skip = ("eye", "lash", "brow", "teeth", "tongue", "high-poly", "머리", "hair", "Icosphere", "구두", "shoe", "boot")
     _cl = [o for o in _ms if o is not _body and not any(k_ in o.name.lower() for k_ in _skip)]
     # 옷 이음매 붙이기: GLB 로 저장할 때 무늬 이음매마다 점이 둘로 갈라져(티셔츠 1,151점 → 1,095점) 팔을 움직이면 이음매가 벌어져 구멍(어깨 뒤·소매)이 났음 → 같은 자리 점을 하나로 (무늬 좌표는 면 모서리마다 따로라 그대로)
@@ -168,7 +316,7 @@ if "--옷속살보임" not in a:
         if n1 < n0: print(f"옷 이음매 붙임: {c_.name} 점 {n0} → {n1}")
     # 옷이 몸과 똑같이 움직이게: 옷의 뼈 무게를 바로 밑 몸 면에서 옮겨 받음(가장 가까운 면 보간) — 원래 무게로는 팔을 앞으로 뻗을 때
     #   소매·어깨 뒤가 팔과 다르게 움직여 팔 살이 옷을 뚫고 나왔음 (2026-12-16). 옷은 그대로 몸에서 떠 있는 만큼 떠서 따라감
-    if "--옷무게그대로" not in a:
+    if "--옷무게그대로" not in a and "--애니저장" not in a:     # 움직이는 GLB 로 내보낼 때는 끔 — 옮긴 무게·띄움·구김펴기가 저장되며 패거리3 허리 옷이 X 자로 찢어졌음 (2026-12-16)
         for c_ in _cl:
             for vg in list(c_.vertex_groups):
                 if vg.name not in _body.vertex_groups: continue
@@ -215,7 +363,7 @@ if "--옷속살보임" not in a:
 #   같은 자리 점을 합친 뒤(그림 좌표는 면 모서리마다 따로라 그대로), 허리 아래 열린 모서리 고리를 채우고 새 면의 그림 좌표는 이웃 면에서 가져옴
 if "--구멍그대로" not in a:
     import bmesh
-    body_ = max((o for o in objs if o.type == "MESH"), key=lambda o: len(o.data.vertices))
+    body_ = BODY_OF((o for o in objs if o.type == "MESH"))
     me_ = body_.data; bm = bmesh.new(); bm.from_mesh(me_)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
     mw_ = body_.matrix_world; ztop = 0.52 * float(opt["--키"])          # 허리 아래(다리)만
@@ -239,7 +387,7 @@ if "--구두" in a:
     import numpy as np
     sd_ = a[a.index("--구두") + 1]; z_ = np.load(os.path.join(sd_, "구두.npz"))
     arm0 = next((o for o in objs if o.type == "ARMATURE"), None)
-    body = max((o for o in objs if o.type == "MESH"), key=lambda o: len(o.data.vertices))
+    body = BODY_OF((o for o in objs if o.type == "MESH"))
     bpy.context.view_layer.update()
     smat = bpy.data.materials.new("구두"); smat.use_nodes = True; bsdf = smat.node_tree.nodes["Principled BSDF"]
     tx = smat.node_tree.nodes.new("ShaderNodeTexImage"); tx.image = bpy.data.images.load(os.path.abspath(os.path.join(sd_, "구두_그림.png")))
@@ -644,7 +792,7 @@ if "--이" in a and any(o.type == "MESH" and o.name.startswith("Teeth") for o in
     print("이: GLB 에 이미 있음(애니3D/glb_이넣기.py) → 그대로 씀")
 elif "--이" in a:
     import bmesh
-    body_ = max((o for o in objs if o.type == "MESH"), key=lambda o: len(o.data.vertices))
+    body_ = BODY_OF((o for o in objs if o.type == "MESH"))
     mi_ = next(o for o in objs if o.type == "MESH" and o.name.startswith("Mouth_Inside"))
     mi2 = next((o for o in objs if o.type == "MESH" and o.name.startswith("Mouth_Interior")), mi_)
     bw = [mi_.matrix_world @ mathutils.Vector(c) for c in mi_.bound_box]; bw2 = [mi2.matrix_world @ mathutils.Vector(c) for c in mi2.bound_box]
@@ -783,12 +931,29 @@ if "--카페카메라" in a:   # 노천카페: 비스듬한 앞에서 천천히 
 if "--트래킹오르빗" in a:   # 전진 트래킹(정면에서 곧게 다가감) → 멈추지 않고 인물 둘레를 돎 (사용자 2026-11-24)
     # 180° 까지, 전진은 점점 빠르게 → 돌기는 빠르게 시작해 배경이 바뀐 뒤 천천히 멈춤 (사용자 2026-11-24)
     GAMECAM_KEYS = [(0.0, 0, 7.0, 1.55, 1.25, 35), (2.6, 0, 2.7, 1.45, 1.3, 40, "점점빠르게"), (6.0, 180, 2.7, 1.5, 1.3, 40, "점점느리게"), (9.0, 180, 2.7, 1.5, 1.3, 40)]
-FOLLOW = float(a[a.index("--따라감") + 1]) if "--따라감" in a else 0.6   # 카메라가 인물을 따라가는 정도 (1.0 = 끝까지)
+FOLLOW = float(a[a.index("--따라감") + 1]) if "--따라감" in a else 0.6
+def CAMTAB_AT(path_, gi_):
+    """--카메라표 <json>: 컷마다 카메라 [{"시작":장,"끝":장,"카메라":[x,y,z,보는x,보는y,보는z,렌즈],"카메라2":[…](없으면 고정),"빠르기":"부드럽게|빠르게천천히|점점빠르게|일정"}]
+    — 기타 연주자 자리 기준 좌표, 전체 장 번호 (사용자 2026-12-16 살사 합주 '가까이 다가가는 컷외 다양하게 섞어줘')"""
+    import json as _j
+    for c_ in _j.load(open(path_, encoding="utf-8")):
+        if c_["시작"] <= gi_ < c_["끝"]:
+            u_ = (gi_ - c_["시작"]) / max(1, c_["끝"] - c_["시작"] - 1); ez_ = c_.get("빠르기", "부드럽게")
+            u_ = 1 - (1 - u_) ** 3 if ez_ == "빠르게천천히" else u_ ** 2 if ez_ == "점점빠르게" else u_ if ez_ == "일정" else u_ * u_ * (3 - 2 * u_)
+            p_, q_ = c_["카메라"], c_.get("카메라2", c_["카메라"])
+            return [x_ + (y_ - x_) * u_ for x_, y_ in zip(p_, q_)]
+    return None
+SHIFT = int(a[a.index("--장밀기") + 1]) if "--장밀기" in a else 0   # 이 사람의 0장 = 전체 영상의 SHIFT 장 (컷마다 따로 찍어 합칠 때 — 그림 이름도 전체 장 번호)
 def place(i, who=None):
     s = i / max(1, N - 1); s = s * s * (3 - 2 * s); th = a0 + (a1 - a0) * s
     r_ = R + (R1 - R) * s; lk = LOOK + (LOOK1 - LOOK) * s; hc = HC + (HC1 - HC) * s
     c0 = who if who is not None else mathutils.Vector((0, 0, 0))
     cam.location = (c0.x + r_ * math.sin(th), c0.y - r_ * math.cos(th), hc)
+    if "--카메라표" in a:   # 컷마다 카메라(기타 연주자 자리 기준) — 무대를 옮긴 만큼(--무대자리옮김) 더해 이 사람 자리 기준으로, --장밀기 만큼 뒤 장
+        _mv = [float(v) for v in a[a.index("--무대자리옮김") + 1].split(",")] if "--무대자리옮김" in a else [0.0, 0.0]
+        v7 = CAMTAB_AT(a[a.index("--카메라표") + 1], i + SHIFT); v7[0] += _mv[0]; v7[1] += _mv[1]; v7[3] += _mv[0]; v7[4] += _mv[1]
+        cam.location = mathutils.Vector(v7[:3]); cam.rotation_euler = (mathutils.Vector(v7[3:6]) - cam.location).to_track_quat("-Z", "Y").to_euler(); cam.data.lens = v7[6]
+        return
     if "--고정카메라" in a:   # 카메라가 인물을 따라가지 않고 한 자리에 (x,y,z,보는x,보는y,보는z[,렌즈mm]) — 인물이 카메라 쪽으로 걸어오는 장면용
         v7 = [float(q) for q in a[a.index("--고정카메라") + 1].split(",")]
         if "--고정카메라2" in a:   # 두 번째 자리로 영상 내내 천천히 옮김(달리 인, 사용자 2026-12-07 '무릎 위 → 상반신 천천히 다가감')
@@ -1425,6 +1590,7 @@ if "--찍점" in a:      # 검사용: 화면 점(x,y) 아래에 무엇이 있는
         o = loc + d * 1e-4
     sys.exit(0)
 frames = [int(opt["--미리보기"])] if opt["--미리보기"] else range(int(opt["--시작장"]), N if int(opt["--끝장"]) < 0 else int(opt["--끝장"]))
+if "--간격" in a: frames = list(frames)[::int(a[a.index("--간격") + 1])]   # --간격 8: 8장마다 한 장만 (시험 컷용)
 if "--애니저장" in a:   # 찍지 않고, 장면마다 뼈 자세·인물 자리·모양 키를 기록해 움직이는 GLB 로 내보냄 (사용자 2026-11-26 조지아 춤 'GLB로 저장')
     dst_ = os.path.abspath(a[a.index("--애니저장") + 1]); sc.render.fps = 24; sc.frame_start = 0; sc.frame_end = N - 1
     keep_ = [o for o in objs if o.type in ("ARMATURE", "MESH") and o.name != "Icosphere"]
@@ -1447,8 +1613,37 @@ if "--애니저장" in a:   # 찍지 않고, 장면마다 뼈 자세·인물 자
     bpy.ops.export_scene.gltf(filepath=dst_, export_format="GLB", use_selection=True, export_animations=True, export_frame_range=True,
                               export_force_sampling=True, export_morph=True, export_skins=True, export_image_format="AUTO", export_animation_mode="SCENE")
     print("움직이는 GLB:", dst_, os.path.getsize(dst_) // 1024, "KB,", N, "장면"); sys.exit(0)
+# 빗줄기(--비 [--빗줄기 6000] [--빗속도 7]): 카메라 둘레 14×14m·높이 8m 상자에 가는 십자 띠(길이 35cm = 한 장 동안 떨어지는 거리 → 셔터에 끌린 모양), 장면마다 내려가고 위아래 두 벌이라 끊김 없음
+RAIN = None
+if "--비" in a:
+    import random as _rnd
+    _R = _rnd.Random(7); _N = int(a[a.index("--빗줄기") + 1]) if "--빗줄기" in a else 6000
+    RV = float(a[a.index("--빗속도") + 1]) if "--빗속도" in a else 7.0; RH = 8.0
+    import bmesh as _bmesh; _bm = _bmesh.new()
+    _tilt = (0.06, 0.02)
+    for _k in range(_N):
+        _x, _y, _z = _R.uniform(-7, 7), _R.uniform(-7, 7), _R.uniform(0, RH)
+        if _x * _x + _y * _y < 1.6 ** 2: continue          # 카메라 바로 앞 빗줄기는 굵은 막대처럼 보여 뺌
+        _L = _R.uniform(0.22, 0.38); _w = _R.uniform(0.0015, 0.003)
+        for _zz in (_z, _z + RH):
+            for _dx, _dy in ((_w, 0), (0, _w)):
+                _v = [_bm.verts.new((_x - _dx, _y - _dy, _zz)), _bm.verts.new((_x + _dx, _y + _dy, _zz)),
+                      _bm.verts.new((_x + _dx + _tilt[0] * _L, _y + _dy + _tilt[1] * _L, _zz + _L)), _bm.verts.new((_x - _dx + _tilt[0] * _L, _y - _dy + _tilt[1] * _L, _zz + _L))]
+                _bm.faces.new(_v)
+    _me = bpy.data.meshes.new("빗줄기"); _bm.to_mesh(_me); _bm.free()
+    RAIN = bpy.data.objects.new("빗줄기", _me); bpy.context.scene.collection.objects.link(RAIN)
+    RAIN.visible_shadow = False; RAIN.visible_glossy = False; RAIN.visible_diffuse = False
+    _m = bpy.data.materials.new("빗물"); _m.use_nodes = True; _t = _m.node_tree; _t.nodes.clear()
+    _e = _t.nodes.new("ShaderNodeEmission"); _e.inputs["Color"].default_value = (0.78, 0.82, 0.9, 1); _e.inputs["Strength"].default_value = float(a[a.index("--빗밝기") + 1]) if "--빗밝기" in a else 0.35
+    _tr = _t.nodes.new("ShaderNodeBsdfTransparent"); _mx = _t.nodes.new("ShaderNodeMixShader"); _mx.inputs["Fac"].default_value = 0.55
+    _t.links.new(_tr.outputs[0], _mx.inputs[1]); _t.links.new(_e.outputs[0], _mx.inputs[2])
+    _o = _t.nodes.new("ShaderNodeOutputMaterial"); _t.links.new(_mx.outputs[0], _o.inputs["Surface"]); RAIN.data.materials.append(_m)
+    print("비: 빗줄기", _N)
+def rain(i):
+    if RAIN is None: return
+    RAIN.location = (cam.location.x, cam.location.y, -((RV * i / 24.0) % RH))
 for i in frames:
     if OPP: sc.frame_set(i); opp_knock(i)
-    set_xf(i); who = walk(i); WHO[0] = who; place(i, who * FOLLOW); face(i); hair_wind(i)     # 카메라는 인물을 반쯤 따라감 (나머지는 인물이 다가오는 느낌, --따라감 1.0 이면 끝까지 — 길게 달릴 때)
-    sc.render.filepath = os.path.join(os.path.abspath(folder), f"f{i:04d}.png"); bpy.ops.render.render(write_still=True)
+    set_xf(i); who = walk(i); WHO[0] = who; place(i, who * FOLLOW); face(i); hair_wind(i); rain(i)     # 카메라는 인물을 반쯤 따라감 (나머지는 인물이 다가오는 느낌, --따라감 1.0 이면 끝까지 — 길게 달릴 때)
+    sc.render.filepath = os.path.join(os.path.abspath(folder), f"f{i + SHIFT:04d}.png"); bpy.ops.render.render(write_still=True)
 print("찍음:", len(list(frames)), "장 →", folder)
