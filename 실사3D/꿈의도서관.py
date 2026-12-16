@@ -110,7 +110,8 @@ for i in range(14):
     place(LANT, p, (0, random.uniform(-0.2, 0.2), random.uniform(0, 6.28)), 0.6)
     point(p + Vector((0, 0, 0.25)), 180, (1.0, 0.62, 0.3), 0.15)
 # ── 공중에 떠 있는 책(펼친 책·낡은 책) — 천천히 날아다니는 느낌 ──
-for i in range(26):
+NBOOK = 10 if '--우주선' in A else 26
+for i in range(NBOOK):
     p = (random.uniform(-4.0, 4.0), random.uniform(1, Y1 - 5), random.uniform(1.8, 9.0))
     k = OPEN if i % 3 == 0 else BOOK
     place(k, p, (random.uniform(-0.6, 0.6), random.uniform(-0.6, 0.6), random.uniform(0, 6.28)), random.uniform(1.0, 1.4))
@@ -121,6 +122,19 @@ for x_, y_ in ((-1.6, 6), (1.8, 9), (-0.8, 14), (2.2, 20)):
 place(PACK, (0.4, 3.2, 0), (0, 0, 0.3), 1.3); place(BOOK, (0.45, 3.15, 0.45), (0, 0, 0.9), 1.3)
 place(OPEN, (0.7, 7.2, 1.45), (0.12, -0.08, 0.15), 1.6)
 place(LANT, (2.0, 15.0, 3.8), (0, 0, 0.6), 0.6); point((2.0, 15.0, 4.05), 180, (1.0, 0.62, 0.3), 0.15)
+# ── 도서관을 날아다니는 작은 우주선들(사용자 2026-12-16 '도서관 공간에 우주선들이 날아다니는게 나을듯', --우주선) ──
+#   BlenderKit: Kezrek G1(CC0, AnonmalyFound) · Spaceship Jet · Spaceship Passenger Rocket(Dennis Hafemann) · UFO Flying Saucer(Dennis Scheucher) — 로열티 프리
+#   실제 영화 우주선을 본뜬 자료는 쓰지 않음. 길이 2~3m(사람 키쯤)로 줄여 책장 사이를 낢, 아래쪽 푸른 엔진 빛
+SHIPS = []
+if '--우주선' in A:
+    KS = [(kit(n), L) for n, L in (('우주선_케즈렉', 2.6), ('우주선_제트', 2.4), ('우주선_로켓', 2.0), ('우주선_비행접시', 2.2))]
+    for i in range(int(opt('--우주선', '9'))):
+        (kc, L) = KS[i % len(KS)]; sz = kc[1]; f = L / max(sz.x, sz.y) * random.uniform(0.8, 1.25)
+        HERO = [(1.9, 4.2, 2.4), (-2.3, 8.5, 4.2), (2.6, 12.5, 6.5)]                       # 앞쪽 세 대는 가까이(잘 보이게)
+        p = Vector(HERO[i]) if i < len(HERO) else Vector((random.uniform(-4.2, 4.2), random.uniform(10, Y1 - 5), random.uniform(2.0, 10.0)))
+        yaw = random.choice([0, math.pi]) + random.uniform(-0.5, 0.5)
+        e = place(kc, p, (random.uniform(-0.15, 0.15), random.uniform(-0.35, 0.35), yaw), f); SHIPS.append(e)
+        point(p + Vector((0, 0, -0.6)), 80, (0.4, 0.75, 1.0), 0.2)
 # 빛나는 먼지(마법 가루): 아주 작은 빛 알갱이
 dust = emit_mat('가루빛', (0.8, 0.75, 1.0), 8)
 me = bpy.data.meshes.new('가루'); bm = bmesh.new()
