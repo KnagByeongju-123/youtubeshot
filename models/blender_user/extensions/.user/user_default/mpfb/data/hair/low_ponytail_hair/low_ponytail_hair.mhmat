@@ -1,0 +1,15 @@
+# Material definition for low_ponytail_hair
+
+name low_ponytail_hair
+ambientColor 1.0 1.0 1.0
+diffuseColor 1.0 1.0 1.0
+specularColor 0.2 0.2 0.2
+shininess 0.2
+opacity 1.0
+translucency 0.0
+
+transparent True
+alphaToCoverage True
+backfaceCull False
+
+diffuseTexture low_ponytail_hair_diffuse_cb3158.png

@@ -1,0 +1,1 @@
+{"name": "twin_braids_hair", "kind": "hair", "tex": "twin_braids_hair.png", "arrays": {"pos": [0, 23907, "float32"], "fi": [95628, 31876, "uint32"], "fw": [223132, 31876, "float32"], "twin_braids_hair_pi": [350636, 12899, "uint32"], "twin_braids_hair_uv": [402232, 25798, "float32"], "twin_braids_hair_tri": [505424, 29598, "uint32"]}}

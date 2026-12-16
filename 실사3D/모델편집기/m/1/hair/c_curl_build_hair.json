@@ -1,0 +1,1 @@
+{"name": "c_curl_build_hair", "kind": "hair", "tex": "c_curl_build_hair.png", "arrays": {"pos": [0, 14820, "float32"], "fi": [59280, 19760, "uint32"], "fw": [138320, 19760, "float32"], "c_curl_build_hair_pi": [217360, 9018, "uint32"], "c_curl_build_hair_uv": [253432, 18036, "float32"], "c_curl_build_hair_tri": [325576, 19917, "uint32"]}}

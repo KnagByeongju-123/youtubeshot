@@ -1,0 +1,1 @@
+{"name": "hime_cut_hair", "kind": "hair", "tex": "hime_cut_hair.png", "arrays": {"pos": [0, 2544, "float32"], "fi": [10176, 3392, "uint32"], "fw": [23744, 3392, "float32"], "hime_cut_hair_pi": [37312, 1156, "uint32"], "hime_cut_hair_uv": [41936, 2312, "float32"], "hime_cut_hair_tri": [51184, 3384, "uint32"]}}

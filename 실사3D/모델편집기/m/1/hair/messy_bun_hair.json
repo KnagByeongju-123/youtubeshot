@@ -1,0 +1,1 @@
+{"name": "messy_bun_hair", "kind": "hair", "tex": "messy_bun_hair.png", "arrays": {"pos": [0, 7572, "float32"], "fi": [30288, 10096, "uint32"], "fw": [70672, 10096, "float32"], "messy_bun_hair_pi": [111056, 3467, "uint32"], "messy_bun_hair_uv": [124924, 6934, "float32"], "messy_bun_hair_tri": [152660, 13296, "uint32"]}}

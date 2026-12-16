@@ -1,0 +1,1 @@
+{"name": "curly_bob_hair", "kind": "hair", "tex": "curly_bob_hair.png", "arrays": {"pos": [0, 18204, "float32"], "fi": [72816, 24272, "uint32"], "fw": [169904, 24272, "float32"], "curly_bob_hair_pi": [266992, 11669, "uint32"], "curly_bob_hair_uv": [313668, 23338, "float32"], "curly_bob_hair_tri": [407020, 33912, "uint32"]}}
