@@ -149,6 +149,68 @@ if "--인물방향" in a:     # 인물을 제자리에서 돌림(도, + = 화면
     Rz_ = mathutils.Matrix.Rotation(math.radians(float(a[a.index("--인물방향") + 1])), 4, "Z")
     for r in roots: r.matrix_world = Rz_ @ r.matrix_world
     bpy.context.view_layer.update()
+# ── 옷 속 살 숨기기(기본 켬, --옷속살보임 이면 끔, 사용자 2026-12-16 '상의 팔목·어깨 사이 빈틈이 생겨서 살이 보임'):
+#   옷이 성긴 그물(티셔츠 1,151점)이라 팔을 앞으로 뻗으면 어깨 뒤·소매 이음매로 몸 살이 뚫고 나왔음 → 옷에 완전히 덮인 몸 면은 투명하게
+#   (몸에서 바깥으로 쏜 빛이 10cm 안에서 옷에 닿거나 3cm 안에 옷이 있고, 그 자리가 옷 끝(소매·목·밑단)에서 3cm 넘게 안쪽일 때). 점은 지우지 않음(표정·입 모양이 점 번호를 씀)
+if "--옷속살보임" not in a:
+    from mathutils.bvhtree import BVHTree
+    from mathutils.kdtree import KDTree
+    import bmesh as _bmesh
+    _ms = [o for o in objs if o.type == "MESH" and o.name != "Icosphere"]
+    _body = max(_ms, key=lambda o: len(o.data.vertices))
+    _skip = ("eye", "lash", "brow", "teeth", "tongue", "high-poly", "머리", "hair", "Icosphere", "구두", "shoe", "boot")
+    _cl = [o for o in _ms if o is not _body and not any(k_ in o.name.lower() for k_ in _skip)]
+    # 옷 이음매 붙이기: GLB 로 저장할 때 무늬 이음매마다 점이 둘로 갈라져(티셔츠 1,151점 → 1,095점) 팔을 움직이면 이음매가 벌어져 구멍(어깨 뒤·소매)이 났음 → 같은 자리 점을 하나로 (무늬 좌표는 면 모서리마다 따로라 그대로)
+    for c_ in _cl:
+        bm_ = _bmesh.new(); bm_.from_mesh(c_.data); n0 = len(bm_.verts)
+        _bmesh.ops.remove_doubles(bm_, verts=bm_.verts, dist=1e-4); n1 = len(bm_.verts)
+        bm_.to_mesh(c_.data); bm_.free(); c_.data.update()
+        if n1 < n0: print(f"옷 이음매 붙임: {c_.name} 점 {n0} → {n1}")
+    # 옷이 몸과 똑같이 움직이게: 옷의 뼈 무게를 바로 밑 몸 면에서 옮겨 받음(가장 가까운 면 보간) — 원래 무게로는 팔을 앞으로 뻗을 때
+    #   소매·어깨 뒤가 팔과 다르게 움직여 팔 살이 옷을 뚫고 나왔음 (2026-12-16). 옷은 그대로 몸에서 떠 있는 만큼 떠서 따라감
+    if "--옷무게그대로" not in a:
+        for c_ in _cl:
+            for vg in list(c_.vertex_groups):
+                if vg.name not in _body.vertex_groups: continue
+            dt_ = c_.modifiers.new("몸무게옮김", "DATA_TRANSFER"); dt_.object = _body
+            dt_.use_vert_data = True; dt_.data_types_verts = {"VGROUP_WEIGHTS"}; dt_.vert_mapping = "POLYINTERP_NEAREST"
+            dt_.layers_vgroup_select_src = "ALL"; dt_.layers_vgroup_select_dst = "NAME"
+            for o_ in bpy.context.view_layer.objects: o_.select_set(False)
+            bpy.context.view_layer.objects.active = c_; c_.select_set(True)
+            while c_.modifiers[0] != dt_: bpy.ops.object.modifier_move_up(modifier=dt_.name)
+            bpy.ops.object.modifier_apply(modifier=dt_.name)
+            print(f"옷 무게 옮김: {c_.name}")
+            # 옷을 몸에서 1cm 더 띄움(뼈 움직임 전에) — 겨드랑이·어깨 뒤처럼 몸에 딱 붙은 곳에서 살이 뚫고 나오지 않게
+            dp_ = c_.modifiers.new("옷띄움", "DISPLACE"); dp_.direction = "NORMAL"; dp_.strength = float(a[a.index("--옷띄움") + 1]) if "--옷띄움" in a else 0.01; dp_.mid_level = 0.0
+            while c_.modifiers[0] != dp_: bpy.ops.object.modifier_move_up(modifier=dp_.name)
+            # 뼈가 움직인 뒤 구겨짐 펴기(성긴 옷이 어깨 뒤에서 날카롭게 접혀 안쪽이 보였음)
+            cs_ = c_.modifiers.new("구김펴기", "CORRECTIVE_SMOOTH"); cs_.factor = 0.6; cs_.iterations = 8; cs_.rest_source = "ORCO"; cs_.smooth_type = "LENGTH_WEIGHTED"
+    if _cl:
+        bpy.context.view_layer.update(); _dg = bpy.context.evaluated_depsgraph_get()
+        _hide = set()
+        for c_ in _cl:
+            bm_ = _bmesh.new(); bm_.from_mesh(c_.data); bm_.transform(c_.matrix_world)
+            bvh = BVHTree.FromBMesh(bm_)
+            bnd = [v.co.copy() for v in bm_.verts if v.is_boundary]
+            kd = KDTree(max(1, len(bnd)))
+            for k_, co in enumerate(bnd): kd.insert(co, k_)
+            kd.balance(); bm_.free()
+            mw_ = _body.matrix_world; nm3 = mw_.to_3x3()
+            for v in _body.data.vertices:
+                if v.index in _hide: continue
+                co = mw_ @ v.co; n_ = (nm3 @ v.normal).normalized()
+                hit = bvh.ray_cast(co - n_ * 0.002, n_, 0.10)
+                if hit[0] is None:
+                    hit = bvh.find_nearest(co, 0.03)                       # 바로 바깥이 아니어도 3cm 안에 옷이 있으면(겨드랑이·소매 이음매)
+                    if hit[0] is None: continue
+                if bnd and kd.find(hit[0])[2] < 0.03: continue
+                _hide.add(v.index)
+        tm = bpy.data.materials.new("옷속살_숨김"); tm.use_nodes = True; _nt = tm.node_tree; _nt.nodes.clear()
+        _tr = _nt.nodes.new("ShaderNodeBsdfTransparent"); _out = _nt.nodes.new("ShaderNodeOutputMaterial"); _nt.links.new(_tr.outputs[0], _out.inputs[0])
+        _body.data.materials.append(tm); mi_ = len(_body.data.materials) - 1; nf_ = 0
+        for f in _body.data.polygons:
+            if all(vi in _hide for vi in f.vertices): f.material_index = mi_; nf_ += 1
+        print(f"옷 속 살 숨김: 몸 면 {nf_}개 (옷 {', '.join(o.name for o in _cl)})")
 # ── 다리 구멍 메우기(기본 켬, --구멍그대로 면 끔): 다리를 거울로 다시 세운 모델의 이음매에 남은 작은 구멍을 블렌더 '구멍 채우기'로 막음 ──
 #   같은 자리 점을 합친 뒤(그림 좌표는 면 모서리마다 따로라 그대로), 허리 아래 열린 모서리 고리를 채우고 새 면의 그림 좌표는 이웃 면에서 가져옴
 if "--구멍그대로" not in a:
