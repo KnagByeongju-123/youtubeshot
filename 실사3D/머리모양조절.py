@@ -46,7 +46,13 @@ def deform(P, VB, H):
     if "얼굴드러내기" in H:
         F = H["얼굴드러내기"]; wf = _cl(((c[1] - y) - (ff - 0.02)) / 0.02) * _cl((top - 0.05 - z) / 0.04)   # 얼굴 앞면 2cm 뒤부터 앞쪽 머리
         sg = np.where(x >= c[0], 1.0, -1.0); nx = c[0] + sg * np.maximum(np.abs(x - c[0]), 0.09)
-        x = x + (nx - x) * F * wf; y = y + F * 0.025 * wf
+        x = x + (nx - x) * F * wf
+        # 귀 앞 머리를 귀 선(머리 가운데 + 1cm) 뒤로 빗어 넘김 (사용자 2026-12-16 '얼굴쪽 머리를 빗어서 넘기는것' · 볼 옆 잔머리) — 넘긴 머리가 머리 속으로 들어가지 않게 가로 9.5cm 밖으로
+        wb = F * _cl(((c[1] - y) + 0.01) / 0.03) * _cl((top - 0.06 - z) / 0.04) * _cl((np.abs(x - c[0]) - 0.05) / 0.02)   # 옆머리만(이마 가운데는 빼야 앞으로 튀지 않음)
+        ty = c[1] + 0.01 + 0.06 * _cl((top - 0.12 - z) / 0.03)                       # 관자놀이는 귀 선까지, 귀 높이 아래는 귀 뒤(머리 가운데 + 7cm)까지 — 귀 위로 성기게 비치던 가닥이 없게
+        y = y + (ty - y) * wb
+        hy = y - c[1]; ax = np.abs(x - c[0]); need = np.maximum(np.sqrt(np.maximum(0.095 ** 2 - hy * hy, 0)), 0.088) * (wb > 0)   # 넘긴 머리가 머리 속으로 들어가면 옆(x)으로만 꺼냄
+        x = np.where((wb > 0) & (ax < need), c[0] + np.where(x >= c[0], 1.0, -1.0) * need, x)
     dx, dy, dz = x - c[0], y - c[1], z - c[2]; r = np.sqrt(dx * dx + dy * dy + dz * dz) + 1e-9
     ws = _cl((r - 0.10) / 0.04)                                          # 머리 가운데서 10cm 안(두피 가까이) = 0, 14cm 밖 = 1
     # ② 부피: 옆·뒤로 부풀리거나 붙임 (최대 3cm), 정수리 꼭대기는 덜
@@ -66,3 +72,17 @@ def deform(P, VB, H):
         zr2 = top - 0.10; a = H["웨이브"] * 0.008 * _cl((zr2 - z) / 0.05); ph = np.arctan2(dx, dy) * 3.0
         x += a * np.sin(z * 70 + ph); y += a * np.cos(z * 70 + ph) * 0.6
     return np.stack([x, y, z], 1).reshape(sh)
+
+
+def stray(P, VB, H, skin=None):
+    """얼굴 드러내기를 켰을 때 넘긴 뒤에도 볼·관자놀이 앞에 남은 잔머리 가닥 → 지울 가닥 표시 (P: 가닥 N×점×3, 다듬은 뒤)
+       (사용자 2026-12-16 '헤어스타일 정리시 이런 잔머리는' — 옆모습 볼 앞에 꼬불꼬불한 가닥이 남았음). 편집기 화면(껍데기 머리)엔 없음"""
+    F = float((H or {}).get("얼굴드러내기", 0))
+    if F <= 0.3: return np.zeros(len(P), bool)
+    top, c, ff = ref(VB); x, y, z = P[..., 0], P[..., 1], P[..., 2]
+    zone = ((c[1] - y) > 0.0) & (z < top - 0.09) & (z > top - 0.25) & (np.abs(x - c[0]) < 0.14)   # 옆에서 보면 볼 앞을 가리는 곳
+    bad = zone.mean(1) > 0.2
+    if skin is not None:                                                # skin = 점마다 살까지 거리(m) — 귀 앞에서 살에 붙어 성기게 비치는 가닥(그물처럼 보임)도 지움
+        flat = ((c[1] - y) > -0.02) & (z < top - 0.09) & (z > top - 0.25) & (np.abs(x - c[0]) < 0.14) & (skin < 0.012)
+        bad |= flat.mean(1) > 0.25
+    return bad

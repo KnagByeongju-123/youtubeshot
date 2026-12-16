@@ -165,7 +165,15 @@ if opt("--모양조절"):                                                   # �
     _sp = _iu.spec_from_file_location("머리모양조절", os.path.join(os.path.dirname(os.path.abspath(__file__)), "머리모양조절.py")); _mm = _iu.module_from_spec(_sp); _sp.loader.exec_module(_mm)
     _bo = next(o for o in bpy.data.objects if o.type == "MESH" and o.name.endswith(".body")); _be = _bo.evaluated_get(dg); _bm_ = _be.to_mesh()
     _VB = np.array([tuple(_bo.matrix_world @ v.co) for v in _bm_.vertices]); _be.to_mesh_clear()
-    out = _mm.deform(out, _VB, json.loads(opt("--모양조절"))); print("머리 모양 다듬기", opt("--모양조절"))
+    _H = json.loads(opt("--모양조절")); out = _mm.deform(out, _VB, _H); _sk = None
+    if float(_H.get("얼굴드러내기", 0)) > 0.3:                          # 살까지 거리(귀 앞 그물 같은 잔머리 찾기)
+        from mathutils.kdtree import KDTree as _KD
+        _kd = _KD(len(_VB))
+        for _i, _v in enumerate(_VB): _kd.insert(_v, _i)
+        _kd.balance(); _sk = np.array([_kd.find(tuple(q))[2] for q in out.reshape(-1, 3)]).reshape(out.shape[:2])
+    _st = _mm.stray(out, _VB, _H, _sk)
+    if _st.any(): out = out[~_st]; N = len(out); print("볼 앞 잔머리 가닥 지움", int(_st.sum()))
+    print("머리 모양 다듬기", opt("--모양조절"))
 
 # ── 원래 껍데기 → 머리밑(안으로 2mm, 짙은 뿌리 색) — 두피 가까운 곳만 남김 ──
 #    (껍데기를 머리끝까지 남기면 바람에 가닥이 날아간 자리에 회색 반투명 껍데기가 드러났음, 2026-12-11 bob02 바람 시험)

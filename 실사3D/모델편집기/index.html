@@ -263,7 +263,8 @@ function hairStyleDeform(A){ const H=ST.hs||{}; if(!hsOn()) return;
     if(L){const zr=top-0.14; if(z<zr) z=zr+(z-zr)*(1+0.6*L)}
     const G=H["가르마"]||0, F=H["얼굴드러내기"]||0;
     if(G){const wt=cl((z0-(top-0.09))/0.05); if(wt>0){const r0=Math.hypot(x,y-cy,z-cz); x+=G*0.03*wt; const k=r0/(Math.hypot(x,y-cy,z-cz)+1e-9); x*=k; y=cy+(y-cy)*k; z=cz+(z-cz)*k}}
-    if(F){const wf=cl(((cy-y)-(ff-0.02))/0.02)*cl((top-0.05-z)/0.04); if(wf>0){const sg=x>=0?1:-1, nx=sg*Math.max(Math.abs(x),0.09); x+=(nx-x)*F*wf; y+=F*0.025*wf}}
+    if(F){const wf=cl(((cy-y)-(ff-0.02))/0.02)*cl((top-0.05-z)/0.04); if(wf>0){const sg=x>=0?1:-1, nx=sg*Math.max(Math.abs(x),0.09); x+=(nx-x)*F*wf}
+      const wb=F*cl(((cy-y)+0.01)/0.03)*cl((top-0.06-z)/0.04)*cl((Math.abs(x)-0.05)/0.02); if(wb>0){const ty=cy+0.01+0.06*cl((top-0.12-z)/0.03); y+=(ty-y)*wb; const hy=y-cy, need=Math.max(Math.sqrt(Math.max(0.095*0.095-hy*hy,0)),0.088); if(Math.abs(x)<need) x=(x>=0?1:-1)*need}}
     const dx=x, dy=y-cy, dz=z-cz, r=Math.hypot(dx,dy,dz)+1e-9, ws=cl((r-0.10)/0.04);
     if(V){const hr=Math.hypot(dx,dy)+1e-9, off=V*0.03*ws*(hr/r); x+=dx/hr*off; y+=dy/hr*off}
     if(T) z+=T*0.025*ws*cl((z0-cz)/0.06);
