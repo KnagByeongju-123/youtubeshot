@@ -1,6 +1,6 @@
 """모델 편집기에서 '저장' 탭의 모델값 글 한 줄을 실제 3D 인물(.blend·GLB·가닥 머리·시트)에 넣음
    (사용자 2026-12-11 '얼굴편집기를 업데이트하여 모델편집기를 만들고 머리스타일 및 신체조건 의상도 포함')
-   글 모양: 모델값(여자모델1번): 모양=k=v,... | 체형=weight=0.8,... | 머리=bob02 | 머리색=#e7c88d,#6a2c9c,0.4 | 옷=a+b
+   글 모양: 모델값(여자모델1번): 모양=k=v,... | 체형=weight=0.8,... | 머리=bob02 | 머리색=#e7c88d,#6a2c9c,0.4 | 머리모양=길이=0.3,부피=0.2 | 옷=a+b
             아직 없는 번호: 모델값(여자모델5번·0번바탕): … → 0번 blend 를 바탕으로 5번을 만듦
    하는 일(차례로):
      ① 얼굴형_바꾸기.py  --모양(얼굴·몸 부위) --체형(MakeHuman 체형값, 뼈대도 다시 맞춤) --옷 --머리(MakeHuman 머리 껍데기)
@@ -83,7 +83,13 @@ old_npz = SRC[:-6] + ".가닥머리.npz"   # 원본(편집기 모델)의 가닥
 # ② 가닥 머리
 if V.get("머리"):
     c_ = dict(cfg or {"멜라닌": 0.66, "붉은기": 0.45})
-    run(BPY + ["실사3D/판머리_가닥.py", "--", step1, final, "--판", V["머리"], "--설정", json.dumps(c_, ensure_ascii=False), "--가닥저장", npz])
+    _mo = []
+    if V.get("머리모양"):                                              # 머리모양=길이=0.3,부피=0.2 (편집기 '머리 모양 다듬기', 사용자 2026-12-16)
+        _hs = {}
+        for it in V["머리모양"].split(","):
+            if "=" in it: k_, v_ = it.split("=", 1); _hs[k_.strip()] = float(v_)
+        _mo = ["--모양조절", json.dumps(_hs, ensure_ascii=False)]
+    run(BPY + ["실사3D/판머리_가닥.py", "--", step1, final, "--판", V["머리"], "--설정", json.dumps(c_, ensure_ascii=False), "--가닥저장", npz] + _mo)
 else:
     shutil.copy(step1, final)
     if os.path.exists(old_npz):

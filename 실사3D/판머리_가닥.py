@@ -160,6 +160,12 @@ out = np.array(strands); N = len(out)
 for _ in range(2): out[:, 1:-1] = out[:, 1:-1] * 0.5 + (out[:, :-2] + out[:, 2:]) * 0.25
 tt = np.linspace(0, 1, NP)[None, :, None] ** 1.5; out += rng.normal(0, float(opt("--잔털", "0.0015")), (N, 1, 3)) * tt
 print("가닥", N, "점", NP)
+if opt("--모양조절"):                                                   # 편집기 '머리 모양 다듬기'(길이·부피·정수리·앞머리·웨이브, 사용자 2026-12-16) — 편집기와 같은 식(머리모양조절.py)
+    import importlib.util as _iu
+    _sp = _iu.spec_from_file_location("머리모양조절", os.path.join(os.path.dirname(os.path.abspath(__file__)), "머리모양조절.py")); _mm = _iu.module_from_spec(_sp); _sp.loader.exec_module(_mm)
+    _bo = next(o for o in bpy.data.objects if o.type == "MESH" and o.name.endswith(".body")); _be = _bo.evaluated_get(dg); _bm_ = _be.to_mesh()
+    _VB = np.array([tuple(_bo.matrix_world @ v.co) for v in _bm_.vertices]); _be.to_mesh_clear()
+    out = _mm.deform(out, _VB, json.loads(opt("--모양조절"))); print("머리 모양 다듬기", opt("--모양조절"))
 
 # ── 원래 껍데기 → 머리밑(안으로 2mm, 짙은 뿌리 색) — 두피 가까운 곳만 남김 ──
 #    (껍데기를 머리끝까지 남기면 바람에 가닥이 날아간 자리에 회색 반투명 껍데기가 드러났음, 2026-12-11 bob02 바람 시험)

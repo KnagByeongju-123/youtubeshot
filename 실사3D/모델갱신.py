@@ -44,6 +44,7 @@ of = dict(ent.get("outfit") or {}); V_ = {k.strip(): v.strip() for k, v in (p_.s
 if V_.get("머리"): of["hair"] = V_["머리"]
 if V_.get("머리색"): c_ = V_["머리색"].split(","); of.update(c1=c_[0], c2=c_[1], ratio=float(c_[2]))
 if V_.get("옷"): of["clothes"] = V_["옷"].split("+")
+if V_.get("머리"): of["hs"] = {k.strip(): float(v) for k, v in (x.split("=", 1) for x in V_.get("머리모양", "").split(",") if "=" in x)}   # 머리 모양 다듬기 값(편집기가 다시 불러옴, 2026-12-16) — 머리를 다시 만들 때 글에 없으면 0
 ent.update(name=NM, lib="1", outfit=of); ent.pop("base", None)
 json.dump(L, open(LJ, "w", encoding="utf-8"), ensure_ascii=False)
 port = "8768"; srv = subprocess.Popen([sys.executable, "-m", "http.server", port], cwd="실사3D/모델편집기", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
