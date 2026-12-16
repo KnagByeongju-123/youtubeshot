@@ -319,7 +319,8 @@ function updateHide(){ // 입은 옷이 가리는 몸 점이 든 삼각형을 �
   const hid=new Uint8Array(base.length/3); for(const c of ST.clothes){const a=cache["clothes/"+c]; if(a&&a.hide) for(const v of a.hide) hid[v]=1}
   const out=[]; for(let j=0;j<bodyTri.length;j+=3){ if(hid[bodyPi[bodyTri[j]]]&&hid[bodyPi[bodyTri[j+1]]]&&hid[bodyPi[bodyTri[j+2]]]) continue; out.push(bodyTri[j],bodyTri[j+1],bodyTri[j+2])}
   parts.body.mesh.geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(out),1));
-  if(parts.brow) parts.brow.mesh.visible=!ST.clothes.some(k=>catOf(k)==="눈썹 모양"); if(parts.lash) parts.lash.mesh.visible=!ST.clothes.some(k=>catOf(k)==="속눈썹 모양"); need=true}
+  const helm=ST.clothes.some(k=>/^robot/.test(k));   // 로봇 투구(사용자 2026-12-16)는 얼굴을 다 덮음 → 눈썹·속눈썹이 투구 위로 비치지 않게
+  if(parts.brow) parts.brow.mesh.visible=!helm&&!ST.clothes.some(k=>catOf(k)==="눈썹 모양"); if(parts.lash) parts.lash.mesh.visible=!helm&&!ST.clothes.some(k=>catOf(k)==="속눈썹 모양"); need=true}
 function setHairColor(){const p=parts.hair; if(p){const u=p.mesh.material.userData.u; u.c1.value.set(ST.c1);u.c2.value.set(ST.c2);u.ratio.value=ST.ratio; need=true}}
 
 /* ── 보는 방향 ── */

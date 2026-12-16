@@ -1,0 +1,1 @@
+{"name": "robot1_suit", "kind": "clothes", "tex": "robot1_suit.jpg", "arrays": {"pos": [0, 40140, "float32"], "fi": [160560, 53520, "uint32"], "fw": [374640, 53520, "float32"], "robot1_suit_pi": [588720, 16895, "uint32"], "robot1_suit_uv": [656300, 33790, "float32"], "robot1_suit_tri": [791460, 80268, "uint32"], "hide": [1112532, 13380, "uint32"]}}

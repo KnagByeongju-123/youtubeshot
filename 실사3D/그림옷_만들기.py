@@ -618,6 +618,25 @@ for c in CFG.get("몸옷", []):
         bm.normal_update()
         for v in bm.verts:   # 껍질 위로 옮기면 몸 겉면(발가락 끝)과 딱 붙어 몸이 비침 → 다시 부풀림만큼 띄움
             if dom[orig[v]].startswith(("toe", "foot")) and v not in bnd: v.co += v.normal * puff
+    if c.get("볼록덮기"):   # 투구: 그림 y 보다 위의 점을 모두 볼록 껍질 위로 옮겨 코·입술·눈 골이 없는 둥근 겉면으로 (사용자 2026-12-16 로봇)
+        from mathutils.bvhtree import BVHTree
+        zc_ = z_of(c["볼록덮기"]); hv_ = [v for v in bm.verts if v.co.z > zc_]
+        if len(hv_) >= 8:
+            hb = bmesh.new(); hh = [hb.verts.new(v.co) for v in hv_]
+            bmesh.ops.convex_hull(hb, input=hh); bmesh.ops.delete(hb, geom=[v for v in hb.verts if not v.link_faces], context="VERTS")
+            tr = BVHTree.FromBMesh(hb); mv_ = []
+            for v in hv_:
+                if v in bnd: continue
+                q, n_, _, _ = tr.find_nearest(v.co)
+                if q is None: continue
+                w_ = min(1.0, max(0.0, (v.co.z - zc_) / 0.03))
+                mv_.append((q - v.co).length * w_); v.co = v.co.lerp(q, w_)
+            hb.free(); log(f"{c['이름']}: 볼록 덮기 점 {len(hv_)}개, 옮김 평균 {sum(mv_) / max(1, len(mv_)) * 1000:.1f}mm")
+            for _ in range(3):
+                bmesh.ops.smooth_vert(bm, verts=[v for v in hv_ if v not in bnd], factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+            bm.normal_update()
+            for v in hv_:
+                if v not in bnd: v.co += v.normal * puff
     for sc_ in c.get("어깨끈", []):   # 가는 어깨끈: 몸을 x=끈 자리 평면으로 잘라 나온 어깨 위 곡선을 따라 리본을 붙임
         xs, wd = sc_["x"], sc_.get("폭", 0.01); z_f = z_of(sc_["앞아래"]); z_b = z_of(sc_.get("뒤아래", sc_["앞아래"]))
         tb = bmesh.new(); tb.from_mesh(mh.data)

@@ -330,5 +330,16 @@
  "m/1/hair/c_curl_build_hair.b64.txt": "/_blob/34ecdbe7aa595905806b9a46a08d449a",
  "m/1/hair/c_curl_build_hair.json": "/_blob/cffa4276929f195e700ce42d53967c4f",
  "m/1/hair/c_curl_build_hair.png": "/_blob/8371d91b603e374c5762ed5f6a3fb929",
- "m/1/hair/c_curl_build_hair_t.jpg": "/_blob/fa56915504462571da6880589dcba3a6"
+ "m/1/hair/c_curl_build_hair_t.jpg": "/_blob/fa56915504462571da6880589dcba3a6",
+ "m/19/body.b64.txt": "/_blob/59a133c5a162ae3e1b9583b656076346",
+ "m/19/body.json": "/_blob/064b506bd5b57370f7ac4bc6293315e9",
+ "m/19/body.jpg": "/_blob/29645d7a91cb8d5ded435550372e5fa0",
+ "m/19/brow.png": "/_blob/1961bd5db4d0bf7ae895f38f00fbcce3",
+ "m/19/eye.png": "/_blob/a75065ba6911cdfe2a56b57780c3555b",
+ "m/19/lash.png": "/_blob/e93185dd91386dcb1b373c18a1e0fa0c",
+ "m/19/presets.json": "/_blob/e94a77a986cbc911de27131bcc3c8663",
+ "m/1/clothes/robot1_suit.b64.txt": "/_blob/7e711f00613ba1059a99906e0c1e43f3",
+ "m/1/clothes/robot1_suit.json": "/_blob/5735565cfc3081bda97bf1716c5da356",
+ "m/1/clothes/robot1_suit.jpg": "/_blob/51b3d153ccef75a533eb8853f7f9c680",
+ "m/1/clothes/robot1_suit_t.jpg": "/_blob/191bac7f214840ede049c3d2da77385d"
 }
