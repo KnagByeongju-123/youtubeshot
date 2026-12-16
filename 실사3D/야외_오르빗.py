@@ -1313,6 +1313,13 @@ if "--상대" in a:
     _oth = math.radians(float(a[a.index("--상대방향") + 1])) if "--상대방향" in a else math.atan2(-_oy, -_ox) + math.pi / 2
     for o in OPP:
         if o.parent is None: o.matrix_world = mathutils.Matrix.Translation((_ox, _oy, 0)) @ mathutils.Matrix.Rotation(_oth, 4, "Z") @ o.matrix_world
+    if "--상대맞는장" in a:                                         # 이 장에서 상대 골반이 상대자리에 오게 통째로 옮김 (걸어오는 상대 — 2026-12-16 좀비)
+        _fh = int(a[a.index("--상대맞는장") + 1]); sc.frame_set(_fh); bpy.context.view_layer.update()
+        _oa = next(o for o in OPP if o.type == "ARMATURE"); _hb = _oa.pose.bones.get("Hips") or _oa.pose.bones[0]
+        _hw = _oa.matrix_world @ _hb.head; _dv = mathutils.Vector((_ox - _hw.x, _oy - _hw.y, 0))
+        for o in OPP:
+            if o.parent is None: o.matrix_world = mathutils.Matrix.Translation(_dv) @ o.matrix_world
+        sc.frame_set(0); print(f"상대: {_fh}장에 골반이 ({_ox}, {_oy}) 에 오게 {_dv.length:.2f}m 옮김")
     for o in list(OPP):                                             # 뼈를 따라 움직이지 않는 그물(머리밑_보충·Icosphere 등)은 제자리에 떠 보이므로 뺌
         if o.type == "MESH" and ((not any(m.type == "ARMATURE" for m in o.modifiers) and o.parent_type != "BONE") or ("--상대좀비" in a and o.name.startswith("머리밑"))):   # 좀비는 머리밑(두피 덮개)도 뺌 — 가닥 머리 없이 떠 보였음
             OPP.remove(o); bpy.data.objects.remove(o, do_unlink=True)
@@ -1352,6 +1359,19 @@ if "--상대" in a:
                 if "Roughness" in bs_.inputs:
                     for l_ in list(bs_.inputs["Roughness"].links): nt_.links.remove(l_)
                     bs_.inputs["Roughness"].default_value = 0.42
+        for o in OPP:                                               # 머리카락: 빛바랜 잿빛 갈색 (주인공과 헷갈리지 않게)
+            if o.type not in ("MESH", "CURVES") or not any(k in o.name.lower() for k in ("hair", "머리", "가닥", "bob", "ponytail")): continue
+            for m_ in o.data.materials:
+                if not m_ or not m_.use_nodes: continue
+                bs_ = next((n for n in m_.node_tree.nodes if n.type in ("BSDF_PRINCIPLED", "BSDF_HAIR_PRINCIPLED")), None)
+                if bs_ is None: continue
+                nt_ = m_.node_tree; key_ = "Base Color" if "Base Color" in bs_.inputs else ("Color" if "Color" in bs_.inputs else None)
+                if key_ is None: continue
+                lk_ = bs_.inputs[key_].links; hs_ = nt_.nodes.new("ShaderNodeHueSaturation")
+                hs_.inputs["Hue"].default_value = 0.08; hs_.inputs["Saturation"].default_value = 0.15; hs_.inputs["Value"].default_value = 1.6
+                if lk_: nt_.links.new(lk_[0].from_socket, hs_.inputs["Color"])
+                else: hs_.inputs["Color"].default_value = (0.25, 0.22, 0.2, 1)
+                nt_.links.new(hs_.outputs[0], bs_.inputs[key_])
         print("상대: 좀비 피부")
     print(f"상대: {len(OPP)} 개 물체, 자리 ({_ox}, {_oy}), 방향 {math.degrees(_oth):.0f}도")
 os.makedirs(folder, exist_ok=True)
