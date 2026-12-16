@@ -244,6 +244,9 @@ if "--인물방향" in a:     # 인물을 제자리에서 돌림(도, + = 화면
     Rz_ = mathutils.Matrix.Rotation(math.radians(float(a[a.index("--인물방향") + 1])), 4, "Z")
     for r in roots: r.matrix_world = Rz_ @ r.matrix_world
     bpy.context.view_layer.update()
+def BODY_OF(ms):   # 몸 그물 고르기: 이름이 .body 인 것 먼저, 없으면 점이 가장 많은 것 — 굽 높은 부츠(점 23,358)가 몸(11,829)보다 많아 부츠를 몸으로 골라 머리가 상자처럼 찌그러졌음 (2026-12-16 살사 드레스)
+    ms = list(ms); bd_ = [o for o in ms if o.name.lower().endswith(".body") or o.name.lower() == "body"]
+    return max(bd_ or ms, key=lambda o: len(o.data.vertices))
 # ── 옷 속 살 숨기기(기본 켬, --옷속살보임 이면 끔, 사용자 2026-12-16 '상의 팔목·어깨 사이 빈틈이 생겨서 살이 보임'):
 #   옷이 성긴 그물(티셔츠 1,151점)이라 팔을 앞으로 뻗으면 어깨 뒤·소매 이음매로 몸 살이 뚫고 나왔음 → 옷에 완전히 덮인 몸 면은 투명하게
 #   (몸에서 바깥으로 쏜 빛이 10cm 안에서 옷에 닿거나 3cm 안에 옷이 있고, 그 자리가 옷 끝(소매·목·밑단)에서 3cm 넘게 안쪽일 때). 점은 지우지 않음(표정·입 모양이 점 번호를 씀)
@@ -253,7 +256,7 @@ if "--바지올림" in a:
     from mathutils.bvhtree import BVHTree as _BVH
     _up = float(a[a.index("--바지올림") + 1])
     _ms_ = [o for o in objs if o.type == "MESH" and o.name != "Icosphere"]
-    _bd = max(_ms_, key=lambda o: len(o.data.vertices))
+    _bd = BODY_OF(_ms_)
     _dg = bpy.context.evaluated_depsgraph_get()
     import bmesh as _bmesh2
     _bb = _bmesh2.new(); _bb.from_mesh(_bd.data); _bb.transform(_bd.matrix_world); _tree = _BVH.FromBMesh(_bb); _bb.free()
@@ -276,7 +279,7 @@ if "--옷달라붙음" in a:
     import bmesh as _bmesh3
     _k3 = float(a[a.index("--옷달라붙음") + 1])
     _ms3 = [o for o in objs if o.type == "MESH" and o.name != "Icosphere"]
-    _bd3 = max(_ms3, key=lambda o: len(o.data.vertices))
+    _bd3 = BODY_OF(_ms3)
     _b3 = _bmesh3.new(); _b3.from_mesh(_bd3.data); _b3.transform(_bd3.matrix_world); _t3 = _BVH3.FromBMesh(_b3); _b3.free()
     _pt = [o for o in _ms3 if any(k in o.name.lower() for k in ("pants", "jean", "trouser"))]
     _ptop = max(((o.matrix_world @ v.co).z for o in _pt for v in o.data.vertices), default=-9)
@@ -296,7 +299,7 @@ if "--옷속살보임" not in a:
     from mathutils.kdtree import KDTree
     import bmesh as _bmesh
     _ms = [o for o in objs if o.type == "MESH" and o.name != "Icosphere"]
-    _body = max(_ms, key=lambda o: len(o.data.vertices))
+    _body = BODY_OF(_ms)
     _skip = ("eye", "lash", "brow", "teeth", "tongue", "high-poly", "머리", "hair", "Icosphere", "구두", "shoe", "boot")
     _cl = [o for o in _ms if o is not _body and not any(k_ in o.name.lower() for k_ in _skip)]
     # 옷 이음매 붙이기: GLB 로 저장할 때 무늬 이음매마다 점이 둘로 갈라져(티셔츠 1,151점 → 1,095점) 팔을 움직이면 이음매가 벌어져 구멍(어깨 뒤·소매)이 났음 → 같은 자리 점을 하나로 (무늬 좌표는 면 모서리마다 따로라 그대로)
@@ -354,7 +357,7 @@ if "--옷속살보임" not in a:
 #   같은 자리 점을 합친 뒤(그림 좌표는 면 모서리마다 따로라 그대로), 허리 아래 열린 모서리 고리를 채우고 새 면의 그림 좌표는 이웃 면에서 가져옴
 if "--구멍그대로" not in a:
     import bmesh
-    body_ = max((o for o in objs if o.type == "MESH"), key=lambda o: len(o.data.vertices))
+    body_ = BODY_OF((o for o in objs if o.type == "MESH"))
     me_ = body_.data; bm = bmesh.new(); bm.from_mesh(me_)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
     mw_ = body_.matrix_world; ztop = 0.52 * float(opt["--키"])          # 허리 아래(다리)만
@@ -378,7 +381,7 @@ if "--구두" in a:
     import numpy as np
     sd_ = a[a.index("--구두") + 1]; z_ = np.load(os.path.join(sd_, "구두.npz"))
     arm0 = next((o for o in objs if o.type == "ARMATURE"), None)
-    body = max((o for o in objs if o.type == "MESH"), key=lambda o: len(o.data.vertices))
+    body = BODY_OF((o for o in objs if o.type == "MESH"))
     bpy.context.view_layer.update()
     smat = bpy.data.materials.new("구두"); smat.use_nodes = True; bsdf = smat.node_tree.nodes["Principled BSDF"]
     tx = smat.node_tree.nodes.new("ShaderNodeTexImage"); tx.image = bpy.data.images.load(os.path.abspath(os.path.join(sd_, "구두_그림.png")))
@@ -783,7 +786,7 @@ if "--이" in a and any(o.type == "MESH" and o.name.startswith("Teeth") for o in
     print("이: GLB 에 이미 있음(애니3D/glb_이넣기.py) → 그대로 씀")
 elif "--이" in a:
     import bmesh
-    body_ = max((o for o in objs if o.type == "MESH"), key=lambda o: len(o.data.vertices))
+    body_ = BODY_OF((o for o in objs if o.type == "MESH"))
     mi_ = next(o for o in objs if o.type == "MESH" and o.name.startswith("Mouth_Inside"))
     mi2 = next((o for o in objs if o.type == "MESH" and o.name.startswith("Mouth_Interior")), mi_)
     bw = [mi_.matrix_world @ mathutils.Vector(c) for c in mi_.bound_box]; bw2 = [mi2.matrix_world @ mathutils.Vector(c) for c in mi2.bound_box]
