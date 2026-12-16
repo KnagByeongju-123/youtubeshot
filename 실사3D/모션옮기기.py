@@ -314,3 +314,111 @@ if "--모션발판" in a:
     bpy.ops.object.select_all(action="DESELECT")
     for o in _sel0: o.select_set(True)
     bpy.context.view_layer.objects.active = _act0
+
+# ── 무너진 옛 벽돌담 (--모션벽돌담 [--담높이 1.5]): 달리는 길을 따라 벽돌담을 쌓고 그 윗면 위를 뛰어다님 (사용자 2026-12-16 '부분적으로 무너진 옛 벽돌담 위를 뛰어다님 테스트')
+#   발자국 자리는 윗면 = 발 높이(0), 발과 발 사이(공중에 뜬 때)는 군데군데 V 자로 무너져 내려앉음, 무너진 벽돌은 아래 풀밭에 흩어짐
+#   벽돌 하나하나(앞뒤 두 겹 + 안쪽 회반죽)를 한 덩어리 그물로 — 벽돌마다 색이 조금씩 다르고 오래돼 깨진 모서리
+if "--모션벽돌담" in a:
+    import random as _rnd, bmesh as _bmesh
+    _rnd.seed(5); _act0 = bpy.context.view_layer.objects.active; _sel0 = list(bpy.context.selected_objects)
+    if "fl" in globals() and fl is not None and fl.name in bpy.data.objects: bpy.data.objects.remove(fl, do_unlink=True)
+    _WH = float(a[a.index("--담높이") + 1]) if "--담높이" in a else 1.5
+    _H0 = MW @ PB["Hips"].head
+    _wp = lambda p: V((_H0.x + p.x * _S, _H0.y + p.y * _S, 0))
+    _st = []
+    for nm in ("Left", "Right"):
+        run = []
+        for i_ in range(len(_J)):
+            p0 = _J[max(0, i_ - 1)][f"{nm}Ankle"]; p1 = _J[min(len(_J) - 1, i_ + 1)][f"{nm}Ankle"]
+            v_ = p1 - p0; v_.z = 0
+            on = (_J[i_][f"{nm}Ankle"].z - _SANK0) < 0.06 and v_.length * 12 < 0.7
+            if on: run.append(i_)
+            if (not on or i_ == len(_J) - 1) and run:
+                if len(run) >= 2:
+                    c = sum(((_J[k][f"{nm}Ankle"] + _J[k][f"{nm}Toe"]) / 2 for k in run), V((0, 0, 0))) / len(run)
+                    _st.append((_wp(c), run[0]))
+                run = []
+    _st.sort(key=lambda s_: s_[1])
+    ys = [p_.y for p_, _ in _st]; xs = [p_.x for p_, _ in _st]
+    _WX = sorted(xs)[len(xs) // 2] if xs else 0.0                     # 담 가운데 줄 = 발자국 가운데
+    _y0, _y1 = (min(ys) - 1.6, max(ys) + 1.6) if ys else (-3.0, 3.0)
+    # 무너진 곳: 발자국 사이(진행 방향으로 0.6m 넘게 떨어진 곳)마다 60% 확률, 발 자리 ±0.2m 는 남김
+    _fy = sorted(ys); _notch = []
+    for k in range(len(_fy) - 1):
+        g0, g1 = _fy[k] + 0.22, _fy[k + 1] - 0.22
+        if g1 - g0 > 0.15: _notch.append((g0, g1, (_rnd.uniform(0.45, 0.7) if k % 2 else _rnd.uniform(0.15, 0.3)) * _WH))   # 깊게·얕게 번갈아
+    _notch.append((_y1 - 0.9, _y1 + 0.1, _WH * 0.75)); _notch.append((_y0 - 0.1, _y0 + 0.7, _WH * 0.6))   # 양 끝도 허물어짐
+    BL, BH, CL, CH = 0.205, 0.058, 0.225, 0.072                        # 벽돌 길이·높이, 칸(줄눈 포함)
+    _WT = 0.46
+    def _top(y):
+        t = 0.0
+        for g0, g1, dp in _notch:
+            if g0 < y < g1:
+                u = (y - g0) / (g1 - g0); t = min(t, -dp * (1 - abs(2 * u - 1) ** 1.6))
+        return t
+    bm = _bmesh.new(); col = bm.loops.layers.color.new("벽돌색"); MI = []
+    def _box(cx, cy, cz, sx, sy, sz, rgb, mat, rz=0.0, rx=0.0):
+        r = _bmesh.ops.create_cube(bm, size=1.0)["verts"]
+        _bmesh.ops.scale(bm, vec=(sx, sy, sz), verts=r)
+        if rx or rz: _bmesh.ops.rotate(bm, verts=r, cent=(0, 0, 0), matrix=mathutils.Euler((rx, 0, rz)).to_matrix())
+        _bmesh.ops.translate(bm, vec=(cx, cy, cz), verts=r)
+        fs = {f for v in r for f in v.link_faces}
+        for f in fs:
+            f.material_index = mat
+            for lp in f.loops: lp[col] = (*rgb, 1.0)
+    nrow = int(_WH / CH) + 1; yy = _y0; ncol = 0
+    while yy < _y1:
+        ncol += 1; yy += CL
+    for r_ in range(nrow):
+        z0 = -_WH + r_ * CH
+        off = (CL / 2) * (r_ % 2)
+        for c_ in range(ncol + 1):
+            yc = _y0 + c_ * CL + off - CL / 2
+            if yc < _y0 or yc > _y1: continue
+            nearf = any(abs(yc - fy_) < 0.17 for fy_ in _fy)
+            top = _top(yc) + (_rnd.choice((0, 0, -CH, -CH, -2 * CH)) if _top(yc) < -0.05 else (0 if nearf else _rnd.choice((0, 0, 0, -CH))))   # 무너진 가장자리·윗줄은 들쭉날쭉 (발 자리는 그대로)
+            if z0 + CH > top + 1e-4: continue
+            if z0 + CH > -1e-4 and top > -1e-4: pass
+            # 회반죽(안쪽, 짙은 회색) + 앞뒤 벽돌 두 장
+            _box(_WX, yc, z0 + CH / 2, _WT - 0.025, CL, CH, (0.44, 0.41, 0.36), 1)
+            for side in (-1, 1):
+                if _rnd.random() < (0.07 if z0 < top - 0.25 else 0.0): continue            # 빠진 벽돌
+                _bc = (_rnd.uniform(0.38, 0.55), _rnd.uniform(0.2, 0.28), _rnd.uniform(0.14, 0.2))
+                k_ = _rnd.uniform(0.6, 1.05); rgb = tuple(min(1.0, v_ * k_) for v_ in _bc)
+                _box(_WX + side * (_WT / 2 - 0.05), yc + _rnd.uniform(-0.004, 0.004), z0 + CH / 2 + _rnd.uniform(-0.002, 0.002),
+                     0.1 + _rnd.uniform(-0.004, 0.004), BL, BH, rgb, 0, rz=_rnd.uniform(-0.015, 0.015), rx=_rnd.uniform(-0.01, 0.01))
+    # 무너진 벽돌 더미: 무너진 곳 아래 풀밭에 흩어짐
+    for g0, g1, dp in _notch:
+        n_ = int((g1 - g0) * dp * 60)
+        for _ in range(n_):
+            ry = _rnd.uniform(g0 - 0.2, g1 + 0.2); rxp = _WX + _rnd.choice((-1, 1)) * abs(_rnd.gauss(0.45, 0.35))
+            _bc = (_rnd.uniform(0.42, 0.62), _rnd.uniform(0.17, 0.27), _rnd.uniform(0.10, 0.16))
+            _box(rxp, ry, -_WH + BH / 2 + abs(_rnd.gauss(0, 0.04)), 0.1, BL * _rnd.choice((1, 1, 0.6, 0.45)), BH, _bc, 0,
+                 rz=_rnd.uniform(0, 3.14), rx=_rnd.choice((0, 0, 0.3, -0.25, 1.57)))
+    me_ = bpy.data.meshes.new("무너진벽돌담"); bm.to_mesh(me_); bm.free()
+    wall = bpy.data.objects.new("무너진벽돌담", me_); bpy.context.scene.collection.objects.link(wall)
+    bv = wall.modifiers.new("깨진모서리", "BEVEL"); bv.width = 0.012; bv.segments = 1; bv.limit_method = "ANGLE"
+    # 재질: 벽돌(벽돌마다 색 + 얼룩 + 거친 결), 회반죽
+    m0 = bpy.data.materials.new("옛벽돌"); m0.use_nodes = True; nt = m0.node_tree; bs = nt.nodes["Principled BSDF"]
+    ca = nt.nodes.new("ShaderNodeVertexColor"); ca.layer_name = "벽돌색"
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    nz = nt.nodes.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 18; nz.inputs["Detail"].default_value = 8; nt.links.new(tc.outputs["Object"], nz.inputs["Vector"])
+    nz2 = nt.nodes.new("ShaderNodeTexNoise"); nz2.inputs["Scale"].default_value = 1.2; nz2.inputs["Detail"].default_value = 4; nt.links.new(tc.outputs["Object"], nz2.inputs["Vector"])
+    rm = nt.nodes.new("ShaderNodeMapRange"); rm.inputs["From Min"].default_value = 0.35; rm.inputs["From Max"].default_value = 0.7; rm.inputs["To Min"].default_value = 0.55; rm.inputs["To Max"].default_value = 1.1
+    nt.links.new(nz.outputs["Fac"], rm.inputs["Value"])
+    mul = nt.nodes.new("ShaderNodeMix"); mul.data_type = "RGBA"; mul.blend_type = "MULTIPLY"; mul.inputs["Factor"].default_value = 1.0
+    nt.links.new(ca.outputs["Color"], mul.inputs[6]); nt.links.new(rm.outputs[0], mul.inputs[7])
+    grime = nt.nodes.new("ShaderNodeMix"); grime.data_type = "RGBA"; grime.inputs[7].default_value = (0.12, 0.11, 0.08, 1)   # 오래된 때·이끼 얼룩
+    gm = nt.nodes.new("ShaderNodeMapRange"); gm.inputs["From Min"].default_value = 0.42; gm.inputs["From Max"].default_value = 0.72; gm.inputs["To Max"].default_value = 0.7
+    nt.links.new(nz2.outputs["Fac"], gm.inputs["Value"]); nt.links.new(gm.outputs[0], grime.inputs["Factor"]); nt.links.new(mul.outputs[2], grime.inputs[6])
+    nt.links.new(grime.outputs[2], bs.inputs["Base Color"]); bs.inputs["Roughness"].default_value = 0.9
+    bump = nt.nodes.new("ShaderNodeBump"); bump.inputs["Strength"].default_value = 0.35; bump.inputs["Distance"].default_value = 0.004
+    nt.links.new(nz.outputs["Fac"], bump.inputs["Height"]); nt.links.new(bump.outputs[0], bs.inputs["Normal"])
+    m1 = bpy.data.materials.new("회반죽"); m1.use_nodes = True; b1 = m1.node_tree.nodes["Principled BSDF"]; b1.inputs["Base Color"].default_value = (0.3, 0.29, 0.26, 1); b1.inputs["Roughness"].default_value = 1.0
+    me_.materials.append(m0); me_.materials.append(m1)
+    # 땅: 장소 사진의 땅을 그대로 쓰고 그림자만 받는 바닥을 담 밑(-담높이)에 (풀 무늬 바닥은 흙빛 판처럼 보였음)
+    bpy.ops.mesh.primitive_plane_add(size=60, location=(_WX, (_y0 + _y1) / 2, -_WH)); gnd = bpy.context.object; gnd.name = "땅그림자"; gnd.is_shadow_catcher = True
+    print(f"모션: 무너진 벽돌담 길이 {_y1 - _y0:.1f}m 높이 {_WH}m, 발자국 {len(_st)}개, 무너진 곳 {len(_notch)}곳, 면 {len(me_.polygons)}")
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in _sel0: o.select_set(True)
+    bpy.context.view_layer.objects.active = _act0
