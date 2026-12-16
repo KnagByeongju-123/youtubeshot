@@ -125,16 +125,36 @@ place(LANT, (2.0, 15.0, 3.8), (0, 0, 0.6), 0.6); point((2.0, 15.0, 4.05), 180, (
 # ── 도서관을 날아다니는 작은 우주선들(사용자 2026-12-16 '도서관 공간에 우주선들이 날아다니는게 나을듯', --우주선) ──
 #   BlenderKit: Kezrek G1(CC0, AnonmalyFound) · Spaceship Jet · Spaceship Passenger Rocket(Dennis Hafemann) · UFO Flying Saucer(Dennis Scheucher) — 로열티 프리
 #   실제 영화 우주선을 본뜬 자료는 쓰지 않음. 길이 2~3m(사람 키쯤)로 줄여 책장 사이를 낢, 아래쪽 푸른 엔진 빛
+def _cr(ts, ks, t):  # 키 사이를 부드럽게(캣멀롬)
+    i = max(0, min(len(ts) - 2, next((j for j in range(len(ts) - 1) if t <= ts[j + 1]), len(ts) - 2)))
+    u = (t - ts[i]) / (ts[i + 1] - ts[i]); u = u * u * (3 - 2 * u)
+    p0, p1, p2, p3 = (Vector(ks[max(i - 1, 0)]), Vector(ks[i]), Vector(ks[i + 1]), Vector(ks[min(i + 2, len(ks) - 1)]))
+    return 0.5 * ((2 * p1) + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (-p0 + 3 * p1 - 3 * p2 + p3) * u ** 3)
 SHIPS = []
-if '--우주선' in A:
+FOLLOW = '--따라가기' in A; TT = float(opt('--따라가기', '0'))
+def yaw_of(d): return math.atan2(d.x, -d.y)          # 우주선 머리 = 자료의 -Y 쪽(위에서 내려다보고 확인: 엔진 불꽃이 +Y)
+# 주인공 우주선(노란 제트)의 10초 길: 입구 낮게 → 오른쪽 책장 옆 → 떠오름 → 왼쪽 나선 계단 위 → 달빛 창으로
+HEROP = [(0.0, (0.0, 1.5, 1.9)), (2.5, (2.6, 8.0, 2.5)), (5.0, (0.8, 14.0, 4.8)), (7.5, (-2.8, 19.5, 6.4)), (10.0, (0.0, 27.0, 5.6))]
+def hero_at(t):
+    ts = [k[0] for k in HEROP]; return _cr(ts, [k[1] for k in HEROP], max(0.0, min(10.0, t)))
+if '--우주선' in A or FOLLOW:
     KS = [(kit(n), L) for n, L in (('우주선_케즈렉', 2.6), ('우주선_제트', 2.4), ('우주선_로켓', 2.0), ('우주선_비행접시', 2.2))]
-    for i in range(int(opt('--우주선', '9'))):
-        (kc, L) = KS[i % len(KS)]; sz = kc[1]; f = L / max(sz.x, sz.y) * random.uniform(0.8, 1.25)
-        HERO = [(1.9, 4.2, 2.4), (-2.3, 8.5, 4.2), (2.6, 12.5, 6.5)]                       # 앞쪽 세 대는 가까이(잘 보이게)
-        p = Vector(HERO[i]) if i < len(HERO) else Vector((random.uniform(-4.2, 4.2), random.uniform(10, Y1 - 5), random.uniform(2.0, 10.0)))
-        yaw = random.choice([0, math.pi]) + random.uniform(-0.5, 0.5)
-        e = place(kc, p, (random.uniform(-0.15, 0.15), random.uniform(-0.35, 0.35), yaw), f); SHIPS.append(e)
-        point(p + Vector((0, 0, -0.6)), 80, (0.4, 0.75, 1.0), 0.2)
+    LANES = [((1.9, 4.2, 2.4), -1, 1.6), ((-2.3, 8.5, 4.2), 1, 1.2), ((2.6, 12.5, 6.5), -1, 2.0), ((-1.2, 22, 3.0), -1, 2.4),
+             ((3.4, 18, 8.0), 1, 1.0), ((-3.6, 14, 2.4), -1, 1.4), ((0.8, 25, 8.5), 1, 0.8), ((-3.0, 26, 6.0), -1, 1.8)]
+    for i in range(int(opt('--우주선', '8'))):
+        (kc, L) = KS[(i + 1) % len(KS) if FOLLOW else i % len(KS)]; sz = kc[1]; f = L / max(sz.x, sz.y) * random.uniform(0.85, 1.15)
+        p0, sgn, spd = LANES[i % len(LANES)]; d = Vector((random.uniform(-0.15, 0.15), sgn, random.uniform(-0.05, 0.05))).normalized()
+        p = Vector(p0) + d * spd * (TT - 5.0)                                               # 영상 시간에 따라 제 길을 날아감(가운데 5초에 원래 자리)
+        bob = 0.15 * math.sin(TT * 1.3 + i)
+        e = place(kc, p + Vector((0, 0, bob)), (0, 0.15 * math.sin(TT + i), yaw_of(d)), f); SHIPS.append(e)
+        point(p + Vector((0, 0, bob - 0.6)), 80, (0.4, 0.75, 1.0), 0.2)
+    if FOLLOW:                                                                              # 주인공 제트: 길 방향으로 머리, 도는 쪽으로 몸 기울임
+        (kc, L) = KS[1]; f = L / max(kc[1].x, kc[1].y)
+        hp = hero_at(TT); ahead = hero_at(TT + 0.25) - hp; back = hp - hero_at(TT - 0.25)
+        turn = back.to_2d().angle_signed(ahead.to_2d(), 0.0) if back.length > 1e-4 and ahead.length > 1e-4 else 0.0
+        pitch = math.atan2(ahead.z, ahead.to_2d().length)
+        hero = place(kc, hp, (pitch, max(-0.45, min(0.45, -turn * 3)), yaw_of(ahead)), f)
+        point(hp - ahead.normalized() * 1.4, 150, (0.5, 0.7, 1.0), 0.3)                    # 엔진 뒤 푸른 빛
 # 빛나는 먼지(마법 가루): 아주 작은 빛 알갱이
 dust = emit_mat('가루빛', (0.8, 0.75, 1.0), 8)
 me = bpy.data.meshes.new('가루'); bm = bmesh.new()
@@ -164,11 +184,11 @@ BEE = [(0.0, (0.40, 2.35, 0.22), (0.42, 3.4, 0.30)),   (1.6, (0.40, 2.70, 0.85),
        (3.0, (0.55, 6.30, 1.62), (0.75, 7.6, 1.52)),   (4.6, (4.80, 9.20, 1.40), (6.60, 10.4, 1.30)),
        (5.8, (6.05, 11.0, 1.25), (6.30, 13.5, 1.30)),  (7.2, (2.90, 14.6, 3.85), (2.00, 15.0, 3.85)),
        (7.75, (2.55, 15.75, 3.9), (2.00, 15.0, 3.85)), (8.3, (1.20, 15.5, 3.95), (2.00, 15.0, 3.85)),  (10.0, (0.30, 23.0, 5.20), (0.00, 30.0, 5.60))]
-def _cr(ts, ks, t):  # 키 사이를 부드럽게(캣멀롬)
-    i = max(0, min(len(ts) - 2, next((j for j in range(len(ts) - 1) if t <= ts[j + 1]), len(ts) - 2)))
-    u = (t - ts[i]) / (ts[i + 1] - ts[i]); u = u * u * (3 - 2 * u)
-    p0, p1, p2, p3 = (Vector(ks[max(i - 1, 0)]), Vector(ks[i]), Vector(ks[i + 1]), Vector(ks[min(i + 2, len(ks) - 1)]))
-    return 0.5 * ((2 * p1) + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (-p0 + 3 * p1 - 3 * p2 + p3) * u ** 3)
+if FOLLOW:                                                                                 # 우주선 따라가기: 0.5초 뒤·조금 위에서 드론처럼 따라감
+    hp = hero_at(TT); fw = (hero_at(TT + 0.3) - hero_at(TT - 0.3)).normalized()
+    cp = hp - fw * 3.4 + Vector((0, 0, 0.9)); look = hp + fw * 1.5 + Vector((0, 0, 0.1))
+    cam.location = cp + Vector((0.01 * math.sin(TT * 23), 0, 0.01 * math.sin(TT * 19))); cam.rotation_euler = (look - cam.location).to_track_quat('-Z', 'Y').to_euler()
+    cd.lens = float(opt('--렌즈', '20')); cd.clip_start = 0.05
 if '--꿀벌' in A:
     t = float(opt('--꿀벌', '0')); ts = [k[0] for k in BEE]
     pos = _cr(ts, [k[1] for k in BEE], t); look = _cr(ts, [k[2] for k in BEE], t)
