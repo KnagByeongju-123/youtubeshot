@@ -2,7 +2,7 @@
 # 저장소 건축자재 = 비스트로(파리 건물 부품, CC BY 4.0 → 수익 영상 가능, 설명란 "배경: Amazon Lumberyard Bistro (NVIDIA ORCA, CC BY 4.0)")
 #   건물 앞면 벽·창틀·문·지붕·굴뚝·가로등·등·화분·나무는 부품 그대로, 건물 몸통·축대·계단·땅만 상자 + 비스트로 겉면(코드로 빚지 않음)
 #   + 떠 있는 섬 위 집(Poly Haven 이끼 바위 CC0), 공중에 뜬 등불, 보랏빛 저녁 하늘 + 은하수 사진(ESO/S. Brunier, CC BY 4.0) + 달 둘
-# 모양: 광장에서 가운데 계단길이 세 층 언덕 마을을 지나 맨 위 높은 탑으로 올라감
+# 모양: 광장에서 가운데 계단길이 세 층 언덕 마을을 지나 맨 위 시계탑으로 올라감 (시계: Poly Haven wall_clock CC0)
 # 사용: BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/환상도시.py -- <결과.png>
 #        [--크기 960x540] [--샘플 48] [--렌즈 24] [--카메라 x,y,z,보는x,보는y,보는z] [--등불 40] [--안개 0.004] [--저장 <blend>]
 import bpy, bmesh, sys, os, math, random, glob
@@ -19,7 +19,7 @@ sc = bpy.context.scene
 PARTS = ['벽돌_001', '벽돌_004', '벽돌_005', '회벽_001', '회벽_006', '문_008', '문_009', '창틀_012', '창틀_007',
          '지붕_008', '지붕_021', '지붕_020', '지붕_013', '지붕_006', '굴뚝_001', '굴뚝_003', '굴뚝_004',
          '가로등_002', '등_001', '사이프러스_001', '회양목_002', '화분_001', '바닥_008', '차양_003', '탁자_001', '의자_001',
-         '담쟁이_001', '담쟁이_002', '담쟁이_003', '줄전구_002']
+         '담쟁이_001', '담쟁이_002', '담쟁이_003', '줄전구_002', '장식_012', '처마장식_001', '지붕_002']
 MATS = ['MASTER_Concrete_Plaster', 'MASTER_Brick_Large_White', 'MASTER_Concrete_Yellow', 'Plaster', 'MASTER_Concrete_Smooth',
         'Pavement_Cobblestone_02', 'Pavement_Ground_Wet', 'Pavement_Curbstones', 'MASTER_Brick_Small_Red']
 with bpy.data.libraries.load(LIB, link=False) as (src, dst):
@@ -149,15 +149,45 @@ for li, (ya, yb, z) in enumerate(LV[1:]):
             if li == 2 and abs(x) < 4: x += side * w; continue
             building(x0, w, yf + random.uniform(-0.4, 0.4), z, fl, k=k); k += 1
             x += side * (w + random.uniform(0.0, 0.3))
-# 맨 위 가운데 높은 탑(창 구멍 벽을 9층 쌓음) + 뾰족 지붕(지붕 부품을 위로 늘임)
-TZ = LV[3][2]; TW = 7.0; TY = 40.0
-TOWERM = flat_mat('탑창빛', (0.1, 0.06, 0.14), 0.5, emit=(0.55, 0.3, 1.0), es=0.8)   # 탑 창은 모두 보랏빛
-top = building(-TW / 2, TW, TY, TZ, 9, D=7.0, k=1, roof='지붕_006', shop=True, glow=TOWERM)
-for o in sc.objects:
-    if o.name.startswith('지붕_006'): o.scale.z *= 3.2                                 # 탑 꼭대기를 뾰족하게
-for zz, en in ((top + 7, 900), (top - 8, 250)):                                    # 탑 꼭대기·몸통을 감싸는 보랏빛(마법 탑)
+# 맨 위 가운데 시계탑(사용자 2026-12-16 '탑을 시계탑처럼'): 비스트로 벽 5층 몸통 → 처마 띠 → 시계층(네 면 시계) → 기둥만 선 종탑 → 뾰족 지붕
+#   시계 = Poly Haven wall_clock(CC0)을 3m 로 키움, 기둥 = 비스트로 장식 기둥, 처마 = 비스트로 처마장식, 지붕 = 비스트로 지붕_006 을 위로 늘임
+TZ = LV[3][2]; TW = 7.0; TY = 40.0; TD = 7.0; cx_, cy_ = 0.0, TY + TD / 2
+top = building(-TW / 2, TW, TY, TZ, 5, D=TD, k=1, roof='지붕_002', shop=True)
+TST = M.get('Pavement_Curbstones'); TWL = M.get('MASTER_Concrete_Yellow') or TST
+def ring(z, pad, h=0.5):
+    put('처마장식_001', (cx_, cy_, z), 0, size=(TW + pad, TD + pad, h))
+ring(top - 0.1, 0.9)
+CH = 4.6; box('시계층', (-TW / 2 - 0.2, TY - 0.2, top), (TW / 2 + 0.2, TY + TD + 0.2, top + CH), TWL, 3.0)
+cf = glob.glob('models/polyhaven/wall_clock/*.blend')
+if cf:
+    with bpy.data.libraries.load(cf[0], link=False) as (src, dst3): dst3.objects = list(src.objects)
+    for m in bpy.data.materials:                                                          # 시계 판은 안에서 불이 켜진 듯 은은히(밤 시계탑)
+        if m.name == 'wall_clock' and m.node_tree:
+            NT = m.node_tree; bs = next(n for n in NT.nodes if n.type == 'BSDF_PRINCIPLED')
+            tx = next((n for n in NT.nodes if n.type == 'TEX_IMAGE' and 'diff' in (n.image.name if n.image else '')), None)
+            if tx: NT.links.new(tx.outputs['Color'], bs.inputs['Emission Color']); bs.inputs['Emission Strength'].default_value = 0.9
+    f_ = 3.2 / 0.32
+    for loc_, r_ in (((cx_, TY - 0.45, top + CH / 2), 0.0), ((TW / 2 + 0.45, cy_, top + CH / 2), math.pi / 2), ((-TW / 2 - 0.45, cy_, top + CH / 2), -math.pi / 2)):
+        for o0 in dst3.objects:
+            if o0 and o0.type == 'MESH':
+                o = o0.copy(); sc.collection.objects.link(o); o.scale = (f_, f_, f_)
+                o.rotation_euler = (0, 0, r_); o.location = loc_
+ring(top + CH, 1.1)
+BZ = top + CH + 0.45; BH = 4.2                                                            # 종탑: 네 귀퉁이 기둥 + 가운데 보랏빛(마법 종)
+for sx in (-1, 1):
+    for sy in (-1, 1):
+        put('장식_012', (sx * (TW / 2 - 0.6), cy_ + sy * (TD / 2 - 0.6), BZ), 0, size=(1.0, 1.0, BH))
+        put('장식_012', (sx * (TW / 2 - 0.6), cy_ + sy * 0.0, BZ), 0, size=(0.7, 0.7, BH)) if sy > 0 else None
+box('종탑천장', (-TW / 2 + 0.1, TY + 0.1, BZ + BH), (TW / 2 - 0.1, TY + TD - 0.1, BZ + BH + 0.5), TWL, 3.0)
+ring(BZ + BH + 0.4, 0.9)
+bell = flat_mat('종빛', (0.6, 0.45, 0.2), 0.3, 0.9, emit=(0.7, 0.45, 1.0), es=3.0)
+bpy.ops.mesh.primitive_cone_add(vertices=24, radius1=1.0, radius2=0.45, depth=1.4, location=(cx_, cy_, BZ + BH - 1.2)); bpy.context.object.data.materials.append(bell)
+rf_ = put('지붕_006', (cx_, cy_, BZ + BH + 0.85), 0, size=(TW + 0.6, TD + 0.6, None))
+if rf_: rf_.scale.z *= 3.6                                                                # 뾰족 첨탑
+for zz, en, col in ((BZ + BH / 2, 700, (0.6, 0.4, 1.0)), (top + CH / 2, 0, (1, 0.7, 0.4))):
+    if en <= 0: continue
     Lt = bpy.data.objects.new('탑빛', bpy.data.lights.new('탑빛', 'POINT')); sc.collection.objects.link(Lt)
-    Lt.data.energy = en; Lt.data.color = (0.6, 0.4, 1.0); Lt.data.shadow_soft_size = 3; Lt.location = (0, TY + 3.5, zz)
+    Lt.data.energy = en; Lt.data.color = col; Lt.data.shadow_soft_size = 1.5; Lt.location = (cx_, cy_, zz)
 # 광장: 둥근 돌판·사이프러스·화분·가로등·노천 탁자
 put('바닥_008', (0, -3, 0.0), size=(6.0, 6.0, None))
 for x_, y_ in ((-6, -6), (6, -6), (-6, 2), (6, 2)): put('사이프러스_001', (x_, y_, 0.0), s=1.1)
