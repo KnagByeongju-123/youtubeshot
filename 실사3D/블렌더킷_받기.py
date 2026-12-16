@@ -37,7 +37,8 @@ elif A[0] == '받기':
     out = os.path.join('models', 'blenderkit', name); os.makedirs(out, exist_ok=True)
     info = get(f['downloadUrl'] + '?scene_uuid=00000000-0000-0000-0000-000000000001')
     dst = os.path.join(out, name + '.blend')
-    urllib.request.urlretrieve(info['filePath'], dst)
+    rq = urllib.request.Request(info['filePath'], headers={'User-Agent': 'Mozilla/5.0 (blender-asset-fetch)'})   # 파일 서버는 기본 urllib 이름을 막음
+    with urllib.request.urlopen(rq, timeout=300) as r_, open(dst, 'wb') as w_: w_.write(r_.read())
     json.dump({'이름': r['name'], 'assetBaseId': r['assetBaseId'], '라이선스': r.get('license'),
                '작가': r.get('author', {}).get('fullName', ''), '파일': want}, open(os.path.join(out, '정보.json'), 'w'), ensure_ascii=False, indent=1)
     print('받음', dst, os.path.getsize(dst) // 1024, 'KB', '|', r.get('license'))
