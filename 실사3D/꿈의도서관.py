@@ -117,6 +117,10 @@ for i in range(26):
 # 바닥 책 더미·탁자 대신 책 묶음
 for x_, y_ in ((-1.6, 6), (1.8, 9), (-0.8, 14), (2.2, 20)):
     place(PACK, (x_, y_, 0), (0, 0, random.uniform(0, 6.28)), 1.2)
+# 꿀벌 길의 주인공 소품(사용자 2026-12-16 '꿀벌 시점'): 출발 책 더미 · 스쳐 갈 펼친 책 · 돌아 볼 등불
+place(PACK, (0.4, 3.2, 0), (0, 0, 0.3), 1.3); place(BOOK, (0.45, 3.15, 0.45), (0, 0, 0.9), 1.3)
+place(OPEN, (0.7, 7.2, 1.45), (0.12, -0.08, 0.15), 1.6)
+place(LANT, (2.0, 15.0, 3.8), (0, 0, 0.6), 0.6); point((2.0, 15.0, 4.05), 180, (1.0, 0.62, 0.3), 0.15)
 # 빛나는 먼지(마법 가루): 아주 작은 빛 알갱이
 dust = emit_mat('가루빛', (0.8, 0.75, 1.0), 8)
 me = bpy.data.meshes.new('가루'); bm = bmesh.new()
@@ -140,6 +144,25 @@ cd = bpy.data.cameras.new('카메라'); cd.lens = float(opt('--렌즈', '22')); 
 cam = bpy.data.objects.new('카메라', cd); sc.collection.objects.link(cam); sc.camera = cam
 v = [float(x) for x in opt('--카메라', '0.5,-2.5,2.2,0,30,6').split(',')]
 cam.location = v[:3]; cam.rotation_euler = (Vector(v[3:6]) - cam.location).to_track_quat('-Z', 'Y').to_euler()
+# 꿀벌 시점(--꿀벌 <초>): 10초 비행 길 — 책 더미에서 떠오름 → 펼친 책 위를 스침 → 오른쪽 책장 앞을 훑음 → 등불 둘레를 돎 → 달빛 창으로 휙
+#   초광각 14mm · 앞 물체만 또렷(얕은 심도) · 날갯짓 잔떨림 + 둥실거림 · 멈칫(호버링)했다 휙 달려가는 빠르기
+BEE = [(0.0, (0.40, 2.35, 0.22), (0.42, 3.4, 0.30)),   (1.6, (0.40, 2.70, 0.85), (0.60, 6.0, 1.20)),
+       (3.0, (0.55, 6.30, 1.62), (0.75, 7.6, 1.52)),   (4.6, (4.80, 9.20, 1.40), (6.60, 10.4, 1.30)),
+       (5.8, (6.05, 11.0, 1.25), (6.30, 13.5, 1.30)),  (7.2, (2.90, 14.6, 3.85), (2.00, 15.0, 3.85)),
+       (7.75, (2.55, 15.75, 3.9), (2.00, 15.0, 3.85)), (8.3, (1.20, 15.5, 3.95), (2.00, 15.0, 3.85)),  (10.0, (0.30, 23.0, 5.20), (0.00, 30.0, 5.60))]
+def _cr(ts, ks, t):  # 키 사이를 부드럽게(캣멀롬)
+    i = max(0, min(len(ts) - 2, next((j for j in range(len(ts) - 1) if t <= ts[j + 1]), len(ts) - 2)))
+    u = (t - ts[i]) / (ts[i + 1] - ts[i]); u = u * u * (3 - 2 * u)
+    p0, p1, p2, p3 = (Vector(ks[max(i - 1, 0)]), Vector(ks[i]), Vector(ks[i + 1]), Vector(ks[min(i + 2, len(ks) - 1)]))
+    return 0.5 * ((2 * p1) + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (-p0 + 3 * p1 - 3 * p2 + p3) * u ** 3)
+if '--꿀벌' in A:
+    t = float(opt('--꿀벌', '0')); ts = [k[0] for k in BEE]
+    pos = _cr(ts, [k[1] for k in BEE], t); look = _cr(ts, [k[2] for k in BEE], t)
+    pos += Vector((0.006 * math.sin(t * 157), 0.004 * math.sin(t * 131 + 1), 0.025 * math.sin(t * 7.3) + 0.006 * math.sin(t * 173)))   # 날갯짓 떨림 + 둥실
+    cam.location = pos; q = (look - pos).to_track_quat('-Z', 'Y'); cam.rotation_euler = q.to_euler()
+    cam.rotation_euler.rotate_axis('Z', 0.12 * math.sin(t * 1.9))                                                   # 몸을 기울이며 도는 느낌
+    cd.lens = float(opt('--렌즈', '14')); cd.dof.use_dof = True; cd.dof.focus_distance = max(0.15, (look - pos).length * 0.55); cd.dof.aperture_fstop = 1.4
+    cd.clip_start = 0.01
 sc.render.engine = 'CYCLES'; sc.cycles.samples = SAMP; sc.cycles.use_denoising = True; sc.cycles.texture_limit_render = '1024'
 sc.cycles.volume_bounces = 1; sc.render.resolution_x, sc.render.resolution_y = W, H
 sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'; sc.view_settings.exposure = float(opt('--노출', '1.0'))
