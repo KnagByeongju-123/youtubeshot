@@ -448,3 +448,134 @@ if "--모션벽돌담" in a:
     bpy.ops.object.select_all(action="DESELECT")
     for o in _sel0: o.select_set(True)
     bpy.context.view_layer.objects.active = _act0
+
+# ── 손에 든 머그컵 (--모션컵 [R|L] [--컵감싸기 0.6]): 커피 마시기 모션(CMU 137_21 우아한 여성·137_26 등)에 컵을 쥐여 줌 (사용자 2026-12-16 '커피 마시는 동작 — 우아한 여성')
+#   모션 자료엔 손가락·손목 돌림이 없음 → ① 손가락을 컵 둘레로 C 자로 굽혀 두고(base 에 저장 — 장마다 그대로) ② 장마다 손목을 돌려 컵이 똑바로 서게,
+#   입 가까이 오면 입 쪽으로 기울여 마시는 모양 ③ 컵은 흰 도자기 머그(직접 만듦)·커피, 손 뼈에 붙임
+if "--모션컵" in a:
+    import bmesh as _bmesh
+    _ci = a.index("--모션컵"); _CS = a[_ci + 1] if _ci + 1 < len(a) and a[_ci + 1] in ("R", "L") else "R"
+    _CW = float(a[a.index("--컵감싸기") + 1]) if "--컵감싸기" in a else 0.6
+    for b in PB: b.matrix_basis = base[b.name]
+    bpy.context.view_layer.update()
+    curl(_CS, _CW, thumb=0.5)
+    for f_ in ("Index", "Middle", "Ring", "Little", "Thumb"):
+        for k_ in (1, 2, 3):
+            n_ = f"{f_}{k_}.{_CS}"
+            if n_ in PB: base[n_] = PB[n_].matrix_basis.copy()
+    bpy.context.view_layer.update()
+    # 입 자리(머리 뼈 기준): 처음 자세에서 머리 높이 둘레 몸 그물의 가장 앞(코끝) → 3.5cm 아래·1cm 뒤
+    _hb = PB["Head"]; _hw = MW @ _hb.head
+    _bodyo = next((o for o in bpy.data.objects if o.type == "MESH" and o.name.endswith(".body")), None)
+    _vz = [_bodyo.matrix_world @ v.co for v in _bodyo.data.vertices] if _bodyo else []
+    _vz = [p for p in _vz if _hw.z + 0.02 < p.z < _hw.z + 0.12 and abs(p.x - _hw.x) < 0.03]
+    _nose = min(_vz, key=lambda p: p.y) if _vz else _hw + V((0, -0.1, 0.06))
+    _mouthW = _nose + V((0, 0.012, -0.035))
+    _MOUTH_L = (MW @ _hb.matrix).inverted() @ _mouthW
+    # 머그: 반지름 3.9cm·높이 9.5cm, 두께 4mm, 손잡이(고리), 안에 커피
+    _R, _HH = 0.039, 0.095
+    me_ = bpy.data.meshes.new("머그"); bm_ = _bmesh.new()
+    _bmesh.ops.create_cone(bm_, cap_ends=True, cap_tris=False, segments=48, radius1=_R * 0.94, radius2=_R, depth=_HH)
+    top_ = [f for f in bm_.faces if all(v.co.z > _HH / 2 - 1e-5 for v in f.verts)]
+    _bmesh.ops.delete(bm_, geom=top_, context="FACES_ONLY")
+    _bmesh.ops.translate(bm_, verts=bm_.verts, vec=(0, 0, _HH / 2))
+    bm_.to_mesh(me_); bm_.free()
+    mug = bpy.data.objects.new("머그컵", me_); bpy.context.scene.collection.objects.link(mug)
+    sol_ = mug.modifiers.new("두께", "SOLIDIFY"); sol_.thickness = 0.004; sol_.offset = -1
+    bev_ = mug.modifiers.new("모서리", "BEVEL"); bev_.width = 0.0015; bev_.segments = 2
+    mug.modifiers.new("부드럽게", "SUBSURF").levels = 1
+    for p_ in me_.polygons: p_.use_smooth = True
+    me2 = bpy.data.meshes.new("손잡이"); bm_ = _bmesh.new()
+    _bmesh.ops.create_circle(bm_, cap_ends=False, segments=12, radius=0.0055)
+    prof = list(bm_.verts)
+    # 고리: 컵 옆(+x)에 붙은 반원 — 단면 원을 반원 길을 따라 돌림
+    for v in prof: v.co = V((v.co.x, 0, v.co.y))
+    _bmesh.ops.translate(bm_, verts=prof, vec=(0.028, 0, 0))
+    _bmesh.ops.spin(bm_, geom=list(bm_.verts) + list(bm_.edges), cent=(0, 0, 0), axis=(0, 1, 0), angle=math.pi, steps=16)
+    _bmesh.ops.rotate(bm_, verts=bm_.verts, cent=(0, 0, 0), matrix=mathutils.Matrix.Rotation(-math.pi / 2, 3, "Y"))
+    _bmesh.ops.scale(bm_, verts=bm_.verts, vec=(0.75, 1, 1))
+    _bmesh.ops.translate(bm_, verts=bm_.verts, vec=(_R - 0.002, 0, _HH * 0.52))
+    bm_.to_mesh(me2); bm_.free()
+    for p_ in me2.polygons: p_.use_smooth = True
+    hdl = bpy.data.objects.new("머그손잡이", me2); bpy.context.scene.collection.objects.link(hdl); hdl.parent = mug
+    me3 = bpy.data.meshes.new("커피"); bm_ = _bmesh.new()
+    _bmesh.ops.create_circle(bm_, cap_ends=True, segments=48, radius=_R - 0.0045)
+    _bmesh.ops.translate(bm_, verts=bm_.verts, vec=(0, 0, _HH * 0.82)); bm_.to_mesh(me3); bm_.free()
+    cof = bpy.data.objects.new("커피", me3); bpy.context.scene.collection.objects.link(cof); cof.parent = mug
+    m1 = bpy.data.materials.new("머그도자기"); m1.use_nodes = True; p1 = m1.node_tree.nodes["Principled BSDF"]
+    p1.inputs["Base Color"].default_value = (0.86, 0.84, 0.80, 1); p1.inputs["Roughness"].default_value = 0.18
+    if "Coat Weight" in p1.inputs: p1.inputs["Coat Weight"].default_value = 0.6
+    m2 = bpy.data.materials.new("커피물"); m2.use_nodes = True; p2 = m2.node_tree.nodes["Principled BSDF"]
+    p2.inputs["Base Color"].default_value = (0.09, 0.045, 0.02, 1); p2.inputs["Roughness"].default_value = 0.08
+    for o_, m_ in ((mug, m1), (hdl, m1), (cof, m2)): o_.data.materials.append(m_)
+    # 컵 축 = 검지 뿌리 → 새끼 뿌리 반대(검지 쪽이 위), 컵 가운데 = 손바닥에서 손바닥 방향으로 반지름 + 1.2cm
+    def _cup_frame():
+        bpy.context.view_layer.update()
+        h_ = MW @ PB[f"Hand.{_CS}"].head; m_ = MW @ PB[f"Middle1.{_CS}"].head
+        ax_ = ((MW @ PB[f"Index1.{_CS}"].head) - (MW @ PB[f"Little1.{_CS}"].head)).normalized()
+        pn_ = palm_now(_CS); pn_ = (pn_ - ax_ * ax_.dot(pn_)).normalized()
+        c_ = h_ * 0.3 + m_ * 0.7 + pn_ * (_R + 0.012)
+        return c_, ax_, pn_
+    c0, ax0, pn0 = _cup_frame()
+    zc = ax0; xc = zc.cross(pn0).normalized() * (1 if _CS == 'R' else -1)   # 손잡이는 옆으로(손바닥·손가락에 묻히지 않게)
+    yc = zc.cross(xc).normalized(); xc = yc.cross(zc).normalized()
+    Mc = mathutils.Matrix((xc, yc, zc)).transposed().to_4x4()
+    mug.matrix_world = mathutils.Matrix.Translation(c0 - zc * (_HH * 0.5)) @ Mc
+    _mw = mug.matrix_world.copy(); mug.parent = arm; mug.parent_type = "BONE"; mug.parent_bone = f"Hand.{_CS}"
+    bpy.context.view_layer.update(); mug.matrix_world = _mw
+    _SIP_D = float(a[a.index("--마시는거리") + 1]) if "--마시는거리" in a else 0.16
+    # 마시기(--마시기시각 t1,t2,... 초, 영상 기준): 그 시각에 0.9초 동안 팔을 들어 컵 입구를 입에 대고 1.3초 마신 뒤 0.9초에 내림 (모션엔 컵을 입에 대는 동작이 없어서 — 137_21)
+    _SIPT = [float(v) for v in a[a.index("--마시기시각") + 1].split(",")] if "--마시기시각" in a else []
+    def _sipw(i):
+        t_ = i / 24.0                                       # walk(i) 의 i = 영상 장 번호 (24장/초)
+        w_ = 0.0
+        for s_ in _SIPT:
+            u_ = t_ - s_
+            if 0 <= u_ < 0.9: w_ = max(w_, sm_(u_ / 0.9))
+            elif 0.9 <= u_ < 2.2: w_ = 1.0
+            elif 2.2 <= u_ < 3.1: w_ = max(w_, 1 - sm_((u_ - 2.2) / 0.9))
+        return w_
+    sm_ = lambda u: u * u * (3 - 2 * u)
+    def _upright(tilt_, fwd_):
+        c_, ax_, _ = _cup_frame()
+        up_ = V((0, 0, 1))
+        if tilt_ > 0: up_ = (up_ - fwd_ * (1.1 * tilt_)).normalized()     # 마실 때: 컵 위쪽이 얼굴 쪽으로(바닥이 들림)
+        q_ = ax_.rotation_difference(up_)
+        pb_ = PB[f"Hand.{_CS}"]; R_ = (M3i @ q_.to_matrix() @ M3).to_4x4()
+        T1 = mathutils.Matrix.Translation(pb_.head); T0_ = mathutils.Matrix.Translation(-pb_.head)
+        pb_.matrix = T1 @ R_ @ T0_ @ pb_.matrix; bpy.context.view_layer.update()
+    def _ik(T_):
+        ub_, fa_, hb_ = f"UpperArm.{_CS}", f"ForeArm.{_CS}", f"Hand.{_CS}"
+        bpy.context.view_layer.update()
+        S_ = MW @ PB[ub_].head; E_ = MW @ PB[fa_].head; Wr_ = MW @ PB[hb_].head
+        L1, L2 = (E_ - S_).length, (Wr_ - E_).length
+        dv = T_ - S_; d_ = max(0.05, min(dv.length, L1 + L2 - 0.005)); n_ = dv.normalized()
+        a_ = (L1 * L1 - L2 * L2 + d_ * d_) / (2 * d_); h_ = math.sqrt(max(0.0, L1 * L1 - a_ * a_))
+        pole = (E_ - S_) - n_ * n_.dot(E_ - S_)
+        pole = pole.normalized() if pole.length > 1e-5 else V((0, 0, -1))
+        En = S_ + n_ * a_ + pole * h_
+        set_world_aim(ub_, lambda: MW @ PB[fa_].head, En)
+        set_world_aim(fa_, lambda: MW @ PB[hb_].head, S_ + n_ * d_)
+    _walk_c = walk
+    def walk(i):
+        r_ = _walk_c(i)
+        bpy.context.view_layer.update()
+        hm_ = MW @ PB["Head"].matrix
+        mo_ = hm_ @ _MOUTH_L
+        fwd_ = mo_ - (MW @ PB["Head"].head); fwd_.z = 0; fwd_ = fwd_.normalized() if fwd_.length > 1e-5 else V((0, -1, 0))
+        w_ = _sipw(i)
+        c_, ax_, _ = _cup_frame(); rim_ = c_ + ax_ * (_HH * 0.5)
+        auto_ = max(0.0, min(1.0, (_SIP_D - (rim_ - mo_).length) / (_SIP_D * 0.6)))
+        _upright(max(w_, auto_), fwd_)
+        if w_ > 0:
+            if "Head" in PB: rot_world_q("Head", mathutils.Quaternion(fwd_.cross(V((0, 0, 1))).normalized(), -0.12 * w_))   # 고개를 살짝 뒤로
+            bpy.context.view_layer.update(); mo_ = (MW @ PB["Head"].matrix) @ _MOUTH_L
+            tgt_ = mo_ + fwd_ * (_R * 0.8) + V((0, 0, -0.008))      # 컵 입구 가운데 = 입 앞 (가장자리가 입술에)
+            for _it in range(3):
+                c_, ax_, _ = _cup_frame(); rim_ = c_ + ax_ * (_HH * 0.5)
+                Wr_ = MW @ PB[f"Hand.{_CS}"].head
+                want_ = rim_ + (tgt_ - rim_) * w_
+                _ik(Wr_ + (want_ - rim_))
+                _upright(w_, fwd_)
+        return r_
+    print(f"모션: 머그컵 — {_CS} 손, 감싸기 {_CW}, 입 자리 {tuple(round(v, 3) for v in _mouthW)}")
