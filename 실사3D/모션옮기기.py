@@ -235,6 +235,14 @@ if "--모션발판" in a:
                     d = _J[run[len(run) // 2]][f"{nm}Toe"] - _J[run[len(run) // 2]][f"{nm}Ankle"]
                     _steps.append((_wp(c), math.atan2(d.y, d.x), run[0], run[-1]))
                 run = []
+    # 두 발로 뛰는 동작(01_01 앞으로 뛰기)은 두 발이 한 벽돌에 함께 내림 → 가깝고(45cm 안) 때가 겹치거나 붙은(0.5초 안) 발자국은 한 벽돌로 합침
+    _steps.sort(key=lambda st: st[2]); _mg = []
+    for st in _steps:
+        for g_ in _mg:
+            if (st[0] - g_["p"]).length < 0.45 * max(1.0, _S) and st[2] <= g_["r1"] + 12 and st[3] >= g_["r0"] - 12:
+                g_["ps"].append(st[0]); g_["p"] = sum(g_["ps"], V((0, 0, 0))) / len(g_["ps"]); g_["r0"] = min(g_["r0"], st[2]); g_["r1"] = max(g_["r1"], st[3]); g_["n"] += 1; break
+        else: _mg.append({"p": st[0], "ps": [st[0]], "yaw": st[1], "r0": st[2], "r1": st[3], "n": 1})
+    _steps = [(g_["p"], g_["yaw"], g_["r0"], g_["r1"], g_["n"] > 1) for g_ in _mg]
     _mn = a[a.index("--발판재질") + 1] if "--발판재질" in a else "red_brick_03"
     _td = os.path.join(ROOT, "models", "polyhaven", "_tex", _mn); os.makedirs(_td, exist_ok=True); _tx = {}; _ff = None
     for k_ in ("Diffuse", "nor_gl", "Rough"):
@@ -266,7 +274,7 @@ if "--모션발판" in a:
         sd_ = b_.modifiers.new("잘게", "SUBSURF"); sd_.levels = sd_.render_levels = 1; sd_.subdivision_type = "SIMPLE"
         dp = b_.modifiers.new("깨진결", "DISPLACE"); dp.texture = _ntex; dp.strength = 0.02; dp.texture_coords = "GLOBAL"
         b_.data.materials.append(_bm); return b_
-    _pads = [(_brick(p_, yaw + _rnd.uniform(-0.12, 0.12)), r0, r1) for p_, yaw, r0, r1 in _steps]
+    _pads = [(_brick(p_, yaw + _rnd.uniform(-0.12, 0.12), *((0.42, 0.55) if two else ())), r0, r1) for p_, yaw, r0, r1, two in _steps]
     ys = [st[0].y for st in _steps] or [0.0]; xs = [st[0].x for st in _steps] or [0.0]
     _deco = []
     for k in range(int(a[a.index("--떠있는벽돌") + 1]) if "--떠있는벽돌" in a else 18):     # 주변 아래쪽에 떠 있는 벽돌(깊이감)
