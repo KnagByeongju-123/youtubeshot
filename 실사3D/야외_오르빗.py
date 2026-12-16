@@ -103,6 +103,57 @@ if "--무대blend" in a:     # 블렌더 무대 파일(예: 실사3D/인정전�
         _h = sc.ray_cast(_dg, mathutils.Vector((0, 0, 1.5)), mathutils.Vector((0, 0, -1)))   # 인물 자리 땅 높이를 0 으로
         if _h[0]: _par.location.z -= _h[1].z; print("무대 땅 높이 맞춤", round(_h[1].z, 3), _h[4].name)
     fl.hide_render = True; print("무대:", a[a.index("--무대blend") + 1], "물체", len(_dst.objects))
+# 밤·비 (사용자 2026-12-16 '쓸쓸히 비오는 파리 밤거리를 걸어가는 영상샷' · '무대는 3D무대'): --밤 = 하늘을 어두운 남색으로, 무대의 빛나는 재질(가로등·등불·줄전구)을 켜고 그 자리마다 따뜻한 점빛
+#   --비 = 바닥(돌길·보도·콘크리트) 재질을 젖은 듯 어둡고 반들반들하게 + 카메라 둘레에 떨어지는 빗줄기(아래 RAIN, 장면마다 내려감)
+if "--밤" in a:
+    _sky = [float(v) for v in (a[a.index("--밤하늘") + 1] if "--밤하늘" in a else "0.010,0.016,0.032").split(",")]
+    for _b in (b_cam, b_lit):
+        for _l in list(_b.inputs["Color"].links): nt.links.remove(_l)
+        _b.inputs["Color"].default_value = (*_sky, 1)
+    b_lit.inputs["Strength"].default_value = float(a[a.index("--세상빛") + 1]) if "--세상빛" in a else 1.0
+    _em = float(a[a.index("--등세기") + 1]) if "--등세기" in a else 10.0
+    _LAMPM = ("Emissive_StreetLight", "LanternEmissive", "Spotlight_Glass_Emissive", "Spotlight_Emissive", "MASTER_Light_Bulb")
+    for _m in bpy.data.materials:
+        if not _m.node_tree: continue
+        for _n in _m.node_tree.nodes:
+            if _n.type == "BSDF_PRINCIPLED" and (_n.inputs["Emission Color"].is_linked or "Emissive" in _m.name):
+                _n.inputs["Emission Strength"].default_value = _em
+                if not _n.inputs["Emission Color"].is_linked and "Emissive" in _m.name: _n.inputs["Emission Color"].default_value = (1.0, 0.7, 0.4, 1)
+    _pw = float(a[a.index("--등빛") + 1]) if "--등빛" in a else 40.0; _nl = 0
+    for _o in list(bpy.context.scene.objects):
+        if _o.type != "MESH" or not any(s.material and s.material.name in _LAMPM for s in _o.material_slots): continue
+        _c = sum((_o.matrix_world @ mathutils.Vector(b) for b in _o.bound_box), mathutils.Vector()) / 8
+        if _c.length > 60: continue
+        _L = bpy.data.lights.new("등", "POINT"); _L.energy = _pw; _L.color = (1.0, 0.64, 0.32); _L.shadow_soft_size = 0.08
+        _lo = bpy.data.objects.new("등", _L); _lo.location = _c - mathutils.Vector((0, 0, 0.15)); bpy.context.scene.collection.objects.link(_lo); _nl += 1
+    print("밤: 등", _nl, "개")
+if "--비" in a:
+    _GND = ("Pavement", "Cobblestone", "Concrete", "Curb", "Asphalt", "Road", "Ground", "Street")
+    _nw = 0
+    for _m in bpy.data.materials:
+        if not _m.node_tree or not any(k.lower() in _m.name.lower() for k in _GND): continue
+        for _n in _m.node_tree.nodes:
+            if _n.type != "BSDF_PRINCIPLED": continue
+            _nt = _m.node_tree
+            _r = _n.inputs["Roughness"]
+            _src = _r.links[0].from_socket if _r.is_linked else None
+            _mul = _nt.nodes.new("ShaderNodeMath"); _mul.operation = "MULTIPLY"; _mul.use_clamp = True
+            if _src: _nt.links.new(_src, _mul.inputs[0])
+            else: _mul.inputs[0].default_value = _r.default_value
+            # 물웅덩이: 큰 무늬로 군데군데 더 반들반들
+            _tc = _nt.nodes.new("ShaderNodeTexCoord"); _no = _nt.nodes.new("ShaderNodeTexNoise"); _no.inputs["Scale"].default_value = 0.35; _no.inputs["Detail"].default_value = 3
+            _nt.links.new(_tc.outputs["Object"], _no.inputs["Vector"])
+            _rp = _nt.nodes.new("ShaderNodeMapRange"); _rp.inputs["From Min"].default_value = 0.45; _rp.inputs["From Max"].default_value = 0.6
+            _rp.inputs["To Min"].default_value = 0.35; _rp.inputs["To Max"].default_value = 0.06
+            _nt.links.new(_no.outputs["Fac"], _rp.inputs["Value"]); _nt.links.new(_rp.outputs["Result"], _mul.inputs[1])
+            _nt.links.new(_mul.outputs[0], _r)
+            _bc = _n.inputs["Base Color"]
+            if _bc.is_linked:
+                _dk = _nt.nodes.new("ShaderNodeMix"); _dk.data_type = "RGBA"; _dk.blend_type = "MULTIPLY"; _dk.inputs["Factor"].default_value = 1.0
+                _nt.links.new(_bc.links[0].from_socket, _dk.inputs[6]); _dk.inputs[7].default_value = (0.55, 0.55, 0.58, 1); _nt.links.new(_dk.outputs[2], _bc)
+            else: _bc.default_value = tuple(c * 0.55 for c in _bc.default_value[:3]) + (1,)
+            _nw += 1
+    print("비: 젖은 바닥 재질", _nw)
 
 # ── 인물 ──
 before = set(bpy.data.objects)
@@ -1447,8 +1498,37 @@ if "--애니저장" in a:   # 찍지 않고, 장면마다 뼈 자세·인물 자
     bpy.ops.export_scene.gltf(filepath=dst_, export_format="GLB", use_selection=True, export_animations=True, export_frame_range=True,
                               export_force_sampling=True, export_morph=True, export_skins=True, export_image_format="AUTO", export_animation_mode="SCENE")
     print("움직이는 GLB:", dst_, os.path.getsize(dst_) // 1024, "KB,", N, "장면"); sys.exit(0)
+# 빗줄기(--비 [--빗줄기 6000] [--빗속도 7]): 카메라 둘레 14×14m·높이 8m 상자에 가는 십자 띠(길이 35cm = 한 장 동안 떨어지는 거리 → 셔터에 끌린 모양), 장면마다 내려가고 위아래 두 벌이라 끊김 없음
+RAIN = None
+if "--비" in a:
+    import random as _rnd
+    _R = _rnd.Random(7); _N = int(a[a.index("--빗줄기") + 1]) if "--빗줄기" in a else 6000
+    RV = float(a[a.index("--빗속도") + 1]) if "--빗속도" in a else 7.0; RH = 8.0
+    import bmesh as _bmesh; _bm = _bmesh.new()
+    _tilt = (0.06, 0.02)
+    for _k in range(_N):
+        _x, _y, _z = _R.uniform(-7, 7), _R.uniform(-7, 7), _R.uniform(0, RH)
+        if _x * _x + _y * _y < 1.6 ** 2: continue          # 카메라 바로 앞 빗줄기는 굵은 막대처럼 보여 뺌
+        _L = _R.uniform(0.22, 0.38); _w = _R.uniform(0.0015, 0.003)
+        for _zz in (_z, _z + RH):
+            for _dx, _dy in ((_w, 0), (0, _w)):
+                _v = [_bm.verts.new((_x - _dx, _y - _dy, _zz)), _bm.verts.new((_x + _dx, _y + _dy, _zz)),
+                      _bm.verts.new((_x + _dx + _tilt[0] * _L, _y + _dy + _tilt[1] * _L, _zz + _L)), _bm.verts.new((_x - _dx + _tilt[0] * _L, _y - _dy + _tilt[1] * _L, _zz + _L))]
+                _bm.faces.new(_v)
+    _me = bpy.data.meshes.new("빗줄기"); _bm.to_mesh(_me); _bm.free()
+    RAIN = bpy.data.objects.new("빗줄기", _me); bpy.context.scene.collection.objects.link(RAIN)
+    RAIN.visible_shadow = False; RAIN.visible_glossy = False; RAIN.visible_diffuse = False
+    _m = bpy.data.materials.new("빗물"); _m.use_nodes = True; _t = _m.node_tree; _t.nodes.clear()
+    _e = _t.nodes.new("ShaderNodeEmission"); _e.inputs["Color"].default_value = (0.78, 0.82, 0.9, 1); _e.inputs["Strength"].default_value = float(a[a.index("--빗밝기") + 1]) if "--빗밝기" in a else 0.35
+    _tr = _t.nodes.new("ShaderNodeBsdfTransparent"); _mx = _t.nodes.new("ShaderNodeMixShader"); _mx.inputs["Fac"].default_value = 0.55
+    _t.links.new(_tr.outputs[0], _mx.inputs[1]); _t.links.new(_e.outputs[0], _mx.inputs[2])
+    _o = _t.nodes.new("ShaderNodeOutputMaterial"); _t.links.new(_mx.outputs[0], _o.inputs["Surface"]); RAIN.data.materials.append(_m)
+    print("비: 빗줄기", _N)
+def rain(i):
+    if RAIN is None: return
+    RAIN.location = (cam.location.x, cam.location.y, -((RV * i / 24.0) % RH))
 for i in frames:
     if OPP: sc.frame_set(i); opp_knock(i)
-    set_xf(i); who = walk(i); WHO[0] = who; place(i, who * FOLLOW); face(i); hair_wind(i)     # 카메라는 인물을 반쯤 따라감 (나머지는 인물이 다가오는 느낌, --따라감 1.0 이면 끝까지 — 길게 달릴 때)
+    set_xf(i); who = walk(i); WHO[0] = who; place(i, who * FOLLOW); face(i); hair_wind(i); rain(i)     # 카메라는 인물을 반쯤 따라감 (나머지는 인물이 다가오는 느낌, --따라감 1.0 이면 끝까지 — 길게 달릴 때)
     sc.render.filepath = os.path.join(os.path.abspath(folder), f"f{i:04d}.png"); bpy.ops.render.render(write_still=True)
 print("찍음:", len(list(frames)), "장 →", folder)
