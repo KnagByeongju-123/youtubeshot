@@ -19,7 +19,7 @@ sc = bpy.context.scene
 PARTS = ['벽돌_001', '벽돌_004', '벽돌_005', '회벽_001', '회벽_006', '문_008', '문_009', '창틀_012', '창틀_007',
          '지붕_008', '지붕_021', '지붕_020', '지붕_013', '지붕_006', '굴뚝_001', '굴뚝_003', '굴뚝_004',
          '가로등_002', '등_001', '사이프러스_001', '회양목_002', '화분_001', '바닥_008', '차양_003', '탁자_001', '의자_001',
-         '담쟁이_001', '담쟁이_002', '담쟁이_003']
+         '담쟁이_001', '담쟁이_002', '담쟁이_003', '줄전구_002']
 MATS = ['MASTER_Concrete_Plaster', 'MASTER_Brick_Large_White', 'MASTER_Concrete_Yellow', 'Plaster', 'MASTER_Concrete_Smooth',
         'Pavement_Cobblestone_02', 'Pavement_Ground_Wet', 'Pavement_Curbstones', 'MASTER_Brick_Small_Red']
 with bpy.data.libraries.load(LIB, link=False) as (src, dst):
@@ -71,8 +71,9 @@ def flat_mat(name, col, rough=0.5, metal=0.0, emit=None, es=1.0):
     if emit: b.inputs['Emission Color'].default_value = (*emit, 1); b.inputs['Emission Strength'].default_value = es
     return m
 GLASS = flat_mat('창유리', (0.02, 0.025, 0.035), 0.05, 0.3)
-LIT = [flat_mat('불창1', (0.15, 0.08, 0.04), 0.6, emit=(1.0, 0.6, 0.28), es=1.3), flat_mat('불창2', (0.1, 0.06, 0.1), 0.6, emit=(0.75, 0.5, 1.0), es=1.1),
-       flat_mat('불창3', (0.1, 0.1, 0.06), 0.6, emit=(1.0, 0.85, 0.5), es=1.2)]
+# 불 켜진 창: 19세기 가스등·촛불처럼 어둑한 주황빛(하얗게 뜨지 않게), 가끔 보랏빛 마법 창
+LIT = [flat_mat('불창1', (0.05, 0.03, 0.015), 0.6, emit=(1.0, 0.42, 0.12), es=0.3), flat_mat('불창2', (0.04, 0.03, 0.05), 0.6, emit=(0.6, 0.35, 1.0), es=0.3),
+       flat_mat('불창3', (0.05, 0.035, 0.02), 0.6, emit=(1.0, 0.55, 0.22), es=0.22)]
 STONE = M.get('Pavement_Curbstones'); COBBLE = M.get('Pavement_Cobblestone_02')
 WALLS = [m for m in ('MASTER_Concrete_Plaster', 'MASTER_Brick_Large_White', 'MASTER_Concrete_Yellow', 'Plaster', 'MASTER_Concrete_Smooth') if m in M]
 FL = 3.3
@@ -86,7 +87,7 @@ def building(x0, w, yf, z0, floors, D=8.0, k=0, roof=None, shop=True, glow=None)
     up = UPPER[k % len(UPPER)]
     for f in range(1, floors, 2):
         put(up, (xc, wy, z0 + FL * f), 0, size=(w + 0.02, None, FL * 2))
-        gm = glow or (random.choice(LIT) if random.random() < 0.4 else GLASS)
+        gm = glow or (random.choice(LIT) if random.random() < 0.45 else GLASS)
         box('창뒤', (x0, yf + 0.6, z0 + FL * f), (x0 + w, yf + 0.62, z0 + FL * (f + 2)), gm, 1.0)
     top = z0 + FL * (1 + 2 * ((floors - 1) // 2))
     box('몸통', (x0 + 0.02, yf + 0.63, z0), (x0 + w - 0.02, yf + D, top), M.get(WALLS[k % len(WALLS)]), 3.0)
@@ -95,7 +96,7 @@ def building(x0, w, yf, z0, floors, D=8.0, k=0, roof=None, shop=True, glow=None)
         for i in range(n):
             xi = x0 + (i + 0.5) * w / n
             if i % 2 == 0:
-                box('진열창', (xi - 1.1, yf - 0.03, z0 + 0.4), (xi + 1.1, yf + 0.01, z0 + 2.9), random.choice(LIT), 1.0)
+                box('진열창', (xi - 1.1, yf + 0.04, z0 + 0.4), (xi + 1.1, yf + 0.08, z0 + 2.9), random.choice([LIT[0], LIT[2]]), 1.0)
                 put('창틀_012', (xi, yf - 0.06, z0 + 0.35), 0, size=(2.35, 0.12, 2.7))
             else:
                 put('문_008' if i % 4 == 1 else '문_009', (xi, yf - 0.05, z0), 0, size=(1.3, 0.15, 2.6))
@@ -123,7 +124,18 @@ for i, (ya, yb, z) in enumerate(LV):
         for x_ in random.sample(range(-30, 30, 3), 6):                                  # 축대에 늘어진 담쟁이
             put(random.choice(['담쟁이_001', '담쟁이_002', '담쟁이_003']), (x_, ya - 0.55, zp + random.uniform(0.5, 1.5)), 0, s=random.uniform(0.8, 1.3))
         put('가로등_002', (-3.0, ya + 0.6, z)); put('가로등_002', (3.0, ya + 0.6, z))
+    if i > 0:                                                                              # 길 위를 가로지르는 줄전구(비스트로 부품)
+        for yy in (ya + 0.8, ya + 2.0):                                                # 비스트로 전구 부품을 늘어진 줄(얇은 선)에 매닮
+            pts = [(x_ / 10 * 6.4 - 3.2, yy, z + 5.4 - 0.7 * (1 - (x_ / 5 - 1) ** 2)) for x_ in range(11)]
+            cu = bpy.data.curves.new('줄', 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = 0.008
+            sp_ = cu.splines.new('POLY'); sp_.points.add(len(pts) - 1)
+            for j, q in enumerate(pts): sp_.points[j].co = (*q, 1)
+            co_ = bpy.data.objects.new('줄', cu); sc.collection.objects.link(co_); cu.materials.append(GLASS)
+            for q in pts[1:-1]: put('줄전구_002', (q[0], q[1], q[2] - 0.12), 0, s=2.2)
 
+if '줄전구_002' in P:                                                                     # 전구 알은 따뜻한 주황·분홍 빛
+    me_ = P['줄전구_002'].data; bm_ = flat_mat('전구빛', (1, 0.7, 0.4), 0.3, emit=(1.0, 0.6, 0.3), es=18)
+    for i_ in range(len(me_.materials)): me_.materials[i_] = bm_
 # ── 건물: 층마다 가운데 길(폭 6m)을 두고 양쪽으로 ──
 k = 0
 for li, (ya, yb, z) in enumerate(LV[1:]):
@@ -139,10 +151,13 @@ for li, (ya, yb, z) in enumerate(LV[1:]):
             x += side * (w + random.uniform(0.0, 0.3))
 # 맨 위 가운데 높은 탑(창 구멍 벽을 9층 쌓음) + 뾰족 지붕(지붕 부품을 위로 늘임)
 TZ = LV[3][2]; TW = 7.0; TY = 40.0
-TOWERM = flat_mat('탑창빛', (0.1, 0.06, 0.14), 0.5, emit=(0.62, 0.42, 1.0), es=2.2)   # 탑 창은 모두 보랏빛
+TOWERM = flat_mat('탑창빛', (0.1, 0.06, 0.14), 0.5, emit=(0.55, 0.3, 1.0), es=0.8)   # 탑 창은 모두 보랏빛
 top = building(-TW / 2, TW, TY, TZ, 9, D=7.0, k=1, roof='지붕_006', shop=True, glow=TOWERM)
 for o in sc.objects:
     if o.name.startswith('지붕_006'): o.scale.z *= 3.2                                 # 탑 꼭대기를 뾰족하게
+for zz, en in ((top + 7, 900), (top - 8, 250)):                                    # 탑 꼭대기·몸통을 감싸는 보랏빛(마법 탑)
+    Lt = bpy.data.objects.new('탑빛', bpy.data.lights.new('탑빛', 'POINT')); sc.collection.objects.link(Lt)
+    Lt.data.energy = en; Lt.data.color = (0.6, 0.4, 1.0); Lt.data.shadow_soft_size = 3; Lt.location = (0, TY + 3.5, zz)
 # 광장: 둥근 돌판·사이프러스·화분·가로등·노천 탁자
 put('바닥_008', (0, -3, 0.0), size=(6.0, 6.0, None))
 for x_, y_ in ((-6, -6), (6, -6), (-6, 2), (6, 2)): put('사이프러스_001', (x_, y_, 0.0), s=1.1)
@@ -175,7 +190,7 @@ if rf:
 
 # ── 공중에 떠 있는 등불(비스트로 등 부품 + 작은 빛) ──
 lamp_m = flat_mat('등불빛', (1, 0.7, 0.4), 0.4, emit=(1.0, 0.62, 0.3), es=30)
-for i in range(int(opt('--등불', '40'))):
+for i in range(int(opt('--등불', '55'))):
     x_, y_ = random.uniform(-16, 16), random.uniform(-8, 46)
     zg = max(z for ya, yb, z in LV if y_ >= ya) if y_ >= LV[0][0] else 0
     o = put('등_001', (x_, y_, zg + random.uniform(3.0, 9.0)), random.uniform(0, 6.28), s=random.uniform(0.9, 1.3))
@@ -183,13 +198,13 @@ for i in range(int(opt('--등불', '40'))):
         o.rotation_euler = (0, random.uniform(-0.25, 0.25), random.uniform(0, 6.28))   # 원래 재질 그대로, 살짝 기울어 떠 있음
         if True:
             L_ = bpy.data.objects.new('등불', bpy.data.lights.new('등불', 'POINT')); sc.collection.objects.link(L_)
-            L_.data.energy = 25; L_.data.color = (1, 0.65, 0.35); L_.data.shadow_soft_size = 0.3; L_.location = o.location + Vector((0, 0, 0.3))
-for o in sc.objects:                                                                       # 가로등 불빛 세게
+            L_.data.energy = 40; L_.data.color = (1, 0.65, 0.35); L_.data.shadow_soft_size = 0.3; L_.location = o.location + Vector((0, 0, 0.3))
+for o in sc.objects:                                                                       # 가로등·줄전구 불빛 세게(가스등 주황)
     if o.name.startswith('가로등'):
         for m in o.data.materials:
             if m and m.node_tree:
                 for n_ in m.node_tree.nodes:
-                    if n_.type == 'BSDF_PRINCIPLED' and n_.inputs['Emission Strength'].default_value > 0: n_.inputs['Emission Strength'].default_value = 25
+                    if n_.type == 'BSDF_PRINCIPLED' and n_.inputs['Emission Strength'].default_value > 0: n_.inputs['Emission Strength'].default_value = 25; n_.inputs['Emission Color'].default_value = (1.0, 0.62, 0.3, 1)
 
 # ── 하늘: 보랏빛 저녁 + 은하수 사진 + 달 둘 ──
 wd = bpy.data.worlds.new('하늘'); sc.world = wd; wd.use_nodes = True; WN = wd.node_tree.nodes; WL = wd.node_tree.links
