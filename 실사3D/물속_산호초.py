@@ -113,6 +113,7 @@ def put_fish(tpl, loc, yaw, s, frame):
     for md in mh.modifiers:
         if md.type == 'ARMATURE': md.object = ar
     ar.location = loc; ar.rotation_euler = (0, 0, yaw); ar.scale = (s, s, s); return ar
+SCHOOL = []
 NF = int(opt('--물고기', '30'))
 if NF > 0:
     TF = {k: _load_fish(k) for k in ('Fish1', 'Fish2', 'Fish3')}
@@ -121,7 +122,7 @@ if NF > 0:
     yaw0 = math.radians(float(opt('--떼방향', '200')))
     for i in range(NF):                                                   # 떼: 한 방향으로, 납작한 구름 모양
         o_ = Vector((rng.normal(0, 1.1), rng.normal(0, 0.7), rng.normal(0, 0.35)))
-        put_fish(TF['Fish2' if i % 3 else 'Fish1'], sch + o_, yaw0 + rng.normal(0, 0.12), 0.022 * rng.uniform(0.8, 1.15), int(rng.integers(0, 40)))
+        SCHOOL.append(put_fish(TF['Fish2' if i % 3 else 'Fish1'], sch + o_, yaw0 + rng.normal(0, 0.12), 0.022 * rng.uniform(0.8, 1.15), int(rng.integers(0, 40))))
     for i in range(max(3, NF // 5)):                                      # 흰동가리: 산호 위 가까이, 제각각
         x_, y_ = rng.uniform(-2.5, 3), rng.uniform(-2.5, 2.5)
         put_fish(TF['Fish3'], (x_, y_, top * rng.uniform(0.5, 1.0) + 0.15), rng.uniform(0, 6.28), 0.014 * rng.uniform(0.8, 1.2), int(rng.integers(0, 40)))
@@ -142,7 +143,7 @@ sun.data.energy = 6; sun.data.color = (0.85, 0.97, 1.0); sun.rotation_euler = (m
 # 물결 그림자(빛 무늬): 물 위에 얇은 판, 구멍 난 노이즈로 햇빛을 걸러 바닥에 일렁이는 무늬
 bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 0, top + 6)); cp = bpy.context.object; cp.name = '물결빛'; cp.scale = (L * 5, L * 5, 1)
 cm = bpy.data.materials.new('물결빛'); cm.use_nodes = True; CN = cm.node_tree.nodes; CL = cm.node_tree.links; CN.remove(CN['Principled BSDF'])
-vr = CN.new('ShaderNodeTexVoronoi'); vr.feature = 'DISTANCE_TO_EDGE'; vr.inputs['Scale'].default_value = 0.9 * L * 5   # 1.1m 쯤 크기의 빛 그물
+vr = CN.new('ShaderNodeTexVoronoi'); vr.voronoi_dimensions = '4D'; vr.feature = 'DISTANCE_TO_EDGE'; vr.inputs['Scale'].default_value = 0.9 * L * 5   # 1.1m 쯤 크기의 빛 그물 (4D: W 를 바꾸면 일렁임)
 cr_ = CN.new('ShaderNodeValToRGB'); cr_.color_ramp.elements[0].position = 0.0; cr_.color_ramp.elements[1].position = 0.045
 # 빛 그물이 바둑판·타일처럼 반듯하지 않게: 좌표를 노이즈로 일그러뜨림 (2026-12-16 첫 시험이 금 간 타일처럼 보였음)
 tcc = CN.new('ShaderNodeTexCoord'); nz = CN.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 0.35 * L * 5 / 10; nz.inputs['Detail'].default_value = 3
@@ -174,6 +175,7 @@ if '--인물' in A:
     _sk = {}; exec(open(os.path.join(HERE, '피부실감.py'), encoding='utf-8').read().split('# ---- ' + '시험 촬영')[0], _sk)
     _sk['apply_all'](glb, mats={m for o in objs if o.type == 'MESH' for m in o.data.materials if m})
     PB = {b.name.lower(): b for b in arm.pose.bones}
+    REST = {b.name: b.matrix_basis.copy() for b in arm.pose.bones}
     def aim(nm, d):                                                    # 뼈를 (서 있는 몸 기준) 방향 d 로 돌림
         pb = PB.get(nm.lower())
         if pb is None: print('  뼈 없음', nm); return
@@ -207,4 +209,59 @@ else:
 cam.rotation_euler = (tgt - cam.location).to_track_quat('-Z', 'Y').to_euler()
 sc.render.engine = 'CYCLES'; sc.cycles.samples = SAMP; sc.cycles.use_denoising = True; sc.cycles.volume_bounces = 1
 sc.render.resolution_x, sc.render.resolution_y = W, H; sc.view_settings.view_transform = 'AgX'
-sc.render.filepath = OUT; bpy.ops.render.render(write_still=True); print('저장', OUT, '카메라', [round(x, 2) for x in cam.location])
+if '--영상' not in A:
+    sc.render.filepath = OUT; bpy.ops.render.render(write_still=True); print('저장', OUT, '카메라', [round(x, 2) for x in cam.location]); sys.exit(0)
+
+# ── 짧은 헤엄 영상 (사용자 2026-12-16 '헤엄치는 테스트 짧은 영상 만들어줘. 이미지연결해서 붙이기'): --영상 --초 3 → OUT 폴더에 장면 그림 + 헤엄.mp4 ──
+#   팔은 자유형처럼 번갈아 젓고(한 번에 2.4초), 다리는 번갈아 차고(0.9초), 몸은 젓는 팔 쪽으로 살짝 구르며 앞으로 나아감,
+#   카메라는 따라감, 물고기 떼는 반대쪽으로 지나감, 바닥 빛 그물·머리카락은 천천히 일렁임
+import os, subprocess
+from mathutils import Euler, Quaternion
+os.makedirs(OUT, exist_ok=True); FPS = 24; NFR = int(float(opt('--초', '3')) * FPS)
+TA, TK, SPD = 2.4, 0.9, float(opt('--속도', '0.35'))
+def _path(K, ph):                                                     # 고리 모양으로 이어진 방향들 사이를 부드럽게
+    n_ = len(K); x = (ph % 1.0) * n_; i = int(x); f = x - i; f = f * f * (3 - 2 * f)
+    a_ = Vector(K[i % n_]).normalized(); b_ = Vector(K[(i + 1) % n_]).normalized(); return a_.lerp(b_, f)
+def _arm_k(sx):  # 앞으로 뻗음 → 몸 밑으로 당김 → 엉덩이 옆으로 밀어냄 → 옆으로 빼냄 → 위로 돌려 다시 앞으로
+    up = [(sx*0.15, -0.15, 1), (sx*0.12, -1.0, 0.35), (sx*0.25, -0.2, -1), (sx*0.9, 0.45, -0.2), (sx*0.7, 0.3, 0.8)]
+    fo = [(sx*0.08, -0.2, 1), (sx*0.05, -0.9, -0.4), (sx*0.2, 0.1, -1), (sx*0.6, 0.2, -0.6), (sx*0.4, 0.05, 0.9)]
+    return up, fo
+AK = {'R': _arm_k(-1), 'L': _arm_k(1)}
+def swim_pose(t):
+    for b in arm.pose.bones: b.matrix_basis = REST[b.name]
+    bpy.context.view_layer.update()
+    sw = math.sin(2 * math.pi * t / TA)
+    for nm, d in (('Spine', (0.04 * sw, 0.06, 1)), ('Chest', (0.05 * sw, 0.10, 1)), ('Neck', (0, 0.25, 1)), ('Head', (-0.04 * sw, 0.32, 1))): aim(nm, d)
+    for side, ph0 in (('R', 0.0), ('L', 0.5)):
+        up, fo = AK[side]; ph = t / TA + ph0
+        aim('UpperArm.' + side, _path(up, ph)); d_ = _path(fo, ph); aim('ForeArm.' + side, d_); aim('Hand.' + side, d_ + Vector((0, 0.08, 0)))
+    w = 2 * math.pi / TK
+    for side, sx, p_ in (('L', 1, 0.0), ('R', -1, math.pi)):
+        k1 = math.sin(w * t + p_); k2 = math.sin(w * t + p_ - 1.0)
+        # 다리를 내려 찰 때(허벅지가 몸 앞쪽 = 아래로 갈 때) 무릎이 먼저 접혔다가 펴짐 (사용자 2026-12-16 '다리가 내려올때 조금 접히는게 맞을듯')
+        down = max(0.0, -math.cos(w * t + p_))                            # 허벅지가 아래로 움직이는 빠르기(0~1)
+        #   사용자 그림(2026-12-16): 허벅지는 몸과 거의 일직선, 종아리가 무릎에서 위(등 쪽)로 35~40° 꺾임, 발끝은 다시 몸 방향(수평)으로 쭉
+        sh = 0.17 * k1 + 0.12 + 0.68 * down ** 1.2
+        aim('UpperLeg.' + side, (sx * 0.07, 0.17 * k1, -1)); aim('LowerLeg.' + side, (sx * 0.05, sh, -1))
+        aim('Foot.' + side, (sx * 0.02, 0.15 + 0.25 * sh, -1))                # 발끝은 몸 방향으로 펴서 수평에 가깝게
+    return sw
+base_q = Euler((tilt, 0, yaw)).to_quaternion(); fwd = base_q @ Vector((0, 0, 1)); fwd.z = 0; fwd.normalize()
+arm.rotation_mode = 'QUATERNION'
+mid = HERO.copy(); cam0 = cam.location.copy(); tgt0 = tgt.copy()
+fish0 = [(o, o.location.copy(), Vector((math.sin(o.rotation_euler.z), -math.cos(o.rotation_euler.z), 0))) for o in SCHOOL]   # 물고기 머리 = -Y
+for f in range(0, NFR, int(opt('--간격', '1'))):   # --간격 N = N장마다 하나만(움직임 빨리 확인)
+    t = f / FPS; sc.frame_set(12 + f)
+    sw = swim_pose(t)
+    arm.rotation_quaternion = base_q @ Quaternion((0, 0, 1), 0.28 * sw)          # 젓는 팔 쪽으로 몸이 구름
+    bpy.context.view_layer.update()
+    want = mid + fwd * SPD * (t - NFR / FPS / 2) + Vector((0, 0, 0.03 * math.sin(2 * math.pi * t / TA * 2)))
+    arm.location += want - arm.matrix_world @ hip.head; bpy.context.view_layer.update()
+    if HAIR is not None: _hs['float_hair'](HAIR, t=3.0 + t, mode='물속', amt=1.0, current=(0, 0.12, 0.03))
+    d_ = want - mid; cam.location = cam0 + d_ * 0.85; cam.rotation_euler = (tgt0 + d_ - cam.location).to_track_quat('-Z', 'Y').to_euler()
+    fl.location = want + Vector((0, -0.6, -1.6))
+    for o, l0, hd in fish0: o.location = l0 + hd * 0.3 * t
+    vr.inputs['W'].default_value = 0.35 * t
+    fp = os.path.join(OUT, f'f_{f:03d}.png'); sc.render.filepath = fp; bpy.ops.render.render(write_still=True); print('장면', f + 1, '/', NFR, flush=True)
+mp = os.path.join(OUT, '헤엄.mp4')
+subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-framerate', str(FPS), '-i', os.path.join(OUT, 'f_%03d.png'), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', mp], check=True)
+print('영상', mp)
