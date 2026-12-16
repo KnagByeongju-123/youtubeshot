@@ -247,6 +247,50 @@ if "--인물방향" in a:     # 인물을 제자리에서 돌림(도, + = 화면
 # ── 옷 속 살 숨기기(기본 켬, --옷속살보임 이면 끔, 사용자 2026-12-16 '상의 팔목·어깨 사이 빈틈이 생겨서 살이 보임'):
 #   옷이 성긴 그물(티셔츠 1,151점)이라 팔을 앞으로 뻗으면 어깨 뒤·소매 이음매로 몸 살이 뚫고 나왔음 → 옷에 완전히 덮인 몸 면은 투명하게
 #   (몸에서 바깥으로 쏜 빛이 10cm 안에서 옷에 닿거나 3cm 안에 옷이 있고, 그 자리가 옷 끝(소매·목·밑단)에서 3cm 넘게 안쪽일 때). 점은 지우지 않음(표정·입 모양이 점 번호를 씀)
+# 바지 허리 올리기(--바지올림 0.05 m, 사용자 2026-12-16 '바지가 너무 내려온 것 같은데. 엉덩이가 보일 듯'): 바지 윗단 10cm 를 위로 늘이고(맨 위가 가장 많이),
+#   올린 점은 몸 겉면에서 7mm 떨어지게 붙임(허리가 엉덩이보다 가늘어 그대로 올리면 떠 있음) — 무게(뼈 따라 움직임)는 그대로
+if "--바지올림" in a:
+    from mathutils.bvhtree import BVHTree as _BVH
+    _up = float(a[a.index("--바지올림") + 1])
+    _ms_ = [o for o in objs if o.type == "MESH" and o.name != "Icosphere"]
+    _bd = max(_ms_, key=lambda o: len(o.data.vertices))
+    _dg = bpy.context.evaluated_depsgraph_get()
+    import bmesh as _bmesh2
+    _bb = _bmesh2.new(); _bb.from_mesh(_bd.data); _bb.transform(_bd.matrix_world); _tree = _BVH.FromBMesh(_bb); _bb.free()
+    for _o in _ms_:
+        if not any(k in _o.name.lower() for k in ("pants", "jean", "trouser")): continue
+        _mw = _o.matrix_world; _mi = _mw.inverted()
+        _W = [_mw @ v.co for v in _o.data.vertices]; _zt = max(p.z for p in _W); _band = 0.10; _n = 0
+        for v, p in zip(_o.data.vertices, _W):
+            if p.z < _zt - _band: continue
+            f = 1 - (_zt - p.z) / _band; q = p + mathutils.Vector((0, 0, _up * f))
+            hit = _tree.find_nearest(q)
+            if hit[0] is not None:
+                q = hit[0] + hit[1].normalized() * 0.007 if (q - hit[0]).length > 0.007 or (q - hit[0]).dot(hit[1]) < 0 else q
+            v.co = _mi @ q; _n += 1
+        _o.data.update(); print(f"바지 허리 올림: {_o.name} 점 {_n}개, 최대 {_up * 100:.0f}cm")
+# 젖은 옷 달라붙음(--옷달라붙음 0.7, 사용자 2026-12-16 '티셔츠도 달라붙게'): 윗옷 점을 몸 겉면 쪽으로 끌어 몸에서 4mm 만 떨어지게(0.7 = 그 거리의 70% 만큼),
+#   바지 윗단과 겹치는 아랫부분은 바지 바깥(1.2cm)에 두어 바지를 뚫지 않게 — 비치게 하지는 않음(모양만)
+if "--옷달라붙음" in a:
+    from mathutils.bvhtree import BVHTree as _BVH3
+    import bmesh as _bmesh3
+    _k3 = float(a[a.index("--옷달라붙음") + 1])
+    _ms3 = [o for o in objs if o.type == "MESH" and o.name != "Icosphere"]
+    _bd3 = max(_ms3, key=lambda o: len(o.data.vertices))
+    _b3 = _bmesh3.new(); _b3.from_mesh(_bd3.data); _b3.transform(_bd3.matrix_world); _t3 = _BVH3.FromBMesh(_b3); _b3.free()
+    _pt = [o for o in _ms3 if any(k in o.name.lower() for k in ("pants", "jean", "trouser"))]
+    _ptop = max(((o.matrix_world @ v.co).z for o in _pt for v in o.data.vertices), default=-9)
+    for _o in _ms3:
+        if not any(k in _o.name.lower() for k in ("shirt", "blouse", "_top", "tank")) or "teeth" in _o.name.lower(): continue
+        _mw = _o.matrix_world; _mi = _mw.inverted(); _n = 0
+        for v in _o.data.vertices:
+            p = _mw @ v.co; hit = _t3.find_nearest(p)
+            if hit[0] is None: continue
+            off = 0.012 if p.z < _ptop + 0.01 else 0.004
+            d = (p - hit[0]).dot(hit[1].normalized())
+            if d <= off: continue
+            v.co = _mi @ (p - hit[1].normalized() * (d - off) * _k3); _n += 1
+        _o.data.update(); print(f"옷 달라붙음: {_o.name} 점 {_n}개 ({_k3})")
 if "--옷속살보임" not in a:
     from mathutils.bvhtree import BVHTree
     from mathutils.kdtree import KDTree
