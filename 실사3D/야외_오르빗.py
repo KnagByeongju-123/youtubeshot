@@ -932,11 +932,28 @@ if "--트래킹오르빗" in a:   # 전진 트래킹(정면에서 곧게 다가�
     # 180° 까지, 전진은 점점 빠르게 → 돌기는 빠르게 시작해 배경이 바뀐 뒤 천천히 멈춤 (사용자 2026-11-24)
     GAMECAM_KEYS = [(0.0, 0, 7.0, 1.55, 1.25, 35), (2.6, 0, 2.7, 1.45, 1.3, 40, "점점빠르게"), (6.0, 180, 2.7, 1.5, 1.3, 40, "점점느리게"), (9.0, 180, 2.7, 1.5, 1.3, 40)]
 FOLLOW = float(a[a.index("--따라감") + 1]) if "--따라감" in a else 0.6
+def CAMTAB_AT(path_, gi_):
+    """--카메라표 <json>: 컷마다 카메라 [{"시작":장,"끝":장,"카메라":[x,y,z,보는x,보는y,보는z,렌즈],"카메라2":[…](없으면 고정),"빠르기":"부드럽게|빠르게천천히|점점빠르게|일정"}]
+    — 기타 연주자 자리 기준 좌표, 전체 장 번호 (사용자 2026-12-16 살사 합주 '가까이 다가가는 컷외 다양하게 섞어줘')"""
+    import json as _j
+    for c_ in _j.load(open(path_, encoding="utf-8")):
+        if c_["시작"] <= gi_ < c_["끝"]:
+            u_ = (gi_ - c_["시작"]) / max(1, c_["끝"] - c_["시작"] - 1); ez_ = c_.get("빠르기", "부드럽게")
+            u_ = 1 - (1 - u_) ** 3 if ez_ == "빠르게천천히" else u_ ** 2 if ez_ == "점점빠르게" else u_ if ez_ == "일정" else u_ * u_ * (3 - 2 * u_)
+            p_, q_ = c_["카메라"], c_.get("카메라2", c_["카메라"])
+            return [x_ + (y_ - x_) * u_ for x_, y_ in zip(p_, q_)]
+    return None
+SHIFT = int(a[a.index("--장밀기") + 1]) if "--장밀기" in a else 0   # 이 사람의 0장 = 전체 영상의 SHIFT 장 (컷마다 따로 찍어 합칠 때 — 그림 이름도 전체 장 번호)
 def place(i, who=None):
     s = i / max(1, N - 1); s = s * s * (3 - 2 * s); th = a0 + (a1 - a0) * s
     r_ = R + (R1 - R) * s; lk = LOOK + (LOOK1 - LOOK) * s; hc = HC + (HC1 - HC) * s
     c0 = who if who is not None else mathutils.Vector((0, 0, 0))
     cam.location = (c0.x + r_ * math.sin(th), c0.y - r_ * math.cos(th), hc)
+    if "--카메라표" in a:   # 컷마다 카메라(기타 연주자 자리 기준) — 무대를 옮긴 만큼(--무대자리옮김) 더해 이 사람 자리 기준으로, --장밀기 만큼 뒤 장
+        _mv = [float(v) for v in a[a.index("--무대자리옮김") + 1].split(",")] if "--무대자리옮김" in a else [0.0, 0.0]
+        v7 = CAMTAB_AT(a[a.index("--카메라표") + 1], i + SHIFT); v7[0] += _mv[0]; v7[1] += _mv[1]; v7[3] += _mv[0]; v7[4] += _mv[1]
+        cam.location = mathutils.Vector(v7[:3]); cam.rotation_euler = (mathutils.Vector(v7[3:6]) - cam.location).to_track_quat("-Z", "Y").to_euler(); cam.data.lens = v7[6]
+        return
     if "--고정카메라" in a:   # 카메라가 인물을 따라가지 않고 한 자리에 (x,y,z,보는x,보는y,보는z[,렌즈mm]) — 인물이 카메라 쪽으로 걸어오는 장면용
         v7 = [float(q) for q in a[a.index("--고정카메라") + 1].split(",")]
         if "--고정카메라2" in a:   # 두 번째 자리로 영상 내내 천천히 옮김(달리 인, 사용자 2026-12-07 '무릎 위 → 상반신 천천히 다가감')
@@ -1628,5 +1645,5 @@ def rain(i):
 for i in frames:
     if OPP: sc.frame_set(i); opp_knock(i)
     set_xf(i); who = walk(i); WHO[0] = who; place(i, who * FOLLOW); face(i); hair_wind(i); rain(i)     # 카메라는 인물을 반쯤 따라감 (나머지는 인물이 다가오는 느낌, --따라감 1.0 이면 끝까지 — 길게 달릴 때)
-    sc.render.filepath = os.path.join(os.path.abspath(folder), f"f{i:04d}.png"); bpy.ops.render.render(write_still=True)
+    sc.render.filepath = os.path.join(os.path.abspath(folder), f"f{i + SHIFT:04d}.png"); bpy.ops.render.render(write_still=True)
 print("찍음:", len(list(frames)), "장 →", folder)
