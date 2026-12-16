@@ -783,6 +783,7 @@ if "--카페카메라" in a:   # 노천카페: 비스듬한 앞에서 천천히 
 if "--트래킹오르빗" in a:   # 전진 트래킹(정면에서 곧게 다가감) → 멈추지 않고 인물 둘레를 돎 (사용자 2026-11-24)
     # 180° 까지, 전진은 점점 빠르게 → 돌기는 빠르게 시작해 배경이 바뀐 뒤 천천히 멈춤 (사용자 2026-11-24)
     GAMECAM_KEYS = [(0.0, 0, 7.0, 1.55, 1.25, 35), (2.6, 0, 2.7, 1.45, 1.3, 40, "점점빠르게"), (6.0, 180, 2.7, 1.5, 1.3, 40, "점점느리게"), (9.0, 180, 2.7, 1.5, 1.3, 40)]
+FOLLOW = float(a[a.index("--따라감") + 1]) if "--따라감" in a else 0.6   # 카메라가 인물을 따라가는 정도 (1.0 = 끝까지)
 def place(i, who=None):
     s = i / max(1, N - 1); s = s * s * (3 - 2 * s); th = a0 + (a1 - a0) * s
     r_ = R + (R1 - R) * s; lk = LOOK + (LOOK1 - LOOK) * s; hc = HC + (HC1 - HC) * s
@@ -1302,10 +1303,61 @@ def face(i):
     GWN[0] = guide_apply(i)
     if HEAD_MOVE: head_move(i)
 
+# ── 상대 인물(--상대 <움직이는.glb> --상대자리 x,y [--상대방향 도]): 따로 --애니저장 으로 만든 움직이는 인물을 같은 장면에 넣음 (2026-12-16 '상대방도 넣어서 맞고 쓰러지게')
+#   상대는 -y 를 보고 만들어졌다고 보고, 방향을 안 주면 (0,0)(주인공 자리)을 보게 돌림. 장마다 sc.frame_set 으로 상대 움직임이 흘러감
+OPP = None
+if "--상대" in a:
+    _b4 = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=os.path.abspath(a[a.index("--상대") + 1]))
+    OPP = [o for o in bpy.data.objects if o not in _b4]
+    _ox, _oy = (float(v) for v in (a[a.index("--상대자리") + 1] if "--상대자리" in a else "0,1.2").split(","))
+    _oth = math.radians(float(a[a.index("--상대방향") + 1])) if "--상대방향" in a else math.atan2(-_oy, -_ox) + math.pi / 2
+    for o in OPP:
+        if o.parent is None: o.matrix_world = mathutils.Matrix.Translation((_ox, _oy, 0)) @ mathutils.Matrix.Rotation(_oth, 4, "Z") @ o.matrix_world
+    for o in list(OPP):                                             # 뼈를 따라 움직이지 않는 그물(머리밑_보충·Icosphere 등)은 제자리에 떠 보이므로 뺌
+        if o.type == "MESH" and ((not any(m.type == "ARMATURE" for m in o.modifiers) and o.parent_type != "BONE") or ("--상대좀비" in a and o.name.startswith("머리밑"))):   # 좀비는 머리밑(두피 덮개)도 뺌 — 가닥 머리 없이 떠 보였음
+            OPP.remove(o); bpy.data.objects.remove(o, do_unlink=True)
+    for o in OPP:                                                   # 옷 속에 숨겼던 몸 면(옷속살_숨김)은 GLB 로 나가며 불투명해짐 → 다시 투명
+        if o.type == "MESH":
+            for k_, m_ in enumerate(o.data.materials):
+                if m_ and m_.name.startswith("옷속살_숨김"):
+                    tm_ = bpy.data.materials.get("상대_숨김") or bpy.data.materials.new("상대_숨김"); tm_.use_nodes = True
+                    nt_ = tm_.node_tree; nt_.nodes.clear(); o_ = nt_.nodes.new("ShaderNodeOutputMaterial"); tr_ = nt_.nodes.new("ShaderNodeBsdfTransparent")
+                    nt_.links.new(tr_.outputs[0], o_.inputs["Surface"]); o.data.materials[k_] = tm_
+    if "--상대좀비" in a:                                            # 좀비 피부: 핏기 없는 회녹색 + 군데군데 멍·썩은 얼룩, 윤기 (2026-12-16 '상대는 피부는 좀비처럼')
+        for o in OPP:
+            if o.type != "MESH" or not any(k in o.name.lower() for k in ("body", "base")): continue
+            for m_ in o.data.materials:
+                if not m_ or m_.name.startswith("상대_숨김") or not m_.use_nodes: continue
+                nt_ = m_.node_tree; bs_ = next((n for n in nt_.nodes if n.type == "BSDF_PRINCIPLED"), None)
+                if bs_ is None: continue
+                lk_ = bs_.inputs["Base Color"].links
+                src_ = lk_[0].from_socket if lk_ else None
+                hs_ = nt_.nodes.new("ShaderNodeHueSaturation"); hs_.inputs["Hue"].default_value = 0.58; hs_.inputs["Saturation"].default_value = 0.35; hs_.inputs["Value"].default_value = 0.78
+                if src_: nt_.links.new(src_, hs_.inputs["Color"])
+                else: hs_.inputs["Color"].default_value = bs_.inputs["Base Color"].default_value
+                tint_ = nt_.nodes.new("ShaderNodeMix"); tint_.data_type = "RGBA"; tint_.blend_type = "MULTIPLY"; tint_.inputs[0].default_value = 0.55
+                tint_.inputs[7].default_value = (0.62, 0.72, 0.55, 1)
+                nt_.links.new(hs_.outputs[0], tint_.inputs[6])
+                tc_ = nt_.nodes.new("ShaderNodeTexCoord"); nz_ = nt_.nodes.new("ShaderNodeTexNoise"); nz_.inputs["Scale"].default_value = 9.0; nz_.inputs["Detail"].default_value = 6
+                nt_.links.new(tc_.outputs["Object"], nz_.inputs["Vector"])
+                ramp_ = nt_.nodes.new("ShaderNodeValToRGB"); ramp_.color_ramp.elements[0].position = 0.5; ramp_.color_ramp.elements[0].color = (0, 0, 0, 1)
+                ramp_.color_ramp.elements[1].position = 0.72; ramp_.color_ramp.elements[1].color = (1, 1, 1, 1)
+                nt_.links.new(nz_.outputs["Fac"], ramp_.inputs["Fac"])
+                bl_ = nt_.nodes.new("ShaderNodeMix"); bl_.data_type = "RGBA"; bl_.blend_type = "MULTIPLY"
+                nt_.links.new(ramp_.outputs["Color"], bl_.inputs[0]); nt_.links.new(tint_.outputs[2], bl_.inputs[6]); bl_.inputs[7].default_value = (0.35, 0.22, 0.28, 1)   # 멍(보랏빛 검붉음)
+                nt_.links.new(bl_.outputs[2], bs_.inputs["Base Color"])
+                if "Subsurface Weight" in bs_.inputs:
+                    for l_ in list(bs_.inputs["Subsurface Weight"].links): nt_.links.remove(l_)
+                    bs_.inputs["Subsurface Weight"].default_value = 0.05
+                if "Roughness" in bs_.inputs:
+                    for l_ in list(bs_.inputs["Roughness"].links): nt_.links.remove(l_)
+                    bs_.inputs["Roughness"].default_value = 0.42
+        print("상대: 좀비 피부")
+    print(f"상대: {len(OPP)} 개 물체, 자리 ({_ox}, {_oy}), 방향 {math.degrees(_oth):.0f}도")
 os.makedirs(folder, exist_ok=True)
 if "--찍점" in a:      # 검사용: 화면 점(x,y) 아래에 무엇이 있는지 (물체·재질·겉면 그림 좌표)
     px, py = (float(v) for v in a[a.index("--찍점") + 1].split(","))
-    fi_ = int(opt["--미리보기"] or 0); sc.frame_set(fi_); WHO[0] = walk(fi_); place(fi_, WHO[0] * 0.6); face(fi_); hair_wind(fi_); bpy.context.view_layer.update()   # 입 모양까지 그 장면대로
+    fi_ = int(opt["--미리보기"] or 0); sc.frame_set(fi_); WHO[0] = walk(fi_); place(fi_, WHO[0] * FOLLOW); face(fi_); hair_wind(fi_); bpy.context.view_layer.update()   # 입 모양까지 그 장면대로
     dg = bpy.context.evaluated_depsgraph_get(); fr = cam.data.view_frame(scene=sc)
     tr, br, bl, tl = [cam.matrix_world @ v for v in fr]; u, v = px / W_, py / H_
     tgt = tl + (tr - tl) * u + (bl - tl) * v; o = cam.matrix_world.translation; d = (tgt - o).normalized()
@@ -1342,6 +1394,7 @@ if "--애니저장" in a:   # 찍지 않고, 장면마다 뼈 자세·인물 자
                               export_force_sampling=True, export_morph=True, export_skins=True, export_image_format="AUTO", export_animation_mode="SCENE")
     print("움직이는 GLB:", dst_, os.path.getsize(dst_) // 1024, "KB,", N, "장면"); sys.exit(0)
 for i in frames:
-    set_xf(i); who = walk(i); WHO[0] = who; place(i, who * 0.6); face(i); hair_wind(i)     # 카메라는 인물을 반쯤 따라감 (나머지는 인물이 다가오는 느낌)
+    if OPP: sc.frame_set(i)
+    set_xf(i); who = walk(i); WHO[0] = who; place(i, who * FOLLOW); face(i); hair_wind(i)     # 카메라는 인물을 반쯤 따라감 (나머지는 인물이 다가오는 느낌, --따라감 1.0 이면 끝까지 — 길게 달릴 때)
     sc.render.filepath = os.path.join(os.path.abspath(folder), f"f{i:04d}.png"); bpy.ops.render.render(write_still=True)
 print("찍음:", len(list(frames)), "장 →", folder)
