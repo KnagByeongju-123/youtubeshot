@@ -251,7 +251,7 @@ function apply(){
 }
 /* 머리 모양 다듬기(사용자 2026-12-16 '헤어스타일도 조절하는 기능', '얼굴드러내기(머리걷기), 머리가리마 위치'): 길이·부피·정수리·앞머리·웨이브·얼굴 드러내기·가르마 — 실사3D/머리모양조절.py 와 같은 식(블렌더 좌표 z 위·얼굴 -y 로 바꿔 계산).
    한쪽을 고치면 다른 쪽도 같이 고침. 3D 모델에선 한 올씩 가닥에 같은 값이 들어감 */
-const HSK=[["길이","머리 길이","귀 아래 머리를 줄이거나(−) 늘임(+)",-1,1],["부피","부피","옆·뒤로 붙이거나(−) 부풀림(+)",-1,1],["정수리","정수리 높이","머리 위를 누르거나(−) 올림(+)",-1,1],["앞머리","앞머리 길이","앞머리를 짧게(−)·길게(+)",-1,1],["웨이브","웨이브","귀 아래부터 물결",0,1],["얼굴드러내기","얼굴 드러내기","얼굴 앞에 늘어진 머리를 양옆으로 걷음",0,1],["가르마","가르마 위치","가르마를 화면 왼쪽(−)·오른쪽(+)으로",-1,1]];
+const HSK=[["길이","머리 길이","귀 아래 머리를 줄이거나 늘임",-1,1,"짧게","길게"],["부피","부피","옆·뒤로 붙이거나 부풀림",-1,1,"붙임","풍성"],["정수리","정수리 높이","머리 위를 누르거나 올림",-1,1,"누름","올림"],["앞머리","앞머리 길이","앞머리를 짧게·길게",-1,1,"짧게","길게"],["웨이브","웨이브","귀 아래부터 물결",0,1,"없음","많이"],["얼굴드러내기","얼굴 드러내기","얼굴 쪽 머리를 귀 뒤로 빗어 넘김",0,1,"그대로","넘김"],["가르마","가르마 위치","가르마를 화면 왼쪽·오른쪽으로",-1,1,"왼쪽","오른쪽"]];
 function hsOn(){return HSK.some(h=>Math.abs(ST.hs[h[0]]||0)>1e-4)}
 function hsText(){return HSK.filter(h=>Math.abs(ST.hs[h[0]]||0)>1e-4).map(h=>h[0]+"="+(Math.round(ST.hs[h[0]]*100)/100)).join(",")}
 function hairStyleDeform(A){ const H=ST.hs||{}; if(!hsOn()) return;
@@ -525,14 +525,15 @@ async function buildHair(box){
   box.innerHTML='<h2>머리 색 (두 색 섞기)</h2><div class="colors"><label>색 1 <input type="color" id="c1" value="'+ST.c1+'"></label><label>색 2 <input type="color" id="c2" value="'+ST.c2+'"></label></div>'
     +'<div class="row"><div class="t"><b><label for="rt">색 2 비율</label></b><output id="rto">'+Math.round(ST.ratio*100)+'%</output></div><input type="range" id="rt" min="0" max="1" step="0.01" value="'+ST.ratio+'"></div>'
     +'<p class="note">3D 모델에 넣으면 머리를 한 올씩 바람에 날리는 가닥 머리로 바꾸고, 가닥마다 색 1·색 2를 이 비율로 섞어 칠합니다. 이 화면은 간단히 보여 줍니다.</p>'
-    +'<h2>머리 모양 다듬기</h2>'+HSK.map(h=>'<div class="row"><div class="t"><b><label for="hs_'+h[0]+'">'+h[1]+'</label></b><output id="hso_'+h[0]+'">'+Math.round((ST.hs[h[0]]||0)*100)+'</output></div><input type="range" id="hs_'+h[0]+'" data-k="'+h[0]+'" min="'+h[3]+'" max="'+h[4]+'" step="0.01" value="'+(ST.hs[h[0]]||0)+'" aria-describedby="hsd_'+h[0]+'"><p class="note" id="hsd_'+h[0]+'" style="margin:2px 0 6px">'+h[2]+'</p></div>').join("")
+    +'<h2>머리 모양 다듬기</h2><div id="hsBox"></div>'
     +'<div class="btns"><button id="hsReset">다듬기 처음으로</button></div><p class="note">고른 머리 모양을 기준으로 다듬습니다. 3D 모델에 넣으면 한 올씩 가닥 머리에 같은 값이 들어갑니다(아주 길게 늘이면 어깨에 묻힐 수 있음).</p>'
     +'<h2>머리 모양 (MakeHuman)</h2><div class="btns"><button id="nohair"'+(ST.hair?'':' aria-pressed="true"')+'>머리 없음(지금 머리 그대로)</button></div><div id="hgrid"><p class="note">불러오는 중…</p></div>';
   $("c1").oninput=e=>{ST.c1=e.target.value;setHairColor();remember()}; $("c2").oninput=e=>{ST.c2=e.target.value;setHairColor();remember()};
   $("rt").oninput=e=>{ST.ratio=+e.target.value;$("rto").textContent=Math.round(ST.ratio*100)+"%";setHairColor();remember()};
   $("nohair").onclick=()=>{pushHist();ST.hair="";loadHair("");remember();buildList()};
-  for(const h of HSK){const el=$("hs_"+h[0]); let st=false; el.addEventListener("input",()=>{if(!st){pushHist();st=true} ST.hs[h[0]]=+el.value; $("hso_"+h[0]).textContent=Math.round(+el.value*100); if(parts.hair) follow(parts.hair); need=true; remember()}); el.addEventListener("change",()=>{st=false})}
-  $("hsReset").onclick=()=>{pushHist(); ST.hs={}; for(const h of HSK){$("hs_"+h[0]).value=0; $("hso_"+h[0]).textContent="0"} if(parts.hair) follow(parts.hair); need=true; remember()};
+  {const hb=$("hsBox"); for(const h of HSK){ hb.appendChild(rowCore("hs_"+h[0],h[1],h[3],h[5],h[6],()=>ST.hs[h[0]]||0,v=>{ST.hs[h[0]]=v},()=>Math.abs(ST.hs[h[0]]||0)>0.004,0));   // 다른 슬라이더와 같은 부품: 손가락은 옆으로 8px 넘게 밀어야 움직임(살짝 닿아 바뀌지 않게, 사용자 2026-12-16)
+      const n=document.createElement("p"); n.className="note"; n.style.margin="0 0 8px"; n.textContent=h[2]; hb.appendChild(n) }}
+  $("hsReset").onclick=()=>{pushHist(); ST.hs={}; apply(); remember(); buildList()};
   if(!HLIST){try{HLIST=await (await fetch(LIB+"hair/list.json")).json()}catch(e){HLIST=[]}} await loadUser();
   const hg=$("hgrid"); if(!hg) return; hg.textContent=""; box.insertBefore(userBox("hair"),box.firstChild);
   thumbGrid(hg,userItems("hair").concat(HLIST),"hair",k=>ST.hair===k,k=>{pushHist();ST.hair=k;loadHair(k);remember();buildList()})}
