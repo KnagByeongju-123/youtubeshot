@@ -1,5 +1,5 @@
 """사진 한 장을 입체 무대로 (사용자 2026-12-02 '내가 사진을 주면 블렌더로 입체표현이 가능한 거 아냐?' → 빛나는 숲 무대 사진)
-  · 사진의 깊이(Depth Anything V2 Small, Apache-2.0 — 실사3D/사진깊이.py 로 미리 재 둠)를 써서, 사진을 찍은 카메라 자리에서
+  · 사진의 깊이(Depth Anything 3 DA3-BASE, Apache-2.0 — 실사3D/사진깊이_DA3.py, 2026-12-17 부터 기본. 예전 V2 Small 은 --깊이모델 V2)를 써서, 사진을 찍은 카메라 자리에서
     화소마다 그 깊이만큼 떨어진 곳에 점을 놓아 사진 전체를 하나의 입체 판(부조)으로 만듦 → 카메라가 조금 움직이면 앞 나무와 뒤 숲이 따로 움직임
   · 깊이가 크게 끊기는 곳(나무 가장자리)은 면을 끊고, 그 뒤 빈 곳은 멀리 세운 같은 사진 판이 메움
   · 사진은 빛을 받지 않고 제 색 그대로(발광) — 인물만 블렌더 빛을 받음. 인물 빛 색은 사진(청록·보라)에 맞춤
@@ -32,7 +32,15 @@ def prepare(photo, opt):
     root = os.path.dirname(_HERE); base = os.path.splitext(os.path.abspath(photo))[0]
     dep = os.path.abspath(opt("--무대깊이", "")) if opt("--무대깊이", "") else base + "_깊이.npy"
     if not os.path.exists(dep):
-        print("  사진 깊이 재는 중 (Depth Anything V2 Small) ..."); subprocess.check_call([os.path.join(root, ".sd_venv", "bin", "python"), "-I", os.path.join(_HERE, "사진깊이.py"), os.path.abspath(photo), dep])
+        # 깊이 기본 = Depth Anything 3 (사용자 결정 2026-12-17 'DA3를 기본으로' — 시골길 사진 비교에서 카메라를 크게 옮겨도 나무·울타리가 덜 찢어짐).
+        #   예전 V2 Small 은 --깊이모델 V2. 새 서버에서 DA3 가 없으면 실사3D/DA3_준비.sh 를 먼저 돌림
+        py_ = os.path.join(root, ".sd_venv", "bin", "python")
+        if opt("--깊이모델", "DA3").upper() == "V2":
+            print("  사진 깊이 재는 중 (Depth Anything V2 Small) ..."); subprocess.check_call([py_, "-I", os.path.join(_HERE, "사진깊이.py"), os.path.abspath(photo), dep])
+        else:
+            if subprocess.call([py_, "-c", "import depth_anything_3, torchvision"], stderr=subprocess.DEVNULL) != 0:
+                print("  Depth Anything 3 설치 중 (DA3_준비.sh) ..."); subprocess.check_call(["bash", os.path.join(_HERE, "DA3_준비.sh")])
+            print("  사진 깊이 재는 중 (Depth Anything 3) ..."); subprocess.check_call([py_, "-I", os.path.join(_HERE, "사진깊이_DA3.py"), os.path.abspath(photo), dep])
     if "--층안나눔" in sys.argv: return dep, ""
     lay = os.path.abspath(opt("--층나눔", "")) if opt("--층나눔", "") else base + "_층"
     if not os.path.exists(os.path.join(lay, "앞층_깊이.npy")):                # (앞층_깊이 없는 예전 층 폴더도 다시 나눔)
