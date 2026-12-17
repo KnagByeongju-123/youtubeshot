@@ -121,7 +121,7 @@ class View:
         return (self.CX + self.sgn * p.x / self.S, self.BOT - (p.z - Z0) / self.S)
     def warp(self, p, d):
         """팔 점이면 그림 팔 각도로 돌린 자리(색 비추기용)"""
-        if not d or not d.startswith(("upperarm", "lowerarm", "wrist", "shoulder01")): return p
+        if not d or not d.startswith(("upperarm", "lowerarm", "wrist", "shoulder01", "metacarpal", "finger", "thumb")): return p   # 손바닥·손가락도 (빠지면 손이 그림의 아래팔 색을 집음, 2026-12-16 로봇 손 얼룩)
         if d[-2:] not in self.ARM: return p
         Sh, ang, k = self.ARM[d[-2:]]
         q = p - Sh; L = q.length; t = min(1, max(0, (L - 0.03) / 0.10)); t = t * t * (3 - 2 * t)
@@ -187,6 +187,7 @@ def uv_of(p, is_back, d=None, cloth=False, top=None, snap=False):
     x = min(vw.W - 1, max(0, x)); y = min(vw.H - 1, max(0, y))
     return ((x + (FRONT.W if is_back else 0)) / AW, 1 - y / AH)
 
+ARMB = ("upperarm", "lowerarm", "wrist", "shoulder01", "metacarpal", "finger", "thumb")
 MIRROR_SNAP = False
 SNAP_DOWN = int(CFG.get("어깨찾기", 45))   # 어깨 위가 그림 밖일 때 아래로 찾는 거리(픽셀) — 그림 어깨가 낮으면 늘림(무대 한복 어깨 흰 얼룩)
 WRAP = 0.5   # 옆면 감싸기 비율: 0 = 정면에서 곧게 비춤(옆이 줄무늬로 늘어남), 1 = 둘레 길이대로 펼침
@@ -752,6 +753,12 @@ for c in CFG.get("몸옷", []):
             m_ = wrap_lat(l_, dd, rho)
             if fit_.get(keyof_(v)): m_ *= fit_[keyof_(v)][0 if m_ < 0 else 1]
             q_ = V((kx + m_, v.co.y, v.co.z))
+            if d_.startswith(ARMB):   # 팔·손은 몸 가운데로 감싸지 않고 팔 자세 맞춤(warp)으로 그림 팔에서 색을 집음 (로봇 팔 흰 얼룩, 사용자 2026-12-17)
+                sh_ = bones.get("upperarm01" + d_[-2:]); wb_ = bones.get("wrist" + d_[-2:]); qa_ = v.co.copy()
+                if sh_ is not None and wb_ is not None:   # 팔 바깥 면(옆에서 보이는 곳)이 그림 팔 테두리 밖 흰 바탕을 집지 않게 팔 가운데 줄 쪽으로 당겨 집음
+                    ax_ = wb_ - sh_; t_ = max(0.0, min(1.3, (qa_ - sh_).dot(ax_) / ax_.length_squared)); c_ = sh_ + ax_ * t_
+                    k_ = c.get("팔안쪽", 0.65); qa_.x = c_.x + (qa_.x - c_.x) * k_; qa_.z = c_.z + (qa_.z - c_.z) * k_
+                lp[uvl].uv = uv_of(qa_, is_back, d_, snap=True); continue
             lp[uvl].uv = uv_of(q_, is_back, None, snap=True)
     if os.environ.get("UVDBG"):
         rec_ = [(lp[uvl].uv.x, lp[uvl].uv.y, lp.vert.co.x, lp.vert.co.y, lp.vert.co.z, f.normal.x, f.normal.y) for f in bm.faces for lp in f.loops]

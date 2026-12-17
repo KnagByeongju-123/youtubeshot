@@ -7,7 +7,7 @@ basemesh hm08
 
 # Basic info:
 name robot1_suit
-uuid ffc202fd-afb1-4173-9d54-f49cafe7faf8
+uuid 660c2c80-c1fd-4a4c-bad6-63bc97939411
 obj_file robot1_suit.obj
 
 # Scale references:
