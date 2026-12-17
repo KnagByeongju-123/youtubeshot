@@ -41,7 +41,11 @@ if "--영상" in a:                                                          # �
     for i in range(f0, min(f1, NF - 1) + 1):
         out = os.path.join(fd, f"{i:04d}.png")
         if os.path.exists(out): continue
-        t = i / FPS; e = 0.5 - 0.5 * math.cos(math.pi * i / max(NF - 1, 1)); cam.data.lens = C_["lens"] * (1 + (ZM - 1) * e); look(C_["loc"], C_["loc"] + C_["fwd"] * 5)
+        t = i / FPS; e = 0.5 - 0.5 * math.cos(math.pi * i / max(NF - 1, 1)); cam.data.lens = C_["lens"] * (1 + (ZM - 1) * e)
+        if "--무빙" in a:   # 카메라가 조금 움직여 입체감 (사용자 2026-12-17 시골길 무대 샘플): --무빙 <앞으로 m>,<옆 m>,<위 m> — 사진 자리 근처만(앞 0.5·옆 0.3 안)
+            fw_, sd_, up_ = (float(v) for v in opt("--무빙", "0.5,0.3,0.05").split(",")); F0 = C_["fwd"].copy(); F0.z = 0; F0.normalize(); S0 = V((-F0.y, F0.x, 0))
+            p_ = C_["loc"] + F0 * fw_ * e + S0 * sd_ * e + V((0, 0, up_ * e)); look(p_, C_["loc"] + C_["fwd"] * 12)
+        else: look(C_["loc"], C_["loc"] + C_["fwd"] * 5)
         PHOTO["update"](t); sc.render.filepath = out; bpy.ops.render.render(write_still=True); print("장", i, "/", NF)
     if all(os.path.exists(os.path.join(fd, f"{i:04d}.png")) for i in range(NF)):
         import subprocess; mp4 = os.path.join(folder, f"{name}_배경영상.mp4")
