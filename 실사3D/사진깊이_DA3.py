@@ -1,6 +1,6 @@
 """사진 깊이를 Depth Anything 3 (DA3-BASE, Apache-2.0, ByteDance)로 재서 .npy(0 = 멀리, 1 = 가까이) + 확인용 회색 그림 — 사진깊이.py(V2 Small)와 같은 형식
    (사용자 2026-12-17 '이미지로 3D 무대를 만드는 기능을 허깅페이스에서' → DA3 비교)
-   설치(.sd_venv): git clone https://github.com/ByteDance-Seed/Depth-Anything-3 models/da3src → pip install --no-deps -e models/da3src → pip install addict evo plyfile omegaconf einops opencv-python-headless
+   설치: bash 실사3D/DA3_준비.sh (.sd_venv, 사진무대.py 가 없으면 자동으로 돌림)
    큰 모델(GIANT·NESTED)은 비상업 라이선스라 쓰지 않음. 결과 깊이는 '거리' → 1/거리 로 바꿔 0~1
 사용: .sd_venv/bin/python -I 실사3D/사진깊이_DA3.py <사진.png> <깊이.npy>"""
 import sys, numpy as np, torch
