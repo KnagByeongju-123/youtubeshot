@@ -5,7 +5,8 @@
   · 맞는 소리: 멀리서 '타닥' 하는 짧은 터짐(작게)
   · 폭발음: 날카로운 '쾅' + 낮게 울리는 굉음(점점 먹먹해짐) + 아주 낮은 둥 + 뒤이어 타닥거리는 잔해 + 충격파 '휘익'
   · 바탕: 아주 낮은 우주선 웅웅 소리
-실행: .sd_venv/bin/python -X utf8 실사3D/함선_효과음.py <사건.json> <영상.mp4> <결과.mp4> [--소리만 <결과.wav>]"""
+  · --웅장(사용자 2026-12-17 '운석파괴샷 소리는 더 웅장하게'): 터지기 전 빨려 드는 상승음 → 영화식 낮은 금관 '브람' + 더 깊고 긴 둥·굉음 + 넓은 울림(잔향)
+실행: .sd_venv/bin/python -X utf8 실사3D/함선_효과음.py <사건.json> <영상.mp4> <결과.mp4> [--웅장] [--소리만]"""
 import sys, json, subprocess, numpy as np
 from scipy.signal import butter, sosfilt
 
@@ -55,6 +56,38 @@ def whoosh():
         c = 300 + 1800 * np.sin(np.pi * i / len(t)); x[i:i + seg] = bp(n[max(0, i - 1500):i + seg], c * 0.7, c * 1.3)[-len(x[i:i + seg]):]
     return x * np.sin(np.pi * t / t[-1]) ** 2 * 1.4
 
+BIG = "--웅장" in sys.argv
+def riser(sec):
+    """터지기 직전 빨려 드는 상승음: 잡음이 점점 밝아지고 커짐 + 올라가는 음"""
+    t = t_(sec); n = rng.standard_normal(len(t)); x = np.zeros_like(t); seg = int(0.03 * SR)
+    for i in range(0, len(t), seg):
+        c = 200 + 3500 * (i / len(t)) ** 2; x[i:i + seg] = bp(n[max(0, i - 1500):i + seg], c * 0.6, c * 1.4)[-len(x[i:i + seg]):]
+    f = 80 + 300 * (t / sec) ** 2; tone = np.sin(2 * np.pi * np.cumsum(f) / SR) * 0.4
+    return (x * 1.2 + tone) * (t / sec) ** 2.5
+def braam(sec):
+    """영화 예고편 같은 낮은 금관 '브람': 낮은 톱니파 화음, 천천히 열리는 필터"""
+    t = t_(sec); x = np.zeros_like(t)
+    for f0, g in ((41.2, 1.0), (61.7, 0.7), (82.4, 0.6), (49.0, 0.45)):          # 미·시·미·솔 아래 화음
+        for d in (-0.4, 0.4):
+            ph = (f0 + d) * t; x += g * (2 * (ph - np.floor(ph + 0.5)))
+    y = np.zeros_like(t); seg = int(0.04 * SR)
+    for i in range(0, len(t), seg):
+        c = 180 + 1400 * np.exp(-((i / SR) - 0.25) ** 2 / 0.25); y[i:i + seg] = lp(x[max(0, i - 2000):i + seg], c, 4)[-len(y[i:i + seg]):]
+    env = np.minimum(t / 0.06, 1) * np.exp(-t / 1.6)
+    return np.tanh(y * env * 0.9) * 1.2
+def big_boom(sec):
+    """아주 깊고 긴 둥(낮은 음이 폰에서도 들리게 살짝 찌그러뜨려 배음을 만듦)"""
+    t = t_(sec); f = 45 * np.exp(-t / 1.8) + 24
+    x = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 2.0) * np.minimum(t / 0.01, 1)
+    rum = lp(rng.standard_normal(len(t)), 110, 4) * np.exp(-t / 2.6) * 6
+    return np.tanh(2.2 * (x + rum)) * 0.9
+def reverb(x, sec=2.8, wet=0.35, seed=0):
+    """넓은 울림: 점점 작아지고 먹먹해지는 잡음으로 소리를 펼침"""
+    g = np.random.default_rng(seed); t = t_(sec)
+    ir = g.standard_normal(len(t)) * np.exp(-t / (sec / 5)); ir = lp(ir, 3000); ir /= np.sqrt((ir ** 2).sum())
+    from scipy.signal import fftconvolve
+    y = fftconvolve(x, ir)[:len(x)]; return x * (1 - wet) + y * wet * 3
+
 for s in EV["shots"]:
     put(laser(rng.uniform(0.95, 1.06)), (s["frame"] - 1) / FPS, 0.55, -0.35 if s["turret"] == 0 else 0.35)
 for h in EV["hits"][:-1]:
@@ -63,9 +96,18 @@ if EV.get("explode"):
     te = (EV["explode"] - 1) / FPS
     ex = explosion(); put(ex, te, 0.9, -0.08); put(ex, te + 0.012, 0.9, 0.08)   # 양쪽 귀에 아주 조금 어긋나게(넓게 들림)
     put(whoosh(), te + 0.6, 0.35, 0.5)
+    if BIG:
+        put(riser(1.0), te - 1.0, 0.35)
+        bm = braam(4.0); put(bm, te + 0.02, 0.75, -0.15); put(bm, te + 0.035, 0.75, 0.15)
+        put(big_boom(4.5), te, 0.6)
+if BIG:
+    L, R = reverb(L, seed=1), reverb(R, seed=2)        # 양쪽 다른 울림 → 넓게
 hum = np.sin(2 * np.pi * 48 * np.arange(len(L)) / SR) * 0.03 + lp(rng.standard_normal(len(L)), 200) * 0.02   # 바탕 웅웅
 L += hum; R += hum
-pk = max(np.abs(L).max(), np.abs(R).max()); L, R = L / pk * 0.89, R / pk * 0.89
+pk = max(np.abs(L).max(), np.abs(R).max()); L, R = L / pk, R / pk
+if BIG:     # 큰 둥 때문에 전체가 작아짐 → 부드럽게 눌러 전체 크기를 올림(폰에서도 크게)
+    L, R = np.tanh(L * 3.2) / np.tanh(3.2), np.tanh(R * 3.2) / np.tanh(3.2)
+L, R = L * 0.89, R * 0.89
 END = int(EV["frames"] / FPS * SR); fd = int(0.4 * SR)          # 영상 끝에서 0.4초 동안 줄어듦
 L[END - fd:END] *= np.linspace(1, 0, fd); R[END - fd:END] *= np.linspace(1, 0, fd); L[END:] = 0; R[END:] = 0
 import soundfile as sf
