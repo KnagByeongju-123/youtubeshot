@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """사람 모양 로봇(로봇1 옷을 입힌 MPFB 남자 몸) 움직임 시험 영상 프레임 — 걷다가 멈춰 손 흔들기
-실행: BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/로봇사람_시험영상.py -- <옷 폴더(결과.json)> <결과폴더> [--초 3] [--크기 480x270] [--한장 프레임번호]
+실행: BLENDER_USER_RESOURCES=$PWD/models/blender_user .bpy_venv/bin/python -I 실사3D/로봇사람_시험영상.py -- <옷 폴더(결과.json)> <결과폴더> [--초 3] [--크기 480x270] [--한장 프레임번호] [--저장 <로봇.blend>](로봇만 블렌더·GLB 로 저장하고 끝)
 옷 폴더 예: output/옷만들기/로봇1 (그림옷_만들기.py 결과). 프레임은 <결과폴더>/프레임_####.png → ffmpeg 로 이어 붙임"""
 import bpy, sys, os, json, math
 from mathutils import Vector as V
@@ -44,6 +44,17 @@ for so in suit:   # 로봇 겉모습이 팔·손을 따라오도록 몸의 뼈 �
 for m, v in mhm: m.show_viewport = v
 for o in bpy.data.objects:   # 온몸 옷이라 사람 몸은 숨김 (옷 틈으로 살이 비치지 않게)
     if o.type == "MESH" and (o is mh or o.name.lower().startswith(("eye", "high", "low", "teeth", "tongue", "eyebrow", "eyelash"))): o.hide_render = True
+SAVE = opt("--저장", None)   # 로봇만 블렌더 파일로 남김(사용자 2026-12-17 '사람모양로봇은 블랜더로 저장해둬'): 사람 몸은 지우고 로봇 겉모습 + 뼈대만
+if SAVE:
+    for so in suit:
+        mw = so.matrix_world.copy(); so.parent = rig; so.matrix_world = mw; so.hide_render = False; so.hide_viewport = False
+    for o in [o for o in bpy.data.objects if o.type == "MESH" and o not in suit]: bpy.data.objects.remove(o)
+    rig.name = "로봇사람_뼈대"
+    for so in suit: so.name = "로봇사람_겉모습"
+    SAVE = os.path.abspath(SAVE); os.makedirs(os.path.dirname(SAVE), exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=SAVE)
+    bpy.ops.export_scene.gltf(filepath=os.path.splitext(SAVE)[0] + ".glb", export_format="GLB")
+    print("저장", SAVE); sys.exit(0)
 sc = bpy.context.scene; sc.render.fps = FPS; sc.frame_start, sc.frame_end = 1, N
 P = rig.pose.bones
 for b in P: b.rotation_mode = "XYZ"
