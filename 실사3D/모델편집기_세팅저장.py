@@ -26,5 +26,8 @@ for e in L:
         short = re.sub(r"(?<=: )모양=[^|]*", lambda m: f"모양=(슬라이더 {m.group(0).count('=') - 1}개)", val)
         lines.append(f"  - 요약: {short}")
     lines.append("")
+lines += ["## 로봇", "",
+          "- **사람 모양 로봇 = 편집기 19번 '로봇1'**: 남자1 몸에 로봇 겉모습(`robot1_suit`, 시트 `실사3D/옷그림/로봇1/`)을 씌움. 옷을 따로 입히지 않고 그대로 씀(사용자 2026-12-17). 움직임 시험 `실사3D/로봇사람_시험영상.py`",
+          "- **편집기에 없는 로봇 3가지**(블렌더 코드로 만든 오리지널, 사람 몸·슬라이더가 없어 편집기 모델로는 못 넣음): 네발 `models/glb/로봇4족.blend·.glb`(`실사3D/로봇4족_만들기.py`), 바퀴 `models/glb/로봇바퀴.blend·.glb`(`로봇바퀴_만들기.py`), 육족 `models/glb/로봇6족.blend·.glb`(`로봇6족_만들기.py`). 움직임 시험 `실사3D/로봇_시험영상.py`", ""]
 open(os.path.join(ED, "모델별_세팅.md"), "w", encoding="utf-8").write("\n".join(lines))
 print("저장:", os.path.join(ED, "모델별_세팅.md"), "모델", len(L), "개, 모델값 글", len(os.listdir(DST)), "개")
