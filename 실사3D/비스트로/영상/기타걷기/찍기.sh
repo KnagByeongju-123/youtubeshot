@@ -6,5 +6,5 @@ cd "$(dirname "$0")/../../../.." || exit 1
 T=실사3D/비스트로/영상/기타걷기; O=$1; shift; mkdir -p $O
 .bpy_venv/bin/python -I 실사3D/야외_오르빗.py models/glb/여자아나운서1.glb $O --장소 kloofendal_48d_partly_cloudy_puresky --방향 0.095 --해 180,62,3 \
   --무대blend models/bistro/Bistro_거리.blend --무대자리 20,53,236,0.55 --기타메기 models/소품/어쿠스틱기타.blend --어깨내림 10 --겉옷정리 \
-  --걷기 --장수 480 --모션 실사3D/모션/100style/Neutral_FW.npz --모션시작 2.5 --모션반복 2.5,5.5 \
+  --걷기 --장수 ${FRAMES:-120} --모션 실사3D/모션/100style/Neutral_FW.npz --모션시작 2.5 --모션반복 2.5,5.5 \
   --카메라표 $T/컷표.json --크기 ${SIZE:-480x270} --샘플 ${SAMP:-12} "$@"
