@@ -27,6 +27,7 @@ for shot in SHOTS:
     if shot == "정면": look(P0, P0 + F * 5)
     elif shot == "다가감": look(P0 + F * 0.5 + V((0, 0, 0.03)), P0 + F * 5.5)
     elif shot == "옆": look(P0 + V((0.25, 0.3, -0.03)), P0 + F * 5 + V((-0.1, 0, 0)))   # 0.45m 비키면 앞 나뭇가지가 늘어나 번졌음
+    elif shot == "크게옆": look(P0 + V((1.0, 1.5, 0.3)), P0 + F * 10)   # 점검용: 크게 비켜 봐서 깊이(입체 모양)가 맞는지 — 늘어남이 보이는 게 정상 (2026-12-17 깊이 모델 비교)
     elif shot == "낮게": cam.data.lens = C_["lens"] * 0.9; look(P0 + V((0.1, 0.45, -0.4)), P0 + V((0.1, 0.45, -0.4)) + F * 6)   # 사진과 같은 숙임 (올려다보면 사진 위 빈 하늘이 보였음)   # 0.95m 내리면 사진이 늘어나 번지고 위가 비었음
     elif shot == "매크로" and "hero" in C_:
         hp = C_["hero"]; d = (P0 - hp); d.z = 0; d = d.normalized(); sd = V((d.y, -d.x, 0))
