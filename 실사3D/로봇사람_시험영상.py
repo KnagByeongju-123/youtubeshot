@@ -51,7 +51,7 @@ def key(nm, f, rot):
     b = P[nm]; b.rotation_euler = rot; b.keyframe_insert("rotation_euler", frame=f)
 WALK = int(N * 0.6)   # 앞 60% 걷기, 뒤는 멈춰 손 흔들기
 CYC = 24              # 한 걸음 주기(프레임) = 1초에 두 걸음
-SPEED = 0.9           # m/초
+SPEED = 1.15          # m/초 — 보폭(다리 20도)에 맞춤, 빠르면 발이 미끄러짐
 y = 0.0
 for f in range(1, N + 1, 2):
     walking = f <= WALK; t = (f - 1) / CYC
@@ -59,16 +59,18 @@ for f in range(1, N + 1, 2):
     for s, sg in ((".L", 1), (".R", -1)):
         sw = a * sg                                # 다리 앞뒤 흔들기
         lift = max(0.0, math.sin(2 * math.pi * t + (0 if sg > 0 else math.pi) + math.pi / 2)) if walking else 0.0
-        key("upperleg01" + s, f, (math.radians(-28 * sw), 0, 0))
-        key("lowerleg01" + s, f, (math.radians(40 * lift), 0, 0))
-        key("foot" + s, f, (math.radians(-12 * sw), 0, 0))
-        key("upperarm01" + s, f, (math.radians(22 * sw), 0, math.radians(-40 * (1 if s == ".L" else -1))))   # 팔은 A자에서 내리고 다리와 반대로 흔듦
-        key("lowerarm01" + s, f, (math.radians(-15 - 10 * max(0, sw)), 0, 0))
+        # MPFB 기본 뼈: 허벅지 -X = 앞, 무릎 +X = 굽힘, 위팔 +X = 앞, 아래팔 +X = 굽힘 (2026-12-17 실측)
+        u_ = math.radians(-20 * sw); l_ = math.radians(45 * lift)
+        key("upperleg01" + s, f, (u_, 0, 0))
+        key("lowerleg01" + s, f, (l_, 0, 0))
+        key("foot" + s, f, (-(u_ + l_) * 0.7, 0, 0))   # 발바닥을 바닥과 나란히
+        key("upperarm01" + s, f, (math.radians(-18 * sw), 0, math.radians(-30 * (1 if s == ".L" else -1))))   # 팔은 A자에서 내리고 같은 쪽 다리와 반대로 흔듦 (왼다리 앞 = 왼팔 뒤)
+        key("lowerarm01" + s, f, (math.radians(15 + 15 * max(0, -sw)), 0, 0))
     if not walking:   # 오른팔 들어 손 흔들기
         k = min(1.0, (f - WALK) / 10)
         wv = math.sin(2 * math.pi * (f - WALK) / 12)
-        key("upperarm01.R", f, (math.radians(-20 * k), 0, math.radians(40 - 135 * k)))
-        key("lowerarm01.R", f, (math.radians(-70 * k), 0, math.radians(25 * wv * k)))
+        key("upperarm01.R", f, (0, math.radians(90 * k), math.radians(30 - 70 * k)))   # 옆으로 들고 팔을 돌려 굽히는 쪽이 위로 (실측)
+        key("lowerarm01.R", f, (math.radians((80 + 20 * wv) * k), 0, 0))   # 아래팔을 세워 좌우로 흔듦
     key("spine03", f, (0, math.radians(4 * a), 0))
     key("neck01", f, (0, math.radians(-6 * math.sin(2 * math.pi * f / N)), 0))
     if walking: y = -SPEED * (f - 1) / FPS

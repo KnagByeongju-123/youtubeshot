@@ -27,16 +27,21 @@ def keyobj(o, f, loc): o.location = loc; o.keyframe_insert("location", frame=f)
 CYC = FPS            # 한 걸음 주기 1초
 step = 2
 if KIND == "4족":
+    # 대각선 두 다리씩(트롯). 실측(2026-12-17): 엉덩이 +X = 발이 뒤로, 앞무릎 -X·뒷무릎 +X = 굽혀 발 듦
     pairs = {"앞L": 0, "뒤R": 0, "앞R": 0.5, "뒤L": 0.5}
+    A = 0.22; LEG = 0.47; SPD = 2 * A * LEG / 0.5   # 발이 땅을 미는 거리 = 몸이 나아가는 거리 (미끄러짐 없게)
     for f in range(1, N + 1, step):
         t = (f - 1) / CYC
         for nm, ph in pairs.items():
-            s = math.sin(2 * math.pi * (t + ph)); lift = max(0.0, math.sin(2 * math.pi * (t + ph)))
-            key(P[nm + "_엉덩이"], f, rot=(0.30 * s, 0, 0))
-            key(P[nm + "_무릎"], f, rot=(-0.55 * lift, 0, 0))
-            key(P[nm + "_발"], f, rot=(0.25 * lift, 0, 0))
-        key(P["몸통"], f, loc=(0, 0, 0.012 * math.sin(4 * math.pi * t)))
-        keyobj(rig, f, (0, -0.35 * t, 0))
+            ph_ = 2 * math.pi * (t + ph)
+            hip = -A * math.sin(ph_)                 # 앞뒤로 흔듦 (-이면 앞)
+            lift = max(0.0, math.cos(ph_)) ** 1.5     # 다리가 앞으로 갈 때만 들어 올림
+            kn = 0.7 * lift * (-1 if nm.startswith("앞") else 1)
+            key(P[nm + "_엉덩이"], f, rot=(hip, 0, 0))
+            key(P[nm + "_무릎"], f, rot=(kn, 0, 0))
+            key(P[nm + "_발"], f, rot=(hip + kn, 0, 0))   # 발바닥을 바닥과 나란히 (발 뼈는 +X 가 발끝 올림, 실측)
+        key(P["몸통"], f, loc=(0, 0, 0.008 * math.cos(4 * math.pi * t)))
+        keyobj(rig, f, (0, -SPD * t, 0))
 elif KIND == "바퀴":
     R = 0.17
     for f in range(1, N + 1, step):
