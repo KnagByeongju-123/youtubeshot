@@ -22,9 +22,11 @@ if _MP.endswith(".npz"):                                       # 압축한 관�
         #   그 뒤는 주기를 되풀이하며 한 주기만큼씩 앞으로 옮김. 이음매는 자세 차이를 주기 동안 조금씩 나눠 맞춰 툭 튀지 않게
         _wa, _wb = (int(float(v) * _ZF) for v in a[a.index("--모션반복") + 1].split(","))
         _hi = _ZN.index("Hips"); _rel = _ZP - _ZP[:, _hi:_hi + 1, :]
+        # 한 주기 최소 길이(초): 걷기는 두 걸음(왼·오른)이 한 주기 — 0.5초면 한 걸음만 잡혀 같은 다리만 계속 앞으로 나가 절뚝거림 (2026-12-17 '왼다리 이상')
+        _CMIN = float(a[a.index("--모션주기최소") + 1]) if "--모션주기최소" in a else 0.5
         best = None
         for i_ in range(_wa, _wb):
-            for L_ in range(int(0.5 * _ZF), int(1.0 * _ZF) + 1):
+            for L_ in range(int(_CMIN * _ZF), int(max(1.0, _CMIN + 0.3) * _ZF) + 1):
                 j_ = i_ + L_
                 if j_ + 1 >= min(_wb + 1, len(_ZP)): break
                 c_ = np.abs(_rel[i_] - _rel[j_]).mean() + abs(_ZP[i_, _hi, 2] - _ZP[j_, _hi, 2]) + 0.5 * np.abs((_rel[i_ + 1] - _rel[i_]) - (_rel[j_ + 1] - _rel[j_])).mean()

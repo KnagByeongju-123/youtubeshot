@@ -2651,7 +2651,7 @@ def CAMTAB_AT(path_, gi_):
             u_ = (gi_ - c_["시작"]) / max(1, c_["끝"] - c_["시작"] - 1); ez_ = c_.get("빠르기", "부드럽게")
             u_ = 1 - (1 - u_) ** 3 if ez_ == "빠르게천천히" else u_ ** 2 if ez_ == "점점빠르게" else u_ if ez_ == "일정" else u_ * u_ * (3 - 2 * u_)
             p_, q_ = c_["카메라"], c_.get("카메라2", c_["카메라"])
-            return [x_ + (y_ - x_) * u_ for x_, y_ in zip(p_, q_)]
+            return [x_ + (y_ - x_) * u_ for x_, y_ in zip(p_[:7], q_[:7])] + [float(c_.get("따라감", 0.0))]   # 8번째 = 인물을 따라가는 정도(1 = 인물 자리 기준 좌표)
     return None
 if VIDEO:                                                          # 장마다 손을 다시 맞추고 상반신 구도로 찍음 → f0000.png …
     FPS = 24; N = int(float(opt("--초", str(CODE["길이초"]) if CODE else "4")) * FPS); i0, i1 = int(opt("--시작장", "0")), int(opt("--끝장", str(N)))

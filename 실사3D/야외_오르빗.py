@@ -300,6 +300,10 @@ if "--옷달라붙음" in a:
             if d <= off: continue
             v.co = _mi @ (p - hit[1].normalized() * (d - off) * _k3); _n += 1
         _o.data.update(); print(f"옷 달라붙음: {_o.name} 점 {_n}개 ({_k3})")
+if "--옷숨김" in a:   # 점검용: 이름에 이 낱말(쉼표로 여럿)이 든 옷을 찍지 않음 — 치마에 가린 다리 걸음 확인 (2026-12-17 '걸음이 이상해, 왼다리')
+    for _w in a[a.index("--옷숨김") + 1].lower().split(","):
+        for o in objs:
+            if o.type == "MESH" and _w in o.name.lower(): o.hide_render = True; o.hide_viewport = True; print("옷 숨김:", o.name)
 if "--옷속살보임" not in a:
     from mathutils.bvhtree import BVHTree
     from mathutils.kdtree import KDTree
@@ -941,7 +945,7 @@ def CAMTAB_AT(path_, gi_):
             u_ = (gi_ - c_["시작"]) / max(1, c_["끝"] - c_["시작"] - 1); ez_ = c_.get("빠르기", "부드럽게")
             u_ = 1 - (1 - u_) ** 3 if ez_ == "빠르게천천히" else u_ ** 2 if ez_ == "점점빠르게" else u_ if ez_ == "일정" else u_ * u_ * (3 - 2 * u_)
             p_, q_ = c_["카메라"], c_.get("카메라2", c_["카메라"])
-            return [x_ + (y_ - x_) * u_ for x_, y_ in zip(p_, q_)]
+            return [x_ + (y_ - x_) * u_ for x_, y_ in zip(p_[:7], q_[:7])] + [float(c_.get("따라감", 0.0))]   # 8번째 = 인물을 따라가는 정도(1 = 인물 자리 기준 좌표)
     return None
 SHIFT = int(a[a.index("--장밀기") + 1]) if "--장밀기" in a else 0   # 이 사람의 0장 = 전체 영상의 SHIFT 장 (컷마다 따로 찍어 합칠 때 — 그림 이름도 전체 장 번호)
 def place(i, who=None):
@@ -952,6 +956,8 @@ def place(i, who=None):
     if "--카메라표" in a:   # 컷마다 카메라(기타 연주자 자리 기준) — 무대를 옮긴 만큼(--무대자리옮김) 더해 이 사람 자리 기준으로, --장밀기 만큼 뒤 장
         _mv = [float(v) for v in a[a.index("--무대자리옮김") + 1].split(",")] if "--무대자리옮김" in a else [0.0, 0.0]
         v7 = CAMTAB_AT(a[a.index("--카메라표") + 1], i + SHIFT); v7[0] += _mv[0]; v7[1] += _mv[1]; v7[3] += _mv[0]; v7[4] += _mv[1]
+        if v7[7] and WHO[0] is not None:   # 걷는 사람을 따라가는 카메라(사용자 2026-12-17 '1번 기타 메고 파리 거리 걷기 여러 컷'): 카메라·보는 곳 모두 인물 자리만큼 옮김
+            for k_, c_ in ((0, "x"), (1, "y"), (3, "x"), (4, "y")): v7[k_] += getattr(WHO[0], c_) * v7[7]
         cam.location = mathutils.Vector(v7[:3]); cam.rotation_euler = (mathutils.Vector(v7[3:6]) - cam.location).to_track_quat("-Z", "Y").to_euler(); cam.data.lens = v7[6]
         return
     if "--고정카메라" in a:   # 카메라가 인물을 따라가지 않고 한 자리에 (x,y,z,보는x,보는y,보는z[,렌즈mm]) — 인물이 카메라 쪽으로 걸어오는 장면용
@@ -1590,7 +1596,8 @@ if "--찍점" in a:      # 검사용: 화면 점(x,y) 아래에 무엇이 있는
         o = loc + d * 1e-4
     sys.exit(0)
 frames = [int(opt["--미리보기"])] if opt["--미리보기"] else range(int(opt["--시작장"]), N if int(opt["--끝장"]) < 0 else int(opt["--끝장"]))
-if "--간격" in a: frames = list(frames)[::int(a[a.index("--간격") + 1])]   # --간격 8: 8장마다 한 장만 (시험 컷용)
+if "--간격" in a: frames = list(frames)[::int(a[a.index("--간격") + 1])]
+if "--장목록" in a: frames = [int(v) - SHIFT for v in a[a.index("--장목록") + 1].split(",")]   # 그 장들만(전체 장 번호, 시험 컷 확인용)   # --간격 8: 8장마다 한 장만 (시험 컷용)
 if "--애니저장" in a:   # 찍지 않고, 장면마다 뼈 자세·인물 자리·모양 키를 기록해 움직이는 GLB 로 내보냄 (사용자 2026-11-26 조지아 춤 'GLB로 저장')
     dst_ = os.path.abspath(a[a.index("--애니저장") + 1]); sc.render.fps = 24; sc.frame_start = 0; sc.frame_end = N - 1
     keep_ = [o for o in objs if o.type in ("ARMATURE", "MESH") and o.name != "Icosphere"]
