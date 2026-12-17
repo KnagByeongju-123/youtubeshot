@@ -2,7 +2,8 @@
 """함선이 레이저포를 쏘는 샘플샷 (사용자 2026-12-17 '함선에서 레이저포를 쏘는 샷') — 오리지널 새벽매급 순양함(models/glb/함선_순양함.blend)
 갑판 위에 쌍열 포탑 2개를 얹고(여기서 만듦), 번갈아 붉은 레이저 탄을 앞·오른쪽으로 쏨: 포구 섬광 + 포신 반동 + 탄이 빛나며 날아감.
 카메라는 함선 옆에 떠서 천천히 미끄러지는 드론샷(함선 기준으로 찍음 — 별은 아주 멀어 함선이 움직여도 그대로 보임).
-실행: .bpy_venv/bin/python -I 실사3D/함선_레이저샷.py -- <함선_순양함.blend> <결과.mp4> [--한장 N] [--부터 N] [--초 4] [--크기 480x270] [--색 빨강|파랑|초록] [--운석] [--샘플 24]
+실행: .bpy_venv/bin/python -I 실사3D/함선_레이저샷.py -- <함선_순양함.blend> <결과.mp4> [--한장 N] [--부터 N] [--초 4] [--크기 480x270] [--색 빨강|파랑|초록] [--운석] [--샘플 24] [--사건 <json>]
+  --사건: 쏨·맞음·터짐 프레임만 json 으로 적고 끝(그리지 않음) — 효과음 맞추기용(실사3D/함선_효과음.py)
   --운석: 앞쪽 운석을 맞혀 부숨(6초) — 몇 발 맞아 불똥 → 터지며 조각·불덩이·충격파 고리·불티, 카메라는 포탑 뒤 어깨너머(사용자 2026-12-17 '레이저가 운석을 파괴하는 영상')"""
 import bpy, sys, os, math, subprocess, shutil
 from mathutils import Vector as V, Euler
@@ -104,8 +105,10 @@ times = [0.45 + 0.35 * i for i in range(int((SEC - 0.6) / 0.35) + 1)]
 if ROCK: times = [t for t in times if t + (540 - R) / 650 <= T_EXP + 0.01]
 SPEED = 650                 # 탄 속도 m/s
 BOLT = 26                   # 탄 길이 m
+EVENTS = {"fps": FPS, "frames": N, "shots": [], "hits": [], "explode": None}
 for i, t0 in enumerate(times):
     muzzle, d, bar = shots[order[i % 4]]
+    EVENTS["shots"].append({"frame": int(round(t0 * FPS)) + 1, "turret": order[i % 4] // 2})
     f0 = int(round(t0 * FPS)) + 1
     # 포신 반동(뒤로 0.9m 밀렸다 돌아옴)
     rest = bar.location.copy(); back = V((0, 0.9, 0))
@@ -127,7 +130,7 @@ for i, t0 in enumerate(times):
             fh = f0 + int(round(hit / SPEED * FPS)); keyhide(o, f0, fh)
         else: keyhide(o, f0, N + 2)
     if ROCK:      # 맞은 자리 불똥
-        sp = muzzle + d * hit
+        sp = muzzle + d * hit; EVENTS["hits"].append(fh)
         hs = obj("primitive_uv_sphere_add", f"맞은불{i}", M_GLOW, radius=5, segments=12, ring_count=8, location=sp); keyhide(hs, fh, fh + 4)
         bpy.ops.object.light_add(type="POINT", location=sp - d * 8); hl = bpy.context.object; hl.data.color = (1, 0.5, 0.2)
         for f, en in ((fh - 1, 0), (fh, 4e6), (fh + 4, 0)): hl.data.energy = en; hl.data.keyframe_insert("energy", frame=f)
@@ -257,6 +260,9 @@ try:
 except Exception as ex:
     print("빛 번짐 건너뜀", ex)
 
+if ROCK: EVENTS["explode"] = FE
+if "--사건" in A:
+    import json; json.dump(EVENTS, open(opt("--사건", ""), "w"), ensure_ascii=False); print("사건", EVENTS); raise SystemExit
 set_interp()
 tmp = OUT + "_프레임"; os.makedirs(tmp, exist_ok=True)
 for f in ([ONE] if ONE else range(START, N + 1)):
