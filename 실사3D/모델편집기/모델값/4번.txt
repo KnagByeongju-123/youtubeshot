@@ -1,0 +1,1 @@
+모델값(여자모델4번): 모양=head-diamond=0,head-triangular=0

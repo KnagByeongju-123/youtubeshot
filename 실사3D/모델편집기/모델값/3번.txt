@@ -1,0 +1,1 @@
+모델값(여자모델3번): 모양=l-eye-push1-in=0,r-eye-push1-in=0,l-eye-push1-out=1,r-eye-push1-out=1,l-eye-push2-in=0,r-eye-push2-in=0,l-eye-push2-out=1,r-eye-push2-out=1,l-eye-scale-decr=0,r-eye-scale-decr=0,l-eye-scale-incr=0.3,r-eye-scale-incr=0.3,l-eye-height2-decr=0,r-eye-height2-decr=0,l-eye-height2-incr=0.4,r-eye-height2-incr=0.4
