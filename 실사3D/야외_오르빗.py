@@ -104,6 +104,9 @@ if "--무대blend" in a:     # 블렌더 무대 파일(예: 실사3D/인정전�
         if _h[0]: _par.location.z -= _h[1].z; print("무대 땅 높이 맞춤", round(_h[1].z, 3), _h[4].name)
         if "--무대자리옮김" in a:  # --무대자리옮김 x,y: 무대자리 점이 (x,y) 에 오게 무대를 더 옮김 — 인물은 원점 그대로(다른 사람 자리 기준 옆에 세우기, 2026-12-16 살사 + 기타 연주자)
             _mo = [float(v) for v in a[a.index("--무대자리옮김") + 1].split(",")]; _par.location.x += _mo[0]; _par.location.y += _mo[1]
+    if "--무대그림자끔" in a:   # 무대가 그림자를 드리우지 않음 — 사진 무대(세운 사진 판)가 낮은 해를 막아 역광이 안 들었음 (2026-12-17 시골길 '따뜻한 역광')
+        for _o in _dst.objects:
+            if _o is not None and _o.type == "MESH": _o.visible_shadow = False
     if "--그림자무대" in a:     # 무대는 그림자만 받는 투명판(배경 투명) — 다른 도구로 찍은 무대 그림 위에 인물만 겹칠 때 발밑 그림자가 남게 (2026-12-16)
         sc.render.film_transparent = True
         for _o in _dst.objects:
@@ -905,7 +908,7 @@ area((0.3, 1.8, 2.4), 120 * LG, 1.0, (0.8, 0.85, 1.0))       # 뒤 윤곽광 (�
 if "--해" in a:
     az, el, en = (float(v) for v in a[a.index("--해") + 1].split(","))
     bpy.ops.object.light_add(type="SUN"); sun = bpy.context.object; sun.data.energy = en; sun.data.angle = math.radians(0.6)
-    sun.data.color = (1.0, 0.97, 0.92)
+    sun.data.color = tuple(float(v) for v in a[a.index("--해색") + 1].split(",")) if "--해색" in a else (1.0, 0.97, 0.92)   # --해색 r,g,b: 저녁 역광은 1,0.72,0.45 (2026-12-17 시골길 '따뜻한 역광')
     d = mathutils.Vector((math.sin(math.radians(az)) * math.cos(math.radians(el)), math.cos(math.radians(az)) * math.cos(math.radians(el)), math.sin(math.radians(el))))
     sun.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()      # 해에서 인물 쪽으로 비춤
 # ── 카메라: 인물 둘레를 돎 ──
