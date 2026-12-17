@@ -300,6 +300,10 @@ if "--옷달라붙음" in a:
             if d <= off: continue
             v.co = _mi @ (p - hit[1].normalized() * (d - off) * _k3); _n += 1
         _o.data.update(); print(f"옷 달라붙음: {_o.name} 점 {_n}개 ({_k3})")
+if "--옷숨김" in a:   # 점검용: 이름에 이 낱말(쉼표로 여럿)이 든 옷을 찍지 않음 — 치마에 가린 다리 걸음 확인 (2026-12-17 '걸음이 이상해, 왼다리')
+    for _w in a[a.index("--옷숨김") + 1].lower().split(","):
+        for o in objs:
+            if o.type == "MESH" and _w in o.name.lower(): o.hide_render = True; o.hide_viewport = True; print("옷 숨김:", o.name)
 if "--옷속살보임" not in a:
     from mathutils.bvhtree import BVHTree
     from mathutils.kdtree import KDTree
