@@ -32,14 +32,14 @@ def srgb(h):
     h = h.lstrip("#"); c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
     return tuple(((v + 0.055) / 1.055) ** 2.4 if v > 0.04045 else v / 12.92 for v in c)
 
-GREEN = mat("프레스_연두", srgb("#5FC23E"), 0.35)
-GREEN_D = mat("프레스_진초록", srgb("#3E8F2A"), 0.4)
+GREEN = mat("프레스_연두", srgb("#8CCB5E"), 0.4)
+GREEN_D = mat("프레스_진초록", srgb("#5E9E43"), 0.45)
 STEEL = mat("가공면_강철", srgb("#C9CED2"), 0.32, 0.75)
 STEEL_D = mat("강철_어두움", srgb("#5A5F63"), 0.35, 1.0)
 BLACK = mat("검정", srgb("#1E1E1E"), 0.5)
 BLUE = mat("명판_파랑", srgb("#2A4FA8"), 0.4)
 WHITE = mat("흰색", srgb("#F2F2F2"), 0.5)
-FLOOR = mat("바닥_초록에폭시", srgb("#1F8A55"), 0.25)
+FLOOR = mat("바닥_초록에폭시", srgb("#2A7E57"), 0.3)
 LINE_Y = mat("바닥_노란선", srgb("#F5C400"), 0.4)
 CLEAR = mat("투명커튼", (0.9, 0.95, 0.95), 0.05, 0.0, 0.25)
 RED = mat("빨강", srgb("#D42020"), 0.4)
@@ -139,12 +139,6 @@ for side, (x0, x1) in (("왼쪽", (XL, IX0)), ("오른쪽", (IX1, XR))):
     # 바닥 받침(앵커 블록)
     for yy in (YF + 0.15, YB - 0.15):
         box(f"받침_{side}", x0 - 0.05, x1 + 0.05, yy - 0.15, yy + 0.15, 0.0, 0.06, STEEL_D)
-    # 깁(슬라이드 안내 레일) + 검은 손잡이 볼트
-    for yy in (-0.62, 0.62):
-        box(f"깁_{side}", xi + s * 0.0 if s > 0 else xi - 0.14, xi + 0.14 if s > 0 else xi, yy - 0.09, yy + 0.09, 1.15, 2.85, GREEN_D)
-    for k in range(9):
-        zz = 1.25 + k * 0.18
-        cyl(f"깁볼트_{side}", 0.022, xi + s * 0.07, -0.715, zz, 0.04, BLACK, axis="Y", verts=16)
 
 # 옆 사다리(사진 2: 왼쪽 옆면 뒤쪽)
 LX = XL - 0.10
@@ -187,48 +181,160 @@ for i, xr in enumerate((-0.9, -0.6, -0.3, 0.0, 0.3, 0.6, 0.9)):
 for yr in (-0.2, 0.2):
     for a0, a1 in ((-1.30, -0.314), (0.314, 1.30)):
         cut(sl, tslot_cutter("슬라이드가로T홈", "X", yr, a0, a1, bot))
-box("슬라이드_몸통", -1.25, 1.25, -0.48, 0.48, SL_Z0 + 0.20, SL_Z1, GREEN, bevel=0.01)
-box("슬라이드_앞판", -1.15, 1.15, -0.52, -0.48, SL_Z0 + 0.25, SL_Z1 - 0.05, GREEN)
-box("터치패널", -0.12, 0.12, -0.53, -0.52, 2.35, 2.50, BLUE)
-# 2포인트 연결봉(커넥팅 로드 + 나사부)
+# 슬라이드 몸통: 위로 크라운 아치 뒤까지 올라감 (사진: 아치 사이로 슬라이드 윗부분이 보임)
+box("슬라이드_몸통", -1.20, 1.20, -0.50, 0.48, SL_Z0 + 0.20, 2.98, GREEN, bevel=0.01)
+box("슬라이드_앞판", -1.05, 1.05, -0.53, -0.50, 2.02, 2.66, GREEN, bevel=0.006)
+# 가운데 표시창(검은 상자+화면)과 파란 동그라미 표지
+box("표시창", 0.06, 0.26, -0.56, -0.53, 2.40, 2.53, BLACK, bevel=0.005)
+box("표시창_화면", 0.09, 0.23, -0.565, -0.56, 2.43, 2.50, mat("화면_청록", srgb("#4FC3C8"), 0.2))
+cyl("파란표지", 0.06, -0.10, -0.54, 2.46, 0.02, BLUE, axis="Y")
+cyl("파란표지_흰테", 0.045, -0.10, -0.552, 2.46, 0.006, WHITE, axis="Y")
+# 안전 스티커(흰 바탕 세로 띠)
+for xr in (-0.42, -0.30, 0.30, 0.42):
+    box("안전스티커", xr - 0.04, xr + 0.04, -0.535, -0.53, 2.08, 2.36, WHITE)
+    for k in range(5):
+        box("스티커글자", xr - 0.025, xr + 0.025, -0.537, -0.535, 2.12 + k * 0.045, 2.135 + k * 0.045, RED)
+# 슬라이드 아래 노란 바(사진: 슬라이드 아랫면 앞쪽 노란 막대)
+box("노란바", -1.10, 1.10, -0.57, -0.50, SL_Z0 - 0.02, SL_Z0 + 0.10, YELLOW, bevel=0.004)
+for xr in (-0.9, -0.6, -0.3, 0.0, 0.3, 0.6, 0.9):
+    box("노란바_홈", xr - 0.025, xr + 0.025, -0.575, -0.565, SL_Z0 + 0.04, SL_Z0 + 0.10, BLACK)
+# 2포인트 연결봉 (아치 사이로 일부 보임)
 for xr in (-0.62, 0.62):
-    cyl("연결봉", 0.11, xr, 0.0, (SL_Z1 + CR_Z0) / 2 + 0.05, CR_Z0 - SL_Z1 + 0.2, GREEN, verts=40)
-    cyl("연결봉_나사", 0.095, xr, 0.0, SL_Z1 + 0.04, 0.08, STEEL_D, verts=40)
-cyl("가운데_봉", 0.02, 0.0, -0.3, (SL_Z1 + CR_Z0) / 2 + 0.05, 0.4, STEEL)
+    cyl("연결봉", 0.11, xr, 0.0, 3.25, 0.6, STEEL_D, verts=40)
 
-# ---------- 크라운(윗부분) ----------
-crown = box("크라운", IX0, IX1, -0.85, YB, CR_Z0, TOP, GREEN, bevel=0.01)
-# 앞판 아래 가운데 아치 홈(사진 1의 사다리꼴 모양)
-arch = box("아치칼", -0.95, 0.95, -0.95, -0.60, CR_Z0 - 0.1, CR_Z0 + 0.22, GREEN)
-cut(crown, arch)
-box("크라운_앞판", IX0 + 0.02, IX1 - 0.02, -0.92, -0.85, 3.10, 3.85, GREEN, bevel=0.01)
-for xr in (-0.72, 0.72):   # 베어링 덮개(둥근 판 + 볼트)
-    cyl("베어링덮개", 0.30, xr, -0.94, 3.42, 0.04, GREEN, axis="Y")
-    cyl("베어링덮개_테", 0.25, xr, -0.965, 3.42, 0.02, GREEN_D, axis="Y")
-    for k in range(8):
-        t = 2 * math.pi * k / 8
-        cyl("덮개볼트", 0.012, xr + 0.27 * math.cos(t), -0.97, 3.42 + 0.27 * math.sin(t), 0.02, STEEL_D, axis="Y", verts=12)
-box("명판", -0.55, 0.55, -0.935, -0.92, 3.68, 3.82, BLUE)
-box("모델판", -0.30, 0.30, -0.935, -0.92, 3.03, 3.09, WHITE)
-bpy.ops.object.text_add(location=(0, -0.938, 3.06), rotation=(math.pi / 2, 0, 0))
-t = bpy.context.object; t.data.body = "MCL2-300"; t.data.align_x = "CENTER"; t.data.align_y = "CENTER"
-t.data.size = 0.07; t.data.extrude = 0.002; t.data.materials.append(BLUE); t.name = "모델글자"
+# ---------- 크라운(윗부분) — 사진: 기둥보다 낮은 윗면, 가운데 위 덮개, 앞판 아래 사다리꼴 아치 ----------
+CROWN_TOP = 3.71
+CF_Z0 = 2.69                                    # 크라운 앞판 아랫면
+box("크라운", IX0, IX1, -0.60, YB, 2.98, CROWN_TOP, GREEN, bevel=0.01)
+front = box("크라운_앞판", IX0, IX1, -0.86, -0.60, CF_Z0, CROWN_TOP, GREEN, bevel=0.012)
+# 사다리꼴 아치 칼
+me = bpy.data.meshes.new("아치"); bm = bmesh.new()
+pts = [(-0.78, CF_Z0 - 0.05), (0.78, CF_Z0 - 0.05), (0.56, 2.96), (-0.56, 2.96)]
+v0 = [bm.verts.new((x, -0.95, z)) for x, z in pts]; v1 = [bm.verts.new((x, -0.50, z)) for x, z in pts]
+bm.faces.new(v0); bm.faces.new(list(reversed(v1)))
+for i in range(4): bm.faces.new((v0[i], v0[(i + 1) % 4], v1[(i + 1) % 4], v1[i]))
+bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
+ac = bpy.data.objects.new("아치칼", me); col.objects.link(ac)
+cut(front, ac)
+# 가운데 위 덮개(사진: 크라운 위로 튀어나온 상자 + 둥근 뚜껑)
+box("윗덮개", -0.26, 0.26, -0.80, -0.25, CROWN_TOP, CROWN_TOP + 0.16, GREEN, bevel=0.01)
+cyl("윗덮개_원통", 0.17, 0.0, -0.52, CROWN_TOP + 0.10, 0.18, GREEN)
+# 둥근 베어링 덮개 2개 (왼쪽: 검은 센서, 오른쪽: 시계 눈금판)
+CZ = 3.17
+for xr in (-0.53, 0.53):
+    cyl("베어링덮개", 0.30, xr, -0.875, CZ, 0.03, GREEN, axis="Y")
+    cyl("베어링덮개_안", 0.24, xr, -0.89, CZ, 0.02, GREEN, axis="Y")
+    for k in range(10):
+        t = 2 * math.pi * k / 10
+        cyl("덮개볼트", 0.013, xr + 0.27 * math.cos(t), -0.895, CZ + 0.27 * math.sin(t), 0.02, STEEL_D, axis="Y", verts=12)
+box("센서", -0.62, -0.42, -0.98, -0.90, CZ + 0.02, CZ + 0.14, BLACK, bevel=0.01)
+box("센서_받침", -0.56, -0.48, -0.92, -0.90, CZ - 0.06, CZ + 0.02, BLACK)
+cyl("눈금판", 0.20, 0.53, -0.905, CZ, 0.012, WHITE, axis="Y")
+for k in range(12):
+    t = 2 * math.pi * k / 12
+    box("눈금", 0.53 + 0.17 * math.cos(t) - 0.006, 0.53 + 0.17 * math.cos(t) + 0.006, -0.913, -0.911,
+        CZ + 0.17 * math.sin(t) - 0.02, CZ + 0.17 * math.sin(t) + 0.02, BLACK)
+box("바늘", 0.525, 0.535, -0.916, -0.913, CZ - 0.01, CZ + 0.15, BLACK)
+cyl("바늘_가운데", 0.015, 0.53, -0.917, CZ, 0.006, BLACK, axis="Y")
+# 상표·모델 글자 (사진 그대로)
+box("상표_네모", -1.02, -0.90, -0.87, -0.86, 3.47, 3.59, BLUE)
+def word(txt, x, z, size, m, italic=False):
+    bpy.ops.object.text_add(location=(x, -0.868, z), rotation=(math.pi / 2, 0, 0))
+    t = bpy.context.object; t.data.body = txt; t.data.align_y = "CENTER"
+    t.data.size = size; t.data.extrude = 0.003; t.data.materials.append(m); t.name = "글자_" + txt
+    if italic: t.data.shear = 0.25
+    return t
+word("SIMPAC", -0.88, 3.53, 0.13, BLUE)
+w = word("MC2 300", 0.0, 3.03, 0.11, BLUE, italic=True); w.data.align_x = "CENTER"
 # 뒤쪽 노란 타공 덮개(사진 3) + 아래 투명 커튼
-box("뒤_타공덮개", IX0 - 0.05, IX1 + 0.05, YB - 0.05, YB + 0.55, 2.95, TOP - 0.05, PERF, bevel=0.01)
+box("뒤_타공덮개", IX0 - 0.05, IX1 + 0.05, YB - 0.05, YB + 0.55, 2.95, CROWN_TOP + 0.3, PERF, bevel=0.01)
 box("뒤_투명커튼", IX0 + 0.05, IX1 - 0.05, YB - 0.05, YB - 0.04, 1.0, 2.9, CLEAR)
 
-# ---------- 조작반(사진 1: 오른쪽 기둥 앞) ----------
-box("조작반_기둥", XR - 0.10, XR + 0.0, YF - 0.45, YF - 0.37, 0.0, 1.10, GREEN)
-box("조작반", XR - 0.25, XR + 0.15, YF - 0.55, YF - 0.37, 1.10, 1.90, GREEN, bevel=0.01)
-box("조작반_면", XR - 0.21, XR + 0.11, YF - 0.56, YF - 0.55, 1.20, 1.85, STEEL_D)
-cyl("비상정지", 0.035, XR - 0.05, YF - 0.58, 1.75, 0.04, RED, axis="Y")
-# 왼쪽 기둥 앞 계기판(주황 판에 압력계)
-box("계기판", XL + 0.08, XL + 0.30, YF - 0.03, YF, 1.75, 2.45, mat("주황", srgb("#E8892A"), 0.45))
+# ---------- 슬라이드 깁 블록(사진: 슬라이드 양옆 계단 모양 세로 블록 + 검은 볼트) ----------
+for s, xi in ((1, IX0), (-1, IX1)):
+    xa, xb = sorted((xi, xi + s * 0.17))
+    box("깁블록", xa, xb, -0.80, -0.45, 1.80, 2.98, GREEN, bevel=0.008)
+    xa2, xb2 = sorted((xi, xi + s * 0.08))
+    box("깁블록_앞", xa2, xb2, -0.88, -0.80, 1.80, 2.98, GREEN, bevel=0.006)
+    for k in range(7):
+        cyl("깁볼트", 0.022, xi + s * 0.04, -0.89, 1.92 + k * 0.17, 0.03, BLACK, axis="Y", verts=16)
+
+# ---------- 오른쪽 조작반(사진: 회색 상자 + 화면 + 버튼, 기둥에 매단 팔) ----------
+PANEL = mat("조작반_연회색", srgb("#C9D6C2"), 0.45)
+px0, px1, py = XR - 0.28, XR + 0.18, YF - 0.25
+box("조작반_팔", XR - 0.05, XR + 0.05, YF - 0.25, YF, 1.80, 1.86, GREEN)
+box("조작반", px0, px1, py - 0.20, py, 1.15, 1.86, PANEL, bevel=0.015)
+box("조작반_화면틀", px0 + 0.08, px1 - 0.08, py - 0.205, py - 0.20, 1.64, 1.80, STEEL_D)
+box("조작반_화면", px0 + 0.10, px1 - 0.10, py - 0.21, py - 0.205, 1.66, 1.78, mat("화면_밝음", srgb("#DDE6E8"), 0.2))
+for r in range(4):
+    for cidx in range(4):
+        mcol = (RED if (r, cidx) == (3, 0) else (BLACK if (r + cidx) % 2 else WHITE))
+        cyl("버튼", 0.018, px0 + 0.10 + cidx * 0.087, py - 0.21, 1.53 - r * 0.085, 0.02, mcol, axis="Y", verts=16)
+cyl("비상정지", 0.04, px1 - 0.08, py - 0.22, 1.22, 0.04, RED, axis="Y")
+# 양손 조작 받침(기둥 + 노란 버튼 2개) — 높이: 여자모델1번(키 약 1.64m, 팔꿈치 약 1.05m)이 작업복 차림으로 서서
+# 팔을 살짝 내려 누르기 편하게 버튼 윗면을 바닥에서 1.00m 에 둠 (사용자 결정 2026-12-18)
+BTN_TOP = 1.00
+TB_Z1 = BTN_TOP - 0.10                          # 받침 윗면(버튼 받침 6cm + 버튼 4cm 아래)
+box("양손받침_기둥", XR - 0.25, XR - 0.17, YF - 0.62, YF - 0.54, 0.0, TB_Z1 - 0.15, GREEN)
+box("양손받침_바닥", XR - 0.40, XR - 0.02, YF - 0.80, YF - 0.36, 0.0, 0.03, GREEN)
+box("양손받침", XR - 0.75, XR + 0.25, YF - 0.75, YF - 0.45, TB_Z1 - 0.15, TB_Z1, GREEN, bevel=0.01)
+for xr in (XR - 0.62, XR + 0.12):
+    cyl("양손버튼_받침", 0.06, xr, YF - 0.60, TB_Z1 + 0.03, 0.06, BLACK, verts=24)
+    cyl("양손버튼", 0.055, xr, YF - 0.60, BTN_TOP - 0.02, 0.04, YELLOW, verts=24)
+cyl("받침_비상정지", 0.03, XR - 0.25, YF - 0.76, TB_Z1 - 0.07, 0.03, RED, axis="Y")
+# 왼쪽 기둥 앞 계기판(흰 판에 압력계 4개) + 신호등
+box("계기판", IX0 - 0.20, IX0 - 0.04, YF - 0.03, YF, 1.28, 1.86, mat("계기판_흰회색", srgb("#E6E9E6"), 0.45), bevel=0.005)
 for k in range(4):
-    cyl("압력계", 0.05, XL + 0.19, YF - 0.04, 1.85 + k * 0.17, 0.03, WHITE, axis="Y", verts=24)
-# 작업등
-for xr in (IX0 + 0.05, IX1 - 0.05):
-    cyl("작업등", 0.05, xr, YF - 0.05, 2.05, 0.15, RED, verts=16)
+    cyl("압력계", 0.055, IX0 - 0.12, YF - 0.045, 1.37 + k * 0.14, 0.03, WHITE, axis="Y", verts=24)
+    cyl("압력계_테", 0.06, IX0 - 0.12, YF - 0.035, 1.37 + k * 0.14, 0.01, STEEL, axis="Y", verts=24)
+for k, m in enumerate((RED, YELLOW, GREEN_D)):
+    cyl("신호등", 0.025, IX0 - 0.02, YF - 0.06, 1.70 + k * 0.05, 0.05, m, verts=16)
+# 작업등(사진: 양쪽 기둥 안쪽 앞에 매단 빨간 등 + 둥근 유리 반사갓, 금형 쪽을 비춤) — 실제로 빛이 나옴
+GLASS = mat("작업등_유리", (0.95, 0.95, 0.92), 0.05, 0.0, 0.35)
+LAMP_GLOW = bpy.data.materials.new("작업등_빛"); LAMP_GLOW.use_nodes = True
+_b = LAMP_GLOW.node_tree.nodes["Principled BSDF"]
+_b.inputs["Base Color"].default_value = (1, 0.95, 0.85, 1)
+_b.inputs["Emission Color"].default_value = (1, 0.93, 0.8, 1); _b.inputs["Emission Strength"].default_value = 25
+for s_, xi in ((1, IX0), (-1, IX1)):
+    lx, ly, lz = xi - s_ * 0.06, YF - 0.16, 2.12
+    box("작업등_팔", min(xi - s_ * 0.10, xi), max(xi - s_ * 0.10, xi), YF - 0.06, YF, 2.15, 2.19, STEEL_D)
+    box("작업등_팔2", lx - 0.015, lx + 0.015, YF - 0.16, YF - 0.04, 2.15, 2.19, STEEL_D)
+    # 빨간 몸통(위아래로 긴 원통) — 안쪽 아래로 기울임
+    body = cyl("작업등_몸통", 0.045, lx, ly, lz + 0.07, 0.16, RED, verts=24)
+    cap = cyl("작업등_뒤뚜껑", 0.05, lx, ly, lz + 0.16, 0.03, RED, verts=24)
+    # 둥근 반사갓(유리 반구) + 빛나는 전구
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.085, location=(lx, ly, lz - 0.03), segments=32, ring_count=16)
+    dome = bpy.context.object; dome.name = "작업등_유리갓"; dome.data.materials.append(GLASS); bpy.ops.object.shade_smooth()
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.03, location=(lx, ly, lz - 0.03))
+    bulb = bpy.context.object; bulb.name = "작업등_전구"; bulb.data.materials.append(LAMP_GLOW)
+    # 몸통·갓을 금형 쪽(안쪽·아래)으로 기울임
+    piv = bpy.data.objects.new("작업등_묶음", None); col.objects.link(piv); piv.location = (lx, ly, lz + 0.17); bpy.context.view_layer.update()
+    for o in (body, cap, dome, bulb):
+        o.parent = piv; o.matrix_parent_inverse = piv.matrix_world.inverted()
+    piv.rotation_euler = (math.radians(25), math.radians(-30 * s_), 0)
+    # 실제 빛(스포트라이트): 금형 자리(볼스타 위)를 비춤
+    bpy.ops.object.light_add(type="SPOT", location=(lx, ly, lz - 0.05))
+    L = bpy.context.object; L.name = "작업등_빛"; L.data.energy = 120; L.data.spot_size = math.radians(70)
+    L.data.color = (1, 0.93, 0.82); L.data.shadow_soft_size = 0.05
+    tgt = bpy.data.objects.new("작업등_목표", None); col.objects.link(tgt); tgt.location = (s_ * -0.2, 0.0, 1.1)
+    tr = L.constraints.new("TRACK_TO"); tr.target = tgt; tr.track_axis = "TRACK_NEGATIVE_Z"; tr.up_axis = "UP_Y"
+
+# ---------- 규격상자 N431-1 7단 (사용자가 준 상자, 480×380×153mm, 쌓으면 146mm씩) ----------
+# 7단 높이 = 0.007 + 0.146×7 ≈ 1.029m ≈ 볼스타 윗면(금형 안착면) 1.000m — 높이 비교용 (사용자 2026-12-18)
+BOX_BLEND = os.path.join(os.path.dirname(os.path.abspath(__file__)), "규격상자_N431-1.blend")
+if os.path.exists(BOX_BLEND) and "--상자없음" not in args:
+    with bpy.data.libraries.load(BOX_BLEND) as (src, dst):
+        dst.objects = [n for n in src.objects if n in ("규격상자_N431-1", "손잡이구멍")]
+    parts = [o for o in dst.objects if o]
+    BX, BY = -0.95, YF - 0.75                        # 프레스 앞 왼쪽 바닥 (상자 가운데)
+    for k in range(7):
+        z = 0.007 + 0.146 * k
+        for o in parts:
+            c = o if k == 0 else o.copy()
+            col.objects.link(c); c.name = f"{o.name}_{k + 1}단"
+            c.scale = (0.001, 0.001, 0.001)
+            c.location = (BX - 0.215, BY - 0.165, z)   # 상자 원점(모서리)→가운데 맞춤
+    print("규격상자 7단 윗면 높이:", round(0.007 + 0.146 * 7, 3), "m / 볼스타 윗면", BOL_Z1, "m", flush=True)
 
 # ---------- 조명·카메라·렌더 ----------
 world = bpy.data.worlds.new("공장"); sc.world = world; world.use_nodes = True
@@ -241,7 +347,7 @@ bpy.ops.object.light_add(type="SUN", rotation=(math.radians(50), 0, math.radians
 
 sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = SAMPLES
 sc.cycles.use_denoising = True; sc.render.resolution_x = W; sc.render.resolution_y = H
-sc.view_settings.view_transform = "AgX"; sc.unit_settings.system = "METRIC"
+sc.view_settings.view_transform = "Standard"; sc.view_settings.look = "None"; sc.unit_settings.system = "METRIC"
 
 def look(name, loc, target, lens=28):
     bpy.ops.object.camera_add(location=loc); c = bpy.context.object; c.name = name; c.data.lens = lens
@@ -250,9 +356,11 @@ def look(name, loc, target, lens=28):
     return c
 
 shots = [
+    ("정면", (0.0, -9.5, 1.9), (0.0, 0.0, 2.05), 30),
     ("앞_비스듬히", (-5.2, -8.5, 3.0), (0, 0, 2.0), 26),
     ("뒤_비스듬히", (6.0, 8.0, 3.4), (0, 0.4, 2.2), 26),
     ("볼스타_확대", (1.6, -3.2, 2.6), (0.2, 0, 1.0), 30),
+    ("상자_높이비교", (-3.2, -3.4, 1.15), (-0.7, -0.9, 0.95), 30),
     ("슬라이드_아래", (0.9, -2.6, 0.95), (0.2, 0, 1.85), 22),
 ]
 bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(os.path.join(OUT, "프레스_MCL2_300.blend")))
