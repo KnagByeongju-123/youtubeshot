@@ -326,7 +326,7 @@ if os.path.exists(BOX_BLEND) and "--상자없음" not in args:
     with bpy.data.libraries.load(BOX_BLEND) as (src, dst):
         dst.objects = [n for n in src.objects if n in ("규격상자_N431-1", "손잡이구멍")]
     parts = [o for o in dst.objects if o]
-    BX, BY = -0.95, YF - 0.75                        # 프레스 앞 왼쪽 바닥 (상자 가운데)
+    BX, BY = -0.35, -1.02                            # 볼스타 바로 앞 가운데 왼쪽 (사용자 사진 표시 2026-12-18)
     for k in range(7):
         z = 0.007 + 0.146 * k
         for o in parts:
@@ -360,7 +360,7 @@ shots = [
     ("앞_비스듬히", (-5.2, -8.5, 3.0), (0, 0, 2.0), 26),
     ("뒤_비스듬히", (6.0, 8.0, 3.4), (0, 0.4, 2.2), 26),
     ("볼스타_확대", (1.6, -3.2, 2.6), (0.2, 0, 1.0), 30),
-    ("상자_높이비교", (-3.2, -3.4, 1.15), (-0.7, -0.9, 0.95), 30),
+    ("상자_높이비교", (-2.6, -3.6, 1.15), (-0.3, -0.7, 0.95), 30),
     ("슬라이드_아래", (0.9, -2.6, 0.95), (0.2, 0, 1.85), 22),
 ]
 bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(os.path.join(OUT, "프레스_MCL2_300.blend")))
