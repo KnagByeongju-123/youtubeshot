@@ -1,4 +1,5 @@
 # KDM 디스테커 AT1511-DT-01 (트랜스퍼 라인 AT1511-A 앞, 쌓인 판재를 한 장씩 떼어 넘겨 주는 기계) 3D 모델
+# 색·모양: 현장 사진(주황 팔, 크림색 몸체, 쇠판 그대로인 꽃잎 회전판, 뾰족 끝 안내봉, 스테인리스·빨간 기둥)
 # 치수 출처: 181016_태진다이텍_디스테커_승인_도면.dwg (1:1 좌표) — 회전판 Ø1450, 받침틀 1300, 쌓는 칸 높이 535,
 #            옮기는 팔 이동 600, 내려놓는 높이(패스라인) F.L+1285
 # 사용: .bpy_venv/bin/python -X utf8 실사3D/설비3D/디스테커_AT1511.py <결과폴더> [--샘플 64] [--크기 1600x900] [--샷 정면,...]
@@ -13,6 +14,7 @@ IVORY = mat("디스테커_아이보리", srgb("#D9D6C8"), 0.45)
 DARK = mat("어두운회색", srgb("#3A3D40"), 0.5)
 BLANK = mat("판재_강판", srgb("#AEB3B7"), 0.5, 0.55)
 ORANGE = mat("주황", srgb("#E8892A"), 0.45)
+BLANK_D = None
 
 # ---------- 치수 ----------
 FX0, FX1, FY0, FY1 = -0.54, 0.76, -0.64, 0.66      # 받침틀 1300 × 1300
@@ -31,131 +33,136 @@ box("바닥", -5, 6, -5, 5, -0.30, 0.0, FLOOR)
 for (x0, x1, y0, y1) in ((-1.25, 1.85, -1.25, -1.20), (-1.25, 1.85, 1.20, 1.25), (-1.25, -1.20, -1.25, 1.25), (1.80, 1.85, -1.25, 1.25)):
     box("안전선", x0, x1, y0, y1, 0.0, 0.002, LINE_Y)
 
-# ---------- 받침틀 (각관 100, 네 귀 다리 + 수평 보 + 수평 조절 발) ----------
-LEG = 0.10
-for x in (FX0, FX1 - LEG):
-    for y in (FY0, FY1 - LEG):
-        box("다리", x, x + LEG, y, y + LEG, 0.03, Z_FR - 0.065, IVORY, bevel=0.004)
-        box("수평조절발", x - 0.01, x + LEG + 0.01, y - 0.01, y + LEG + 0.01, 0.0, 0.03, STEEL_D)
-for z0, z1 in ((Z_FR - 0.065, Z_FR), (0.11, 0.17)):
-    box("보_앞", FX0, FX1, FY0, FY0 + LEG, z0, z1, IVORY, bevel=0.004)
-    box("보_뒤", FX0, FX1, FY1 - LEG, FY1, z0, z1, IVORY, bevel=0.004)
-    box("보_왼", FX0, FX0 + LEG, FY0, FY1, z0, z1, IVORY, bevel=0.004)
-    box("보_오른", FX1 - LEG, FX1, FY0, FY1, z0, z1, IVORY, bevel=0.004)
-box("가운데보", FX0, FX1, -0.06, 0.06, Z_FR - 0.065, Z_FR, IVORY, bevel=0.004)
-box("윗판", FX0 + 0.02, FX1 - 0.02, FY0 + 0.02, FY1 - 0.02, Z_FR, Z_FR + 0.012, IVORY)
-# 귀마다 바닥 고정 앵커판 (도면: 틀 밖으로 나온 판)
+# ---------- 색 (현장 사진: KDM 주황 팔, 크림색 몸체 상자, 칠 안 한 쇠 회전판, 빨간 기둥) ----------
+KDM_OR = mat("KDM_주황", srgb("#F2602A"), 0.42)
+CREAM = mat("몸체_크림", srgb("#E4E0CF"), 0.55)
+RAW = mat("쇠판_그대로", srgb("#A9AEB1"), 0.42, 0.8)
+SUS = mat("스테인리스", srgb("#C4C7C8"), 0.3, 0.9)
+RED_P = mat("빨간기둥", srgb("#D8262A"), 0.45)
+ALU = mat("알루미늄", srgb("#D7DADC"), 0.35, 0.7)
+CUP_B = mat("흡착컵_파랑", srgb("#2F7FD8"), 0.4)
+HOSE = mat("호스_파랑", srgb("#1F78C8"), 0.4)
+
+# ---------- 몸체: 크림색 닫힌 상자 (도면의 받침틀을 판으로 덮음) ----------
+box("몸체상자", FX0, FX1, FY0, FY1, 0.04, Z_FR, CREAM, bevel=0.008)
+box("몸체_굽", FX0 + 0.03, FX1 - 0.03, FY0 + 0.03, FY1 - 0.03, 0.0, 0.04, DARK)
+for y in (FY0 - 0.001, FY1 + 0.001):
+    for x0 in (FX0 + 0.08, 0.13):
+        box("몸체_문틈", x0, x0 + 0.002, y - 0.001, y + 0.001, 0.08, Z_FR - 0.06, DARK)
+        box("몸체_손잡이", x0 + 0.48, x0 + 0.50, y - 0.008, y + 0.008, 0.30, 0.42, STEEL_D)
+box("주의표지", -0.12, 0.18, FY0 - 0.003, FY0 - 0.001, 0.05, 0.13, mat("주의표지_노랑", srgb("#F3D23A"), 0.5))
 for x in (FX0 - 0.03, FX1 - 0.07):
-    for y, s in ((FY0 - 0.16, 1), (FY1 + 0.06, -1)):
+    for y in (FY0 - 0.16, FY1 + 0.06):
         box("앵커판", x, x + 0.10, y, y + 0.10, 0.0, 0.02, STEEL_D)
-        cyl("앵커볼트", 0.012, x + 0.05, y + 0.05, 0.03, 0.02, DARK, verts=12)
+cyl("회전베어링", 0.18, 0.0, 0.0, Z_FR + 0.012, 0.025, STEEL_D, verts=48)
 
-# ---------- 회전 구동부 (틀 아래 감속기 + 모터) ----------
-box("감속기", -0.07, 0.08, -0.09, 0.09, 0.40, Z_FR - 0.065, DARK, bevel=0.006)
-cyl("구동모터", 0.075, 0.0, -0.25, 0.47, 0.32, BLUE, axis="Y", verts=32)
-cyl("모터_끝덮개", 0.068, 0.0, -0.42, 0.47, 0.03, DARK, axis="Y", verts=32)
-cyl("회전축", 0.05, 0.0, 0.0, (Z_FR + Z_TT0) / 2, Z_TT0 - Z_FR + 0.01, STEEL, verts=32)
-cyl("회전베어링", 0.18, 0.0, 0.0, Z_FR + 0.012, 0.012, STEEL_D, verts=48)
-
-# ---------- 회전판 Ø1450 ----------
-cyl("회전판", R_TT, 0.0, 0.0, (Z_TT0 + Z_TT1) / 2, Z_TT1 - Z_TT0, IVORY, verts=128)
-cyl("회전판_테두리", R_TT + 0.004, 0.0, 0.0, Z_TT0 + 0.004, 0.008, GREEN_D, verts=128)
-# 판 아래 받침 바퀴(캠 팔로워) 6개
+# ---------- 회전판: 가운데 원판 + 칸마다 팔각 판 (사진: 꽃잎 모양 쇠판) ----------
+cyl("회전판_가운데", 0.50, 0.0, 0.0, (Z_TT0 + Z_TT1) / 2, Z_TT1 - Z_TT0, RAW, verts=96)
 for k in range(6):
-    a = math.radians(30 + 60 * k)
-    cyl("받침바퀴", 0.03, 0.62 * math.cos(a), 0.62 * math.sin(a), Z_TT0 - 0.012, 0.024, DARK, verts=24)
+    a = math.radians(60 * k)
+    o = cyl("회전판_칸판", 0.205 / math.cos(math.pi / 8), R_ST * math.cos(a), R_ST * math.sin(a), (Z_TT0 + Z_TT1) / 2, Z_TT1 - Z_TT0, RAW, verts=8)
+    o.rotation_euler.z = a + math.pi / 8; bpy.ops.object.shade_flat()
+    for j in range(5):                                    # 볼트 구멍·누름 원판
+        b = a + math.radians(72 * j + 20)
+        cyl("누름원판", 0.025, R_ST * math.cos(a) + 0.13 * math.cos(b), R_ST * math.sin(a) + 0.13 * math.sin(b), Z_TT1 + 0.008, 0.016, STEEL, verts=24) if j % 2 == 0 else None
 
-# ---------- 쌓는 칸 6개 (판재 받침 + 가운데 핀 + 바깥 안내봉 3개 + 위 테) ----------
-STACK_H = [0.075, 0.42, 0.38, 0.30, 0.0, 0.34]     # 칸마다 쌓인 높이 (0번 = 집는 곳, 4번 = 빈 칸)
+# ---------- 쌓는 칸 6개 (가운데 핀 + 끝이 뾰족한 둥근 안내봉 4개 + ㄱ자 받침) ----------
+STACK_H = [0.50, 0.47, 0.30, 0.44, 0.0, 0.49]     # 칸마다 쌓인 높이 (0번 = 집는 곳, 4번 = 빈 칸)
+Z_ROD = Z_TT1 + 0.56
 for k in range(6):
     a = math.radians(60 * k)
     cx, cy = R_ST * math.cos(a), R_ST * math.sin(a)
-    cyl("칸받침", 0.215, cx, cy, Z_TT1 + 0.008, 0.016, STEEL_D, verts=64)
-    cyl("가운데핀", 0.035, cx, cy, Z_TT1 + 0.27, 0.54, STEEL, verts=24)
-    for j in range(3):                                         # 판재 바깥을 잡는 안내봉 (도면: 반지름 방향으로 조절)
-        b = a + math.radians(60 + 120 * j)
-        gx, gy = cx + (R_BL + 0.025) * math.cos(b), cy + (R_BL + 0.025) * math.sin(b)
-        box("안내봉", gx - 0.02, gx + 0.02, gy - 0.02, gy + 0.02, Z_TT1, Z_CAGE, ORANGE if j == 0 else STEEL, bevel=0.003)
+    cyl("가운데핀", 0.03, cx, cy, Z_TT1 + 0.28, 0.56, STEEL, verts=24)
+    for j in range(4):
+        b = a + math.radians(45 + 90 * j)
+        gx, gy = cx + (R_BL + 0.022) * math.cos(b), cy + (R_BL + 0.022) * math.sin(b)
+        cyl("안내봉", 0.02, gx, gy, (Z_TT1 + Z_ROD) / 2, Z_ROD - Z_TT1, STEEL, verts=24)
+        bpy.ops.mesh.primitive_cone_add(radius1=0.02, radius2=0.004, depth=0.04, location=(gx, gy, Z_ROD + 0.02), vertices=24)
+        c = bpy.context.object; c.name = "안내봉_끝"; c.data.materials.append(STEEL); bpy.ops.object.shade_smooth()
         sx, sy = cx + (R_BL + 0.06) * math.cos(b), cy + (R_BL + 0.06) * math.sin(b)
-        bb = box("안내봉_조절블록", -0.045, 0.045, -0.03, 0.03, -0.02, 0.02, DARK)
-        bb.location = (sx, sy, Z_TT1 + 0.02); bb.rotation_euler.z = b
+        for nm, (u0, u1, w0, w1) in (("ㄱ자받침_밑", (-0.05, 0.05, 0.0, 0.025)), ("ㄱ자받침_세움", (-0.05, 0.05, 0.025, 0.11))):
+            bb = box(nm, -0.03, 0.03 if nm.endswith("밑") else -0.005, u0, u1, w0, w1, STEEL_D, bevel=0.002)
+            bb.location = (sx, sy, Z_TT1); bb.rotation_euler.z = b
     h = STACK_H[k]
     if h > 0:
-        st = cyl("판재더미", R_BL, cx, cy, Z_TT1 + 0.016 + h / 2, h, BLANK, verts=96)
-        cut(st, cyl("판재구멍", 0.04, cx, cy, Z_TT1 + 0.016 + h / 2, h + 0.02, BLANK, verts=24))
+        z0 = Z_TT1 + 0.004
+        st = cyl("판재더미", R_BL, cx, cy, z0 + h / 2, h, BLANK, verts=96)
+        cut(st, cyl("판재구멍", 0.033, cx, cy, z0 + h / 2, h + 0.02, BLANK, verts=24))
         bpy.context.view_layer.objects.active = st; st.select_set(True)
         try: bpy.ops.object.shade_auto_smooth(angle=math.radians(30))
         except Exception: bpy.ops.object.shade_flat()
-        for z in range(int(h / 0.04)):                         # 겹친 판 결 (얇은 줄)
-            cyl("판재결", R_BL + 0.0008, cx, cy, Z_TT1 + 0.016 + 0.02 + 0.04 * z, 0.0015, STEEL_D, verts=96)
-    ring = cyl("윗테", R_BL + 0.06, cx, cy, Z_CAGE, 0.012, STEEL_D, verts=64)
-    cut(ring, cyl("윗테칼", R_BL + 0.03, cx, cy, Z_CAGE, 0.03, STEEL_D, verts=64))
+        for z in range(int(h / 0.012)):                        # 얇은 판이 겹친 결
+            cyl("판재결", R_BL + 0.0006, cx, cy, z0 + 0.006 + 0.012 * z, 0.0012, STEEL_D, verts=96)
 
-# 집는 곳 옆 자석 띄우개(맨 위 판을 한 장씩 떼어 띄움) 2개
+# ---------- 가운데 고정 기둥 + 위 쇠판(회전하지 않음) + 스테인리스 기둥 + 오른쪽 빨간 기둥 ----------
+Z_PF = 1.235                                        # 위 쇠판 (도면 측면도 2005)
+cyl("가운데고정기둥", 0.035, 0.0, 0.0, (Z_TT1 + Z_PF) / 2, Z_PF - Z_TT1, BLACK, verts=24)
+cyl("가운데기둥_받침", 0.07, 0.0, 0.0, Z_TT1 + 0.01, 0.02, STEEL_D, verts=32)
+pf = box("위쇠판", -0.30, 0.86, -0.34, 0.34, Z_PF, Z_PF + 0.016, RAW)
+cut(pf, cyl("위쇠판_구멍", 0.24, X_PICK, 0.0, Z_PF, 0.1, RAW, verts=64))       # 집는 머리가 내려가는 구멍
+box("위쇠판_주황덮개", -0.30, -0.02, -0.34, -0.14, Z_PF + 0.016, Z_PF + 0.15, KDM_OR, bevel=0.006)
+box("스테인리스기둥", 0.18, 0.32, -0.10, 0.10, Z_PF + 0.016, Z_BEAM0, SUS, bevel=0.004)
+box("스테인리스기둥_옆판", 0.18, 0.32, 0.10, 0.11, Z_PF + 0.016, Z_BEAM0 - 0.04, STEEL_D)
+box("빨간기둥", 0.76, 0.86, -0.20, -0.08, 0.0, Z_PF, RED_P, bevel=0.004)
+box("빨간기둥_윗", 0.76, 0.86, -0.20, -0.08, Z_PF + 0.016, Z_BEAM0, RED_P, bevel=0.004)
+box("빨간기둥_옆판", 0.74, 0.76, -0.24, 0.0, 0.45, 1.05, mat("기둥_진빨강", srgb("#B81E22"), 0.45))
+# 기름 뿌리는 파란 마디 호스 2개 (집는 곳 옆)
 for s in (-1, 1):
-    b = math.radians(90 * s)
-    mx, my = X_PICK + (R_BL + 0.09) * math.cos(b), (R_BL + 0.09) * math.sin(b)
-    box("자석띄우개", mx - 0.06, mx + 0.06, my - 0.035, my + 0.035, Z_TT1 + 0.05, Z_TT1 + 0.33, mat("자석_빨강", srgb("#B22A22"), 0.4), bevel=0.006)
-    box("자석띄우개_받침", mx - 0.03, mx + 0.03, my - 0.02, my + 0.02, Z_TT1 + 0.33, Z_CAGE - 0.02, STEEL_D)
+    for i in range(7):
+        t = i / 6
+        cyl("마디호스", 0.011, X_PICK - 0.20 + 0.06 * t, s * (0.26 - 0.05 * t), Z_PF + 0.05 - 0.06 * t * t, 0.022, HOSE, verts=12)
 
-# ---------- 옮기는 팔(셔틀): 기둥 + 레일 보 + 이동대 + 흡착 머리 2개 ----------
-for x, y in ((0.88, -0.78), (0.88, 0.78), (-0.66, 0.78)):
-    box("팔기둥", x - 0.075, x + 0.075, y - 0.075, y + 0.075, 0.02, Z_BEAM1, IVORY, bevel=0.005)
-    box("팔기둥_밑판", x - 0.13, x + 0.13, y - 0.13, y + 0.13, 0.0, 0.02, STEEL_D)
-box("가로보_오른", 0.80, 0.96, -0.85, 0.85, Z_BEAM0 - 0.02, Z_BEAM0 + 0.15, IVORY, bevel=0.005)
-box("가로보_왼", -0.74, -0.58, 0.05, 0.85, Z_BEAM0 - 0.02, Z_BEAM0 + 0.15, IVORY, bevel=0.005)
-box("레일보", -0.50, 1.385, -0.11, 0.11, Z_BEAM0, Z_BEAM1, IVORY, bevel=0.006)
-for y in (-0.07, 0.07):
-    box("직선레일", -0.45, 1.35, y - 0.012, y + 0.012, Z_BEAM1, Z_BEAM1 + 0.02, STEEL)
-box("서보모터", -0.50, -0.36, -0.07, 0.07, Z_BEAM1, Z_BEAM1 + 0.14, BLUE, bevel=0.006)
+# ---------- 옮기는 팔(주황): 레일 상자 + 위 덮개 + 이동대 + 흡착 머리 2개 ----------
+box("레일상자", -0.50, 1.40, -0.12, 0.10, Z_BEAM0, Z_BEAM0 + 0.11, KDM_OR, bevel=0.006)
+box("위덮개", -0.42, 1.20, -0.06, 0.12, Z_BEAM1 + 0.10, Z_BEAM1 + 0.26, KDM_OR, bevel=0.006)
+box("위덮개_받침", 0.20, 0.34, -0.02, 0.08, Z_BEAM0 + 0.11, Z_BEAM1 + 0.10, SUS)
+box("위덮개_받침2", 1.00, 1.10, -0.02, 0.08, Z_BEAM0 + 0.11, Z_BEAM1 + 0.10, SUS)
+box("명판", 0.28, 0.58, -0.062, -0.06, Z_BEAM1 + 0.13, Z_BEAM1 + 0.23, BLACK)
+bpy.ops.object.text_add(location=(0.43, -0.064, Z_BEAM1 + 0.19), rotation=(math.pi / 2, 0, 0))
+t = bpy.context.object; t.data.body = "K D M"; t.data.size = 0.05; t.name = "글자_KDM"
+t.data.align_x = "CENTER"; t.data.align_y = "CENTER"; t.data.extrude = 0.001; t.data.materials.append(WHITE)
+bpy.ops.object.text_add(location=(0.43, -0.064, Z_BEAM1 + 0.148), rotation=(math.pi / 2, 0, 0))
+t = bpy.context.object; t.data.body = "INTERNATIONAL"; t.data.size = 0.014; t.name = "글자_INTERNATIONAL"
+t.data.align_x = "CENTER"; t.data.align_y = "CENTER"; t.data.extrude = 0.001; t.data.materials.append(WHITE)
+box("서보모터", -0.50, -0.38, -0.05, 0.07, Z_BEAM0 + 0.11, Z_BEAM0 + 0.23, BLACK, bevel=0.006)
 # 이동대 (두 머리를 600 간격으로 함께 움직임 → 한 번에 집고·내려놓기)
-box("이동대", X_PICK - 0.12, X_DROP + 0.12, -0.17, 0.17, Z_BEAM1 + 0.02, Z_BEAM1 + 0.06, STEEL_D, bevel=0.004)
-for x, zlow in ((X_PICK, Z_TT1 + 0.016 + STACK_H[0] + 0.06), (X_DROP, PASS + 0.08)):
-    cyl("승강실린더", 0.045, x, -0.15, Z_BEAM1 - 0.05, 0.22, STEEL, verts=32)
-    rod_top = Z_BEAM1 - 0.16
-    cyl("승강봉", 0.018, x, -0.15, (rod_top + zlow) / 2, rod_top - zlow, STEEL, verts=24)
-    box("이동대_팔", x - 0.06, x + 0.06, -0.20, 0.0, Z_BEAM1 + 0.02, Z_BEAM1 + 0.06, STEEL_D)
-    box("이동대_내림판", x - 0.06, x + 0.06, -0.20, -0.10, Z_BEAM0 - 0.12, Z_BEAM1 + 0.02, STEEL_D)
-    box("흡착판", x - 0.17, x + 0.17, -0.17, 0.17, zlow - 0.02, zlow, DARK, bevel=0.004)
-    for dx in (-0.12, 0.12):
-        for dy in (-0.12, 0.12):
-            cyl("흡착컵", 0.03, x + dx, dy, zlow - 0.04, 0.04, BLACK, verts=24)
-# 집는 머리가 들어 올린 맨 위 판 한 장
-cyl("들린판", R_BL, X_PICK, 0.0, Z_TT1 + 0.016 + STACK_H[0] + 0.02, 0.0025, BLANK, verts=96)
-# 케이블 체인 (보 왼쪽 위 U자 고리)
-for i in range(14):
-    t = i / 13
-    if t < 0.4:   x, z = -0.38 + 0.4 * (t / 0.4), Z_BEAM1 + 0.05
-    elif t < 0.6: a = math.pi * (t - 0.4) / 0.2; x, z = 0.02 + 0.09 * math.sin(a), Z_BEAM1 + 0.14 - 0.09 * math.cos(a)
-    else:         x, z = 0.02 - 0.4 * ((t - 0.6) / 0.4), Z_BEAM1 + 0.23
-    box("케이블체인", x - 0.025, x + 0.025, -0.04, 0.04, z - 0.03, z + 0.03, BLACK)
-box("케이블체인_받침", -0.42, 0.06, -0.06, 0.06, Z_BEAM1, Z_BEAM1 + 0.02, STEEL_D)
+box("이동대", X_PICK - 0.13, X_DROP + 0.13, -0.20, -0.12, Z_BEAM0 - 0.02, Z_BEAM0 + 0.12, KDM_OR, bevel=0.004)
+for x, zlow in ((X_PICK, Z_TT1 + 0.004 + STACK_H[0] + 0.03), (X_DROP, PASS + 0.10)):
+    box("공압실린더", x - 0.06, x + 0.06, -0.30, -0.20, Z_BEAM0 - 0.04, Z_BEAM0 + 0.16, ALU, bevel=0.004)
+    for dx in (-0.05, 0.05):
+        cyl("승강봉", 0.012, x + dx, -0.10, (Z_BEAM0 + zlow) / 2, Z_BEAM0 - zlow, STEEL, verts=16)
+    cyl("흡착판_위", 0.15, x, -0.10, zlow + 0.09, 0.012, ALU, verts=48)
+    cyl("흡착판", 0.17, x, -0.10, zlow + 0.01, 0.014, ALU, verts=48)
+    for j in range(8):
+        b = math.radians(45 * j)
+        cyl("흡착컵", 0.018, x + 0.12 * math.cos(b), -0.10 + 0.12 * math.sin(b), zlow - 0.008, 0.024, CUP_B, verts=16)
+    for dx in (-0.03, 0.03):                                  # 공기 호스 (파랑·주황)
+        cyl("공기호스", 0.004, x + dx, -0.25, Z_BEAM0 + 0.26, 0.20, HOSE if dx < 0 else ORANGE, verts=8)
+# 집는 머리 아래 들린 판 한 장
+cyl("들린판", R_BL, X_PICK, -0.10, Z_TT1 + 0.004 + STACK_H[0] + 0.012, 0.0025, BLANK, verts=96)
+# 케이블 체인 (팔 왼쪽 끝 U자 고리, 사진처럼 바깥으로 둥글게)
+for i in range(18):
+    t = i / 17
+    if t < 0.35:   x, z = -0.10 - 0.40 * (t / 0.35), Z_BEAM1 + 0.30
+    elif t < 0.65: a = math.pi * (t - 0.35) / 0.30; x, z = -0.50 - 0.13 * math.sin(a), Z_BEAM1 + 0.17 + 0.13 * math.cos(a)
+    else:          x, z = -0.50 + 0.40 * ((t - 0.65) / 0.35), Z_BEAM1 + 0.04
+    box("케이블체인", x - 0.024, x + 0.024, -0.06, 0.04, z - 0.022, z + 0.022, BLACK)
 
-# ---------- 내려놓는 곳 (둥근 받침대 + 가운데 맞춤 날개 6개, 높이 1285) ----------
-cyl("받침대_기둥", 0.07, X_DROP, 0.0, (PASS - 0.04) / 2, PASS - 0.04, IVORY, verts=32)
-box("받침대_밑판", X_DROP - 0.18, X_DROP + 0.18, -0.18, 0.18, 0.0, 0.025, STEEL_D)
-cyl("받침대_판", 0.19, X_DROP, 0.0, PASS - 0.02, 0.04, STEEL_D, verts=64)
-for k in range(6):
-    a = math.radians(60 * k)
-    ar = box("맞춤날개", -0.085, 0.085, -0.012, 0.012, -0.01, 0.01, STEEL)
-    ar.location = (X_DROP + 0.095 * math.cos(a), 0.095 * math.sin(a), PASS + 0.01); ar.rotation_euler.z = a
-    cyl("맞춤핀", 0.012, X_DROP + 0.215 * math.cos(a), 0.215 * math.sin(a), PASS + 0.03, 0.06, ORANGE, verts=16)
-cyl("내려놓은판", R_BL, X_DROP, 0.0, PASS + 0.022, 0.0025, BLANK, verts=96)
-cyl("두장감지센서", 0.022, X_DROP + 0.26, 0.0, PASS + 0.05, 0.05, mat("센서_노랑", srgb("#E9C31B"), 0.4), verts=16)
-
-# ---------- 조작함 (틀 오른쪽 뒤) + 경광등 ----------
-box("조작함", 0.78, 0.90, 0.30, 0.46, 0.85, 1.15, mat("조작함_회색", srgb("#C8CCCF"), 0.45), bevel=0.006)
-box("조작함_다리", 0.82, 0.86, 0.36, 0.40, 0.0, 0.85, STEEL_D)
-for i, (z, m) in enumerate(((1.08, mat("버튼_초록", srgb("#2DA84A"), 0.3)), (1.00, RED), (0.92, YELLOW))):
-    cyl("버튼", 0.016, 0.905, 0.38, z, 0.02, m, axis="X", verts=16)
-for i, m in enumerate((RED, YELLOW, mat("경광_초록", srgb("#2DA84A"), 0.3))):
-    cyl("경광등", 0.035, -0.66, 0.78, Z_BEAM1 + 0.30 - 0.07 * i, 0.07, m, verts=24)
-cyl("경광등_대", 0.012, -0.66, 0.78, Z_BEAM1 + 0.06, 0.12, STEEL_D, verts=12)
-
-# 명판
-bpy.ops.object.text_add(location=(0.10, FY0 - 0.002, Z_FR - 0.035), rotation=(math.pi / 2, 0, 0))
-t = bpy.context.object; t.data.body = "KDM  DESTACKER  AT1511-DT-01"; t.data.size = 0.028
-t.data.align_x = "CENTER"; t.data.align_y = "CENTER"; t.data.extrude = 0.001; t.data.materials.append(BLUE)
+# ---------- 내려놓는 곳: 크림색 상자(숫자판) + 주황 받침 + 둥근 판 (높이 1285) ----------
+box("오른쪽상자", X_DROP - 0.22, X_DROP + 0.30, -0.36, 0.30, 0.0, PASS - 0.19, CREAM, bevel=0.008)
+box("숫자판", X_DROP - 0.16, X_DROP + 0.02, -0.362, -0.36, PASS - 0.48, PASS - 0.36, BLACK)
+box("숫자판_글자창", X_DROP - 0.14, X_DROP - 0.02, -0.364, -0.362, PASS - 0.42, PASS - 0.38, mat("숫자창", srgb("#7FD2E8"), 0.3))
+box("오른쪽상자_구멍덮개", X_DROP - 0.16, X_DROP + 0.10, -0.362, -0.36, 0.08, 0.30, DARK)
+box("주황받침", X_DROP - 0.20, X_DROP + 0.26, -0.24, 0.20, PASS - 0.19, PASS - 0.04, KDM_OR, bevel=0.006)
+cyl("받침대_판", 0.22, X_DROP, -0.10, PASS - 0.02, 0.008, RAW, verts=64)
+for k in range(4):
+    a = math.radians(45 + 90 * k)
+    box("맞춤블록", X_DROP + 0.20 * math.cos(a) - 0.02, X_DROP + 0.20 * math.cos(a) + 0.02,
+        -0.10 + 0.20 * math.sin(a) - 0.02, -0.10 + 0.20 * math.sin(a) + 0.02, PASS - 0.016, PASS + 0.03, WHITE)
+cyl("내려놓은판", R_BL, X_DROP, -0.10, PASS - 0.012, 0.0025, BLANK, verts=96)
+# 바닥 옆 주황 센서 상자 + 노란 선
+box("주황센서상자", 0.70, 0.95, -0.98, -0.72, 0.45, 0.60, KDM_OR, bevel=0.006)
+box("센서상자_다리", 0.80, 0.84, -0.87, -0.83, 0.0, 0.45, STEEL_D)
 
 # ---------- 조명·카메라·렌더 ----------
 world = bpy.data.worlds.new("공장"); sc.world = world; world.use_nodes = True

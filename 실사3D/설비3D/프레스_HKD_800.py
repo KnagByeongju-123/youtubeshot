@@ -9,6 +9,8 @@ _src = open(os.path.join(HERE, "프레스_MCL2_300.py"), encoding="utf-8").read(
 exec(_src.split("# ---------- 치수")[0])          # 재질·상자·원통·홈 칼·인자 읽기 도우미를 같이 씀
 
 COLOR = args[args.index("--색") + 1] if "--색" in args else "연두"
+GREEN = mat("프레스_민트연두", srgb("#86C983"), 0.42)   # 현장 사진: 부드러운 민트빛 연두
+GREEN_D = mat("프레스_민트진연두", srgb("#6CAF6A"), 0.45)
 BODY = GREEN if COLOR == "연두" else mat("프레스_회색", srgb("#C9CCC8"), 0.4)
 BODY_D = GREEN_D if COLOR == "연두" else mat("프레스_진회색", srgb("#8E928E"), 0.45)
 DARK = mat("어두운회색", srgb("#3A3D40"), 0.5)
@@ -103,9 +105,9 @@ box("크라운_앞판", -XI + 0.03, XI - 0.03, YF - 0.03, YF, CR_Z0 + 0.05, TOP 
 # 크라운 아래 너클 하우징 2개(앞 창 위 튀어나온 곳)
 for sx in (-1, 1):
     x0, x1 = sorted((sx * 0.53, sx * 1.35))
-    box("너클하우징", x0, x1, YF + 0.10, 0.70, 3.62, CR_Z0, BODY, bevel=0.01)
-    cyl("너클핀", 0.07, (x0 + x1) / 2, YF + 0.09, 3.78, 0.04, STEEL_D, axis="Y")
-box("가운데_연결", -0.20, 0.20, YF + 0.10, 0.70, 3.72, CR_Z0, BODY)
+    cyl("너클하우징", 0.36, (x0 + x1) / 2, -0.20, (3.62 + CR_Z0) / 2, CR_Z0 - 3.62, BODY, verts=64)   # 사진: 창 위 큰 둥근 통
+    cyl("너클하우징_테", 0.38, (x0 + x1) / 2, -0.20, CR_Z0 - 0.03, 0.06, BODY_D, verts=64)
+cyl("가운데_연결봉", 0.05, 0.0, -0.20, (3.62 + CR_Z0) / 2, CR_Z0 - 3.62, STEEL, verts=24)
 # 가운데 위 밸런스 실린더 묶음(4개)
 box("윗판", -0.55, 0.55, -0.45, 0.45, TOP, TOP + 0.05, BODY_D)
 for xx in (-0.32, 0.32):
@@ -122,15 +124,41 @@ def word(txt, x, y, z, size, m, rot=(math.pi / 2, 0, 0), italic=False, center=Tr
     if center: t.data.align_x = "CENTER"
     t.data.size = size; t.data.extrude = 0.006; t.data.materials.append(m); t.name = "글자_" + txt
     if italic: t.data.shear = 0.2
+    for f in ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/nanum/NanumGothicBold.ttf"):
+        if os.path.exists(f): t.data.font = bpy.data.fonts.load(f, check_existing=True); break
     return t
-word("HIM", -0.80, YF - 0.035, 5.35, 0.55, DARK)
-word("HWAIL PLUS", -0.80, YF - 0.035, 4.95, 0.17, DARK)
+HIM_W = mat("글자_흰색", srgb("#F4F6F4"), 0.4)
+word("HIM", 0.0, YF - 0.035, 5.30, 0.62, HIM_W)
+word("HWAIL PLUS", 0.0, YF - 0.035, 4.88, 0.17, HIM_W)
+# 크라운 위 안전 난간 (사진: 연두색 난간)
+RAIL = mat("난간_연두", srgb("#B5DEB0"), 0.45)
+rx0, rx1, ry0, ry1 = -1.70, 1.70, YF + 0.08, YB - 0.10
+for zz in (TOP + 0.55, TOP + 1.10):
+    for (a0, a1, b0, b1) in ((rx0, rx1, ry0, ry0 + 0.04), (rx0, rx1, ry1 - 0.04, ry1), (rx0, rx0 + 0.04, ry0, ry1), (rx1 - 0.04, rx1, ry0, ry1)):
+        box("난간_가로대", a0, a1, b0, b1, zz - 0.02, zz + 0.02, RAIL)
+for xx in [rx0 + i * (rx1 - rx0) / 6 for i in range(7)]:
+    for yy in (ry0 + 0.02, ry1 - 0.02):
+        box("난간_기둥", xx - 0.02, xx + 0.02, yy - 0.02, yy + 0.02, TOP, TOP + 1.12, RAIL)
+for yy in [ry0 + i * (ry1 - ry0) / 5 for i in range(1, 5)]:
+    for xx in (rx0 + 0.02, rx1 - 0.02):
+        box("난간_기둥", xx - 0.02, xx + 0.02, yy - 0.02, yy + 0.02, TOP, TOP + 1.12, RAIL)
 
 # ---------- 슬라이드 (3300×1400, 상사점) ----------
 box("슬라이드_아랫판", -1.65, 1.65, -0.70, 0.70, SL_Z0, SL_Z0 + 0.25, STEEL, bevel=0.004)
 box("슬라이드_몸통", -1.60, 1.60, -0.68, 0.68, SL_Z0 + 0.25, 3.62, BODY, bevel=0.012)
 box("슬라이드_앞판", -1.45, 1.45, -0.72, -0.68, SL_Z0 + 0.32, 3.50, BODY, bevel=0.006)
-word("HKD-800", -0.45, -0.725, 3.05, 0.20, DARK, italic=True)
+word("HKD-800", -0.85, -0.725, 3.05, 0.22, HIM_W)
+box("슬라이드_노란띠", -1.65, 1.65, -0.715, -0.70, SL_Z0 + 0.02, SL_Z0 + 0.13, YELLOW)
+for i in range(22):
+    xx = -1.60 + i * 0.15
+    sb = box("노란띠_검정", -0.025, 0.025, -0.003, 0.003, -0.055, 0.055, BLACK)
+    sb.location = (xx, -0.72, SL_Z0 + 0.075); sb.rotation_euler.y = math.radians(35)
+# 트랜스퍼 바 2줄 (사진: 금형 앞뒤를 가로지르는 노란 바 + 핑거)
+for yy in (-0.62, 0.62):
+    box("트랜스퍼바", -2.70, 2.70, yy - 0.06, yy + 0.06, 1.42, 1.54, YELLOW, bevel=0.006)
+    for i in range(8):
+        xx = -1.40 + i * 0.40
+        box("트랜스퍼_핑거", xx - 0.04, xx + 0.04, yy - (0.14 if yy < 0 else -0.06), yy + (0.06 if yy < 0 else 0.14), 1.40, 1.45, DARK)
 box("조정카운터", 0.55, 0.80, -0.76, -0.72, 2.82, 2.98, DARK, bevel=0.005)
 box("조정카운터_창", 0.59, 0.76, -0.765, -0.76, 2.86, 2.94, WHITE)
 # 슬라이드 깁 가드(앞, 기둥 안쪽 세로 판)
@@ -139,13 +167,28 @@ for sx in (-1, 1):
     box("깁가드", x0, x1, YF + 0.05, -0.60, 2.12, 3.64, BODY_D, bevel=0.006)
 
 # ---------- 조작·안전 부속 ----------
-PANEL = mat("조작반_연회색", srgb("#C9D6C2"), 0.45)
+PANEL = mat("조작반_연두", srgb("#86C983"), 0.45)
 box("메인조작반", 1.88, 2.18, YF - 0.22, YF - 0.03, 1.00, 1.67, PANEL, bevel=0.012)
 box("조작반_화면", 1.93, 2.13, YF - 0.225, YF - 0.22, 1.42, 1.60, mat("화면", srgb("#2C3E50"), 0.2))
+LED = bpy.data.materials.new("빨간숫자"); LED.use_nodes = True
+_n = LED.node_tree.nodes["Principled BSDF"]; _n.inputs["Base Color"].default_value = (0.6, 0.02, 0.02, 1)
+_n.inputs["Emission Color"].default_value = (1, 0.05, 0.03, 1); _n.inputs["Emission Strength"].default_value = 3
+box("세로표시판", 1.90, 2.16, YF - 0.20, YF - 0.03, 1.75, 2.75, PANEL, bevel=0.01)
+box("세로표시판_검정", 1.95, 2.11, YF - 0.205, YF - 0.20, 1.95, 2.60, BLACK)
+for k in range(6):
+    box("빨간숫자", 1.98, 2.08, YF - 0.207, YF - 0.205, 2.48 - k * 0.09, 2.53 - k * 0.09, LED)
 for r in range(3):
     for cidx in range(3):
         cyl("버튼", 0.016, 1.96 + cidx * 0.07, YF - 0.23, 1.32 - r * 0.08, 0.02, (RED if (r, cidx) == (2, 2) else BLACK if (r + cidx) % 2 else WHITE), axis="Y", verts=14)
 box("아래조작함", 1.92, 2.14, YF - 0.15, YF - 0.03, 0.10, 0.48, PANEL, bevel=0.008)
+REDB = mat("조작함_빨강", srgb("#E03A2E"), 0.45)
+box("빨간조작함", -2.95, -2.45, -2.05, -1.80, 1.05, 1.35, REDB, bevel=0.01)
+box("빨간조작함_화면", -2.90, -2.70, -2.055, -2.05, 1.12, 1.28, mat("화면2", srgb("#2C3E50"), 0.2))
+for r in range(3):
+    for cidx in range(3):
+        cyl("버튼", 0.014, -2.64 + cidx * 0.06, -2.06, 1.28 - r * 0.07, 0.02, BLACK if (r + cidx) % 2 else WHITE, axis="Y", verts=12)
+box("빨간조작함_기둥", -2.73, -2.67, -1.96, -1.90, 0.04, 1.05, REDB)
+box("빨간조작함_발", -2.95, -2.45, -2.10, -1.75, 0.0, 0.04, REDB)
 box("비상정지함", -2.12, -2.00, YF - 0.10, YF - 0.03, 1.25, 1.37, YELLOW)
 cyl("비상정지", 0.035, -2.06, YF - 0.12, 1.31, 0.04, RED, axis="Y")
 box("에어이젝터", -2.13, -1.99, YF - 0.10, YF - 0.03, 0.15, 0.29, DARK)
