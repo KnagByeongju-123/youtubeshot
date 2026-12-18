@@ -166,7 +166,9 @@ if opt("--모양조절"):                                                   # �
     _bo = next(o for o in bpy.data.objects if o.type == "MESH" and o.name.endswith(".body")); _be = _bo.evaluated_get(dg); _bm_ = _be.to_mesh()
     _VB = np.array([tuple(_bo.matrix_world @ v.co) for v in _bm_.vertices]); _be.to_mesh_clear()
     _H = json.loads(opt("--모양조절")); out = _mm.deform(out, _VB, _H); _sk = None
-    if float(_H.get("얼굴드러내기", 0)) > 0.3:                          # 살까지 거리(귀 앞 그물 같은 잔머리 찾기)
+    out, _nc = _mm.comb(out, _VB, _H)
+    if _nc: print("얼굴 앞 꼬불꼬불한 가닥 빗질", _nc)
+    if True:                                                            # 살까지 거리(귀 앞 그물 같은 잔머리·볼에 붙은 가닥 찾기, 2026-12-18 부터 늘)
         from mathutils.kdtree import KDTree as _KD
         _kd = _KD(len(_VB))
         for _i, _v in enumerate(_VB): _kd.insert(_v, _i)

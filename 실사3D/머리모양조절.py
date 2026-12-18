@@ -74,15 +74,40 @@ def deform(P, VB, H):
     return np.stack([x, y, z], 1).reshape(sh)
 
 
+def comb(P, VB, H, kink=6.0, it=30):
+    """얼굴 앞·정수리 아래의 꼬불꼬불 구겨진 가닥을 빗질해 펴 줌 — 지우면 빈 곳이 보이므로 펴기만(뿌리·끝은 그대로)
+       (사용자 2026-12-18 '잔머리 가닥 정리해줘': 4번 layered_bob 부피 0.46 에서 볼 앞·볼에서 턱으로 꼬불꼬불한 가닥). 웨이브를 켠 머리는 안 함.
+       kink = 마디마다 꺾인 각도(라디안)의 합이 이보다 크면 구겨진 가닥으로 봄(보통 가닥 2.7, 상위 5% 10)"""
+    P = np.array(P, float)
+    if float((H or {}).get("웨이브", 0)) > 0.3: return P, 0
+    top, c, ff = ref(VB)
+    d = np.diff(P, axis=1); n = np.linalg.norm(d, axis=2); ok = n > 1e-6; d = d / np.maximum(n, 1e-9)[..., None]
+    cs = (d[:, 1:] * d[:, :-1]).sum(2); ang = np.where(ok[:, 1:] & ok[:, :-1], np.arccos(np.clip(cs, -1, 1)), 0); turn = ang.sum(1)
+    sel = (turn > kink) & (P[..., 2].mean(1) < top - 0.08) & (P[..., 1].mean(1) < c[1] + 0.02)
+    Q = P[sel]
+    for _ in range(it): Q[:, 1:-1] = Q[:, 1:-1] * 0.5 + (Q[:, :-2] + Q[:, 2:]) * 0.25
+    P[sel] = Q; return P, int(sel.sum())
+
+
 def stray(P, VB, H, skin=None):
     """얼굴 드러내기를 켰을 때 넘긴 뒤에도 볼·관자놀이 앞에 남은 잔머리 가닥 → 지울 가닥 표시 (P: 가닥 N×점×3, 다듬은 뒤)
        (사용자 2026-12-16 '헤어스타일 정리시 이런 잔머리는' — 옆모습 볼 앞에 꼬불꼬불한 가닥이 남았음). 편집기 화면(껍데기 머리)엔 없음"""
-    F = float((H or {}).get("얼굴드러내기", 0))
-    if F <= 0.3: return np.zeros(len(P), bool)
     top, c, ff = ref(VB); x, y, z = P[..., 0], P[..., 1], P[..., 2]
+    # 구겨진 가닥(마디 길이 합 ÷ 처음~끝 거리 > 1.8) 이 얼굴 쪽 앞절반·정수리 아래에 있으면 지움 — 볼·귀 앞에 꼬불꼬불 늘어진 잔머리
+    # (사용자 2026-12-18 '잔머리 가닥 정리해줘', 4번 layered_bob 부피 0.46). 정수리 쪽 구겨진 가닥은 남김(지우면 빈 곳이 보임). 웨이브를 켠 머리는 안 함
+    seg = np.linalg.norm(np.diff(P, axis=1), axis=2).sum(1); ch = np.linalg.norm(P[:, -1] - P[:, 0], axis=1) + 1e-6
+    crumple = (seg / ch > 1.8) & (z.mean(1) < top - 0.08) & (y.mean(1) < c[1] + 0.02)
+    if float((H or {}).get("웨이브", 0)) > 0.3: crumple[:] = False
+    cling = np.zeros(len(P), bool)
+    if skin is not None:      # 볼 살에 바짝 붙어 지나가는 가닥(옆모습 볼 위 검은 줄) — 얼굴 드러내기를 안 켜도 지움(사용자 2026-12-18)
+        cl = ((c[1] - y) > -0.02) & (z < top - 0.125) & (z > top - 0.25) & (np.abs(x - c[0]) < 0.14) & (np.abs(x - c[0]) > 0.03) & (skin < 0.012)   # 눈 높이 아래 볼만(이마 앞머리는 남김 — 지우면 두피가 보였음)
+        cling = cl.mean(1) > 0.35
+    crumple |= cling
+    F = float((H or {}).get("얼굴드러내기", 0))
+    if F <= 0.3: return crumple
     zone = ((c[1] - y) > 0.0) & (z < top - 0.09) & (z > top - 0.25) & (np.abs(x - c[0]) < 0.14)   # 옆에서 보면 볼 앞을 가리는 곳
     bad = zone.mean(1) > 0.2
     if skin is not None:                                                # skin = 점마다 살까지 거리(m) — 귀 앞에서 살에 붙어 성기게 비치는 가닥(그물처럼 보임)도 지움
         flat = ((c[1] - y) > -0.02) & (z < top - 0.09) & (z > top - 0.25) & (np.abs(x - c[0]) < 0.14) & (skin < 0.012)
         bad |= flat.mean(1) > 0.25
-    return bad
+    return bad | crumple
