@@ -7,7 +7,7 @@
    ⑤ 확인 그림 output/모델값/N번/확인.jpg (Claude 가 열어 봄) ⑥ 커밋 → 작업 브랜치·main 푸시
    편집기 아티팩트에 m/N 파일 6개 + 몸 자료 2개(자산 저장소, m/blobs.json)를 올리는 것은 Claude 가 Artifact 도구로 (스크립트가 마지막에 목록을 적어 줌)
    아직 없는 번호(편집기 목록에서 '0번 기본'으로 보이는 칸)는 글이 '모델값(여자모델5번·0번바탕): …' → 0번에서 만들고 목록 칸도 만든 모델로 바꿈
-   사용(저장소 맨 위에서): .supertonic_venv/bin/python -X utf8 실사3D/모델갱신.py "<모델값 글>" [--번호 N] [--푸시안함]"""
+   사용(저장소 맨 위에서): .supertonic_venv/bin/python -X utf8 실사3D/모델갱신.py "<모델값 글>" [--번호 N] [--푸시안함] [--이어서(④ 편집기 자료부터)]"""
 import sys, os, re, json, subprocess, shutil, time
 from PIL import Image
 a = sys.argv[1:]; txt = a[0].strip()
@@ -17,24 +17,26 @@ name = re.match(r"모델값\((.+?)\)", txt).group(1); num = opt("--번호", re.s
 ENV = dict(os.environ, BLENDER_USER_RESOURCES=f"{ROOT}/models/blender_user"); BPY = [".bpy_venv/bin/python", "-I"]
 OUT = f"output/모델값/{num}번"; G = f"models/glb/여자아나운서{num}"; D = "등장인물/동양여성_MakeHuman"; NM = f"여자모델{num}번"
 def run(cmd, **k): k.setdefault("env", ENV); print("▶", " ".join(cmd)[:200], flush=True); subprocess.run(cmd, check=True, **k)
-# ①
-run([".supertonic_venv/bin/python", "-X", "utf8", "실사3D/모델값_적용.py", txt, "--번호", num, "--저장", "--시트없음", "--결과", OUT])
-# ②
-if re.search(r"(^|\|)\s*머리\s*=", txt.split(":", 1)[1]):
-    run(BPY + ["실사3D/가닥보충.py", "--", G + ".blend", G + ".가닥머리.npz", OUT + "/_보충.blend", OUT + "/_보충.npz", "--더", "6000"])
-    shutil.move(OUT + "/_보충.blend", G + ".blend"); shutil.move(OUT + "/_보충.npz", G + ".가닥머리.npz")
-    run(BPY + ["실사3D/모자머리_정리.py", "--", G + ".blend", G + ".가닥머리.npz"])   # 보충 가닥이 모자 밖으로 나오지 않게 (2026-12-12 3번 탐험모)
-run(BPY + ["실사3D/두피덮개채움.py", "--", G + ".blend", G + ".blend"])   # 정수리·옆·뒤 두피를 짙게 — 가닥이 뜬 머리(올림머리·단발)에서 살색이 비쳤음 (2026-12-15 1번·14번)
-# ③
-run(BPY + ["실사3D/얼굴형_바꾸기.py", "--", G + ".blend", OUT + "/_시트용.blend", "--시트", OUT + "/시트", NM])
+if "--이어서" not in a:   # --이어서: ①~③(3D 파일·시트)은 이미 됐고 ④부터 (2026-12-19 2번 — .bpy_venv 에 PIL 이 없어 ④에서 멈췄음)
+    # ①
+    run([".supertonic_venv/bin/python", "-X", "utf8", "실사3D/모델값_적용.py", txt, "--번호", num, "--저장", "--시트없음", "--결과", OUT])
+    # ②
+    if re.search(r"(^|\|)\s*머리\s*=", txt.split(":", 1)[1]):
+        run(BPY + ["실사3D/가닥보충.py", "--", G + ".blend", G + ".가닥머리.npz", OUT + "/_보충.blend", OUT + "/_보충.npz", "--더", "6000"])
+        shutil.move(OUT + "/_보충.blend", G + ".blend"); shutil.move(OUT + "/_보충.npz", G + ".가닥머리.npz")
+        run(BPY + ["실사3D/모자머리_정리.py", "--", G + ".blend", G + ".가닥머리.npz"])   # 보충 가닥이 모자 밖으로 나오지 않게 (2026-12-12 3번 탐험모)
+    run(BPY + ["실사3D/두피덮개채움.py", "--", G + ".blend", G + ".blend"])   # 정수리·옆·뒤 두피를 짙게 — 가닥이 뜬 머리(올림머리·단발)에서 살색이 비쳤음 (2026-12-15 1번·14번)
+    # ③
+    run(BPY + ["실사3D/얼굴형_바꾸기.py", "--", G + ".blend", OUT + "/_시트용.blend", "--시트", OUT + "/시트", NM])
 def strip(fs, h, dst):
     ims = [Image.open(f).convert("RGB") for f in fs]; ims = [i.resize((int(i.width * h / i.height), h)) for i in ims]
     o = Image.new("RGB", (sum(i.width for i in ims), h)); x = 0
     for i in ims: o.paste(i, (x, 0)); x += i.width
     o.save(dst, quality=90)
-strip([f"{OUT}/시트/{NM}_{i}.png" for i in range(4)], 1120, f"{D}/{NM}_시트.jpg")
-strip([f"{OUT}/시트/{NM}_얼굴{i}.png" for i in range(2)], 900, f"{D}/{NM}_얼굴.jpg")
-shutil.copy(OUT + "/모델값.txt", f"{D}/{NM}.모델값.txt")
+if "--이어서" not in a:
+    strip([f"{OUT}/시트/{NM}_{i}.png" for i in range(4)], 1120, f"{D}/{NM}_시트.jpg")
+    strip([f"{OUT}/시트/{NM}_얼굴{i}.png" for i in range(2)], 900, f"{D}/{NM}_얼굴.jpg")
+    shutil.copy(OUT + "/모델값.txt", f"{D}/{NM}.모델값.txt")
 # ④
 run(BPY + ["실사3D/모델편집기_자료.py", "--", G + ".blend", f"실사3D/모델편집기/m/{num}", "--이름", NM, "--몸만"])
 # ④-2 편집기 목록: 그 번호 칸을 만든 모델로(0번 바탕 표시를 지우고) + 입은 옷·머리(outfit) — 글에 없으면 예전 칸 값 그대로(사용자 2026-12-11 '기존에 있는 모델은 의상까지 나오게')
