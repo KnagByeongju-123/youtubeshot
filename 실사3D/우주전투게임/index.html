@@ -32,6 +32,10 @@ canvas{display:block}
 #knob{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:#4cc3ff66;border:2px solid #4cc3ffcc}
 .tb{position:fixed;border-radius:50%;border:2px solid #ffffff66;color:#fff;font:700 16px "Noto Sans KR",sans-serif;display:none;z-index:3;touch-action:none}
 #fire{right:18px;bottom:max(26px,env(safe-area-inset-bottom));width:100px;height:100px;background:#ff4a5a88}
+#msl{right:34px;bottom:max(142px,calc(env(safe-area-inset-bottom) + 118px));width:72px;height:72px;background:#ffc94a77}
+#boss{position:fixed;left:50%;top:max(40px,calc(env(safe-area-inset-top) + 32px));transform:translateX(-50%);width:min(420px,80vw);text-align:center;font-weight:700;font-size:13px;color:#ff8a94;text-shadow:0 1px 2px #000;pointer-events:none;display:none}
+#boss i{display:block;height:8px;border-radius:4px;background:#ffffff22;overflow:hidden;margin-top:3px}
+#boss b{display:block;height:100%;width:100%;background:#ff4a5a;transition:width .2s}
 #boost{right:128px;bottom:max(22px,env(safe-area-inset-bottom));width:68px;height:68px;background:#4cc3ff55}
 .tb.on{filter:brightness(1.6)}
 body.touch.playing #joy,body.touch.playing .tb{display:block}
@@ -48,12 +52,14 @@ body:not(.touch) .mo{display:none}
 <div id="joy"><div id="knob"></div></div>
 <button class="tb" id="boost">가속</button>
 <button class="tb" id="fire">발사</button>
+<button class="tb" id="msl">미사일</button>
+<div id="boss"><span id="bossN"></span><i><b id="bossB"></b></i></div>
 <div id="menu"><div class="box">
   <h1 id="title">새벽 함대 방어전</h1>
   <p id="sub">조종석에 앉아 직접 전투기를 몹니다. 작전을 고르세요.</p>
   <div class="modes">
-    <button id="m1"><b>운석 지대 돌파</b>쏟아지는 운석을 피하고 부수며 관문을 통과해 끝까지 날아가기<small id="best1"></small></button>
-    <button id="m2"><b>함대 전투</b>아군 순양함·과학선·편대와 함께 적 기함을 격침하기<small id="best2"></small></button>
+    <button id="m1"><b>운석 지대 돌파</b>쏟아지는 운석을 피하고 부수며 관문을 통과, 끝에서 운석 요새 보스 격파<small id="best1"></small></button>
+    <button id="m2"><b>함대 전투</b>아군 함대와 함께 적 기함의 방어막 발생기를 부수고 기함 격침<small id="best2"></small></button>
   </div>
   <div class="keys pc">
     <div><b>W S / ↑ ↓</b> 기수 올리기·내리기</div>
@@ -61,11 +67,13 @@ body:not(.touch) .mo{display:none}
     <div><b>Q E</b> 기체 굴리기</div>
     <div><b>스페이스</b> 레이저</div>
     <div><b>Shift</b> 가속</div>
+    <div><b>F</b> 미사일 (적을 잠깐 겨누면 락온)</div>
   </div>
   <div class="keys mo">
     <div><b>왼쪽 원</b> 끌어서 방향</div>
     <div><b>발사</b> 누르면 연사</div>
     <div><b>가속</b> 누르는 동안 빠르게</div>
+    <div><b>미사일</b> 적을 겨눠 락온 후 발사</div>
   </div>
 </div></div>
 
@@ -247,6 +255,13 @@ function sHit(pos, v0) {
   g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
   n.connect(f); f.connect(g); g.connect(master); n.start(t); n.stop(t + 0.13);
 }
+function sMissile() {
+  if (!ac) return; const t = ac.currentTime;
+  const n = noise(), f = ac.createBiquadFilter(), g = ac.createGain();
+  f.type = 'bandpass'; f.Q.value = 2; f.frequency.setValueAtTime(300, t); f.frequency.exponentialRampToValueAtTime(1600, t + 0.6);
+  g.gain.setValueAtTime(0.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+  n.connect(f); f.connect(g); g.connect(master); n.start(t); n.stop(t + 0.9);
+}
 function sTone(freqs, gap, type) {
   if (!ac) return; const t = ac.currentTime;
   freqs.forEach((fq, i) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = type || 'triangle'; o.frequency.value = fq; g.gain.setValueAtTime(0.12, t + i * gap); g.gain.exponentialRampToValueAtTime(0.001, t + i * gap + gap * 0.9); o.connect(g); g.connect(master); o.start(t + i * gap); o.stop(t + i * gap + gap); });
@@ -323,7 +338,9 @@ function capSpheres(c) { for (const s of c.spheres) s.w.copy(s.off).applyQuatern
 /* ===== 상태 ===== */
 const player = { pos: new V3(), q: new Q(), speed: 70, shield: 100, hull: 3, dead: 0, inv: 0, fireT: 0, angV: new V3() };
 let mode = 'rock', state = 'menu';
-let crafts = [], rocks = [], bolts = [], fx = [], rings = [];
+let crafts = [], rocks = [], bolts = [], fx = [], rings = [], missiles = [], parts = [];
+let ammo = 8, ammoT = 0, mslCd = 0, fPrev = false, lock = { ref: null, kind: '', t: 0, on: false };
+let boss = null, bossDone = false, shieldUp = false, shieldMesh = null;
 let score = 0, msgT = 0, shake = 0, hurt = 0, clock = 0, endT = 0, spawnT = 0, allyT = 0;
 let flagship = null, cruiser = null, science = null;
 const GOAL = 7500;
@@ -425,8 +442,8 @@ jEl.addEventListener('pointerdown', e => { joy.id = e.pointerId; jEl.setPointerC
 jEl.addEventListener('pointermove', e => { if (e.pointerId === joy.id) joyMove(e); });
 const joyEnd = e => { if (e.pointerId !== joy.id) return; joy.id = null; joy.x = joy.y = 0; knob.style.transform = ''; };
 jEl.addEventListener('pointerup', joyEnd); jEl.addEventListener('pointercancel', joyEnd);
-const btn = { fire: false, boost: false };
-[['fire', $('fire')], ['boost', $('boost')]].forEach(([k, el]) => {
+const btn = { fire: false, boost: false, msl: false };
+[['fire', $('fire')], ['boost', $('boost')], ['msl', $('msl')]].forEach(([k, el]) => {
   el.addEventListener('pointerdown', e => { btn[k] = true; el.classList.add('on'); el.setPointerCapture(e.pointerId); e.preventDefault(); });
   const up = () => { btn[k] = false; el.classList.remove('on'); };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
@@ -434,8 +451,9 @@ const btn = { fire: false, boost: false };
 
 /* ===== 시작·끝 ===== */
 function clearAll() {
-  [...crafts.map(c => c.g), ...rocks.map(r => r.m), ...bolts.map(b => b.m), ...fx.map(f => f.s), ...rings.map(r => r.m), ...caps.map(c => c.g)].forEach(o => scene.remove(o));
+  [...crafts.map(c => c.g), ...rocks.map(r => r.m), ...bolts.map(b => b.m), ...fx.map(f => f.s), ...rings.map(r => r.m), ...caps.map(c => c.g), ...missiles.map(m => m.g), ...(boss ? [boss.g] : [])].forEach(o => scene.remove(o));
   crafts = []; rocks = []; bolts = []; fx = []; rings = []; caps = []; flagship = cruiser = science = null;
+  missiles = []; parts = []; boss = null; bossDone = false; shieldUp = false; shieldMesh = null; ammo = 8; ammoT = 0; lock.ref = null; $('boss').style.display = 'none';
 }
 function say(t, s) { const m = $('msg'); m.textContent = t; m.style.opacity = 1; msgT = s || 2.5; }
 function resetPlayer() {
@@ -461,6 +479,10 @@ function start(m) {
     science = makeCap('과학선', 'a', sg, 70, [...Array(7)].map((_, i) => [0, 0, -100 + i * 32, 40]));
     const fg = makeFlagship(); fg.position.set(120, 40, 1350); fg.rotation.y = Math.PI;
     flagship = makeCap('적 기함', 'e', fg, 600, [...Array(10)].map((_, i) => [0, 0, -150 + i * 36, 46]).concat([[0, 50, -90, 30], [70, -6, -100, 22], [-70, -6, -100, 22]]));
+    [[48, 22, 60], [-48, 22, 60], [76, 14, -60], [-76, 14, -60]].forEach(o => makePart('flag', fg, new V3(...o), 10, 16));
+    shieldMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.MeshBasicMaterial({ color: 0xff4060, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }));
+    shieldMesh.scale.set(140, 115, 300); shieldMesh.position.set(0, 10, 40); fg.add(shieldMesh); shieldUp = true;
+    $('boss').style.display = 'block';
     for (let i = 0; i < 4; i++) spawnCraft('a', new V3(rnd(-80, 80), rnd(20, 80), rnd(160, 240)));
     for (let i = 0; i < 7; i++) spawnCraft('e', new V3(rnd(-200, 200), rnd(-60, 100), rnd(700, 900)));
     for (let i = 0; i < 14; i++) { const p = new V3(rnd(-700, 700), rnd(-250, 250), rnd(300, 1200)); spawnRock(p, rnd(8, 28)); }
@@ -500,6 +522,56 @@ function makeRing(z, goal) {
   rings.push({ m, goal, done: false, r: goal ? 90 : 28 });
 }
 
+/* ===== 미사일 ===== */
+function lockCands() {
+  const out = [];
+  for (const c of crafts) if (c.team === 'e') out.push({ ref: c, kind: 'craft', p: c.g.position });
+  for (const pt of parts) if (!pt.dead) out.push({ ref: pt, kind: 'part', p: pt.w });
+  if (flagship && !flagship.dead && !shieldUp) out.push({ ref: flagship, kind: 'cap', p: flagship.g.position });
+  return out;
+}
+function refPos(ref, kind) {
+  if (!ref) return null;
+  if (kind === 'craft') return crafts.includes(ref) ? ref.g.position : null;
+  if (kind === 'part') return ref.dead ? null : ref.w;
+  if (kind === 'cap') return ref.dead ? null : ref.g.position;
+  return null;
+}
+const mslBody = new THREE.CylinderGeometry(0.28, 0.28, 2.6, 6); mslBody.rotateX(Math.PI / 2);
+const mslMat = new THREE.MeshStandardMaterial({ color: 0xe8ecf2, metalness: 0.5, roughness: 0.4 });
+let mslSide = 1;
+function launchMissile(ref, kind) {
+  const g = new THREE.Group(); g.add(new THREE.Mesh(mslBody, mslMat));
+  const fl = sprite(texFire, true); fl.position.z = 1.8; fl.scale.set(3, 3, 1); g.add(fl);
+  right.set(1, 0, 0).applyQuaternion(player.q); up.set(0, 1, 0).applyQuaternion(player.q);
+  mslSide = -mslSide;
+  g.position.copy(player.pos).addScaledVector(right, 2.5 * mslSide).addScaledVector(up, -1.8).addScaledVector(fwd, 5);
+  scene.add(g);
+  missiles.push({ g, dir: fwd.clone(), sp: player.speed + 30, ref, kind, life: 6, smokeT: 0 });
+  sMissile();
+}
+function updateMissiles(dt, play) {
+  for (let i = missiles.length - 1; i >= 0; i--) {
+    const m = missiles[i];
+    m.life -= dt; m.sp = Math.min(330, m.sp + 260 * dt);
+    const tp = refPos(m.ref, m.kind);
+    if (tp) m.dir.lerp(tmp.copy(tp).sub(m.g.position).normalize(), Math.min(1, dt * 3.2)).normalize();
+    m.g.position.addScaledVector(m.dir, m.sp * dt);
+    m.g.lookAt(tmp.copy(m.g.position).sub(m.dir));
+    if ((m.smokeT -= dt) <= 0) { m.smokeT = 0.025; const s = sprite(texSmoke, false); s.position.copy(m.g.position); scene.add(s); fx.push({ s, vel: new V3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)), life: 0, max: 0.9, sz: 2.5 }); }
+    let hit = null;
+    if (tp && m.g.position.distanceTo(tp) < (m.kind === 'cap' ? 60 : m.kind === 'part' ? m.ref.r + 4 : (m.ref.kind === 'b' ? 10 : 7))) hit = m.kind;
+    if (!hit) for (const c of crafts) if (c.team === 'e' && c.g.position.distanceTo(m.g.position) < 7) { hit = 'craft'; m.ref = c; break; }
+    if (!hit && boss && m.g.position.distanceTo(boss.g.position) < 80) hit = 'wall';
+    if (!hit && flagship && !flagship.dead) { capSpheres(flagship); for (const s of flagship.spheres) if (m.g.position.distanceTo(s.w) < s.r) { hit = m.kind === 'cap' ? 'cap' : 'wall'; break; } }
+    if (!hit) for (let j = rocks.length - 1; j >= 0; j--) if (rocks[j].m.position.distanceTo(m.g.position) < rocks[j].r) { if (rocks[j].hp < 999) killRock(j, 'p'); hit = 'rock'; break; }
+    if (hit === 'craft') { const c = m.ref, j = crafts.indexOf(c); c.hp -= 9; if (c.hp <= 0 && j >= 0) { boom(c.g.position.clone(), c.kind === 'b' ? 2.2 : 1.4, c.kind === 'b'); scene.remove(c.g); crafts.splice(j, 1); score += c.kind === 'b' ? 400 : 100; } }
+    if (hit === 'part') hitPart(m.ref, 8, m.g.position.clone(), true);
+    if (hit === 'cap') damageCap(flagship, 18, m.g.position.clone());
+    if (hit || m.life <= 0) { boom(m.g.position.clone(), 1.3, false); scene.remove(m.g); missiles.splice(i, 1); }
+  }
+}
+
 /* ===== 매 프레임 ===== */
 const tmp = new V3(), tmp2 = new V3(), tmp3 = new V3(), fwd = new V3(), up = new V3(), right = new V3();
 function segHit(a, b, c, r) {
@@ -515,8 +587,66 @@ function damagePlayer(n) {
     if (player.hull <= 0) { endT = 1.8; } else say('기체 손실 — 예비기로 다시 출격', 2);
   }
 }
+/* ===== 약점 부품 (방어막 발생기·요새 핵) ===== */
+const partMat = new THREE.MeshStandardMaterial({ color: 0x400810, emissive: 0xff2a3c, emissiveIntensity: 2.2, metalness: 0.3, roughness: 0.4 });
+function makePart(owner, parent, off, r, hp) {
+  const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), partMat); mesh.position.copy(off); parent.add(mesh);
+  const gl = sprite(texRed, true); gl.scale.set(r * 4, r * 4, 1); mesh.add(gl);
+  const pt = { mesh, hp, max: hp, r: r + 2, w: new V3(), owner, dead: false, gunT: rnd(1, 3) };
+  parts.push(pt); return pt;
+}
+function hitPart(pt, dmg, at, byP) {
+  if (pt.dead) return;
+  pt.hp -= dmg; spark(at || pt.w, texFire); sHit(pt.w, 0.3);
+  if (pt.hp > 0) return;
+  pt.dead = true; pt.mesh.visible = false; boom(pt.w.clone(), 3, true); if (byP) score += 500;
+  const rest = parts.filter(q => q.owner === pt.owner && !q.dead).length;
+  if (pt.owner === 'flag') {
+    if (!rest) { shieldUp = false; if (shieldMesh) shieldMesh.visible = false; say('기함 방어막 붕괴! 지금 공격!', 3); sTone([660, 880, 1100], 0.12); }
+    else say('방어막 발생기 파괴! 남은 ' + rest + '개', 1.8);
+  } else if (pt.owner === 'boss') {
+    if (!rest) killBoss(); else say('요새 핵 파괴! 남은 ' + rest + '개', 1.8);
+  }
+}
+function makeBoss() {
+  const g = new THREE.Group(), spin = new THREE.Group(); g.add(spin);
+  const core = makeRock(70); core.material = rockMats[1]; spin.add(core);
+  const metal = new THREE.MeshStandardMaterial({ color: 0x3a3236, metalness: 0.8, roughness: 0.4, emissive: 0x300006 });
+  [0, Math.PI / 2].forEach(a => { const t = new THREE.Mesh(new THREE.TorusGeometry(96, 5, 8, 48), metal); t.rotation.x = a; spin.add(t); });
+  for (let i = 0; i < 8; i++) { const sp = new THREE.Mesh(new THREE.ConeGeometry(7, 40, 5), metal); const a = i / 8 * Math.PI * 2 + 0.4; sp.position.set(Math.cos(a) * 72, Math.sin(a) * 72, 0); sp.rotation.z = a - Math.PI / 2; spin.add(sp); }
+  [[86, 0, 22], [-86, 0, 22], [0, 86, 22], [0, -86, 22]].forEach(o => makePart('boss', spin, new V3(...o), 11, 16));
+  g.position.set(0, 0, player.pos.z - 900); scene.add(g);
+  boss = { g, spin, throwT: 3, dying: 0 };
+  $('boss').style.display = 'block';
+  say('경고! 운석 요새 출현 — 빨간 핵 4개를 부숴라!', 3); sTone([440, 440, 440], 0.25, 'sawtooth');
+}
+function killBoss() {
+  bossDone = true; boss.dying = 2.4; score += 3000;
+  say('운석 요새 파괴! 도착점으로!', 3);
+}
+function updateBoss(dt) {
+  if (!boss) return;
+  if (boss.dying > 0) {
+    boss.dying -= dt;
+    if (Math.random() < dt * 10) boom(boss.g.position.clone().add(new V3(rnd(-70, 70), rnd(-70, 70), rnd(-40, 40))), 4, Math.random() < 0.5);
+    if (boss.dying <= 0) { boom(boss.g.position.clone(), 10, true); scene.remove(boss.g); boss = null; $('boss').style.display = 'none'; }
+    return;
+  }
+  boss.g.position.z += (player.pos.z - 520 - boss.g.position.z) * Math.min(1, dt * 1.2);
+  boss.g.position.x += (player.pos.x * 0.5 - boss.g.position.x) * dt * 0.3;
+  boss.g.position.y += (player.pos.y * 0.5 - boss.g.position.y) * dt * 0.3;
+  boss.spin.rotation.z += dt * 0.35;
+  boss.throwT -= dt;
+  if (boss.throwT <= 0 && !player.dead) {
+    boss.throwT = rnd(2.5, 4);
+    const from = boss.g.position.clone().add(new V3(rnd(-60, 60), rnd(-60, 60), 70));
+    spawnRock(from, rnd(8, 14), player.pos.clone().sub(from).setLength(140));
+  }
+  if (!player.dead && player.pos.distanceTo(boss.g.position) < 85) { player.pos.copy(boss.g.position).addScaledVector(tmp.copy(player.pos).sub(boss.g.position).normalize(), 86); damagePlayer(40); }
+}
 function damageCap(k, n, at) {
   if (k.dead) return;
+  if (k === flagship && shieldUp) { if (at) spark(at, texRed); if (shieldMesh) shieldMesh.material.opacity = 0.35; return; }
   k.hp -= n; if (at && Math.random() < 0.3) spark(at, texFire);
   if (k.hp <= 0) {
     k.hp = 0; k.dead = true; k.burnT = 3;
@@ -560,7 +690,7 @@ function loop(now) {
       const off = Math.hypot(player.pos.x / 420, player.pos.y / 300);
       if (off > 1) { player.pos.x /= off; player.pos.y /= off; if (msgT <= 0) say('운석 지대 안으로!', 1.2); }
       if (fwd.z > 0.3 && msgT <= 0) say('반대 방향입니다', 1.2);
-      if (-player.pos.z > GOAL + 10 && endT <= 0) { score += Math.max(0, Math.round(3000 - clock * 15)) + player.hull * 500; say('돌파 성공!', 2.5); endT = 2; player.inv = 99; }
+      if (-player.pos.z > GOAL + 10 && endT <= 0 && bossDone) { score += Math.max(0, Math.round(3000 - clock * 15)) + player.hull * 500; say('돌파 성공!', 2.5); endT = 2; player.inv = 99; }
     } else {
       const far = player.pos.length();
       if (far > 2600) { tmp.copy(player.pos).negate().normalize(); player.q.slerp(new Q().setFromUnitVectors(new V3(0, 0, -1), tmp), dt * 0.8); if (msgT <= 0) say('작전 구역 밖 — 돌아가세요', 1.5); }
@@ -571,6 +701,15 @@ function loop(now) {
       if (d < s.r + 4) { player.pos.copy(s.w).addScaledVector(tmp.copy(player.pos).sub(s.w).normalize(), s.r + 4); damagePlayer(dt * 80); }
     }
     // 발사
+    // 락온: 앞쪽 원뿔 안에서 조준점에 가장 가까운 목표
+    let bestT = null, bk = '', bd2 = 0.955;
+    for (const c of lockCands()) { const to = tmp.copy(c.p).sub(player.pos), d = to.length(); if (d > 1300) continue; const dt2 = to.normalize().dot(fwd); if (dt2 > bd2) { bd2 = dt2; bestT = c.ref; bk = c.kind; } }
+    if (bestT && bestT === lock.ref) { lock.t += dt; if (!lock.on && lock.t > 0.5) { lock.on = true; sTone([1500, 1900], 0.07, 'sine'); } }
+    else { lock.ref = bestT; lock.kind = bk; lock.t = 0; lock.on = false; }
+    mslCd -= dt;
+    const fNow = keys.KeyF || btn.msl;
+    if (fNow && !fPrev && mslCd <= 0 && ammo > 0) { mslCd = 0.3; ammo--; launchMissile(lock.on ? lock.ref : null, lock.kind); }
+    fPrev = fNow;
     player.fireT -= dt;
     if ((keys.Space || btn.fire) && player.fireT <= 0) {
       player.fireT = 0.12;
@@ -584,6 +723,7 @@ function loop(now) {
       sLaser(null, 'p');
     }
     if (player.shield < 100) player.shield = Math.min(100, player.shield + dt * 4);
+    if (ammo < 8 && (ammoT += dt) > 5) { ammoT = 0; ammo++; }
     if (engGain) { engGain.gain.value = 0.05; engOsc.frequency.value = 40 + player.speed * 0.35; }
   }
   if (player.dead && play) { player.dead -= dt; if (player.dead <= 0 && player.hull > 0) resetPlayer(); }
@@ -600,8 +740,23 @@ function loop(now) {
     for (const r of rocks) if (r.m.position.z > player.pos.z + 200) {
       r.m.position.set(rnd(-320, 320), rnd(-220, 220), player.pos.z - rnd(1500, 1900));
     }
-    let n = rocks.length; while (n++ < 150) spawnRockAhead(player.pos.z - rnd(1500, 1900));
+    let n = rocks.length; while (n++ < (boss ? 90 : 150)) spawnRockAhead(player.pos.z - rnd(1500, 1900));
+    if (!boss && !bossDone && -player.pos.z > GOAL * 0.72) makeBoss();
+    updateBoss(dt);
   }
+  /* --- 약점 부품: 위치·사격 --- */
+  for (const pt of parts) {
+    if (pt.dead) continue;
+    pt.mesh.getWorldPosition(pt.w);
+    pt.gunT -= dt;
+    if (play && pt.gunT <= 0 && !player.dead && pt.w.distanceTo(player.pos) < 900 && (pt.owner === 'boss' ? boss && !boss.dying : !flagship.dead)) {
+      pt.gunT = rnd(1.1, 2);
+      const d = pt.w.distanceTo(player.pos), aim = player.pos.clone().addScaledVector(fwd, player.speed * d / 320 * rnd(0.3, 1)).sub(pt.w).normalize();
+      fire(pt.w.clone().addScaledVector(aim, pt.r + 2), aim, 'e'); sLaser(pt.w, 'e');
+    }
+  }
+  if (shieldMesh && shieldMesh.material.opacity > 0.1) shieldMesh.material.opacity = Math.max(0.1, shieldMesh.material.opacity - dt * 0.6);
+  updateMissiles(dt, play);
 
   /* --- 함대 전투: 큰 배 --- */
   if (mode === 'fleet') {
@@ -716,6 +871,8 @@ function loop(now) {
         if (e.hp <= 0) { boom(e.g.position.clone(), e.kind === 'b' ? 2.2 : 1.2, e.kind === 'b'); scene.remove(e.g); crafts.splice(j, 1); if (b.p) score += e.kind === 'b' ? 400 : 100; }
       }
     }
+    if (b.team === 'a') for (const pt of parts) if (!hit && !pt.dead && segHit(a, c, pt.w, pt.r + b.r)) { hit = true; hitPart(pt, b.dmg * (b.p ? 1 : 0.5), c.clone(), b.p); }
+    if (!hit && boss && b.team === 'a' && segHit(a, c, boss.g.position, 80)) { hit = true; spark(c, texFire); }
     if (!hit && b.team === 'e' && !player.dead && segHit(a, c, player.pos, 3.5 + b.r)) { hit = true; spark(c, texRed); damagePlayer(b.heavy ? 40 : 9); }
     for (const k of caps) if (!hit && !k.dead && k.team !== b.team && capHit(a, c, k)) { hit = true; damageCap(k, b.heavy ? 6 : b.p ? 0.6 : 0.35, c.clone()); if (b.heavy) boom(c.clone(), 2, false); else sHit(c, 0.2); }
     for (const k of caps) if (!hit && !k.dead && k.team === b.team && !b.p && capHit(a, c, k)) hit = true;
@@ -799,10 +956,27 @@ function drawHud() {
   if (mode === 'fleet') {
     for (const c of crafts) { const d = c.g.position.distanceTo(player.pos); if (c.team === 'e' || d < 500) marker(c.g.position, c.team === 'a' ? '#7dffb088' : c.kind === 'b' ? '#ffb03b' : '#ff4a5a', c.kind === 'b' ? 15 : 10, c.kind === 'b' ? '폭격기' : ''); }
     for (const k of caps) if (!k.dead) marker(k.g.position, k.team === 'a' ? '#7dffb0' : '#ff4a5a', 30, k.name + ' ' + Math.ceil(k.hp / k.max * 100) + '%');
+    for (const pt of parts) if (!pt.dead && pt.w.distanceTo(player.pos) < 900) marker(pt.w, '#ffc94a', 9, '');
   } else {
     const nx = rings.find(r => !r.done && r.m.position.z < player.pos.z - 5);
-    if (nx) marker(nx.m.position, nx.goal ? '#ffc94a' : '#4cc3ff', 20, nx.goal ? '도착점' : '관문');
+    if (nx && !boss) marker(nx.m.position, nx.goal ? '#ffc94a' : '#4cc3ff', 20, nx.goal ? '도착점' : '관문');
+    for (const pt of parts) if (!pt.dead) marker(pt.w, '#ffc94a', 12, '핵');
   }
+  // 락온 표시
+  const lp = refPos(lock.ref, lock.kind);
+  if (lp && ammo > 0) {
+    const v = lp.clone().project(camera), sx = (v.x + 1) / 2 * innerWidth, sy = (1 - v.y) / 2 * innerHeight, r = lock.on ? 20 : 34 - lock.t * 28;
+    g2.save(); g2.translate(sx, sy); g2.rotate(performance.now() / 300); g2.strokeStyle = lock.on ? '#ff3b4a' : '#ffc94a'; g2.lineWidth = 2.5;
+    g2.strokeRect(-r, -r, r * 2, r * 2); g2.restore();
+    if (lock.on) { g2.fillStyle = '#ff3b4a'; g2.font = '700 14px "Noto Sans KR",sans-serif'; g2.textAlign = 'center'; g2.fillText('락온 — 미사일 발사!', sx, sy + 40); }
+  }
+  // 보스 체력
+  if (mode === 'rock' && boss && !boss.dying) { const ps = parts.filter(q => q.owner === 'boss'); $('bossN').textContent = '운석 요새 — 핵 ' + ps.filter(q => !q.dead).length + '개'; $('bossB').style.width = ps.reduce((a, q) => a + Math.max(0, q.hp), 0) / ps.reduce((a, q) => a + q.max, 0) * 100 + '%'; }
+  if (mode === 'fleet' && flagship && !flagship.dead) {
+    const ps = parts.filter(q => q.owner === 'flag');
+    if (shieldUp) { $('bossN').textContent = '적 기함 방어막 — 발생기 ' + ps.filter(q => !q.dead).length + '개'; $('bossB').style.width = ps.reduce((a, q) => a + Math.max(0, q.hp), 0) / ps.reduce((a, q) => a + q.max, 0) * 100 + '%'; }
+    else { $('bossN').textContent = '적 기함 (방어막 꺼짐)'; $('bossB').style.width = flagship.hp / flagship.max * 100 + '%'; }
+  } else if (mode === 'fleet') $('boss').style.display = 'none';
   // 조준점
   const cx = innerWidth / 2, cy = innerHeight / 2;
   g2.strokeStyle = '#9fe6ffdd'; g2.lineWidth = 2; g2.beginPath(); g2.arc(cx, cy, 13, 0, Math.PI * 2);
@@ -847,7 +1021,7 @@ function drawDash() {
   x.textAlign = 'left'; x.font = '700 24px "Noto Sans KR",sans-serif';
   const near = rocks.some(r => r.m.position.distanceTo(player.pos) < r.r + 60) || bolts.some(b => b.team === 'e' && b.m.position.distanceTo(player.pos) < 60);
   x.fillStyle = near && (performance.now() / 200 | 0) % 2 ? '#ff4a5a' : '#ff4a5a33'; x.fillText('충돌 경고', 540, 60);
-  x.fillStyle = '#9fe6ff'; x.fillText('레이저 준비', 540, 120);
+  x.fillStyle = ammo ? '#ffc94a' : '#ffc94a55'; x.fillText('미사일 ' + ammo + '/8', 540, 120);
   x.fillStyle = player.inv > 0 ? '#ffc94a' : '#9fe6ff55'; x.fillText('보호막 강화', 540, 180);
   dashTex.needsUpdate = true;
 }
